@@ -56,11 +56,14 @@ export function autoConsented(store = storage()) {
 export function consentToAuto(store = storage()) { try { store?.setItem(AUTO_CONSENT_KEY, 'true'); } catch { /* no storage */ } }
 
 export function useBypassPermission({ permission, enabled, mode, sessionKey, cwd, connectionKey, layers = null, onChange,
-  running = false, livePermissions = true, connected = true, activeSessions = null, onKept = null }) {
+  running = false, livePermissions = true, connected = true, activeSessions = null, onKept = null, liveConfig = null }) {
   const [selected, setSelected] = useState(() => new Set()), [pending, setPending] = useState(null);
   const [keptPicks, setKeptPicks] = useState(() => ({}));
   const scope = JSON.stringify([connectionKey, sessionKey ?? null, sessionKey ? null : cwd]);
-  const live = useRef(null); live.current = { scope, enabled, mode, pending, sessionKey, running, livePermissions, connected, onKept };
+  const live = useRef(null);
+  const available = enabled && mode === 'code';
+  const resolved = layers ? layers.mode : permission;
+  live.current = { scope, enabled, mode, pending, sessionKey, running, livePermissions, connected, onKept, connectionKey, layers, resolved, selected, liveConfig };
   const previousConnection = useRef(connectionKey);
   useEffect(() => {
     if (!enabled || previousConnection.current !== connectionKey) { setSelected(new Set()); setPending(null); }
@@ -83,16 +86,18 @@ export function useBypassPermission({ permission, enabled, mode, sessionKey, cwd
       now.onKept?.(t(BYPASS_KEPT_TOAST));
     }
   };
-  const available = enabled && mode === 'code';
-  const resolved = layers ? layers.mode : permission;
   const remembered = resolved === 'bypass', base = remembered ? 'auto' : resolved;
   const active = available && (remembered || (previousConnection.current === connectionKey && selected.has(scope)));
   const clear = () => setSelected(current => { const next = new Set(current); next.delete(scope); return next; });
-  const forSession = (id, folder, targetMode = mode) => {
-    const target = JSON.stringify([connectionKey, id ?? null, id ? null : folder]);
-    const own = layers ? layers.modeFor(id) : resolved, ownRemembered = own === 'bypass';
-    const targetAvailable = enabled && targetMode === 'code';
-    return targetAvailable && (ownRemembered || (previousConnection.current === connectionKey && selected.has(target))) ? 'bypass' : ownRemembered ? 'auto' : own;
+  const forSession = (id, folder, targetMode, overrides = null) => {
+    const now = live.current;
+    const resolvedOverrides = overrides ?? (typeof now.liveConfig === 'function' ? now.liveConfig() : null);
+    const resolvedMode = targetMode ?? now.mode;
+    const target = JSON.stringify([now.connectionKey, id ?? null, id ? null : folder]);
+    const own = now.layers ? now.layers.modeFor(id, resolvedOverrides) : now.resolved, ownRemembered = own === 'bypass';
+    const effectiveEnabled = typeof resolvedOverrides?.enabled === 'boolean' ? resolvedOverrides.enabled : now.enabled;
+    const targetAvailable = effectiveEnabled && resolvedMode === 'code';
+    return targetAvailable && (ownRemembered || (previousConnection.current === now.connectionKey && now.selected.has(target))) ? 'bypass' : ownRemembered ? 'auto' : own;
   };
   const shown = active ? 'bypass' : base;
   // cef1e6037 bn/yn: a kept pick settles once its session's turn is over or its mode left Bypass.

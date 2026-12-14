@@ -1,16 +1,16 @@
 import { t } from '../electron/i18n/index.mjs';
 import {connectionInterrupted,connectionInterruptedAt} from "./item-observation.mjs";
-import {agentTargets,agentTokenCount,agentView} from './agent-model.mjs';
+import {agentTaskDescription} from './agent-tool-titles.mjs';
+import {agentTargets,agentTokenCount,agentView,withAgentSpawns} from './agent-model.mjs';
 import {commandRowState} from './command-row-model.mjs';
 import {commandText} from './shell-command-model.mjs';
-import {carriesCredentials,summarizeCommand,touchesSensitivePath} from './command-summary.mjs';
+import {carriesCredentials,commandDescription,summarizeCommand,touchesSensitivePath} from './command-summary.mjs';
 import {mergeKnownTerminals} from './state.js';
-// Codex sends no description with a command, where Claude's Bash tool always writes one, so a card (cccc2cf0a hD: the
-// title is the description, break-words, never clamped) titled itself with the whole script. The title is the code
-// meta the transcript row shows for the same command (command-row-model: the Soe summary); with no summary, the
-// command's first line, unless the command names a credential or a sensitive path (Soe's own refusals). The whole
-// command stays in the expanded card's Command region (qE).
-export function commandTaskTitle(command){
+// Keep the command intact in the expanded card. Terminal-only snapshots
+// can lack the source and shell wrapper supplied by the transcript item.
+export function commandTaskTitle(command, item = {}){
+ const description=commandDescription({command,source:item?.source??'agent',shell:item?.shell});
+ if(description)return description;
  const text=commandText(command);
  if(!text)return '';
  const summary=summarizeCommand(text);
@@ -21,7 +21,7 @@ export function commandTaskTitle(command){
 }
 export function backgroundTasks(state,sessionId,{connected=true}={}) {
  const items=state.items?.[sessionId]||[],snapshot=state.background?.[sessionId]?.connectionId===state.approvalConnectionId?state.background?.[sessionId]:undefined,terminals=snapshot?.terminals||[],tasks=[];
- const spawns=items.filter(item=>item.type==='collabAgentToolCall'&&item.tool==='spawnAgent');
+ const spawns=withAgentSpawns(items,sessionId).filter(item=>item.type==='collabAgentToolCall'&&item.tool==='spawnAgent');
  const children=new Set([...spawns.flatMap(agentTargets),...(state.childThreads?.[sessionId]||[]).filter(id=>state.threads?.[id]?.source?.subAgent?.thread_spawn)]);
  for(const id of children){const item=spawns.find(item=>agentTargets(item).includes(id));const agent=agentView(state,item||{},id),facts=state.taskTurnFacts?.[id],stats=state.threads?.[id]?.codeDesktop?.agentStats;
   const fallbackTurn=facts?.id?state.turnTimes?.[id]?.[facts.id]??null:facts?null:Object.values(state.turnTimes?.[id]||{}).at(-1);
@@ -35,7 +35,9 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   const normalizedAgentStatus=agent.status==='denied'?'stopped':agent.status;
   const status=!connected&&normalizedAgentStatus==='running'?'unknown':normalizedAgentStatus;
   const disconnected=status==='unknown'&&(!connected||state.connected===false||state.agentLifecycle?.[id]?.status==='unknown');
-  tasks.push({id:'agent:'+id,kind:'agent',threadId:id,sourceItem:item,...(!item?{toolUseId:id}:{}),description:agent.name,status,...(disconnected?{disconnected:true}:{}),
+  const taskLabel=agentTaskDescription(item);
+  const description=taskLabel&&taskLabel!==agent.name?agent.name+' · '+taskLabel:agent.name;
+  tasks.push({id:'agent:'+id,kind:'agent',threadId:id,sourceItem:item,...(!item?{toolUseId:id}:{}),description,status,...(disconnected?{disconnected:true}:{}),
    // codeDesktop.stoppable false on the sub-agent's thread: the core can't stop that one alone (MiMo's actors share
    // their parent's session), so no Stop is offered; true allows stopping by threadId even without a live turnId.
    ...(stoppableFlag===false?{stoppable:false}:stoppableFlag===true?{stoppable:true}:{}),
@@ -75,7 +77,8 @@ export function backgroundTasks(state,sessionId,{connected=true}={}) {
   // codeDesktop.kind: what the core says the process is (a Monitor, a sub-agent…; Claude's taskType names work too).
   const taskType=typeof record?.codeDesktop?.kind==='string'?record.codeDesktop.kind:typeof item?.codeDesktop?.taskKind==='string'?item.codeDesktop.taskKind:null;
   const explicitDescription=[item?.description,record?.description,record?.codeDesktop?.description].find(value=>typeof value==='string'&&value.trim())?.replace(/\s+/g,' ').trim();
-  tasks.push({id:'bash:'+id,kind:'bash',...(taskType?{taskType}:{}),threadId:sessionId,itemId:id,processId:item?.processId||record?.processId,description:explicitDescription||commandTaskTitle(item?.command||record?.command)||t('Command'),command:item?.command||record?.command,output:item?.aggregatedOutput||'',status,...(stoppable?{}:{stoppable:false}),
+  const command=item?.command||record?.command;
+  tasks.push({id:'bash:'+id,kind:'bash',...(taskType?{taskType}:{}),threadId:sessionId,itemId:id,processId:item?.processId||record?.processId,description:explicitDescription||commandTaskTitle(command,item||record)||t('Command'),command,output:item?.aggregatedOutput||'',status,...(stoppable?{}:{stoppable:false}),
    startedAt,completedAt,durationMs});
  }
  return tasks;

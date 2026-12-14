@@ -53,7 +53,7 @@ import { FEED_WINDOWING, buildFeedRows, feedPressKeepsFollow, feedRepinAfterClic
   splitsRendererEntry, useFeedKeyboard, useRendererFragmentsVersion } from "./generated/code-transcript/code-transcript.mjs";
 import { attachTabFocusRelease } from "./generated/code-current/tab-focus-release.mjs";
 import { TranscriptFeedHostContext, feedFollow } from "./source-code-feed-adapters.jsx";
-import { identityMatches, isUpwardWheel, jumpBehavior, measureTranscriptScroll, openTranscriptScroll, prefersReducedMotion,
+import { identityMatches, isUpwardWheel, itemBoundingRect, jumpBehavior, measureTranscriptScroll, openTranscriptScroll, prefersReducedMotion,
   saveTranscriptScroll, transcriptScrollVisible } from "./use-transcript-scroll.js";
 import { easeScrollStep, keyScrollDelta, nextScrollTarget, scrollPaddingBottom } from "./pane-keys-model.mjs";
 import { centerScrollOffset } from "./transcript-find-model.mjs";
@@ -310,9 +310,10 @@ export function CodeTranscriptFeed({ rows: hostRows, entries = null, rendererEnt
   engineRef.current = list.engine;
   useLayoutEffect(() => () => {
     const engine = engineRef.current;
-    if (!sessionId || !engine) return;
+    if (!sessionId || !engine || rowsRef.current.length === 0) return;
     const viewport = engine.getViewport?.() ?? undefined;
     const sizes = engine.getSizes?.();
+    if (!sizes || sizes.size === 0) return;
     saveFeedSnapshot(sessionId, { isPinned: isPinned() ?? true, viewport, ...(sizes instanceof Map ? { sizes: new Map(sizes) } : null) });
   }, [sessionId, isPinned]);
   // A chapter whose heading is not mounted: the host's chapter jump reveals its row through the list (Aat's W7 keyed
@@ -404,7 +405,7 @@ export function useOfficialFeedScroll({ sessionKey, ready = true, enabled = true
   followRef.current = follow;
   const [view, setView] = useState(NO_VIEW);
   const state = useRef(null);
-  if (state.current === null) state.current = { pendingRestore: !initialPinned && !!saved?.anchor, snapshot: saved, jumpInRange: true, fadeInRange: true,
+  if (state.current === null) state.current = { pendingRestore: true, initialPinned, snapshot: saved, jumpInRange: true, fadeInRange: true,
     keyTarget: null, keyLast: null, keyFrame: 0, saveFrame: 0, publish: () => {} };
   const live = () => active && viewportRef.current !== null && transcriptScrollVisible(viewportRef.current);
   const save = () => {
@@ -553,11 +554,23 @@ export function useOfficialFeedScroll({ sessionKey, ready = true, enabled = true
       frame = 0;
       const viewport = viewportRef.current, content = contentRef.current;
       if (!viewport || !content || !local.pendingRestore) return;
+      if (local.initialPinned) {
+        follow.scrollToBottom();
+        local.pendingRestore = false;
+        local.publish();
+        save();
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (follow.isPinned()) follow.resnap();
+        });
+        return;
+      }
       const anchor = local.snapshot?.anchor;
       const row = anchor ? [...content.querySelectorAll("[data-transcript-item-id]")].find((node) => node.dataset.transcriptItemId === anchor.itemId) : null;
-      if (row) {
+      const rect = row ? itemBoundingRect(row) : null;
+      if (row && rect && rect.height > 0) {
         follow.setPinned(false);
-        follow.jumpTo(viewport.scrollTop + row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset);
+        follow.jumpTo(viewport.scrollTop + rect.top - viewport.getBoundingClientRect().top - anchor.offset);
       } else if (anchor && !revealed && revealRef.current?.(anchor.itemId) === true) {
         // Restoring a saved anchor starts unpinned (`initialPinned` is the snapshot's following: false), so the list's jump
         // is not pulled back to the tail; the row's offset is applied once it is mounted.
@@ -565,10 +578,11 @@ export function useOfficialFeedScroll({ sessionKey, ready = true, enabled = true
         tries = 0;
         frame = requestAnimationFrame(attempt);
         return;
-      } else if (tries++ < 3) { frame = requestAnimationFrame(attempt); return; }
+      } else if (anchor && tries++ < 3) { frame = requestAnimationFrame(attempt); return; }
       else follow.scrollToBottom();
       local.pendingRestore = false;
       local.publish();
+      save();
     };
     attempt();
     return () => { if (frame) cancelAnimationFrame(frame); };

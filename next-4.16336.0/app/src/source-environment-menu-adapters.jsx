@@ -6,6 +6,7 @@
 // store's toggle, the desktop bridge's local-environment API and its save revision.
 import React, { forwardRef, useSyncExternalStore } from 'react';
 import { SourceMenu } from './source-menu.jsx';
+import { ANTIGRAVITY_CLOUD_STAR_KEY } from '../electron/antigravity-cloud-model.mjs';
 
 const rootDirection = () => (typeof document !== 'undefined' && document.documentElement?.dir === 'rtl' ? 'rtl' : 'ltr');
 
@@ -29,7 +30,7 @@ const starHost = { toggle: null };
 export function bindEnvironmentStars(toggle) { starHost.toggle = toggle ?? null; }
 export function toggleEnvironmentStar(key) {
   if (typeof key !== 'string' || !starHost.toggle) return;
-  starHost.toggle(key === 'local:this-computer' ? key : key.slice(key.indexOf(':') + 1));
+  starHost.toggle(key === 'local:this-computer' || key === ANTIGRAVITY_CLOUD_STAR_KEY ? key : key.slice(key.indexOf(':') + 1));
 }
 
 // shared-0 lh (globalThis["claude.web"]?.LocalSessionEnvironment, c3f9f1667's f and the picker body N8's An; 2.42304.0

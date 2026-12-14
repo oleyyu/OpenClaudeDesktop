@@ -17,6 +17,12 @@ const baseName = (file) => str(file).split("/").filter(Boolean).pop() || str(fil
 const sentFiles = (args) => (Array.isArray(args.files) ? args.files : typeof args.files === "string" ? [args.files] : []).filter((file) => typeof file === "string" && file.trim());
 const clip = (value, max = 80) => { const line = firstLine(value); return line ? (line.length > max ? `${line.slice(0, max - 1)}…` : line) : null; };
 
+// Codex spawnAgent has a prompt but can omit the short delegation label.
+export function agentTaskDescription(item, input = item?.arguments ?? item?.input) {
+  return firstLine(item?.description) || firstLine(input?.description)
+    || clip(item?.prompt) || clip(input?.prompt) || "";
+}
+
 // [busy, done, failed?] plus the row's meta from the call's arguments (and, where the verb depends on it, the item).
 const TITLES = {
   // Claude Code's own tools, served to a core without them (agent-tools/ask.mjs, notify.mjs, files.mjs); the verbs are

@@ -271,7 +271,7 @@ export function bannerFallbackModel(banner, currentModel, models = []) {
  }
  return null;
 }
-const BRIDGE_LIMIT_NAMES = new Set(['MCP & web tools']);
+const BRIDGE_LIMIT_NAMES = new Set(['MCP & web tools', 'Claude and GPT models']);
 export function usagePresentation(data, {todayKey, locale, core} = {}) {
  const limits = data?.limits;
  const {entries, base} = limitEntries(limits);
@@ -279,13 +279,13 @@ export function usagePresentation(data, {todayKey, locale, core} = {}) {
  for (const [id, value] of entries) {
   if (!value || typeof value !== 'object') continue;
   const isBase = id === base?.[0];
-  // A bucket name a bridge sends in English (ZCode's 'MCP & web tools') goes through t(); a backend's shows as sent.
+  // A bucket name a bridge sends in English (ZCode's 'MCP & web tools', Antigravity's 'Claude and GPT models') goes through t(); a backend's shows as sent.
   const name = (BRIDGE_LIMIT_NAMES.has(text(value.limitName)) ? t(text(value.limitName)) : text(value.limitName)) || text(value.normalModelSlug) || id;
   for (const slot of ['primary', 'secondary']) {
    const window = value[slot];
    if (!finite(window?.usedPercent)) continue;
    const used = clamp(window.usedPercent), label = usageWindowLabel(window.windowDurationMins, slot);
-   rows.push({key:`${id}:${slot}`, label:isBase ? label : `${name} · ${label}`, used,
+   rows.push({key:`${id}:${slot}`, label:isBase ? label : `${name} · ${label}`, windowLabel: label, used,
     minutes:window.windowDurationMins, resetsAt:window.resetsAt, variant:usageVariant(used),
     description:isBase ? null : t('Separate usage limit for {name}', {name}), name:isBase ? null : name, parent:null});
   }

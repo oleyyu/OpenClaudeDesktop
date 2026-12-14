@@ -134,6 +134,8 @@ export function SourceModelMenu({
   // OpenCode (main.jsx): the providers first, each one's models in a submenu (model-menu-model.mjs modelProviderGroups);
   // a catalog of one provider keeps the flat menu.
   groupByProvider = false,
+  // Quiet Start (Dec 14 shared-902 wj modeWithModel): optional Permission mode submenu inside the Model menu.
+  permissionSubmenu = null,
 }) {
   const blockedRow = fastUnavailableRow && typeof fastUnavailableRow === "object" ? fastUnavailableRow : null;
   // R$ `zn(t&&b!==void 0,te)`: an open menu with a row reports it once.
@@ -244,6 +246,23 @@ export function SourceModelMenu({
         return <FastRow key={tier.key} tier={tier} label={tierLabel(tier, severalSpeeds)} checked={on} onToggle={toggle} unavailable={unavailable}
           tooltipContent={hasText(tier.description) ? tier.description : undefined} disabled={fastDisabled} busy={fastSaving} />;
       })}
+    </>}
+    {permissionSubmenu && permissionSubmenu.options?.length > 0 && <>
+      <SourceMenu.Separator />
+      <SourceMenu.Submenu>
+        <SourceMenu.SubmenuTrigger className="sm-model-item" label={t("Permission mode")} hint={permissionSubmenu.label}>{t("Permission mode")}</SourceMenu.SubmenuTrigger>
+        <SourceMenu.Popup label={t("Permission mode")} dataCds="ModelSelector" className="sm-model-menu sm-model-submenu">
+          <SourceMenu.Group>
+            {permissionSubmenu.options.map((option) => (
+              <SourceMenu.Item key={option.value} className="sm-model-item" label={option.label} description={option.description}
+                checked={option.value === permissionSubmenu.value} checkedRole="radio"
+                onClick={() => permissionSubmenu.onChange?.(option.value)}>
+                {option.label}
+              </SourceMenu.Item>
+            ))}
+          </SourceMenu.Group>
+        </SourceMenu.Popup>
+      </SourceMenu.Submenu>
     </>}
   </SourceMenu.Popup>;
 }

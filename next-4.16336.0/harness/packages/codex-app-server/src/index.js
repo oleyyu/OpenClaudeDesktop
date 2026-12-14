@@ -203,7 +203,8 @@ export function apply(ctx, config) {
   // Set by initialize: notifications before it would reach a client that has not asked yet.
   let clientReady = false
 
-  const transport = new LineTransport(ctx.codeDesktopIo?.input ?? process.stdin, ctx.codeDesktopIo?.output ?? process.stdout, {
+  const io = ctx.get?.('codeDesktopIo') ?? (Object.hasOwn(ctx, 'codeDesktopIo') ? ctx.codeDesktopIo : undefined)
+  const transport = new LineTransport(io?.input ?? process.stdin, io?.output ?? process.stdout, {
     onRequest: (method, params, id) => handle(method, params, id),
     onNotification: () => {},
     onClose: () => void quiesce(),

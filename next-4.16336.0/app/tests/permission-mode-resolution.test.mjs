@@ -419,3 +419,37 @@ test('cross-surface forSession: navigating from Chat or Cowork into a Code sessi
   assert.equal(count(main, 'bypassMode.forSession(id, known?.cwd || cwd, targetSurface)'), 2, 'openSession and ensureResumed pass targetSurface');
   assert.equal(count(main, 'bypassMode.forSession(target.id, target.cwd, targetSurface)'), 1, 'fork passes targetSurface');
 });
+
+test('reload/language-switch init: forSession reads liveConfig before boot re-render and restoreWindowLayout uses navigateRef', () => {
+  const storage = memoryStorage({ [SESSION_PERMISSION_KEY]: JSON.stringify({ bypassSession: 'bypass' }) });
+  let liveBootConfig = null;
+  let hook;
+  function Probe() {
+    const layers = usePermissionModeLayers({ globalPref: 'auto', settled: false, sessionId: null, surface: 'code', folder: '/r/a', storage });
+    hook = Bypass.useBypassPermission({
+      permission: 'auto',
+      enabled: false,
+      mode: 'code',
+      sessionKey: null,
+      cwd: '/r/a',
+      connectionKey: 'c',
+      liveConfig: () => liveBootConfig ? { enabled: liveBootConfig.allowBypassPermissions === true, globalPref: savedPermission(liveBootConfig) } : null,
+      layers,
+      onChange: () => {},
+    });
+    return null;
+  }
+  renderToString(React.createElement(Probe));
+  // Before boot arrives, Bypass opt-in is unknown (false), so remembered Bypass clamps to Auto.
+  assert.equal(hook.forSession('bypassSession', '/r/a', 'code'), 'auto');
+  // Once init() receives boot (synchronously updating bootRef before React commits the re-render),
+  // even the mount-render closure preserves Bypass for both recorded sessions and global default Bypass.
+  liveBootConfig = { allowBypassPermissions: true, permission: 'bypass' };
+  assert.equal(hook.forSession('bypassSession', '/r/a', 'code'), 'bypass', 'preserves recorded session Bypass before re-render');
+  assert.equal(hook.forSession('unrecordedSession', '/r/a', 'code'), 'bypass', 'preserves global default Bypass before re-render');
+  assert.equal(hook.forSession('bypassSession', '/r/a', 'chat'), 'auto', 'non-Code surface still clamps Bypass to Auto');
+
+  const main = local('src/main.jsx');
+  assert.equal(count(main, 'if (known(layout?.current)) (navigateRef.current ?? navigate)(layout.current);'), 1, 'restoreWindowLayout invokes latest navigate via navigateRef');
+  assert.equal(count(main, 'if (side > 0 && initialSession && b.connected) (navigateRef.current ?? navigate)(initialSession);'), 1, 'split-side init invokes latest navigate via navigateRef');
+});

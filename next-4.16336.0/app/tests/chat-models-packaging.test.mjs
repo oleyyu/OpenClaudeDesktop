@@ -113,11 +113,20 @@ test('no main-process module reaches a file the package script leaves out (the w
   const { files, edges } = mainClosure();
   assert.ok(files.includes('electron/chat-tools-store.mjs') && files.includes('electron/chat-artifact-types.mjs'));
   const left = [];
-  for (const file of files) if (!(await filter(path.join(app, file)))) left.push(file);
+  for (const file of files) {
+    // The workflow child shares the OpenCode labeler. Resources/harness is
+    // copied alongside app.asar by the packaging step after electron-packager.
+    if (file === '../harness/packages/opencode-bridge/src/shell-description.js') {
+      assert.match(pkg.scripts.package, /node scripts\/bundle-harness\.mjs/);
+      assert.match(fs.readFileSync(path.join(app, 'scripts/bundle-harness.mjs'), 'utf8'), /'packages'/);
+      continue;
+    }
+    if (!(await filter(path.join(app, file)))) left.push(file);
+  }
   assert.deepEqual(left.map((file) => `${file} (from ${edges.filter(([, to]) => to === file).map(([from]) => from).join(', ')})`), []);
   // The src/ ones are the package script's whitelist only (other folders, e.g. extensions/, ship whole).
   const outside = [...new Set(files.filter((file) => file.startsWith('src/')))].sort();
-  for (const file of outside) assert.match(file, /^src\/(?:workflow-progress-model|bridge-text-model|deliverable-records|agent-tool-titles|thread-history-model|turn-error-model|claude-signin-model)\.mjs$/, file);
+  for (const file of outside) assert.match(file, /^src\/(?:workflow-progress-model|command-summary|shell-command-model|bridge-text-model|deliverable-records|agent-tool-titles|thread-history-model|turn-error-model|claude-signin-model)\.mjs$/, file);
 });
 
 test('the Chat tools model keeps its src/ path as a re-export of the packaged store', async () => {

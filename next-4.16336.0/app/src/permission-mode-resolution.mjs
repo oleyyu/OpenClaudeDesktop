@@ -314,10 +314,15 @@ export function usePermissionModeLayers({ globalPref = 'auto', settled = true, s
       const now = live.current;
       dispatch({ type: 'pick', openingKey: now.openingKey, folderKey: now.folderKey, value, how, current: now.mode });
     },
-    modeFor(id) {
+    modeFor(id, options = null) {
       const now = live.current;
-      if (!id || id === now.sessionId) return now.mode;
-      return resolveOpeningMode({ sessionId: id, userChoice: now.state.choices[permissionOpeningKey({ sessionId: id })] ?? null, sessionMode: now.state.sessions[id], spawnMode: now.state.spawn[id], globalPref: now.globalPref }).mode;
+      const globalPref = isPermissionMode(options?.globalPref) ? options.globalPref : now.globalPref;
+      if (!id || id === now.sessionId) {
+        if (!isPermissionMode(options?.globalPref) || options.globalPref === now.globalPref) return now.mode;
+        return resolveOpeningMode({ sessionId: now.sessionId, userChoice: now.state.choices[now.openingKey] ?? null, sessionMode: now.sessionId ? now.state.sessions[now.sessionId] : undefined,
+          spawnMode: now.sessionId ? now.state.spawn[now.sessionId] : undefined, folderChoice: !now.sessionId && now.folderKey ? now.state.folders[now.folderKey] : undefined, globalPref }).mode;
+      }
+      return resolveOpeningMode({ sessionId: id, userChoice: now.state.choices[permissionOpeningKey({ sessionId: id })] ?? null, sessionMode: now.state.sessions[id], spawnMode: now.state.spawn[id], globalPref }).mode;
     },
     adoptSession(id) {
       const now = live.current;

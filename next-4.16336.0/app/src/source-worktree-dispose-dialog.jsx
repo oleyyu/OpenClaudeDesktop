@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SourceConfirmationDialog } from "./source-dialog.jsx";
 import { t } from "../electron/i18n/index.mjs";
+import { forkHistoryDeleteMessage } from "./action-error-model.mjs";
 import { createWorktreeDisposeCheck, worktreeChangeList, worktreeConfirmCopy, worktreeConfirmReady, worktreeProbe } from "./worktree-dispose-model.mjs";
 import { WorktreeChecking } from "./generated/files-changes/worktree-checking.mjs";
 import { worktreeConfirmCopyOf } from "./generated/code-current/sidebar-bulk-worktree-copy.mjs";
@@ -50,7 +51,7 @@ export function SourceSessionDeleteDialog({ open, onExited, title, body, confirm
     decided.current = result;
     setPending(true); setError("");
     try { await latest.current.onDelete?.(result); if (mounted.current) latest.current.onClose?.(); }
-    catch (reason) { if (mounted.current) { setError(reasonText(reason)); setPending(false); } }
+    catch (reason) { if (mounted.current) { setError(forkHistoryDeleteMessage(reason) ?? reasonText(reason)); setPending(false); } }
   };
   const machine = useRef(null);
   const checker = () => (machine.current ??= createWorktreeDisposeCheck({

@@ -1,57 +1,119 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SourceDialog, SourceDialogFooter, SourceConfirmationDialog } from './source-dialog.jsx';
 // W14-code r6 R6DC-02: ca690a791's footer / confirm buttons are shared-frame Uu (E41 direct import), not the host replica.
-import { CdsButton as Button } from './cds-core.mjs'; // 4.16336.0 host wiring (frame): cds-core Button (Xu)
+import { CdsButton as Button, CdsIcon, CdsTextLink } from './cds-core.mjs'; // 4.16336.0 host wiring (frame): cds-core Button (Xu), TextLink (Lg)
 import { EnvironmentField as Field, EnvironmentLabel as Label, EnvironmentFieldError as FieldError, EnvironmentTextInput as TextInput } from './generated/code-current/environment-field-controls.mjs';
 import { EnvironmentFooter } from './generated/code-current/environment-form-layout.mjs';
 import { EnvironmentFolderField, EnvironmentFolderList, EnvironmentEmptyFolders, EnvironmentFolderRow, EnvironmentFolderControls, environmentAddFolderSelect } from './generated/code-current/environment-folder-view.mjs';
 import { environmentDraft, environmentDraftDirty, environmentTarget, environmentBranchOrder, environmentDefaultBranch, environmentBranchLabel,
   environmentNotRepositoryNote, withoutFolderSettings, environmentDialogClass, environmentLabelClass, environmentFolderLabelClass,
-  useCenteredEnvironmentHeight } from './generated/code-current/environment-dialog-model.mjs';
+  pinnedPopupHeightProperty, useCenteredEnvironmentHeight } from './generated/code-current/environment-dialog-model.mjs';
 import { availableEnvironmentName, sameEnvironmentName } from '../electron/generated/environment-presets.mjs';
 import { environmentBasename } from '../electron/generated/environment-basename.mjs';
 import { environmentParent } from '../electron/generated/environment-parent.mjs';
+import {
+  ANTIGRAVITY_CLOUD_DEFAULT_LABEL,
+  ANTIGRAVITY_CLOUD_WORKER_PREFIX,
+  encodeAntigravityCloudWorkerId,
+  normalizeCloudBranch,
+  normalizeGitHubRepoKey,
+  parseAntigravityCloudWorker,
+} from '../electron/antigravity-cloud-model.mjs';
 import { environmentFolderRoot, environmentGitInfo } from './saved-environment-model.mjs';
 import { StartMessage, useStartIntl } from './source-code-start-adapters.jsx';
 import { EnvironmentSelect } from './source-environment-folder-adapters.jsx';
 import { t } from '../electron/i18n/index.mjs';
-// E41: the dialog is reached from the menu graph (source-environment-folder-adapters), so CDS comes from the view-tabs file.
-import { CdsTextLink } from './cds-core.mjs'; // 4.16336.0 host wiring (frame): cds-core TextLink (Lg)
 import './source-saved-environment-dialog.css';
 
+const DEFAULT_CLOUD_WORKER = `environment:${ANTIGRAVITY_CLOUD_WORKER_PREFIX}`;
+
+function cloudProjectFromWorker(cloudWorker) {
+  if (typeof cloudWorker !== 'string' || !cloudWorker.startsWith('environment:')) return '';
+  return parseAntigravityCloudWorker({ type: 'environment', id: cloudWorker.slice('environment:'.length) }).project;
+}
+
 // ca690a791 fn, local kind (2.42304.0), with folderCheckouts off (the host saves no per-folder checkouts) and saveScoped
-// off. The draft/target/dirty/branch models, the height hold Ot and the folder views (cd8823d73 U/he) are the original
-// bindings; the native directory picker, persistence, the git info (workspace-info) and the menu/dialog primitives are
-// host boundaries. The Folders field's "+ Add" is the official Select props (cd8823d73 ge) over the host Select adapter:
-// the recent folders not yet listed (fn Er: basename labels, the parent folder as description when basenames collide),
-// "No recent folders" / "No other recent folders" (Ln) when there are none, and the "Choose…" footer action opening the
-// native picker; with no folder the field shows I's empty box `t(ft, { children: Z })`, Z "Choose the folder the session
-// starts in." (fe35lQuqJN).
-export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, initialSettings = {}, environments = [], recentFolders = [], call, onSave, onDelete, onDeleteAsk, onClose, onVariables }) {
-  const [opening] = useState(() => environmentDraft(editing?.target ?? initialTarget, ['local'], editing?.settings ?? initialSettings, editing?.name));
+// off. When cloudEnabled is true (Antigravity core) or when editing a saved cloud environment, the dialog also supports
+// creating and editing Antigravity Remote Agents cloud environments (target.kind === 'cloud').
+export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, initialSettings = {}, environments = [], recentFolders = [], recentRepos = [], cloudEnabled = false, call, onSave, onDelete, onDeleteAsk, onClose, onVariables }) {
+  const supportsCloud = cloudEnabled || editing?.target?.kind === 'cloud' || initialTarget?.kind === 'cloud';
+  const [opening] = useState(() => {
+    const kinds = supportsCloud ? ['local', 'cloud'] : ['local'];
+    const base = environmentDraft(editing?.target ?? initialTarget, kinds, editing?.settings ?? initialSettings, editing?.name);
+    if (base.kind === 'cloud' && !base.cloudWorker) {
+      return { ...base, cloudWorker: DEFAULT_CLOUD_WORKER };
+    }
+    return base;
+  });
   const [draft, setDraft] = useState(opening), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null), [repository, setRepository] = useState(null);
   const [popup, setPopup] = useState(null);
+  const [kindRecenter, setKindRecenter] = useState(false);
+  const [repoInput, setRepoInput] = useState('');
+  const [repoBranchInput, setRepoBranchInput] = useState('');
+  const [repoError, setRepoError] = useState('');
   // Ot's view is `${kind} ${page}`; the host has the main page only (environment variables open their own dialog).
-  useCenteredEnvironmentHeight({ popup, open: true, view: `${draft.kind} main` });
+  // When switching between Local and Cloud kinds, briefly toggle `open` so useCenteredEnvironmentHeight drops the
+  // shorter kind's pinned height and re-centers cleanly instead of shifting downward off-center.
+  useCenteredEnvironmentHeight({ popup, open: !kindRecenter, view: `${draft.kind} main` });
+  useLayoutEffect(() => {
+    if (!kindRecenter) return;
+    if (popup) {
+      popup.style.removeProperty('height');
+      popup.style.removeProperty('margin-top');
+      popup.style.removeProperty(pinnedPopupHeightProperty);
+    }
+    setKindRecenter(false);
+  }, [kindRecenter, popup]);
   const nameRef = useRef(null), intl = useStartIntl(), descriptionId = useId();
+  const isCloud = draft.kind === 'cloud';
+  const remoteProject = isCloud ? cloudProjectFromWorker(draft.cloudWorker) : '';
   const change = next => { setDraft(previous => ({ ...previous, ...next })); setError(''); };
   const changeSettings = next => { setDraft(previous => ({ ...previous, settings: { ...previous.settings, ...next } })); setError(''); };
+  const switchKind = nextKind => {
+    if (editing || nextKind === draft.kind || !supportsCloud) return;
+    setError('');
+    setRepoError('');
+    setKindRecenter(true);
+    setDraft(previous => ({
+      ...previous,
+      kind: nextKind,
+      cloudWorker: nextKind === 'cloud' ? (previous.cloudWorker || DEFAULT_CLOUD_WORKER) : previous.cloudWorker,
+    }));
+  };
+  const setRemoteProject = value => {
+    const encoded = encodeAntigravityCloudWorkerId(value);
+    if (!encoded) {
+      setError(t('Remote project name cannot contain line breaks or exceed 200 characters.'));
+      return;
+    }
+    change({ cloudWorker: `environment:${encoded}` });
+  };
   const target = environmentTarget(draft, false, false);
   const takenNames = environments.filter(row => row.id !== editing?.id).map(row => row.name);
-  const name = draft.nameDirty ? draft.name : availableEnvironmentName(environmentBasename(draft.folder ?? ''), target ?? { kind: 'local', cwd: '' }, takenNames);
+  const cloudBaseName = useMemo(() => {
+    if (remoteProject) return remoteProject;
+    const firstRepo = draft.repos[0]?.key;
+    if (firstRepo) return firstRepo.split('/').pop() || firstRepo;
+    return t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL);
+  }, [remoteProject, draft.repos]);
+  const name = draft.nameDirty
+    ? draft.name
+    : isCloud
+      ? availableEnvironmentName(cloudBaseName, target ?? { kind: 'cloud', worker: { type: 'environment', id: ANTIGRAVITY_CLOUD_WORKER_PREFIX }, repos: [] }, takenNames)
+      : availableEnvironmentName(environmentBasename(draft.folder ?? ''), target ?? { kind: 'local', cwd: '' }, takenNames);
   const duplicate = takenNames.some(other => sameEnvironmentName(other, name));
   const valid = !!target && !!name.trim() && !duplicate;
-  const dirty = environmentDraftDirty(opening, draft);
-  const repo = repository?.cwd === draft.folder ? repository : null;
+  const dirty = environmentDraftDirty(opening, draft) || (opening.kind !== draft.kind);
+  const repo = !isCloud && repository?.cwd === draft.folder ? repository : null;
   const gitInfo = environmentGitInfo(repo);
   const branches = useMemo(() => environmentBranchOrder(repo?.branches ?? [], draft.settings.branch), [repo, draft.settings.branch]);
   // fn li / di / fi / pi for a local folder (no variant, no WSL): the worktree choice, the "Not a Git repository" note
   // when the folder is known to be outside a repository, the inline branch picker and the Worktree checkbox.
   const worktree = draft.settings.worktree ?? false;
-  const note = environmentFolderRoot(repo, draft.folder) === null && draft.settings.worktree !== true && !draft.settings.branch
+  const note = !isCloud && environmentFolderRoot(repo, draft.folder) === null && draft.settings.worktree !== true && !draft.settings.branch
     ? environmentNotRepositoryNote(intl) : undefined;
-  const branch = note === undefined && branches.length > 0 ? {
+  const branch = !isCloud && note === undefined && branches.length > 0 ? {
     value: draft.settings.branch ?? '',
     ...environmentBranchLabel(intl, { worktree, defaultBranch: environmentDefaultBranch(gitInfo, repo?.branches ?? [], 'local'), headBranch: gitInfo?.branch }),
     branches, typed: false,
@@ -60,18 +122,19 @@ export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, in
     emptyMessage: intl.formatMessage({ defaultMessage: 'No matching branches', id: 'ueb6I/aqiQ' }),
     onChange: value => changeSettings({ branch: value || undefined }),
   } : undefined;
-  const worktreeBox = note !== undefined ? undefined : { checked: worktree, onChange: checked => changeSettings({ worktree: checked }) };
+  const worktreeBox = !isCloud && note === undefined ? { checked: worktree, onChange: checked => changeSettings({ worktree: checked }) } : undefined;
   useEffect(() => {
+    if (isCloud) return undefined;
     let live = true;
     setRepository(null);
     if (draft.folder) call('workspace-info', { cwd: draft.folder }).then(info => { if (live) setRepository({ ...info, cwd: draft.folder }); }, reason => { if (live) setError(reason.message); });
     return () => { live = false; };
-  }, [draft.folder, call]);
+  }, [draft.folder, call, isCloud]);
   const requestClose = () => { if (!busy) dirty ? setConfirm('discard') : onClose(); };
   const save = async () => {
     if (!valid || busy) return;
     setBusy(true); setError('');
-    try { await onSave({ name: name.trim(), target, settings: draft.settings }); onClose(); }
+    try { await onSave({ name: name.trim(), target, settings: isCloud ? {} : draft.settings }); onClose(); }
     catch (reason) { setError(reason.message); setConfirm(null); }
     finally { setBusy(false); }
   };
@@ -114,6 +177,47 @@ export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, in
       change({ additionalFolders: draft.additionalFolders.filter((_, i) => i !== index - 1), folderSettings: withoutFolderSettings(draft.folderSettings, folder) });
     }
   };
+  const addCloudRepo = (rawKey, rawBranch = '') => {
+    const key = normalizeGitHubRepoKey(rawKey);
+    if (!key) {
+      setRepoError(t('Enter a GitHub repository like owner/repo or a github.com URL.'));
+      return false;
+    }
+    if (draft.repos.some(entry => entry.key.toLowerCase() === key.toLowerCase())) {
+      setRepoError(t('This repository is already added.'));
+      return false;
+    }
+    const cleanBranch = normalizeCloudBranch(rawBranch);
+    setRepoError('');
+    change({ repos: [...draft.repos, { key, branch: cleanBranch }] });
+    return true;
+  };
+  const handleAddCloudRepo = () => {
+    if (addCloudRepo(repoInput, repoBranchInput)) {
+      setRepoInput('');
+      setRepoBranchInput('');
+    }
+  };
+  const removeCloudRepo = key => {
+    setRepoError('');
+    change({ repos: draft.repos.filter(entry => entry.key !== key) });
+  };
+  const suggestedRepos = useMemo(() => {
+    if (!isCloud || !Array.isArray(recentRepos) || !recentRepos.length) return [];
+    const existing = new Set(draft.repos.map(entry => entry.key.toLowerCase()));
+    const seen = new Set();
+    const out = [];
+    for (const entry of recentRepos) {
+      const key = normalizeGitHubRepoKey(typeof entry === 'string' ? entry : entry?.key);
+      if (!key) continue;
+      const lower = key.toLowerCase();
+      if (existing.has(lower) || seen.has(lower)) continue;
+      seen.add(lower);
+      out.push({ key, branch: typeof entry === 'object' ? normalizeCloudBranch(entry?.branch) : '' });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [isCloud, recentRepos, draft.repos]);
   const folderName = path => environmentBasename(path) || path;
   // fn Er: the recent folders not already listed; a basename shared by two recent folders gets its parent folder as the
   // row's description (shared-18 An). The host rows carry no displayName.
@@ -136,30 +240,97 @@ export function SourceSavedEnvironmentDialog({ editing = null, initialTarget, in
       <form className="contents" onSubmit={event => { event.preventDefault(); void save(); }}>
         <div className="flex flex-1 flex-col pt-md in-data-cds-fizzy:pt-0 min-h-0">
           <div className="flex flex-1 flex-col gap-md min-h-0">
+            {supportsCloud && !editing && (
+              <div className="sed-kind-tabs" role="group" aria-label={t('Environment type')}>
+                <button type="button" className="sed-kind-tab" data-testid="env-dialog-kind-local" aria-pressed={!isCloud} disabled={busy} onClick={() => switchKind('local')}>
+                  <CdsIcon name="Laptop" size="sm" />
+                  <span>{t('Local')}</span>
+                </button>
+                <button type="button" className="sed-kind-tab" data-testid="env-dialog-kind-cloud" aria-pressed={isCloud} disabled={busy} onClick={() => switchKind('cloud')}>
+                  <CdsIcon name="Cloud" size="sm" />
+                  <span>{t('Cloud')}</span>
+                </button>
+              </div>
+            )}
             <Field className="gap-sm" invalid={duplicate || undefined} disabled={busy}>
               <div className={environmentLabelClass}><Label>{t('Name')}</Label>{duplicate && <FieldError match role="alert" className="ms-auto">{t('Another environment has this name.')}</FieldError>}</div>
-              <TextInput ref={nameRef} size="lg" value={name} placeholder={t('My app')} onChange={event => change({ name: event.target.value, nameDirty: true })}
+              <TextInput ref={nameRef} size="lg" value={name} placeholder={t(isCloud ? 'My cloud project' : 'My app')} onChange={event => change({ name: event.target.value, nameDirty: true })}
                 onFocus={editing ? event => event.currentTarget.select() : undefined} autoComplete="off" data-1p-ignore="true" data-lpignore="true" />
             </Field>
             <div className="flex flex-1 flex-col min-h-0" data-testid="environment-kind-fields" tabIndex={-1}>
               <div className="-mx-pad-xl flex min-h-[6rem] flex-1 flex-col overflow-y-auto overflow-x-hidden scroll-fade-y px-xl pt-3 supports-[min-height:calc-size(auto,size)]:min-h-[calc-size(min-content,min(size,6rem))] -mt-3 mb-0 gap-md pb-lg">
-                <EnvironmentFolderField label={t('Folders')} labelClassName={environmentFolderLabelClass}
-                  add={<EnvironmentSelect {...environmentAddFolderSelect} aria-label={intl.formatMessage({ defaultMessage: 'Add', id: '2/2yg+qAwp' })} items={addItems}
-                    onChange={path => { if (path !== null) void addFolder(path); }} emptyMessage={addEmptyMessage}
-                    footer={({ close }) => <EnvironmentSelect.FooterAction icon="Folder" aria-label={intl.formatMessage({ defaultMessage: 'Choose a folder', id: 'YjjTU9NztP' })}
-                      onClick={() => { close(); void addFolder(); }}><StartMessage defaultMessage="Choose…" id="8tJfYE1sr+" /></EnvironmentSelect.FooterAction>} />}>
-                  {draft.folder ? <EnvironmentFolderList>
-                    <EnvironmentFolderRow icon="Folder" name={environmentBasename(draft.folder)} title={draft.folder}
-                      end={<EnvironmentFolderControls label={environmentBasename(draft.folder)} note={note} branch={branch} worktree={worktreeBox} onRemove={() => removeFolder(0)} />} />
-                    {draft.additionalFolders.map((folder, index) => <EnvironmentFolderRow key={folder} icon="Folder" name={folderName(folder)} title={folder}
-                      end={<EnvironmentFolderControls label={folderName(folder)} onRemove={() => removeFolder(index + 1)} />} />)}
-                  </EnvironmentFolderList> : <EnvironmentEmptyFolders>{intl.formatMessage({ defaultMessage: 'Choose the folder the session starts in.', id: 'fe35lQuqJN' })}</EnvironmentEmptyFolders>}
-                </EnvironmentFolderField>
-                {/* ca690a791 Sn (localVariablesElsewhere: the host keeps its variables global): one rich-text p whose <link> is
-                    the CDS TextLink, in `empty:hidden`. */}
-                <div className="empty:hidden"><p className="pt-xs text-footnote text-muted-as-secondary" id={descriptionId}>{intl.formatMessage({
-                  defaultMessage: 'Environment variables apply to every local session. <link>Edit</link>', id: '/j5fP/x1iw' },
-                  { link: chunks => <CdsTextLink onClick={onVariables}>{chunks}</CdsTextLink> })}</p></div>
+                {isCloud ? <>
+                  <Field className="gap-sm" disabled={busy}>
+                    <div className={environmentLabelClass}><Label>{t('Remote project')}</Label></div>
+                    <TextInput size="lg" value={remoteProject} placeholder={t('Default remote project (auto)')} data-testid="env-dialog-cloud-project"
+                      onChange={event => setRemoteProject(event.target.value)} autoComplete="off" data-1p-ignore="true" data-lpignore="true" />
+                  </Field>
+                  <EnvironmentFolderField label={t('GitHub repositories')} labelClassName={environmentFolderLabelClass}>
+                    <div className="flex flex-col gap-sm">
+                      <div className="sed-cloud-repo-form">
+                        <TextInput size="md" value={repoInput} placeholder="owner/repo" aria-label={t('GitHub repository')} data-testid="env-dialog-cloud-repo"
+                          onChange={event => { setRepoInput(event.target.value); if (repoError) setRepoError(''); }}
+                          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); handleAddCloudRepo(); } }}
+                          autoComplete="off" data-1p-ignore="true" data-lpignore="true" />
+                        <div className="sed-cloud-repo-branch">
+                          <TextInput size="md" value={repoBranchInput} placeholder={t('Branch')} aria-label={t('Branch (optional)')} data-testid="env-dialog-cloud-branch"
+                            onChange={event => setRepoBranchInput(event.target.value)}
+                            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); handleAddCloudRepo(); } }}
+                            autoComplete="off" data-1p-ignore="true" data-lpignore="true" />
+                        </div>
+                        <Button variant="secondary" size="md" type="button" disabled={busy || !repoInput.trim()} onClick={handleAddCloudRepo} data-testid="env-dialog-cloud-repo-add">{t('Add')}</Button>
+                      </div>
+                      {repoError && <div className="text-footnote text-danger" role="alert">{repoError}</div>}
+                      {suggestedRepos.length > 0 && (
+                        <div className="sed-cloud-suggestions">
+                          {suggestedRepos.map(item => (
+                            <button key={item.key} type="button" className="sed-cloud-suggestion" disabled={busy}
+                              onClick={() => addCloudRepo(item.key, item.branch)}>
+                              <CdsIcon name="Add" size="xs" />
+                              <span>{item.key}{item.branch ? `@${item.branch}` : ''}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {draft.repos.length > 0 ? (
+                        <EnvironmentFolderList>
+                          {draft.repos.map(entry => (
+                            <EnvironmentFolderRow key={entry.key} icon="Github" name={entry.key} title={entry.branch ? `${entry.key}@${entry.branch}` : entry.key}
+                              end={<div className="flex min-h-7 items-center gap-xs">
+                                {entry.branch && <span className="sed-cloud-repo-branch-tag">{entry.branch}</span>}
+                                <Button variant="ghost" iconOnly icon="X" size="xs" aria-label={t('Remove {item}', { item: entry.key })} onClick={() => removeCloudRepo(entry.key)} />
+                              </div>} />
+                          ))}
+                        </EnvironmentFolderList>
+                      ) : (
+                        <EnvironmentEmptyFolders>{t('Optional. Attach repositories to keep track of them, or bind them inside the cloud session with /projects.')}</EnvironmentEmptyFolders>
+                      )}
+                    </div>
+                  </EnvironmentFolderField>
+                  <div className="empty:hidden"><p className="pt-xs text-footnote text-muted-as-secondary" id={descriptionId}>
+                    {t('Runs agy --remote-agent on Google’s cloud using your signed-in personal Google account (AI Pro / Ultra). Use /projects inside the session to connect GitHub or Drive resources.').split(/(agy --remote-agent)/g).map((part, i) => (
+                      part === 'agy --remote-agent' ? <span key={i} className="whitespace-nowrap">{part}</span> : part
+                    ))}
+                  </p></div>
+                </> : <>
+                  <EnvironmentFolderField label={t('Folders')} labelClassName={environmentFolderLabelClass}
+                    add={<EnvironmentSelect {...environmentAddFolderSelect} aria-label={intl.formatMessage({ defaultMessage: 'Add', id: '2/2yg+qAwp' })} items={addItems}
+                      onChange={path => { if (path !== null) void addFolder(path); }} emptyMessage={addEmptyMessage}
+                      footer={({ close }) => <EnvironmentSelect.FooterAction icon="Folder" aria-label={intl.formatMessage({ defaultMessage: 'Choose a folder', id: 'YjjTU9NztP' })}
+                        onClick={() => { close(); void addFolder(); }}><StartMessage defaultMessage="Choose…" id="8tJfYE1sr+" /></EnvironmentSelect.FooterAction>} />}>
+                    {draft.folder ? <EnvironmentFolderList>
+                      <EnvironmentFolderRow icon="Folder" name={environmentBasename(draft.folder)} title={draft.folder}
+                        end={<EnvironmentFolderControls label={environmentBasename(draft.folder)} note={note} branch={branch} worktree={worktreeBox} onRemove={() => removeFolder(0)} />} />
+                      {draft.additionalFolders.map((folder, index) => <EnvironmentFolderRow key={folder} icon="Folder" name={folderName(folder)} title={folder}
+                        end={<EnvironmentFolderControls label={folderName(folder)} onRemove={() => removeFolder(index + 1)} />} />)}
+                    </EnvironmentFolderList> : <EnvironmentEmptyFolders>{intl.formatMessage({ defaultMessage: 'Choose the folder the session starts in.', id: 'fe35lQuqJN' })}</EnvironmentEmptyFolders>}
+                  </EnvironmentFolderField>
+                  {/* ca690a791 Sn (localVariablesElsewhere: the host keeps its variables global): one rich-text p whose <link> is
+                      the CDS TextLink, in `empty:hidden`. */}
+                  <div className="empty:hidden"><p className="pt-xs text-footnote text-muted-as-secondary" id={descriptionId}>{intl.formatMessage({
+                    defaultMessage: 'Environment variables apply to every local session. <link>Edit</link>', id: '/j5fP/x1iw' },
+                    { link: chunks => <CdsTextLink onClick={onVariables}>{chunks}</CdsTextLink> })}</p></div>
+                </>}
                 {error && <div className="text-footnote text-danger" role="alert">{error}</div>}
               </div>
               <EnvironmentFooter align={editing ? 'between' : 'end'}>

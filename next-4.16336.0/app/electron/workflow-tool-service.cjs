@@ -149,7 +149,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const previous = turns.get(params.threadId);
     // The user's own words (hidden reminders and workflow notifications aren't): what a workflow the model starts in
     // this turn relays to its agents. Claude relays only a request of at most 4000 characters.
-    await recordUserRequest(params.threadId, typedOf(input).typed);
+    const typed = typedOf(input).typed;
+    await recordUserRequest(params.threadId, typed);
     // active from now: a notification never starts beside a turn that is about to start (turnFailed undoes it).
     turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true, core: activeCore() ?? previous?.core ?? null });
     await orphanNotices(params);
@@ -163,13 +164,15 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     }
     const resolved = settings();
     if (!resolved.enabled) return params;
-    const { turnReminders, reminderItem } = await load("workflow-reminders.mjs");
+    const { turnReminders, reminderItem, mentionsDynamicWorkflow } = await load("workflow-reminders.mjs");
     let tool = null;
     try { tool = workflowTool(); } catch { tool = null; }
     // With the user's own system prompt (Settings › Instructions) no default text of ours goes along: the size
-    // guideline reminder is left out; what the user turned on (the keyword, ultracode) still gets its reminder.
+    // guideline and standalone mention reminders are left out; what the user turned on (the keyword, ultracode) still gets its reminder.
+    const isCustomPrompt = customPrompt();
     const result = turnReminders({ enabled: true, keyword: turn.keyword === true, keywordTrigger: resolved.keywordTrigger, ultracode: turn.ultracode === true,
-      state: reminderState(params.threadId), size: customPrompt() ? undefined : resolved.sizeGuideline, sizeIsDefault: resolved.sizeSource ? resolved.sizeSource === "default" : getConfig()?.workflowSizeGuideline === undefined, tool });
+      workflowMention: !isCustomPrompt && mentionsDynamicWorkflow(typed),
+      state: reminderState(params.threadId), size: isCustomPrompt ? undefined : resolved.sizeGuideline, sizeIsDefault: resolved.sizeSource ? resolved.sizeSource === "default" : getConfig()?.workflowSizeGuideline === undefined, tool });
     keepReminderState(params.threadId, result.state);
     if (result.reminders.length && Array.isArray(params.input)) params.input = [...params.input, reminderItem(result.reminders)];
     return params;
@@ -201,7 +204,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const { reminderTexts, reminderItem } = await load("workflow-reminders.mjs");
     let tool = null;
     try { tool = workflowTool(); } catch { tool = null; }
-    return [...input, reminderItem([reminderTexts(tool).keyword])];
+    const texts = reminderTexts(tool);
+    return [...input, reminderItem([texts.keyword, ...(texts.verify ? [texts.verify] : [])])];
   }
 
   /**

@@ -110,7 +110,7 @@ test('Codex lists OpenClaude Desktop\'s Workflow tool; a model call launches a r
   }
   assert.equal(status?.runtimeStatus, 'connected', JSON.stringify(status) ?? 'The code_desktop MCP server was not listed');
   assert.ok(status.tools.Workflow, 'Workflow is listed');
-  assert.match(status.tools.Workflow.description ?? '', /ONLY when the user has explicitly opted into multi-agent orchestration/);
+  assert.match(status.tools.Workflow.description ?? '', /ONLY call this tool when the user has explicitly opted into multi-agent orchestration/);
 
   const items = [];
   client.on('event', (event) => { if (event.method === 'item/completed' && event.params?.item?.type === 'mcpToolCall') items.push(event.params.item); });

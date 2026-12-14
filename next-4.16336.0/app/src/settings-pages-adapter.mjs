@@ -405,6 +405,9 @@ export const hostMcpBridge = Object.freeze({
 // that version. The settings window is always the OpenClaude desktop app (the same answer as source-cowork-settings-adapters.jsx
 // and source-sidebar-sections-adapters.jsx useIsDesktopApp), so F renders the page instead of shared-25 kh's not-found.
 export function useIsDesktopApp() { return true; }
+// shared-0 wI (via shared-92 ue): desktop app check used by shared-92 ob (default chat font → interface / --cds-font-sans)
+// and Sb (default interface font → "system"), matching official Claude Desktop.
+export function isDesktopApp() { return true; }
 // shared-62 rP (useErrors): the host value's errors (src/settings-pages-host.jsx hands over the routines-shared host errors,
 // source-routines-shared-adapters.jsx useErrors: host toasts).
 export function useErrors() {

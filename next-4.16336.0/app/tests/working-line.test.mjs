@@ -457,7 +457,7 @@ test('mark held by a tool row: W6 quiet / markHeld, the line steps back in the s
   // was: assert.match(css, /\[data-transcript-row\]:has\(> \[data-reply-scope\]:only-child > \[data-cds="AssistantMessage"\]:only-child > :only-child > \[data-turn-mark-home\]:only-child:empty\) \{ margin-top: 0; \}/);
   assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),'));
   assert.ok(css.includes('.source-transcript-content [data-transcript-row]:has(> [data-reply-scope] > [data-cds="AssistantMessage"] > :first-child > [data-turn-mark-home]:only-child:empty),'));
-  assert.ok(css.includes('[data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0; }'));
+  assert.ok(css.includes('[data-transcript-row]:has(> [data-turn-key] > * > [data-turn-mark-left-empty]) { margin-top: 0 !important; }'));
 });
 
 // W14-code r8 css8-side-chat-status-handrow: cccc2cf0a _F draws Go = c96d752d0 V (U6), the same generated working line;

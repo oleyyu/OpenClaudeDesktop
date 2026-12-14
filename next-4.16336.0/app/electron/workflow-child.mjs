@@ -1,5 +1,6 @@
 // A dedicated Node process owns the vendor runtime and its Codex connection.
 import fs from 'node:fs/promises';
+import {commandDescription} from '../src/command-summary.mjs';
 import {runHarnessWorkflow} from './workflow-harness.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -73,7 +74,7 @@ process.once('message',async options=>{
    ...(sharedBudget?{sharedBudget}:{}),
    // structuredOutput false (a core without outputSchema / dynamic tools): schema agents ask for JSON (runner jsonAgent.js).
    defaults:{cwd:options.cwd,sandbox,effort:options.effort,clientOptions,...(options.structuredOutput===false||options.structuredOutput==='outputSchema'?{structuredOutput:options.structuredOutput}:{}),...(typeof options.runId==='string'?{runId:options.runId}:{})},
-   runAgent:Object.assign((prompt,opts)=>codexAgent(prompt,controlled(opts)),{preflight:opts=>codexAgent.preflight(controlled(opts))}),
+   runAgent:Object.assign((prompt,opts)=>codexAgent(prompt,{...controlled(opts),commandDescription}),{preflight:opts=>codexAgent.preflight(controlled(opts))}),
    startSession:opts=>startCodexSession(controlled(opts)),
    onPhase:(title,phase)=>send({type:'phase',title,...phase}),onEvent:send,
    onProgress:(label,text,id)=>send({type:'progress',id,label}),

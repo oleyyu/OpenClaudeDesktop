@@ -81,13 +81,19 @@ test('official Appearance (Hn) renders Theme, Interface font, Chat font and Moti
   assert.doesNotMatch(html, /Transcript text size|Transcript width|Ant only/);
 });
 
-test('host values drive the official controls (theme mode, motion, interface font)', () => {
+test('host values drive the official controls (theme mode, motion, interface font)', async () => {
   const dark = appearance(host({ theme: 'dark', resolvedTheme: 'dark' }));
   const system = appearance(host());
   assert.notEqual(dark, system);
   assert.notEqual(appearance(host({ motion: 'reduce' })), system);
   assert.notEqual(appearance(host({ interfaceFont: 'dyslexic' })), system);
   assert.match(appearance(host({ interfaceFont: 'dyslexic' })), /OpenDyslexic/);
+  // Desktop default font parity: isDesktopApp cut makes default interface font resolve to "system" and default chat font to "sans" (--cds-font-sans).
+  const shared92 = await import('../src/generated/settings-pages-v4/shared-92.mjs');
+  assert.equal(adapter.isDesktopApp(), true);
+  assert.equal(shared92.Sb(), 'system');
+  assert.equal(shared92.sb('default'), shared92.ob('default') ? 'sans' : 'serif');
+  assert.equal(shared92.ob('default'), shared92.Db());
 });
 
 test('adapter contract: provider required, host value complete, writes go to host save with host names', async () => {

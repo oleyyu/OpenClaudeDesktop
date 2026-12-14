@@ -21,11 +21,20 @@ const loadPlayer = () => playerPromise ??= import("../public/reference/lottie-pl
 // Without className / replayOnClick (the composer's legacy slot, source-composer.jsx showPet) it renders the 3.6556.2 draft
 // page placement: a relative, zero-height, pointer-less slot (.sc-pet-slot, z-index 2) around the same replay button with the
 // ClawdLaptop className m_e (identical to 3.6556.2 jfe).
-export function SourcePet({ replayToken, listeningLoop = false, className, replayOnClick, animationUrl }) {
+export function SourcePet({ replayToken, listeningLoop = false, className, replayOnClick, animationUrl, quiet = false }) {
+  if (quiet) {
+    return (
+      <div data-quiet-clawd="" className="contents">
+        <div data-testid="start-card-clawd" data-page-clawd="resident" className="pointer-events-none relative h-0 mx-4 -mb-2" style={{ zIndex: 2 }}>
+          <ClawdLaptop replayToken={replayToken} listeningLoop={listeningLoop} className={clawdClassName} replayOnClick animationUrl={animationUrl} movable />
+        </div>
+      </div>
+    );
+  }
   if (className === undefined && replayOnClick === undefined) {
     return (
       <div className="sc-pet-slot" aria-hidden="true" style={{ zIndex: 2 }}>
-        <ClawdLaptop replayToken={replayToken} listeningLoop={listeningLoop} className={clawdClassName} replayOnClick animationUrl={animationUrl} />
+        <ClawdLaptop replayToken={replayToken} listeningLoop={listeningLoop} className={clawdClassName} replayOnClick animationUrl={animationUrl} movable />
       </div>
     );
   }

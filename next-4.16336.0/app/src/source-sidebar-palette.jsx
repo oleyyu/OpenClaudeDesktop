@@ -136,8 +136,10 @@ export function SourceSidebarPalette({
     return () => clearTimeout(timer);
   }, [open, deepSearch, term, contentMatches]);
 
-  const marks = (session) => hasPendingApproval(state, session.id) ? "awaiting"
-    : sessionState(session, state) === "working" ? "running" : metadata[session.id]?.unread ? "ready" : undefined;
+  const marks = (session) => session.isCloud
+    ? (session.cloudPendingPrompt ? "awaiting" : session.cloudResponding ? "running" : undefined)
+    : hasPendingApproval(state, session.id) ? "awaiting"
+      : sessionState(session, state) === "working" ? "running" : metadata[session.id]?.unread ? "ready" : undefined;
   const sessionItem = (session) => ({ kind: "session", id: `session:${session.id}`, session, run: () => onOpenSession?.(session.id) });
   const projectItem = (project) => ({ kind: "project", id: `project:${project.cwd}`, project, run: () => onProject?.(project.cwd) });
   const actionItem = (action) => ({ kind: "action", id: `action:${action.id}`, action, run: action.run });
@@ -215,7 +217,7 @@ export function SourceSidebarPalette({
       const { session } = item, dot = marks(session), archived = sessionArchived(session);
       const time = paletteRelativeTime(sessionUpdatedAt(session), now);
       return <button key={item.id} {...common}>
-        <span className="spal-row-main"><Glyph name={paletteSessionGlyph(metadata[session.id])} dot={dot} />
+        <span className="spal-row-main">{session.isCloud ? <Glyph name="Cloud" dot={dot} /> : <Glyph name={paletteSessionGlyph(metadata[session.id])} dot={dot} />}
           <span className="spal-row-text"><Highlighted text={sessionName(session)} query={query} /></span>
           {archived && <span className="sr-only"> {t("Archived")}</span>}
           {dot && <span className="sr-only"> {t(DOT_LABELS[dot])}</span>}

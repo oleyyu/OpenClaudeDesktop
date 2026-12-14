@@ -35,6 +35,12 @@
 .source-empty-state p {
   margin: 0;
 }
+.source-empty-pictogram {
+  width: 4.5rem;
+  height: 4.5rem;
+  flex-shrink: 0;
+  color: var(--cds-text-primary);
+}
 /* shared-8 k_ bubble Skeleton "box-content h-[1lh] … py-md text-heading": the
    source bar is content-box, 1lh + 2 x --cds-pad-md tall. The loaded .box-content
    utility sits in @layer utilities (c6a992d55-C0zTICcS.css), so the unlayered

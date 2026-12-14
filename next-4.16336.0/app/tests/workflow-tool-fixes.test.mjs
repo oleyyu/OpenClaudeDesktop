@@ -146,10 +146,10 @@ test('a stopped turn closes the Workflow approval and starts nothing', async () 
   } finally { await h.cleanup(); }
 });
 
-test('ultracode reminders name the engine\'s own workflow tool; OpenClaude Desktop\'s point at the Workflow tool description', async () => {
+test('ultracode reminders name the engine\'s own workflow tool; OpenClaude Desktop\'s point at the inline workflow authoring reference', async () => {
   const own = reminders.reminderTexts(null);
-  assert.match(own.full, /Ultracode\*\* section and quality patterns in the Workflow tool description/);
-  assert.doesNotMatch(Object.values(own).join('\n'), /authoring reference/);
+  assert.match(own.full, /Ultracode\*\* section and quality patterns in the workflow authoring reference/);
+  assert.match(own.sparse, /workflow authoring reference/);
   const zcode = reminders.reminderTexts({ engine: 'native', name: 'CreateWorkflow', skill: 'dynamic-workflows' });
   assert.match(zcode.keyword, /load the dynamic-workflows skill and use the CreateWorkflow tool/);
   for (const text of Object.values(zcode)) { assert.doesNotMatch(text, /\bthe Workflow tool|authoring reference/); }
@@ -169,4 +169,73 @@ test('CLAUDE_CODE_SUBAGENT_MODEL_FORCE alone is reported and reaches the runner'
   assert.deepEqual({ value: resolved.subagentModel.value, force: resolved.subagentModel.force }, { value: null, force: true });
   assert.equal(workflowRunnerEnv(resolved).CLAUDE_CODE_SUBAGENT_MODEL_FORCE, '1');
   assert.equal(workflowRunnerEnv(resolved).CLAUDE_CODE_SUBAGENT_MODEL, undefined);
+});
+
+test('Antigravity run_workflow Verify guidance is injected only on workflow/ultracode turns (zero main-prompt interference)', async () => {
+  const { mentionsDynamicWorkflow, RUN_WORKFLOW_VERIFY_GUIDANCE, turnReminders } = reminders;
+  // Positive workflow mentions (English & Chinese)
+  for (const text of ['用 workflow 审查一下 auth 模块', 'run a workflow to audit this repo', '跑个动态工作流', 'call run_workflow here', 'use dynamic workflows']) {
+    assert.equal(mentionsDynamicWorkflow(text), true, `expected workflow mention: ${text}`);
+  }
+  // Ordinary turns and code/file paths mentioning "workflow" must NOT trigger
+  for (const text of ['帮我修一下登录 bug', '编辑 workflow.mjs', '看看 .github/workflows/ci.yml', '改一下 workflow-reminders.mjs', '']) {
+    assert.equal(mentionsDynamicWorkflow(text), false, `unexpected workflow mention: ${text}`);
+  }
+
+  const agy = { engine: 'native', name: 'run_workflow' };
+  const otherNative = { engine: 'native', name: 'CreateWorkflow', skill: 'dynamic-workflows' };
+  const codeDesktop = { engine: 'codeDesktop' };
+
+  // Ordinary turn on Antigravity: zero verify guidance
+  assert.deepEqual(turnReminders({ enabled: true, tool: agy }).reminders, []);
+  // Non-Antigravity engines never receive run_workflow-specific Verify guidance
+  assert.deepEqual(turnReminders({ enabled: true, workflowMention: true, tool: codeDesktop }).reminders, []);
+  assert.deepEqual(turnReminders({ enabled: true, workflowMention: true, tool: otherNative }).reminders, []);
+
+  // Explicit workflow mention on Antigravity: injects Verify guidance once on that turn
+  const mentioned = turnReminders({ enabled: true, workflowMention: true, tool: agy });
+  assert.deepEqual(mentioned.reminders, [RUN_WORKFLOW_VERIFY_GUIDANCE]);
+  assert.match(RUN_WORKFLOW_VERIFY_GUIDANCE, /phase\("Verify"\)/);
+  assert.match(RUN_WORKFLOW_VERIFY_GUIDANCE, /refuted: true/);
+
+  // Ultracode entry + keyword: injects Verify once (no duplicate even if workflowMention is also true, and quiet on turn 2)
+  const enter = turnReminders({ enabled: true, keyword: true, ultracode: true, workflowMention: true, tool: agy });
+  assert.equal(enter.reminders.filter((r) => r === RUN_WORKFLOW_VERIFY_GUIDANCE).length, 1);
+  const turn2 = turnReminders({ enabled: true, ultracode: true, workflowMention: true, state: enter.state, tool: agy });
+  assert.equal(turn2.reminders.includes(RUN_WORKFLOW_VERIFY_GUIDANCE), false, 'Ultracode follow-up turn does not repeat Verify');
+
+  // End-to-end through createWorkflowToolService (turnStart + keywordInput + customPrompt)
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cd-wf-agy-'));
+  try {
+    let custom = false;
+    const config = { threadIds: ['t1'], cwd: root, model: 'gemini' };
+    const svc = createWorkflowToolService({
+      workflowService: {}, getConfig: () => config, settings: () => resolveWorkflowSettings({ config }),
+      customPrompt: () => custom, dataRoot: path.join(root, 'sessions'), home: root,
+      updateConfig() {}, requestApproval: async () => true, startTurn: async () => {},
+      workflowTool: () => agy,
+    });
+    const runTurn = async (text, opts = {}) => {
+      const p = { threadId: 't1', input: [{ type: 'text', text }], model: 'gemini', cwd: root };
+      await svc.turnStart(p, opts);
+      return p.input.slice(1).map((part) => part.text).join('\n');
+    };
+    const normal = await runTurn('帮我查一下 git status');
+    assert.equal(normal.includes('phase("Verify")'), false, 'normal turn gets no Verify reminder');
+    const pathMention = await runTurn('看一下 workflow-reminders.mjs 的第 10 行');
+    assert.equal(pathMention.includes('phase("Verify")'), false, 'file path mention gets no Verify reminder');
+    const wfAsk = await runTurn('用 workflow 全面审查一下这个模块');
+    assert.ok(wfAsk.includes('phase("Verify")'), 'workflow turn gets Verify reminder');
+    const backToNormal = await runTurn('把第一个问题修掉');
+    assert.equal(backToNormal.includes('phase("Verify")'), false, 'next normal turn is clean again');
+
+    // Custom system prompt suppresses standalone mention reminder, but explicit ultracode keyword still carries Verify
+    custom = true;
+    const customMention = await runTurn('用 workflow 审查一下');
+    assert.equal(customMention.includes('phase("Verify")'), false);
+    const queued = await svc.keywordInput([{ type: 'text', text: 'ultracode audit auth' }]);
+    assert.ok(queued.slice(1).map((p) => p.text).join('\n').includes('phase("Verify")'));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

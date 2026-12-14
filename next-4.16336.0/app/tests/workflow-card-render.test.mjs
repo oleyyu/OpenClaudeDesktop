@@ -36,6 +36,16 @@ const run = (extra = {}) => ({ id: 'attempt-1', runId: 'r1', status: 'running', 
     { type: 'workflow_agent', index: 2, id: '2', label: 'scan b', state: 'error', error: 'bad', phaseIndex: 0, phaseTitle: 'Scan' }], ...extra });
 const card = (r, props = {}) => renderToStaticMarkup(React.createElement(W.SourceWorkflowTask, { task: { id: 'workflow:r1', kind: 'workflow', run: r }, sessionId: 's1', onStop: async () => {}, ...props }));
 
+test('workflow card appends current command activity only while an agent is working', () => {
+  const r = run();
+  const agent = r.workflowProgress[2];
+  Object.assign(agent, { activeTools: 1, activeCommandDescription: 'Check git status' });
+  assert.match(text(card(r)), /scan a · Checking git status/);
+  assert.equal(agent.label, 'scan a');
+  agent.activeTools = 0;
+  assert.doesNotMatch(text(card(r)), /Checking git status/);
+});
+
 test('the Tasks pane run is c96d752d0 jU detailed: title, Workflow · time · agents, phases with their agents', () => {
   assert.ok(official('c9bd7af9c-').includes('u(ds,{task:r,variant:"detailed",sessionRef:i,onStop:a,stopping:o?.has(r.taskId),inRunning:t.inRunning,depth:t.depth,tasksFollow:t.tasksFollow})'));
   const html = card(run());

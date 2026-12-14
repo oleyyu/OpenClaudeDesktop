@@ -271,7 +271,7 @@ textarea:focus {
    text-primary title (:13895-13924), a text-secondary body and CDS Buttons (SourceSettingsButton sm,
    theme tokens in light and dark). Only the 12px spacing around the card is local. */
 .connection-card {
-  margin: 12px 0;
+  margin: 12px auto;
 }
 .connection-card-copy {
   display: flex;
@@ -361,4 +361,46 @@ html[data-motion-rest] [data-cds="Pulse"],
 html[data-motion-rest] [data-cds="Pulse"]::before,
 html[data-motion-rest] [data-cds="Pulse"]::after {
   animation-play-state: paused !important;
+}
+/* Official Claude Desktop (19.9903.1 c6a992d55) CJK typography parity over the
+   pinned 6.28899.6 design sheet: CJK punctuation face for em-dash / ellipsis,
+   1.6x CJK prose line-height, and macOS variable font weights on system font. */
+@font-face {
+  font-family: "Anthropic CJK Punctuation";
+  src: local("HiraginoSansGB-W3"), local("HiraginoSans-W3"), local("YuGothic-Medium"), local("NotoSansCJKsc-Regular");
+  font-weight: 1 500;
+  unicode-range: U+2014, U+2026;
+}
+@font-face {
+  font-family: "Anthropic CJK Punctuation";
+  src: local("HiraginoSansGB-W6"), local("HiraginoSans-W6"), local("YuGothic-Bold"), local("NotoSansCJKsc-Bold"), local("NotoSansCJKsc-Regular");
+  font-weight: 501 1000;
+  unicode-range: U+2014, U+2026;
+}
+@container style(--font-claude-response: var(--font-anthropic-serif)) {
+  .cjk-punctuation-text {
+    --font-claude-response: "Anthropic CJK Punctuation", var(--font-anthropic-serif);
+  }
+}
+@container style(--font-claude-response: var(--cds-font-sans)) {
+  :root:not([data-font="system"]) .cjk-punctuation-text {
+    --font-claude-response: "Anthropic CJK Punctuation", var(--cds-font-sans);
+  }
+}
+.font-claude-response > .cjk-punctuation-text:not(.prose) {
+  font-family: var(--font-claude-response);
+}
+.cds-root[data-font="system"] {
+  --cds-font-wght-body: "wght" 380;
+  --cds-font-wght-control: "wght" 420;
+  --cds-font-wght-header: "wght" 500;
+  --cds-font-wght-badge: "wght" 480;
+}
+.cds-root:lang(zh),
+.cds-root:lang(ja),
+.cds-root:lang(ko),
+[data-size]:lang(zh):is(*, ._),
+[data-size]:lang(ja):is(*, ._),
+[data-size]:lang(ko):is(*, ._) {
+  --cds-leading-prose: calc(var(--cds-font-size-prose) * 1.6);
 }

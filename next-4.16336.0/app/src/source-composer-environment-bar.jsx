@@ -109,13 +109,13 @@ const basename = (path) => (typeof path === "string" ? path.split("/").filter(Bo
 export const ENVIRONMENT_BAR_MENUS = Object.freeze({ place: "home-environment", folder: "home-folder" });
 
 /** The place / folder chip copy for a draft (pure, so tests can read it without rendering). */
-export function environmentBarChips({ workdir = "", environmentName = null, additionalFolders = [], labelContext } = {}) {
-  const placeLabel = environmentName || t("This computer");
+export function environmentBarChips({ workdir = "", environmentName = null, additionalFolders = [], labelContext, quietStart = false } = {}) {
+  const placeLabel = quietStart ? (environmentName && !workdir ? environmentName : t("Local")) : (environmentName || t("This computer"));
   const folderRowLabel = workdir ? basename(workdir) : t("Choose folder…");
   // composer-16 (6.28899.6 cc43287c9 hWe, generated/composer-v6/folder-chip.mjs): the empty chip reads "Choose folder"
   // (BFbBbXwroR; 4.16336.0 Jge "Choose…"). hWe's icon is `pt && worktree.enabled ? "GitFork" : "Folder"` with pt the
   // worktree toggle hWe builds as null, so it stays Folder.
-  const folderLabel = workdir ? folderRowLabel : t(folderChip6.choose.defaultMessage);
+  const folderLabel = quietStart && environmentName ? environmentName : (workdir ? folderRowLabel : t(folderChip6.choose.defaultMessage));
   // ze: the folder and the extra folders through Yg (~-relative under the home label context), comma-joined.
   const paths = workdir ? [workdir, ...additionalFolders].map((path) => environmentPathLabel(path, labelContext)).join(", ") : undefined;
   const extra = workdir ? additionalFolders.length : 0;
@@ -127,7 +127,7 @@ export function environmentBarChips({ workdir = "", environmentName = null, addi
   };
 }
 
-export function EnvironmentPlaceChip({ copy, open, menuKind, onMenu }) {
+export function EnvironmentPlaceChip({ copy, icon = "Laptop", open, menuKind, onMenu }) {
   // Kge: `k(s8) ? (r ?? n) : r` — the saved environment's name, and while the bar is iconOnly (the chip's text sr-only) the
   // place text when there is no name.
   const iconOnly = useContext(EnvironmentIconOnlyContext);
@@ -135,20 +135,55 @@ export function EnvironmentPlaceChip({ copy, open, menuKind, onMenu }) {
   const tooltip = PLACE_CHIP.tooltip;
   return <CdsTooltip content={t(tooltip.content.defaultMessage)} detail={iconOnly ? (copy.detail ?? copy.label) : copy.detail}
     hoverable={tooltip.hoverable} collisionPadding={tooltip.collisionPadding} open={menuKind ? false : undefined}>
-    <EnvironmentChip icon="Laptop" label={copy.label} data-testid={PLACE_CHIP.testId} aria-label={copy.ariaLabel}
+    <EnvironmentChip icon={icon} label={copy.label} data-testid={PLACE_CHIP.testId} aria-label={copy.ariaLabel}
       onClick={(event) => onMenu?.(kind, event.currentTarget)}
       {...menuTriggerProps({ open, onOpen: (entry, event) => onMenu?.(kind, event.currentTarget, undefined, entry) })} />
   </CdsTooltip>;
 }
 
-export function EnvironmentFolderChip({ copy, folderMenu, open, onMenu, onBrowse }) {
+export function EnvironmentFolderChip({ copy, icon = FOLDER_CHIP.icon, folderMenu, open, onMenu, onBrowse }) {
   const kind = ENVIRONMENT_BAR_MENUS.folder;
   const trigger = folderMenu
     ? { onClick: (event) => onMenu?.(kind, event.currentTarget),
       ...menuTriggerProps({ open, onOpen: (entry, event) => onMenu?.(kind, event.currentTarget, undefined, entry) }) }
     : { onClick: () => onBrowse?.() };
-  return <EnvironmentChip icon={FOLDER_CHIP.icon} label={copy.label} tail={copy.tail} data-testid={FOLDER_CHIP.testId} title={copy.title}
+  return <EnvironmentChip icon={icon} label={copy.label} tail={copy.tail} data-testid={FOLDER_CHIP.testId} title={copy.title}
     tooltip={copy.title ? pathTooltipContent(copy.title) : copy.tooltipText} aria-label={copy.ariaLabel} {...trigger} />;
+}
+
+/**
+ * Quiet Start mode chip (Claude Desktop 2026-12-14: shared-902 Ok): rounded bg-alpha-1 pill showing the active
+ * non-default permission mode (e.g. "Bypass permissions" in text-warning) with an X button to reset to the resting mode.
+ */
+export function ComposerModeChip({ label, warning, restingLabel, onReset, onClick }) {
+  const ariaName = t("{name}: {value}", { name: t("Permission mode"), value: label });
+  const title = warning ?? ariaName;
+  const textClass = cdsClassNames(
+    "cursor-default truncate ps-md text-body font-normal font-control",
+    !onReset && "pe-md",
+    warning ? "text-warning" : "text-primary",
+  );
+  return (
+    <span data-testid="composer-mode-chip" className="flex h-control min-w-0 items-center rounded bg-alpha-1">
+      {onClick ? (
+        <button type="button" title={title} className={cdsClassNames(textClass, "bg-transparent border-0 cursor-pointer")} onClick={onClick}>{label}</button>
+      ) : (
+        <span aria-hidden="true" title={title} className={textClass}>{label}</span>
+      )}
+      <span className="sr-only">{ariaName}{warning ? ` ${warning}` : ""}</span>
+      {onReset && (
+        <CdsButton
+          variant="ghost"
+          size="xxs"
+          className="mx-0.5"
+          iconOnly
+          icon="X"
+          aria-label={t("Switch to {mode}", { mode: restingLabel || t("Auto") })}
+          onClick={onReset}
+        />
+      )}
+    </span>
+  );
 }
 
 /**
@@ -165,30 +200,92 @@ export function EnvironmentGoneLine({ name, folder, onEdit }) {
     { name, path: environmentPathLabel(folder, labelContext), edit: (chunks) => <CdsTextLink inheritColor onClick={onEdit}>{chunks}</CdsTextLink> });
 }
 
+export function EnvironmentCloudSecondChips({ repos = [], project = "", onRepoClick, onBranchClick }) {
+  const list = Array.isArray(repos) ? repos.filter((r) => r && typeof r.key === "string" && r.key.trim()) : [];
+  const primary = list[0] ?? null;
+  const extra = list.length > 1 ? list.length - 1 : 0;
+  const repoLabel = primary ? primary.key : t("Repo");
+  const repoTail = extra > 0 ? t("+{count}", { count: extra }) : undefined;
+  const repoTooltip = list.length
+    ? list.map((r) => (r.branch ? `${r.key}@${r.branch}` : r.key)).join(", ")
+    : (project ? t("Remote project: {project}", { project }) : t("Configure cloud repositories or project"));
+  const branchLabel = list.length > 1 ? t("Branches") : (primary?.branch || t("Default branch"));
+  const branchTooltip = list.length > 1
+    ? list.map((r) => `${r.key}: ${r.branch || t("Default branch")}`).join("\n")
+    : (primary?.branch || t("Default branch"));
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <EnvironmentChip
+        icon="BookClosed"
+        label={repoLabel}
+        tail={repoTail}
+        placeholder={!primary}
+        data-testid="environment-bar-repo"
+        tooltip={repoTooltip}
+        aria-label={primary ? t("Repository: {value}", { value: repoLabel }) : t("Repo")}
+        onClick={(event) => onRepoClick?.(event.currentTarget)}
+      />
+      {primary && (
+        <EnvironmentChip
+          icon="GitBranch"
+          label={branchLabel}
+          data-testid="environment-bar-repo-branch"
+          tooltip={branchTooltip}
+          aria-label={t("Branch: {value}", { value: branchLabel })}
+          onClick={(event) => (onBranchClick || onRepoClick)?.(event.currentTarget)}
+        />
+      )}
+    </span>
+  );
+}
+
 /**
  * The bar under the Home draft card. `mode` / `model` / `effort` / `ring` are the composer's controls; `children`
  * (the sr-only Fast mode status) follow the bar inside the host scope.
  */
-export function SourceComposerEnvironmentBar({ workdir, environmentName, environmentMenu = true, folderMenu = true, additionalFolders = [],
-  menuKind, onMenu, onBrowseFolder, mode = null, model = null, effort = null, ring = null, line = null, lineEl = null, note = null, children }) {
+export function SourceComposerEnvironmentBar({ workdir, environmentName, environmentKind = "local", environmentMenu = true, folderMenu = true, additionalFolders = [],
+  cloudRepos = [], cloudProject = "", onCloudRepoClick = null, onCloudBranchClick = null,
+  menuKind, onMenu, onBrowseFolder, mode = null, modeChip = null, quietStart = false,
+  model = null, effort = null, ring = null, line = null, lineEl = null, note = null, children }) {
   const labelContext = useHomeLabelContext();
-  const copy = environmentBarChips({ workdir, environmentName, additionalFolders, labelContext });
-  // Host mapping, written by hand after the Jge folder slot `shown && !starting && (activeStored === null ||
-  // cloudWithoutRepos(activeStored.target))` (the extractor's E5 cross-check pins that shape; environment-row.mjs
-  // folderChip.shownWhen only records it and decides nothing here). Host terms: activeStored = the chosen saved environment
-  // (environmentName); its target is never cloud (OpenClaude's saved environments are all local), so the cloud arm is
-  // always false; `shown` = this bar is mounted (source-composer.jsx draws it only then); `starting` has no host
-  // counterpart. So a chosen saved environment hides the chip, as in the official screenshot 01.
-  const folderShown = !environmentName;
-  // The host wrapper keeps the composer chin scope (.sc-chin, display: contents): main.jsx's Mode / Model / Effort chords
-  // (chin-shortcuts.mjs) and /effort, /model, /permissions find their triggers here (the same triggers as the row chin).
-  return <div className="sc-chin sc-env-bar-scope" data-env-bar-host="">
+  const copy = environmentBarChips({ workdir, environmentName, additionalFolders, labelContext, quietStart });
+  const isCloud = environmentKind === "cloud";
+  const folderShown = quietStart ? !isCloud : !environmentName;
+  const placeChip = environmentMenu ? (
+    <EnvironmentPlaceChip
+      copy={isCloud && environmentName ? { ...copy.place, label: environmentName } : copy.place}
+      icon={isCloud ? "Cloud" : "Laptop"}
+      open={menuKind === ENVIRONMENT_BAR_MENUS.place}
+      menuKind={menuKind}
+      onMenu={onMenu}
+    />
+  ) : null;
+  const workspaceChip = folderShown ? (
+    <EnvironmentFolderChip
+      copy={copy.folder}
+      icon={quietStart && (workdir || environmentName) ? "Box" : FOLDER_CHIP.icon}
+      folderMenu={folderMenu}
+      open={menuKind === ENVIRONMENT_BAR_MENUS.folder}
+      onMenu={onMenu}
+      onBrowse={onBrowseFolder}
+    />
+  ) : isCloud && onCloudRepoClick ? (
+    <EnvironmentCloudSecondChips repos={cloudRepos} project={cloudProject} onRepoClick={onCloudRepoClick} onBranchClick={onCloudBranchClick} />
+  ) : null;
+
+  // Quiet Start: folder/workspace chip leads ([Box] BIHZCoding v), followed by [Laptop] Local v;
+  // right side holds Model + normal permission switcher button (same tone for all modes including Bypass permissions),
+  // with no usage ring.
+  const leadingFirst = quietStart && workspaceChip ? workspaceChip : placeChip;
+  const leadingSecond = quietStart && workspaceChip ? placeChip : workspaceChip;
+
+  return <div className="sc-chin sc-env-bar-scope" data-env-bar-host="" data-quiet-bar={quietStart ? "" : undefined}>
     <EnvironmentBar
-      place={environmentMenu ? <EnvironmentPlaceChip copy={copy.place} open={menuKind === ENVIRONMENT_BAR_MENUS.place} menuKind={menuKind} onMenu={onMenu} /> : null}
-      second={folderShown ? <EnvironmentFolderChip copy={copy.folder} folderMenu={folderMenu} open={menuKind === ENVIRONMENT_BAR_MENUS.folder} onMenu={onMenu} onBrowse={onBrowseFolder} /> : null}
+      place={leadingFirst}
+      second={leadingSecond}
       mode={mode} line={line} lineEl={lineEl} note={note}
       model={<EnvironmentModelEffort model={model} effort={effort} />}
-      ring={<EnvironmentChipGroup>{ring}</EnvironmentChipGroup>} />
+      ring={quietStart ? null : <EnvironmentChipGroup>{ring}</EnvironmentChipGroup>} />
     {children}
   </div>;
 }

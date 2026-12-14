@@ -10,7 +10,7 @@ import { tileFocusTargetAttribute } from "./generated/code-current/pane-focus-ta
 import { SourceSlashMenu, SlashHint } from "./source-slash-menu";
 import { matchCommands, parseSessionCommand, slashToken, sessionCommands, sessionCommandHint, sessionCommandDescription, slashSkills, slashCustomCommands } from "./session-command-model.mjs";
 import { SourceComposerAttachments } from "./source-composer-attachments";
-import { ENVIRONMENT_BAR_TRIGGER_TONE, EnvironmentModelTrigger, SourceComposerEnvironmentBar, environmentPermissionTrigger } from "./source-composer-environment-bar.jsx";
+import { ComposerModeChip, ENVIRONMENT_BAR_TRIGGER_TONE, EnvironmentModelTrigger, SourceComposerEnvironmentBar, environmentPermissionTrigger } from "./source-composer-environment-bar.jsx";
 import { SourceMentionDropdown } from "./source-mention-dropdown";
 import { SourceEmojiDropdown } from "./source-emoji-dropdown.jsx";
 import { emojiToken, emojiMatches, insertEmoji } from "./emoji-model.mjs";
@@ -216,13 +216,14 @@ export function SourceComposer({
   submitHeld = false, holdWhileSending = false,
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
-  mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentLine = null, environmentMenu = false, onMenu,
-  model, effort = "", permission, onPermissionChange, permissionOpen = false, modelOpen = false, chatModelMenu, chatAddMenu, codeAddMenu, modelsLoading = false, menuKind, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null, incognito = false,
+  mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentKind = "local", environmentLine = null, environmentMenu = false, cloudRepos = [], cloudProject = "", onCloudRepoClick = null, onCloudBranchClick = null, rowFacts = null, onMenu,
+  model, effort = "", permission, defaultPermission = null, permissionChipLabel = null, onPermissionChange, permissionOpen = false, modelOpen = false, chatModelMenu, chatAddMenu, codeAddMenu, modelsLoading = false, menuKind, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null, incognito = false,
   folderMenu = true,
+  quietStart = false,
   showPet = false, showContext = showPet, additionalFolders = [], beforeComposer, afterComposer, draftGroup = null, onClearDraftGroup,
   // W14-code composer-03: cc43287c9's spawn notice {text, action?: {command}} and Ufe's onUseCommand.
   spawnNotice = null, onUseSuggestedCommand,
-  commandContext, onCommand, commandScope, searchFiles, onMention, queueEnabled = false, placeholder,
+  commandContext, onCommand, commandScope, searchFiles, onMention, queueEnabled = false, placeholder, compactPlaceholder: customCompactPlaceholder,
   // The core's suggested next prompt (codeDesktop/promptSuggestion: MiMo's predicted prompt, Qwen's follow-up
   // suggestion): shown as the empty editor's placeholder, Tab puts it in the draft.
   suggestion = null, onAcceptSuggestion,
@@ -246,6 +247,10 @@ export function SourceComposer({
   editorName = null,
 }) {
   const singleRowCard = mode === "code" && codeLayout === "presets";
+  // Quiet Start (Dec 14 shared-907 newPageCard): on Code Home the composer card is a roomy 2-row card (size="lg",
+  // multiline, minLines=2, + bottom-left, [Mic v] + [Send] bottom-right) with the quiet environment bar below it.
+  const quietNewPageCard = quietStart && mode === "code" && !embedded;
+  const compactSingleRow = singleRowCard && !quietNewPageCard;
   // composer-env-bar: the presets Home draft (showContext: no session yet) shows the environment bar l0 instead of a chin.
   const environmentBar = singleRowCard && showContext;
   // W14-code r2-composer-04: the bar's line host (cc43287c9 `ld = Qs ? p("div", {ref: Ol, className: iu})`, iu = shared-6
@@ -257,7 +262,7 @@ export function SourceComposer({
   const submitRequest = useRef(null), detachSubmitRequest = useRef(null);
   // W14-code r2-composer-06: the history search status is an ICU message (c227f4d5e Nt MNU6kO4MFO), so react-intl formats it.
   const composerIntl = useComposerIntl();
-  const manualWarning = manualModeWarning(permission);
+  const manualWarning = permissionChipLabel ? false : manualModeWarning(permission);
   const commandId = useId();
   // dismissed: the text offset of the '/' trigger Escape (or a pick / send) closed — shared-5 _S dismissedTriggerFrom;
   // it stays closed until that '/' is edited away. slashCaret re-renders on caret moves (onSelect/onClick/arrows).
@@ -587,7 +592,7 @@ export function SourceComposer({
   const macKeys = useMacShortcuts();
   const runningHint = mode === "code" && runningPlaceholderShown({ showStop: stopAvailable, cmdEnterClaimed, disabled, submitBlocked, historySearch: search });
   const fullPlaceholder = runningHint ? runningPlaceholder({ mac: macKeys }) : bashMode ? t("Enter a shell command") : placeholder ?? composerPlaceholder({ mode });
-  const compactPlaceholder = runningHint ? runningPlaceholder({ mac: macKeys, compact: true }) : undefined;
+  const compactPlaceholder = runningHint ? runningPlaceholder({ mac: macKeys, compact: true }) : bashMode ? undefined : customCompactPlaceholder;
   const [fitProbe, setFitProbe] = useState(null);
   const placeholderOverflows = useOverflowing(compactPlaceholder === undefined ? null : fitProbe, fullPlaceholder);
   const fittedPlaceholder = (placeholderOverflows ? compactPlaceholder : undefined) ?? fullPlaceholder;
@@ -821,19 +826,22 @@ export function SourceComposer({
   // the next turn/start (and, on the DeepSeek core, to the running agent — main.jsx). `sending` still gates them: a
   // turn/start in flight was built from the previous choice.
   // permission null: the saved mode hasn't loaded yet (startup), so the chip names no mode rather than a wrong one (_Q).
-  const permissionDisabled = sending || permission == null;
-  const permissionTip = modeTooltip({ permission, menuKind });
+  const permissionLoading = !permissionChipLabel && permission == null;
+  const permissionDisabled = sending || permissionLoading;
+  const permissionTip = permissionChipLabel
+    ? { content: permissionChipLabel, shortcut: undefined, open: menuKind ? false : undefined }
+    : modeTooltip({ permission, menuKind });
   // D-11: in the bar the label is Hye's X5 shape (bar), so the pickers group's min-content counts the mode's text.
-  const permissionControl = mode !== "chat" ? <ComposerModeTrigger bar={!!environmentBar} className={cdsClassNames(environmentBar && ENVIRONMENT_BAR_TRIGGER_TONE, "sc-permission")} aria-label={t("Permission mode")} onClick={open("permission")}
+  const permissionControl = mode !== "chat" ? <ComposerModeTrigger bar={!!environmentBar} className={cdsClassNames(environmentBar && ENVIRONMENT_BAR_TRIGGER_TONE, "sc-permission")} aria-label={permissionChipLabel ?? t("Permission mode")} onClick={open("permission")}
       {...menuTriggerProps({ open: permissionOpen, onOpen: (entry, event) => onMenu("permission", event.currentTarget, undefined, entry), disabled: permissionDisabled })}
       tooltip={permissionTip.content} shortcut={permissionTip.shortcut} tooltipOpen={permissionTip.open}
       // composer-13: in the environment bar, 6.28899.6 mqe's testid / "{name}: {value}" name / "Permissions" tooltip.
-      {...(environmentBar ? environmentPermissionTrigger({ permission, valueLabel: permission == null ? null : permissionLabel(permission),
+      {...(environmentBar ? environmentPermissionTrigger({ permission: permissionChipLabel && permissionChipLabel === t("Permissions") ? null : permission, valueLabel: permissionLoading ? null : (permissionChipLabel ?? permissionLabel(permission)),
         manualTooltip: manualWarning ? MANUAL_MODE_WARNING() : undefined, bypassTooltip: permissionTip.content }) : {})}
-      disabled={permissionDisabled} aria-busy={permission == null || undefined}
+      disabled={permissionDisabled} aria-busy={permissionLoading || undefined}
       // bQ: Manual with Auto on offer reads text-warning, described by the warning (tQ drops both while disabled).
       warning={manualWarning} description={manualWarning ? MANUAL_MODE_WARNING() : undefined}
-      label={permission == null ? <ModeTriggerLoadingLabel label={t("Mode")} name={t("Permission mode")} /> : permissionLabel(permission)} /> : null;
+      label={permissionLoading ? <ModeTriggerLoadingLabel label={t("Mode")} name={t("Permission mode")} /> : (permissionChipLabel ?? permissionLabel(permission))} /> : null;
   // shared-7 ModelSelector pill: no tooltip unless a warning exists (none locally); while the catalog loads the trigger is
   // disabled and shows a spinner with the loading label; an empty catalog shows the empty label.
   // In the environment bar it is x6's bar model trigger instead (EnvironmentModelTrigger): the effort rides in it as the
@@ -901,7 +909,7 @@ export function SourceComposer({
               Dictate button (mS with settingsMenu "caret", iconSize px = cfca6870a "auto"); empty (display:none) while
               dictation is not shown. The presets card has no + here: its dictation is the send cell's idle slot. */}
           {!singleRowCard && <div className="flex shrink-0 items-center empty:hidden gap-xs"><ComposerDictationButton dictation={dictation} /></div>}
-          {singleRowCard ? <RowChinLeading shown={!!permissionControl} /> : permissionControl}
+          {singleRowCard ? (rowFacts ?? <RowChinLeading shown={!!permissionControl} />) : permissionControl}
         </>}
         trailing={<div className={chinTrailingClass(singleRowCard)}>
             {modelControl}
@@ -961,13 +969,13 @@ export function SourceComposer({
           text in place of the composer error. */}
       {/* W14-code r8 css8-composer-leftover-handcopies: cc43287c9 Nu's class string verbatim (no host .sc-git-required). */}
       {gitRequired && !warning && <div className="text-footnote text-danger select-text" role="status" data-git-required="">{gitRequired}</div>}
-      {showPet && <SourcePet />}
+      {(showPet || quietNewPageCard) && <SourcePet quiet={quietNewPageCard} />}
       {/* composer-shell: the Code card's root is uM's div `Bo("epitaxy-prompt", ye)` (ye = Hc in the presets layout) with
           data-bash-mode, around the shell (whose own root is data-cds ChatComposer); sc-composer, data-busy / data-disabled /
           data-drag-over stay as host hooks (data-drag-over: Chat / Cowork only), and paste stays on it; a Finder drop is the pane
           zone's, or outside a pane the shell's onFileDrop (cardFileDrop above).
           Chat / Cowork keep their form (SourceChatComposer's Send is a submit button). */}
-      <CardRoot ref={card} className={mode === "code" ? cdsClassNames("sc-composer epitaxy-prompt", singleRowCard && composerCardRootClass) : "surface-form epitaxy-prompt"}
+      <CardRoot ref={card} className={mode === "code" ? cdsClassNames("sc-composer epitaxy-prompt", compactSingleRow && composerCardRootClass) : "surface-form epitaxy-prompt"}
         {...(mode === "code" ? {} : { "data-cds-shell": "", onSubmit: (event) => { event.preventDefault(); submit(running ? "next" : undefined); } })}
         data-busy={running || sending || undefined} data-disabled={disabled || undefined}
         data-drag-over={dragOver || undefined} data-bash-mode={bashMode || undefined}
@@ -997,27 +1005,16 @@ export function SourceComposer({
           // or Mac that cannot dictate hides the slot instead of showing the disabled Microphone the Code chin keeps.
           dictationControl={chatChinMic && stableDictationAvailable(dictation) ? <ComposerDictationButton dictation={dictation} /> : null}
           dictationPlaceholder={!chatChinMic ? null : dictation.status === "connecting" ? t("Connecting...") : dictation.status === "recording" ? t("Listening...") : null} /> : (
-        // c227f4d5e uM `v(lc, {…})`: busy, disabled, hasDraftContent (attachments), multiline `!ve && void 0` (the presets
-        // card stays one row: the + leads, Send floats in the editor's notch), onClusterWidthsChange for the shelf, and
-        // cardClassName (bash ring; sc-card the host hook); onFileDrop (cardFileDrop: the shell's drop panel outside a pane). 3.6556.2 qM: `ue(U && zM, Ee)`, the
-        // presets notch's shape-outside reset nM is gone; the one-row card passes `trailingNotch: It` (`It = he ? "pad" :
-        // void 0`, he = singleRowCard), so the shell reserves the trailing column (vm columnReservesTrailing, data-end-column).
-        // The editor: uM's maxHeight and "epitaxy-prompt-input" on the editor box.
         <SourceComposerShell busy={running || sending} disabled={disabled} hasDraftContent={hasAttachmentContent}
-          multiline={!singleRowCard && undefined} onClusterWidthsChange={singleRowCard ? clusterWidths : undefined}
-          trailingNotch={singleRowCard ? "pad" : undefined} onFileDrop={cardFileDrop}
+          size={quietNewPageCard ? "lg" : undefined}
+          multiline={quietNewPageCard ? true : !compactSingleRow && undefined}
+          onClusterWidthsChange={compactSingleRow ? clusterWidths : undefined}
+          trailingNotch={compactSingleRow ? "pad" : undefined} onFileDrop={cardFileDrop}
           cardClassName={cdsClassNames(bashMode && bashModeRingClass, "sc-card")}
           editor={{ draftStoreKey: commandScope ?? "draft", hasDraftText: () => !!editorText.trim(), hasText: !!editorText,
+            minLines: quietNewPageCard ? 2 : undefined,
             maxHeight: "min(24rem, 40svh)", className: "epitaxy-prompt-input", node: editorElement,
-            // R4g-composer CP2 (X7-08): uM's `placeholder: K ? "" : Je ? Xe : qe` and `placeholderFit: He === void 0 || U ?
-            // "grow" : "clamp"` go to cm's placeholder span (source-composer-shell.jsx), not the editor's ::before: the copy
-            // wraps (grow ghost) unless a compact copy exists to swap in. No dictation "Listening..." (Je) in the host.
             placeholder: showSuggestion ? "" : dictationRecording ? t("Listening...") : fittedPlaceholder, placeholderFit: compactPlaceholder === undefined || bashMode ? "grow" : "clamp" }}>
-          {/* lc.Header {aria-hidden, whitespace-nowrap}: the history hint (Rk: the search, or the History strip). */}
-          {/* W14-code composer-09: c227f4d5e NA's markup — the failed search label text-danger, the query font-mono-ui
-              text-primary with the motion-safe:animate-pulse ▎, the delayed hints (ms-auto … transition-opacity duration-300,
-              opacity-100 / opacity-0) with the CDS Kbd (cbd6db52c, generated/code-composer/composer-kbd.mjs), the History
-              count tabular-nums and the one rich "<kbd>↓</kbd> to restore your draft" (sYWwXvJhx5). */}
           <ComposerShellParts.Header aria-hidden className="whitespace-nowrap">{search ? <>
               <span className={search.failed ? "text-danger" : undefined}>{t("Search history:")}</span>
               <span className="font-mono-ui text-primary">{search.query}<span className="motion-safe:animate-pulse">{"\u258E"}</span></span>
@@ -1031,47 +1028,34 @@ export function SourceComposer({
                 <span className="inline-flex min-w-0 items-center gap-1 truncate">{kbdRichText(t("<kbd>↓</kbd> to restore your draft"), () => <Kbd>{"\u2193"}</Kbd>)}</span>
               </>}
             </> : null}</ComposerShellParts.Header>
-          {/* lc.Attachments: uM's shelf (`epitaxy-attachment-shelf w-full`, aM in the presets card) — here it holds the
-              strip itself (uM portals YG's into it): R4g-composer CP4 (X7-10), c0fbbe82d Ri's row of the 2.42304.0 tiles. */}
-          <ComposerShellParts.Attachments>{attachmentStrip ? <div className="epitaxy-attachment-shelf w-full">{attachmentStrip}</div> : hasAttachmentContent ? <div className={cdsClassNames("epitaxy-attachment-shelf w-full", singleRowCard && shelfStartPaddingClass)}>
+          <ComposerShellParts.Attachments>{attachmentStrip ? <div className="epitaxy-attachment-shelf w-full">{attachmentStrip}</div> : hasAttachmentContent ? <div className={cdsClassNames("epitaxy-attachment-shelf w-full", compactSingleRow && shelfStartPaddingClass)}>
               <ComposerAttachmentTiles entries={attachments} contextPills={contextPills} onRemove={onRemoveAttachment} onOpenFile={onOpenAttachmentFile} onClickAnnotation={onClickAnnotation} onEditHeldText={onEditHeldText} disabled={sending} />
             </div> : null}</ComposerShellParts.Attachments>
-          {/* lc.Actions {leading: Oe ?? ft, trailing: the bash Badge (pt: pro, sm, "Run as a shell command"), send: lM}. The
-              presets card leads with cc43287c9's actionsLeading Oe (c73f45bc3 pv: the Oj + with the md glyph in "flex scale-90",
-              opening the composer's Add menu); in the classic layout + is the chin's. */}
           <ComposerShellParts.Actions
             leading={singleRowCard ? renderCodeAddControl(CARD_ADD_TRIGGER) : undefined}
-            trailing={bashMode ? <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge> : undefined}
+            trailing={bashMode || (quietNewPageCard && dictation.shown) ? (
+              <span data-quiet-composer-actions={quietNewPageCard ? "true" : undefined}>
+                {bashMode ? <CdsBadge aria-hidden variant="pro" size="sm" title={t("Run as a shell command")}>{t("bash")}</CdsBadge> : null}
+                {quietNewPageCard && dictation.shown ? <ComposerDictationButton dictation={dictation} settingsMenu="caret" /> : null}
+              </span>
+            ) : undefined}
             send={
-              /* 2.42304.0 c227f4d5e lM (generated composer-send-cell.mjs): Send/Stop crossfade (Ij) in the presets card's
-                 code-prompt-trailing-controls > code-prompt-send-cell with the invisible size-control placeholder, Send only
-                 with a draft (sendOnDraftOnly) and the Dictate button in the idle slot (idleSendAction, c73f45bc3 kS; null
-                 while dictation is not shown, as under hideDictation). Elsewhere (the side session) the plain row keeps a disabled Send (idleSendAction
-                 undefined). Stop stamps stopClickAt, and a Send within Qj (500ms) of it is ignored. */
               <ComposerSendCell hasTextStore={hasTextStore} hasAttachments={attachments.length > 0 || contextPills.some((pill) => pill.content === true)}
               submitBlocked={submitBlocked} blockedSendPress={blockedSendPress} submitQueued={sending || submitHeld} sendBusyLabel={t("Sending")}
               busy={running} showStop={stopAvailable} isBashMode={bashMode} isCoarsePointer={false} plainEnterSends
               draftStoreKey={draftStoreKey} handleSubmit={(options) => submit(options?.priority)} clickSteerOptions={clickSteerOptions}
               handleStopClick={handleStopClick} stopClickAtRef={stopClickAt} sendButtonHeld={sendButtonHeld} enableQueueVsSteer={queueEnabled} swapToSendOnDraft={false}
-              // Not while a turn is still busy (sending, or interrupting until the core confirms): send({priority:'fork'}) refuses then.
               enableForkSubmit={forkAvailable && !running && !sending && !stopping} forkSubmitLabel={t("Send in a forked session")}
               stayOnDraftHint={stayOnDraft} escapeClaimed={!!menuKind || escapeClaimed} cmdEnterClaimed={cmdEnterClaimed}
-              sendOnDraftOnly={singleRowCard}
-              // c73f45bc3 kS: the presets card's idle slot is the Dictate button (mS, settingsMenu "contextMenu", iconSize "md").
-              idleSendAction={singleRowCard ? (dictation.shown ? <ComposerDictationButton dictation={dictation} settingsMenu="contextMenu" iconSize="md" /> : null) : undefined} />} />
-          {/* lc.Overlay: the prompt suggestion alone (`truncate text-muted-as-secondary`, aria-hidden), then uM's
-              placeholder fit probe (an invisible line holding the full placeholder; useOverflowing swaps in the compact copy). */}
+              sendOnDraftOnly={compactSingleRow}
+              idleSendAction={compactSingleRow ? (dictation.shown ? <ComposerDictationButton dictation={dictation} settingsMenu="contextMenu" iconSize="md" /> : null) : undefined} />} />
           <ComposerShellParts.Overlay>{showSuggestion ? <div aria-hidden data-prompt-suggestion-ghost className="truncate text-muted-as-secondary">{suggestion}</div> : null}</ComposerShellParts.Overlay>
-          {/* uM's middle overlay (shared-5 XO, the dictation "Listening..." line) needs a dictation session: none in the host. */}
           <ComposerShellParts.Overlay>{compactPlaceholder === undefined ? null
             : <div ref={setFitProbe} aria-hidden data-placeholder-fit-probe={fullPlaceholder} className={PLACEHOLDER_FIT_PROBE_CLASS} />}</ComposerShellParts.Overlay>
-          {/* uM's last child, the chin (Mte `chin: Vo ? void 0 : Bo`): an open session's chin; the Home draft hangs none
-              (its pickers sit in the environment bar below), and the side session (embedded) has none. */}
           {!embedded && !environmentBar ? chin : null}
         </SourceComposerShell>
         )}
       </CardRoot>
-      {/* B29 j0 (cc43287c9 :33440): the chosen folder's suggested-task chips sit under the draft's card. */}
       {afterComposer}
       {mentionOpen && <SourceMentionDropdown options={mention.options} highlighted={mention.highlighted} caret={mention.caret} container={mentionContainer}
         onSelect={acceptMention}
@@ -1079,12 +1063,11 @@ export function SourceComposer({
       {emojiOpen && !mentionOpen && <SourceEmojiDropdown options={emoji.options} highlighted={emoji.highlighted} caret={emoji.caret}
         onSelect={acceptEmoji} onHover={(index) => setEmoji((current) => (current ? { ...current, highlighted: index } : current))}
         onClose={() => setEmoji(null)} />}
-      {/* cc43287c9 Mte (2.42304.0): the presets Home draft (Vo = pickerRow && draft) hangs no chin under its card; its pickers
-          sit in the StartCard rail's environment bar l0 (composer-env-bar). A session's chin is inside the shell (above). */}
       {mode === "code" && !embedded && environmentBar
-        && <SourceComposerEnvironmentBar workdir={workdir} environmentName={environmentName} environmentMenu={environmentMenu}
+        && <SourceComposerEnvironmentBar workdir={workdir} environmentName={environmentName} environmentKind={environmentKind} environmentMenu={environmentMenu}
+            cloudRepos={cloudRepos} cloudProject={cloudProject} onCloudRepoClick={onCloudRepoClick} onCloudBranchClick={onCloudBranchClick}
             folderMenu={folderMenu} additionalFolders={additionalFolders} menuKind={menuKind} onMenu={onMenu} onBrowseFolder={onFolder}
-            mode={permissionControl} model={modelControl} effort={effortControl} ring={usageControl}
+            quietStart={quietNewPageCard} mode={permissionControl} model={modelControl} effort={effortControl} ring={usageControl}
             line={environmentLine} lineEl={environmentLineEl}
             note={draftGroup && environmentLine === null ? <DraftGroupNotice group={draftGroup} onClear={onClearDraftGroup} placement="line" /> : null}>{fastStatus}</SourceComposerEnvironmentBar>}
       {mode === "code" && !embedded && environmentBar && <div ref={setEnvironmentLineEl} className="relative h-0 -mb-1.5 compact:-mb-1.5 comfortable:-mb-2" />}
@@ -1313,9 +1296,12 @@ function UsageSettingsLink({ onViewUsage }) {
 function UsagePlanWindow({ row }) {
   const labelId = useId(), used = Math.max(0, Math.min(100, row.used ?? 0));
   const reset = usageResetCountdown(row.resetsAt, row.minutes, { locale: getLocale() });
+  const splitSuffix = row.name && row.windowLabel;
   return <div className="flex flex-col">
     <div className="flex items-baseline justify-between gap-2">
-      <span id={labelId} className="text-footnote text-primary truncate">{row.label}</span>
+      <span id={labelId} title={row.label} className={splitSuffix ? "flex min-w-0 items-baseline text-footnote text-primary" : "text-footnote text-primary truncate"}>
+        {splitSuffix ? <><span className="truncate">{row.name}</span><span className="shrink-0 whitespace-nowrap">{`\u00A0· ${row.windowLabel}`}</span></> : row.label}
+      </span>
       <span className="flex items-baseline gap-1.5 text-footnote text-muted-as-secondary tabular-nums shrink-0">{reset && <span>{reset}</span>}<span>{`${Math.round(used)}%`}</span></span>
     </div>
     <div className="mt-pad-xs h-[4px] rounded-[3px] overflow-hidden bg-alpha-1" role="progressbar" aria-labelledby={labelId} aria-valuenow={Math.round(used)} aria-valuemin={0} aria-valuemax={100}>

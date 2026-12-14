@@ -66,7 +66,8 @@ import { t } from "../electron/i18n/index.mjs";
 import { TurnStatus } from "./generated/working-line/turn-status.mjs";
 // host-wiring code-a: the scheduled check-in label's Clock is the 4.16336.0 cds-core Icon (semantic facade). The label is
 // a host element handed to working-line's TurnStatus.Step as a value; with an explicit size the Icon reads no Context.
-import { CdsIcon } from "./cds-core.mjs";
+import { CdsIcon, ctx_c19e90103_Sl as V4CodeHighlightOnDemandContext } from "./cds-core.mjs";
+import { Kc as CodeHighlightOnDemandContext } from "./generated/transcript-rows/outside-handlers.mjs";
 import { QueryClientProvider } from "./generated/files-changes/file-browser-query.mjs";
 import { fileBrowserQueryClient } from "./source-breadcrumb-adapters.jsx";
 import { SessionScopeContext } from "./generated/transcript-rows/rows-cd96b5fdc-ByQr-Uye.mjs";
@@ -766,6 +767,8 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     ...(hasNotices ? [{ id: "notices", kind: "other", article: false, itemIds: [], render: () => noticesRef.current }] : []),
   ] : null), [feedOn, hasLead, hasNotices, feedRows, failedRows]);
   return <QueryClientProvider client={fileBrowserQueryClient}>
+    <CodeHighlightOnDemandContext.Provider value={true}>
+    <V4CodeHighlightOnDemandContext.Provider value={true}>
     <EpitaxyTransportContext.Provider value={NO_TRANSPORT}>
     <SessionScopeContext.Provider value={session}>
       <CurrentSessionIdContext.Provider value={sessionId ?? null}>
@@ -826,6 +829,8 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
       </CurrentSessionIdContext.Provider>
     </SessionScopeContext.Provider>
     </EpitaxyTransportContext.Provider>
+    </V4CodeHighlightOnDemandContext.Provider>
+    </CodeHighlightOnDemandContext.Provider>
   </QueryClientProvider>;
 }
 

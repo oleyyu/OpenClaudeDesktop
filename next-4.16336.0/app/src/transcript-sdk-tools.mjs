@@ -14,6 +14,8 @@
 //                             newString, structuredPatch} (c254f7f8c A reads the sidecar diff counts from it)
 //   startedAt                 ms
 //   hostItem                  the engine item (not read by the originals; the host adapters render its body)
+import { agentTaskDescription } from "./agent-tool-titles.mjs";
+import { commandDescription } from "./command-summary.mjs";
 import { changeKind, changePath, fileAction } from "./file-tool-model.mjs";
 import { computerUseAction, computerUseToolName } from "./computer-use-model.mjs";
 import { OWN_COMPUTER_USE_TOOLS, SHARED_TOOL_NAMES, ownComputerUseTool } from "../electron/computer-use/actions.mjs";
@@ -317,7 +319,10 @@ export function sdkToolInput(item) {
   }
   if (action?.type === "listFiles") return { path: str(action.path) || str(item.cwd) };
   switch (item.type) {
-    case "commandExecution": return { command: str(item.command), ...(str(item.description) ? { description: item.description } : {}) };
+    case "commandExecution": {
+      const description = commandDescription(item);
+      return { command: str(item.command), ...(description ? { description } : {}) };
+    }
     case "fileChange": return item.changes?.length ? changeInput(item.changes[0]).input : {};
     case "webSearch": {
       const action = record(item.action) ? item.action : {};
@@ -327,7 +332,7 @@ export function sdkToolInput(item) {
     case "imageView": return { file_path: str(item.path) };
     case "collabAgentToolCall": {
       const own = args(item);
-      const description = str(item.description) || str(own.description) || str(item.prompt).split("\n")[0].slice(0, 80);
+      const description = agentTaskDescription(item, own);
       return { ...own, description, prompt: str(item.prompt) || str(own.prompt), ...(str(item.model) ? { model: item.model } : {}),
         ...(item.receiverThreadIds?.[0] ? { to: item.receiverThreadIds[0] } : {}) };
     }
@@ -408,6 +413,8 @@ function matchesSdkToolsSlot(slot, item) {
     slot.contentItemsLen === (Array.isArray(item.contentItems) ? item.contentItems.length : -1) &&
     Object.is(slot.outputImages, item.outputImages) &&
     slot.outputImagesLen === (Array.isArray(item.outputImages) ? item.outputImages.length : -1) &&
+    Object.is(slot.shell, item.shell) &&
+    Object.is(slot.source, item.source) &&
     Object.is(slot.command, item.command) &&
     Object.is(slot.description, item.description) &&
     Object.is(slot.cwd, item.cwd) &&
@@ -452,6 +459,8 @@ function buildSdkToolsSlot(item, value) {
     contentItemsLen: Array.isArray(item.contentItems) ? item.contentItems.length : -1,
     outputImages: item.outputImages,
     outputImagesLen: Array.isArray(item.outputImages) ? item.outputImages.length : -1,
+    shell: item.shell,
+    source: item.source,
     command: item.command,
     description: item.description,
     cwd: item.cwd,

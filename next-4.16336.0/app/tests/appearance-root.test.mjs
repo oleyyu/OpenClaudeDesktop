@@ -2,7 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { applyAppearanceRoot, cdsFontFor } from '../src/appearance-root.mjs';
+import {
+  applyAppearanceRoot,
+  applyChatFontRoot,
+  cdsFontFor,
+  CHAT_FONT_STORAGE_KEY,
+  PERSISTED_INTERFACE_FONT_KEY,
+  resolveChatFont,
+  resolveInterfaceFont,
+} from '../src/appearance-root.mjs';
 import { appearancePreferences } from '../electron/preferences.mjs';
 import { designEntryStylesheets, designLegacySnapshot } from '../scripts/current-design-assets.mjs';
 // design-production (4.16336.0): the loaded c6a992d55 entry sheet, named by current-design-assets.
@@ -88,4 +96,56 @@ test('transcript text size Large / Small restate the loaded reference steps (Lar
   assert.doesNotMatch(css, /data-local-transcript-(?:size|width)/);
   assert.ok(css.includes('{ font-size:var(--chat-body); line-height:var(--chat-leading); --chat-item-gap:calc(var(--chat-body)*var(--chat-leading)*.5); --chat-turn-gap:calc(var(--chat-body)*var(--chat-leading)*.75); }'));
   assert.doesNotMatch(css, /--chat-body:16px; \}/);
+});
+
+test('desktop interfaceFont defaults to system (official shared-1 HN/qf) while honoring explicit overrides and atkinson', () => {
+  const store = (entries = {}) => {
+    const map = new Map(Object.entries(entries));
+    return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) };
+  };
+  assert.equal(resolveInterfaceFont('anthropic', store()), 'system');
+  assert.equal(resolveInterfaceFont('anthropic', store({ [PERSISTED_INTERFACE_FONT_KEY]: 'default' })), 'system');
+  assert.equal(resolveInterfaceFont('anthropic', store({ [PERSISTED_INTERFACE_FONT_KEY]: 'anthropic' })), 'anthropic');
+  assert.equal(resolveInterfaceFont('anthropic', store({ [CHAT_FONT_STORAGE_KEY]: '"sans"' })), 'anthropic');
+  assert.equal(resolveInterfaceFont('system', store()), 'system');
+  assert.equal(resolveInterfaceFont('dyslexic', store()), 'dyslexic');
+  assert.equal(resolveInterfaceFont('atkinson', store()), 'atkinson');
+
+  const root = fakeRoot();
+  applyAppearanceRoot(root, { ...appearancePreferences({}), interfaceFont: 'atkinson' }, { setThemes, colors, storage: store() });
+  assert.ok(root.attributes.has('data-atkinson-font') && !root.attributes.has('data-system-font') && !root.attributes.has('data-dyslexic-font'));
+  assert.equal(root.dataset.font, 'system');
+});
+
+test('desktop chat font defaults to --cds-font-sans + data-reply-face="interface" (matching official Claude Desktop)', () => {
+  const store = (entries = {}) => {
+    const map = new Map(Object.entries(entries));
+    return { getItem: (k) => map.get(k) ?? null };
+  };
+  const makeDomRoot = () => {
+    const root = fakeRoot();
+    root.getAttribute = (k) => root.attributes.get(k) ?? null;
+    root.setAttribute = (k, v) => root.attributes.set(k, v);
+    root.style.getPropertyValue = (k) => root.props.get(k) ?? '';
+    return root;
+  };
+  assert.deepEqual(resolveChatFont('default'), { user: '--cds-font-sans', claude: '--cds-font-sans', replyFace: 'interface' });
+  assert.deepEqual(resolveChatFont('sans'), { user: '--cds-font-sans', claude: '--cds-font-sans', replyFace: 'interface' });
+  assert.deepEqual(resolveChatFont('serif'), { user: '--font-sans-serif', claude: '--font-serif', replyFace: 'serif' });
+  assert.deepEqual(resolveChatFont('atkinson'), { user: '--font-atkinson-hyperlegible', claude: '--font-atkinson-hyperlegible', replyFace: 'atkinson' });
+
+  const root = makeDomRoot();
+  applyChatFontRoot(root, store());
+  assert.equal(root.props.get('--font-user-message'), 'var(--cds-font-sans)');
+  assert.equal(root.props.get('--font-claude-response'), 'var(--cds-font-sans)');
+  assert.equal(root.attributes.get('data-reply-face'), 'interface');
+
+  applyChatFontRoot(root, store({ [CHAT_FONT_STORAGE_KEY]: '"serif"' }));
+  assert.equal(root.props.get('--font-claude-response'), 'var(--font-serif)');
+  assert.equal(root.attributes.get('data-reply-face'), 'serif');
+
+  const styleCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/style.css'), 'utf8');
+  assert.ok(styleCss.includes('font-family: "Anthropic CJK Punctuation";'));
+  assert.ok(styleCss.includes('.cds-root:lang(zh)'));
+  assert.ok(styleCss.includes('--cds-font-wght-body: "wght" 380;'));
 });

@@ -31,7 +31,7 @@ import { SourceCoworkHome } from './source-cowork-home.jsx';
 import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';
 // R4f-proposal P5: the transcript's inline proposal group card (2.42304.0 c96d752d0 R$ / z$ → B$, presets-on branch, D10).
 import { useProposalCards, proposalCardsActive, withoutProposalCardTools, ProposalTurnCard, ProposalFeedEnd, ProposalTranscriptScope } from "./source-proposal-host.jsx";
-import { SourceCodeStart } from "./source-code-start.jsx";
+import { SourceCodeQuietGreeting, SourceCodeQuietRows, SourceCodeStart } from "./source-code-start.jsx";
 import { startSessions } from "./code-start-host-model.mjs";
 import { SourceTaskBacklog } from "./source-task-backlog.jsx";
 import { insertTakenPrompt } from "./task-backlog-model.mjs";
@@ -59,7 +59,7 @@ const backgroundTerminalsSync = createBackgroundTerminalsSync((() => { try { ret
 import { SourceTasksPane } from "./source-agent.jsx";
 import { SourceRunsPane } from "./source-runs-pane.jsx";
 import { sessionHasRuns } from "./runs-pane-model.mjs";
-import { agentAggregateView, agentView } from "./agent-model.mjs";
+import { agentAggregateView, agentView, withAgentSpawns } from "./agent-model.mjs";
 import { ADD_TO_PROMPT_EVENT, planCommentsStore, promptAdditions, serializeLineComment } from "./inline-comments.mjs";
 import { paneComposers, relayPanePrompt } from "./popout-r4f-relay.mjs";
 import { groupFileTools, pathChoices } from "./file-tool-model.mjs";
@@ -113,6 +113,9 @@ import { SourceLocalEnvironmentDialog } from "./source-local-environment-dialog.
 import { SourceSavedEnvironmentMenu, useEnvironmentChords, EnvironmentChordStatus } from "./source-environment-menu.jsx";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { SourceSavedEnvironmentDialog } from "./source-saved-environment-dialog.jsx";
+import { CloudEnvironmentStatusLine, CloudTerminalPane, SourceAntigravityCloudComposer, SourceAntigravityCloudView } from "./source-antigravity-cloud.jsx";
+import { ANTIGRAVITY_CLOUD_DEFAULT_ID, ANTIGRAVITY_CLOUD_DEFAULT_LABEL, ANTIGRAVITY_CLOUD_WORKER_PREFIX, cloudEnvironmentDetails } from "../electron/antigravity-cloud-model.mjs";
+import { telemetryToComposerUsage } from "../electron/antigravity-cloud-parser.mjs";
 // W14-code r2 closeout-2 (fr2-09): c6aeda0b7 runEnvironmentDelete over the host's sessions, asking with cc3b500c8.
 import { EnvironmentDeleteQuestionHost, askEnvironmentDelete } from "./generated/code-current/environment-delete-question.mjs";
 import { createEnvironmentDelete, environmentDeleteTargets } from "./environment-delete-model.mjs";
@@ -153,7 +156,7 @@ import { SourceOnboarding } from "./source-onboarding.jsx";
 import { nuxAccountAged } from "./file-tree-row-model.mjs";
 import { SourceComputerUseBanner } from "./source-computer-use.jsx";
 import { defaultProfile, normalizeProfiles, normalizeSelection, toggleInSelection } from "../electron/prefs/tool-profiles.mjs";
-import { SourcePermissionMenu, PERMISSION_OPTIONS, bypassOffer } from "./source-permission-menu";
+import { SourcePermissionMenu, PERMISSION_OPTIONS, bypassOffer, permissionLabel } from "./source-permission-menu";
 import { SourceTileLayout } from "./source-tile-layout";
 import { PANE_WINDOW_TILE_CONFIG, PaneWindowContext, popoutFrameProps } from "./pane-window-header.jsx";
 import { SourceSplitRoot, SourceSplitHost, splitStore, useSplitSides, SESSION_POPOUT_WINDOW, PANE_WINDOW } from "./source-split-view.jsx";
@@ -301,7 +304,7 @@ import { useNarrowSessionBody } from "./session-panel-narrow.mjs";
 import { SourceChatArtifactCard, restoreChatArtifactTrigger } from "./source-chat-artifact-card.jsx";
 import { artifactToolCall, withArtifactChips } from "./chat-artifact-model.mjs";
 import { SidebarRoutinesHost, routinesPathname } from './source-sidebar-routines.jsx'; // W14-code r4 sidebar-new fr4-06
-import { SourceSidebar, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SessionKeepAwakeGroup, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy, useNavSections } from "./source-sidebar";
+import { SourceSidebar, SourceSidebarMenu, SourceSidebarSessionMenu, SourceSidebarForeignSessionMenu, SourceSidebarCloudSessionMenu, SessionKeepAwakeGroup, SessionKeepAwakeItem, SessionKeepAwakeLidClosedItem, SourceConfirmDialog, deleteConfirmCopy, useNavSections } from "./source-sidebar";
 import { navSections } from "./sidebar-nav-sections.mjs";
 import { AccountSubmenuPopup, HostFrameRoot, hostRouteGutter } from "./frame-sidebar-host.jsx"; // frame-sidebar 4.16336.0 (official vB / KR)
 // frame-sidebar-nav 4.16336.0: KR's SidebarNavBody is the sliced official nav body (shared-22 PI: New, Search, destinations,
@@ -333,7 +336,7 @@ import { SourceCoworkToolApproval, coworkApprovalApplies } from "./source-cowork
 import { pendingCommandItemIds, pendingUserInputItemIds } from "./command-row-model.mjs";
 import { approvalItem, pendingElicitationItemIds, planHandoff } from "./approval-card-model.mjs";
 import { setCodeThemes } from "./code-theme-store.mjs";
-import { applyAppearanceRoot, cdsFontFor } from "./appearance-root.mjs";
+import { applyAppearanceRoot, applyChatFontRoot, cdsFontFor, CHAT_FONT_STORAGE_KEY, FONT_CHANGE_EVENT, PERSISTED_INTERFACE_FONT_KEY, resolveInterfaceFont } from "./appearance-root.mjs";
 import { useOfficialEditorPrefsRoot } from "./settings-pages-host.jsx";
 import codeThemeColors from "./generated/code-theme-colors.json";
 import { fileListRoute, paneShortcut, paneShortcutKind } from "./pane-shortcuts.mjs";
@@ -440,11 +443,15 @@ document.documentElement.dataset.mode = bootAppearance.mode;
 // ion-dist/index.html cjk script: html[data-cjk-order] from the preferred system languages (else navigator.languages),
 // so the loaded CSS orders the CJK fallbacks and gives --cds-font-system its CJK chain (B38).
 applyCjkOrder(document.documentElement, { desktopLanguages: api?.appearance?.preferredLanguages, navigatorLanguages: navigator.languages, uiLocale: getLocale() });
+document.documentElement.lang = getLocale();
 // Per-session tile layout + file view (2.2553.1 panes store slices); one
 // instance per renderer, persisted under localStorage "code-desktop-tiles".
 // A session popout or pane window (B27) reads the saved layouts but keeps its own changes in memory: its layout belongs to
 // that window, and writing would replace the main window's saved layouts with this window's older copy.
 const tileStorage = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })();
+// Official Desktop chat/reply font boot writer (shared-48 zF/yY): default resolves to --cds-font-sans + data-reply-face="interface"
+// before the first paint so Chinese replies never flash in Songti SC.
+applyChatFontRoot(document.documentElement, tileStorage);
 const tileStore = createTileLayoutStore({ storage: (SESSION_POPOUT_WINDOW || PANE_WINDOW) && tileStorage
   ? { getItem: (name) => tileStorage.getItem(name), setItem: () => {}, removeItem: () => {} } : tileStorage });
 const EMPTY_TILE_ENTRY = emptySessionEntry();
@@ -516,6 +523,8 @@ const ENV_MENUS = Object.freeze({
   "home-folder": { side: "bottom", align: "start", label: "Working directory" },
   "home-environment": { side: "bottom", align: "start", label: "Choose environment", className: "min-w-[260px]" },
   folder: { side: "bottom", align: "start", label: "Working directory" },
+  "cloud-origin": { side: "bottom", align: "start", label: "Cloud", className: "!min-w-[200px]" },
+  "cloud-repo": { side: "bottom", align: "start", label: "Cloud environment" },
 });
 // side: 0 is the window's primary App (sidebar, Settings, window-wide dialogs); i > 0 is an extra split pane
 // (source-split-view.jsx), which opens `initialSession` (or a new session) once it is ready.
@@ -523,6 +532,103 @@ const ENV_MENUS = Object.freeze({
 // it took (source-terminal-pane.jsx handledFocusRequest), so a per-App counter would collide between the sides.
 let terminalFocusRequests = 0;
 const nextTerminalFocusRequest = () => ++terminalFocusRequests;
+// Shared runtime core reference synced when boot.core resolves so secondary Split View panes immediately know whether
+// remoteAgents (Antigravity Cloud) is enabled before their own init() completes.
+let latestRuntimeCore = null;
+// Frozen singleton for awaiting Cloud rows so frame-sidebar-nav-host.jsx sameSessionRecord Object.is checks stay stable.
+const CLOUD_PENDING_PERMISSIONS = Object.freeze([Object.freeze({ requestId: "cloud-prompt" })]);
+const CLOUD_SLASH_COMMANDS = new Set(["/projects", "/resume", "/model", "/effort", "/permissions"]);
+const TERMINAL_FOCUS_SELECTOR = '[data-tile-id="terminal"], [data-ccd-terminal], .xterm';
+const CLOUD_TITLES_STORAGE_KEY = "openclaude-cloud-titles-v1";
+const cloudTitleStore = (() => {
+  const listeners = new Set();
+  let snapshot = (() => {
+    try {
+      const raw = globalThis.localStorage?.getItem(CLOUD_TITLES_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch { return {}; }
+  })();
+  const emit = (next) => {
+    snapshot = next;
+    try { globalThis.localStorage?.setItem(CLOUD_TITLES_STORAGE_KEY, JSON.stringify(snapshot)); } catch { /* ignore */ }
+    for (const listener of listeners) listener();
+  };
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    getSnapshot: () => snapshot,
+    set(id, name) {
+      if (!id) return;
+      const clean = typeof name === "string" ? name.trim() : "";
+      if (!clean) {
+        if (!Object.prototype.hasOwnProperty.call(snapshot, id)) return;
+        const next = { ...snapshot };
+        delete next[id];
+        emit(next);
+        return;
+      }
+      if (snapshot[id] === clean) return;
+      emit({ ...snapshot, [id]: clean });
+    },
+    remove(id) {
+      if (!id || !Object.prototype.hasOwnProperty.call(snapshot, id)) return;
+      const next = { ...snapshot };
+      delete next[id];
+      emit(next);
+    },
+  };
+})();
+function localizeCloudEnvironmentName(name) {
+  const clean = typeof name === "string" ? name.trim() : "";
+  if (!clean || clean === ANTIGRAVITY_CLOUD_DEFAULT_LABEL) return t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL);
+  return clean;
+}
+function cloudSessionTitle(cs, titles) {
+  if (!cs) return t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL);
+  const custom = titles?.[cs.id];
+  if (typeof custom === "string" && custom.trim()) return custom.trim();
+  if (typeof cs.conversationTitle === "string" && cs.conversationTitle.trim()) return cs.conversationTitle.trim();
+  return localizeCloudEnvironmentName(cs.title || cs.environmentName || ANTIGRAVITY_CLOUD_DEFAULT_LABEL);
+}
+function cloudGitHubUrl(slug, branch = "") {
+  const parts = String(slug || "").split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const base = `https://github.com/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
+  if (!branch) return base;
+  return `${base}/tree/${String(branch).split("/").map(encodeURIComponent).join("/")}`;
+}
+function normalizeCloudContextUsage(usage, rawContextWindow) {
+  const cw = rawContextWindow && typeof rawContextWindow === "object" ? rawContextWindow : null;
+  const pct = Number.isFinite(cw?.used_percentage)
+    ? cw.used_percentage
+    : Number.isFinite(usage?.usedPercentage)
+      ? usage.usedPercentage
+      : null;
+  if (usage && usage.last?.totalTokens > 0) return usage;
+  if (Number.isFinite(pct) && pct > 0) {
+    const modelContextWindow = (usage?.modelContextWindow > 0 ? usage.modelContextWindow : 0)
+      || (cw?.context_window_size > 0 ? cw.context_window_size : 0)
+      || 1048576;
+    const synthesizedTotal = Math.round((pct / 100) * modelContextWindow);
+    return {
+      ...(usage || {}),
+      modelContextWindow,
+      usedPercentage: pct,
+      last: {
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        outputTokens: 0,
+        reasoningOutputTokens: 0,
+        ...(usage?.last || {}),
+        totalTokens: synthesizedTotal,
+      },
+    };
+  }
+  return usage ?? null;
+}
 // How long a finished session action's status strip stays (main.jsx operationTimers).
 const OPERATION_DONE_MS = 5000;
 // caec4a2d4 `Xn = 400`: the delay before Code's 'Forking session…' info toast (forkingToast).
@@ -676,6 +782,8 @@ function App({ side = 0, initialSession = null }) {
     // shared-2 sidebarFloor (Km.MIN until SourceSidebar measures its chrome).
     [sidebarFloor, setSidebarFloor] = useState(SIDEBAR_WIDTH.MIN),
     [displayName, setDisplayName] = useState(""),
+    [clearedFrom, setClearedFrom] = useState({}),
+    [undoingClearId, setUndoingClearId] = useState(null),
     // Home stats card (official $O): undefined while the stats are pending (the
     // hold skeleton), null when the main process could not read them (no card),
     // else the original getCodeStats object (main.cjs 'stats').
@@ -751,11 +859,26 @@ function App({ side = 0, initialSession = null }) {
       return value;
     });
   }, []);
+  const [activeCloudSessionId, setActiveCloudSessionId] = useState(() => (
+    typeof initialSession === "string" && initialSession.startsWith("cloud:") ? initialSession.slice(6) : null
+  ));
+  const activeCloudSessionIdRef = useRef(activeCloudSessionId);
+  activeCloudSessionIdRef.current = activeCloudSessionId;
+  const expandedTileRef = useRef(null);
   // Settings is window-wide: the secondary split side opens it in the primary side's App.
   const setSettings = side === 0 ? setSettingsState : (value) => { if (!splitStore.toPrimary("settings", value)) setSettingsState(value); };
   useEffect(() => splitStore.register(side, {
     navigate: (id) => navigateRef.current?.(id),
-    focus: () => requestAnimationFrame(() => textarea.current?.focus()),
+    focus: () => requestAnimationFrame(() => {
+      if (cloudViewActiveRef.current) {
+        if (expandedTileRef.current === "terminal") {
+          const termInput = scope().querySelector(".acv-xterm-mount textarea.xterm-helper-textarea");
+          if (termInput instanceof HTMLElement) { termInput.focus(); return; }
+        }
+        if (cloudTextarea.current) { cloudTextarea.current.focus(); return; }
+      }
+      textarea.current?.focus();
+    }),
     ...(side === 0 ? { settings: (value) => { setMenu(null); setSettingsState(value); }, windowKey: (command) => windowKeyRef.current?.(command) } : {}),
   }), []);
   const switchHistory = useRef([]);
@@ -765,6 +888,8 @@ function App({ side = 0, initialSession = null }) {
   // turn anyway) and the Mode menu shows the managed refusal instead of the Bypass row.
   const bypassOptIn = boot?.config?.allowBypassPermissions === true;
   const [bypassRefusal, setBypassRefusal] = useState(null);
+  const bypassRefusalRef = useRef(null);
+  bypassRefusalRef.current = bypassRefusal;
   useEffect(() => {
     if (!bypassOptIn || !boot?.connected) { setBypassRefusal(null); return; }
     let live = true;
@@ -781,6 +906,7 @@ function App({ side = 0, initialSession = null }) {
     // composer-05 (R4i-small SM2): Bypass confirmed mid-turn on a core without live permissions is kept until the turn ends.
     running: !!state.active[current], livePermissions: boot?.core?.capabilities?.livePermissions === true, connected: !!boot?.connected,
     activeSessions: state.active, onKept: (message) => { if (toasts) toasts.add(message, { variant: "neutral" }); },
+    liveConfig: () => bootRef.current?.config ? { enabled: bootRef.current.config.allowBypassPermissions === true && !bypassRefusalRef.current, globalPref: savedPermission(bootRef.current.config) } : null,
     layers: permissionLayers, onChange: (value, how) => permissionLayers.pick(value, how)});
   const effectivePermission = bypassMode.permission;
   // V3-W14-approvals (appr-05): the tool card's "Allow and switch to Auto" (cc43287c9 _4 over c227f4d5e's
@@ -875,7 +1001,9 @@ function App({ side = 0, initialSession = null }) {
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
   }, []);
-  const squeezeLayout = useSyncExternalStore(tileStore.subscribe, () => tileStore.getState().sessions[current ?? HOME_TILE_KEY]?.tileLayout ?? null);
+  const localSqueezeLayout = useSyncExternalStore(tileStore.subscribe, () => tileStore.getState().sessions[current ?? HOME_TILE_KEY]?.tileLayout ?? null);
+  const cloudSqueezeLayout = useSyncExternalStore(tileStore.subscribe, () => tileStore.getState().sessions[activeCloudSessionId ? `cloud:${activeCloudSessionId}` : HOME_TILE_KEY]?.tileLayout ?? null);
+  const squeezeLayout = (!current && mode === "code" && section === "new" && activeCloudSessionId) ? cloudSqueezeLayout : localSqueezeLayout;
   const paneSqueeze = side === 0 && !NO_SIDEBAR && !PANE_WINDOW && paneSqueezesSidebar({ layout: squeezeLayout, config: lineTileConfig(),
     windowWidth, sidebarWidth: effectiveSidebarWidth(sidebarWidth, sidebarFloor) });
   const narrowViewport = narrowMedia || cuDocked || paneSqueeze;
@@ -1232,8 +1360,69 @@ function App({ side = 0, initialSession = null }) {
     toast: (message, variant, options) => environmentDeleteHost.current.toast(message, variant, options),
   }), []);
   const askDeleteEnvironment = useCallback((environment, onChosen, isCurrent) => runEnvironmentDelete({ environment, onChosen, isCurrent }), [runEnvironmentDelete]);
+  if (boot?.core) latestRuntimeCore = boot.core;
+  const antigravityCloudEnabled = coreSupports(boot?.core ?? boot?.config?.core ?? latestRuntimeCore ?? api?.appearance?.core, "remoteAgents");
+  const cloudApi = api?.cloudTerminal ?? null;
+  const [cloudSessions, setCloudSessions] = useState([]);
+  const [cloudSessionsLoaded, setCloudSessionsLoaded] = useState(false);
+  const cloudSessionsRef = useRef([]);
+  cloudSessionsRef.current = cloudSessions;
+  const [cloudSnapshots, setCloudSnapshots] = useState({});
+  const [cloudDrafts, setCloudDrafts] = useState({});
+  const [cloudPickerHints, setCloudPickerHints] = useState({});
+  const cloudTitles = useSyncExternalStore(cloudTitleStore.subscribe, cloudTitleStore.getSnapshot, cloudTitleStore.getSnapshot);
+  const [cloudSending, setCloudSending] = useState(false);
+  const [cloudStopping, setCloudStopping] = useState({});
+  const [cloudRestarting, setCloudRestarting] = useState({});
+  const cloudRestartingRef = useRef(new Set());
+  const cloudTextarea = useRef(null);
+  const [cloudStatus, setCloudStatus] = useState(null);
+  const [cloudStarting, setCloudStarting] = useState(false);
+  const cloudStartingRef = useRef(false);
+  const cloudViewActiveRef = useRef(false);
+  const activeTranscriptKeyRef = useRef(null);
+  const upsertCloudSession = (list, session) => {
+    if (!session?.id) return list;
+    return [session, ...list.filter((entry) => entry.id !== session.id)]
+      .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || String(a.id).localeCompare(String(b.id)));
+  };
+  const nextCloudSessionIdAfterRemoval = (list, closingId) => {
+    const otherPaneCloudIds = new Set(
+      (splitStore.getState().sides || [])
+        .filter((_, idx) => idx !== side)
+        .map((entry) => (typeof entry?.current === "string" && entry.current.startsWith("cloud:") ? entry.current.slice(6) : null))
+        .filter(Boolean),
+    );
+    const idx = list.findIndex((entry) => entry.id === closingId);
+    const remaining = list.filter((entry) => entry.id !== closingId && !otherPaneCloudIds.has(entry.id));
+    if (remaining.length === 0) return null;
+    return remaining[Math.min(Math.max(0, idx), remaining.length - 1)].id;
+  };
+  const cleanupCloudSessionUiState = (id) => {
+    if (!id) return;
+    cloudTitleStore.remove(id);
+    tileStore.setSession(`cloud:${id}`, { tileLayout: null, baseLayout: null, expandedTile: null });
+    setCloudPickerHints((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
   const savedEnvironment = savedEnvironments.environments.find(row => row.id === savedEnvironments.selectedId) ?? null;
-  const selectedEnvironment = mode === 'code' && !current && savedEnvironment?.target.cwd === cwd ? savedEnvironment : null;
+  const isDefaultCloudSelected = antigravityCloudEnabled && mode === 'code' && !current && savedEnvironments.selectedId === ANTIGRAVITY_CLOUD_DEFAULT_ID;
+  const selectedCloudEnvironment = isDefaultCloudSelected
+    ? { id: ANTIGRAVITY_CLOUD_DEFAULT_ID, name: t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL), target: { kind: 'cloud', worker: { type: 'environment', id: ANTIGRAVITY_CLOUD_WORKER_PREFIX }, repos: [] } }
+    : (antigravityCloudEnabled && mode === 'code' && !current && savedEnvironment?.target?.kind === 'cloud' ? savedEnvironment : null);
+  const selectedEnvironment = mode === 'code' && !current && savedEnvironment?.target?.kind === 'local' && savedEnvironment.target.cwd === cwd ? savedEnvironment : null;
+  const activeCloudSession = antigravityCloudEnabled && mode === 'code' && !current && activeCloudSessionId
+    ? cloudSessions.find(entry => entry.id === activeCloudSessionId) ?? null
+    : null;
+  const activeCloudSnapshot = activeCloudSession ? (cloudSnapshots[activeCloudSession.id] ?? null) : null;
+  const cloudViewActive = mode === "code" && !current && !!activeCloudSession && !!cloudApi && section === "new";
+  cloudViewActiveRef.current = cloudViewActive;
+  const activeCloudTitle = activeCloudSession ? cloudSessionTitle(activeCloudSession, cloudTitles) : "";
+  const activeCloudPickerHint = activeCloudSession ? (cloudPickerHints[activeCloudSession.id] ?? null) : null;
   // W14-code r2-composer-04: cc43287c9 bue / Wue ya — the picked local environment's folder no longer exists.
   const environmentFolderGone = useEnvironmentFolderGone(savedEnvironments.run, selectedEnvironment);
   // composer-env label context (relink C3 L2): cc43287c9 dxe `Qt=rT()` (cd8a7d7c0 y over window.desktopHomePath) and
@@ -1246,17 +1435,146 @@ function App({ side = 0, initialSession = null }) {
   const windowDensity = useCdsDensity();
   const savedSelectionKey = savedEnvironment ? JSON.stringify([savedEnvironment.id, savedEnvironment.name, savedEnvironment.target, savedEnvironment.settings]) : null;
   const applySavedEnvironment = row => {
-    if (!row || currentRef.current || modeRef.current !== 'code') return;
+    if (!row || row.target?.kind !== 'local' || currentRef.current || modeRef.current !== 'code') return;
     surfaceFolders.current.code = row.target.cwd;
     setCwd(row.target.cwd); setAdditionalFolders(row.target.additionalFolders ?? []); setWorktree(row.settings?.worktree === true);
     setWorkspaceInfo(info => info && workdirRef.current === row.target.cwd ? environmentWorkspace({ ...info, branch: info.checkedOut || info.branch }, row) : null);
   };
   useEffect(() => { if (boot && !current && mode === 'code') applySavedEnvironment(savedEnvironment); }, [current, mode, savedSelectionKey, savedEnvironments.selectionRevision, !!boot]);
+  useEffect(() => {
+    if (boot !== null && !antigravityCloudEnabled) {
+      setActiveCloudSessionId(null);
+      setCloudSessions([]);
+      setCloudSnapshots({});
+      setCloudDrafts({});
+      setCloudPickerHints({});
+      setCloudStopping({});
+      setCloudSessionsLoaded(false);
+    }
+  }, [boot !== null, antigravityCloudEnabled]);
+  useEffect(() => {
+    if (!antigravityCloudEnabled || !cloudApi) return undefined;
+    let live = true;
+    cloudApi.call("list").then((res) => {
+      if (live && Array.isArray(res?.sessions)) setCloudSessions(res.sessions);
+    }).catch(() => {}).finally(() => {
+      if (live) setCloudSessionsLoaded(true);
+    });
+    cloudApi.call("status").then((res) => {
+      if (live && res) setCloudStatus(res);
+    }).catch(() => {});
+    const off = cloudApi.onEvent((event) => {
+      if (!live || !event) return;
+      if (event.kind === "session" && event.session) {
+        setCloudSessions((list) => upsertCloudSession(list, event.session));
+        if (!event.session.responding || event.session.status !== "running") {
+          setCloudStopping((prev) => {
+            if (!prev[event.session.id]) return prev;
+            const next = { ...prev };
+            delete next[event.session.id];
+            return next;
+          });
+        }
+      } else if (event.kind === "snapshot" && event.id) {
+        if (event.session) {
+          setCloudSessions((list) => upsertCloudSession(list, event.session));
+        }
+        if (event.snapshot) {
+          setCloudSnapshots((prev) => ({ ...prev, [event.id]: event.snapshot }));
+          if (!event.snapshot.responding || event.session?.status !== "running") {
+            setCloudStopping((prev) => {
+              if (!prev[event.id]) return prev;
+              const next = { ...prev };
+              delete next[event.id];
+              return next;
+            });
+          }
+        }
+      } else if (event.kind === "removed" && event.id) {
+        const nextActive = nextCloudSessionIdAfterRemoval(cloudSessionsRef.current, event.id);
+        setCloudSessions((list) => list.filter((entry) => entry.id !== event.id));
+        setCloudSnapshots((prev) => {
+          if (!Object.prototype.hasOwnProperty.call(prev, event.id)) return prev;
+          const next = { ...prev };
+          delete next[event.id];
+          return next;
+        });
+        setCloudDrafts((prev) => {
+          if (!Object.prototype.hasOwnProperty.call(prev, event.id)) return prev;
+          const next = { ...prev };
+          delete next[event.id];
+          return next;
+        });
+        setCloudStopping((prev) => {
+          if (!Object.prototype.hasOwnProperty.call(prev, event.id)) return prev;
+          const next = { ...prev };
+          delete next[event.id];
+          return next;
+        });
+        cleanupCloudSessionUiState(event.id);
+        setActiveCloudSessionId((prev) => (prev === event.id ? nextActive : prev));
+      }
+    });
+    return () => { live = false; off?.(); };
+  }, [antigravityCloudEnabled, cloudApi]);
+  const bootAccountKey = boot?.account ? JSON.stringify(boot.account) : "";
+  useEffect(() => {
+    if (!antigravityCloudEnabled || !cloudApi || !bootAccountKey) return undefined;
+    let live = true;
+    cloudApi.call("status", { force: true }).then((res) => {
+      if (live && res) setCloudStatus(res);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [antigravityCloudEnabled, cloudApi, bootAccountKey]);
+  useEffect(() => {
+    if (!activeCloudSessionId || !cloudApi) return undefined;
+    let live = true;
+    cloudApi.call("snapshot", { id: activeCloudSessionId }).then((res) => {
+      if (!live || !res) return;
+      if (res.snapshot) setCloudSnapshots((prev) => ({ ...prev, [activeCloudSessionId]: res.snapshot }));
+      if (res.session) {
+        setCloudSessions((list) => upsertCloudSession(list, res.session));
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [activeCloudSessionId, cloudApi]);
+  const recentCloudRepos = useMemo(() => {
+    const out = [];
+    const seen = new Set();
+    const push = (slug, branch = "") => {
+      if (!slug) return;
+      const lower = slug.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      out.push({ key: slug, branch: branch || "" });
+    };
+    if (workdir && repoIdentities[workdir]) push(forgeRepoSlug(repoIdentities[workdir]), workspaceInfo?.branch || "");
+    for (const identity of Object.values(repoIdentities || {})) push(forgeRepoSlug(identity));
+    return out;
+  }, [repoIdentities, workdir, workspaceInfo?.branch]);
   // This side's open session and title, for the window's split store (sidebar selection, tabs, layout persistence).
-  useEffect(() => { splitStore.reportSide(side, { current, title: session ? session.name || session.preview || "" : "" }); }, [current, session?.name, session?.preview]);
+  useEffect(() => {
+    const pendingCloudCurrent = !cloudSessionsLoaded && mode === "code" && section === "new" && activeCloudSessionId ? `cloud:${activeCloudSessionId}` : null;
+    const reportedCurrent = current ?? (cloudViewActive ? `cloud:${activeCloudSession.id}` : pendingCloudCurrent);
+    const reportedTitle = session
+      ? session.name || session.preview || ""
+      : cloudViewActive
+        ? activeCloudTitle
+        : "";
+    splitStore.reportSide(side, { current: reportedCurrent, title: reportedTitle });
+  }, [current, session?.name, session?.preview, cloudViewActive, activeCloudSession?.id, activeCloudTitle, cloudSessionsLoaded, mode, section, activeCloudSessionId]);
   // Multi-window: the window title names its primary session, so the Window menu and Mission Control tell windows apart.
   // A new-session popout (B27, cd377abb5 bi) is titled "Code" until its session starts.
-  useEffect(() => { if (side === 0) document.title = session ? `${session.name || session.preview || t("Untitled session")} — OpenClaude Desktop` : SESSION_POPOUT ? t("Code") : "OpenClaude Desktop"; }, [current, session?.name, session?.preview]);
+  useEffect(() => {
+    if (side !== 0) return;
+    if (session) {
+      document.title = `${session.name || session.preview || t("Untitled session")} — OpenClaude Desktop`;
+    } else if (cloudViewActive) {
+      document.title = `${activeCloudTitle} — OpenClaude Desktop`;
+    } else {
+      document.title = SESSION_POPOUT ? t("Code") : "OpenClaude Desktop";
+    }
+  }, [current, session?.name, session?.preview, cloudViewActive, activeCloudTitle]);
   // A core whose sessions can run as one of its own primary agents (capabilities.primaryAgents: OpenCode/MiMo's
   // default_agent and custom primary agents): the folder's list, and the agent chosen per session ('' = the draft).
   const [primaryAgents, setPrimaryAgents] = useState(null);
@@ -1544,7 +1862,9 @@ function App({ side = 0, initialSession = null }) {
   const [fileViewSettings] = useFileViewSettings();
   useLayoutEffect(() => { if (!fileViewSettings.previewTabs) tileStore.keepAllFileTabs(); }, [fileViewSettings.previewTabs, tileState]);
 
-  const tileOwner = current ?? HOME_TILE_KEY;
+  const tileOwner = current ?? (cloudViewActive ? `cloud:${activeCloudSession.id}` : HOME_TILE_KEY);
+  const tileOwnerRef = useRef(tileOwner);
+  tileOwnerRef.current = tileOwner;
   const tileEntry = tileState.sessions[tileOwner] ?? null;
   const storedLayout = tileEntry?.tileLayout ?? null;
   // A pane window (B27) shows its one pane whatever the session's saved layout (the side chat window has no tiles).
@@ -1552,18 +1872,20 @@ function App({ side = 0, initialSession = null }) {
   const openPanes = useMemo(() => tileIds(displayLayout), [displayLayout]);
   const hasPane = openPanes.size > 1 || !openPanes.has(CHAT_TILE_ID);
   const expandedTile = tileEntry?.expandedTile ?? null;
+  expandedTileRef.current = expandedTile;
   const agentOpeners = useRef(new Map());
   useEffect(() => () => { agentOpeners.current.clear(); }, []);
   const btwControllerRef = useRef(null);
   const [popouts, setPopouts] = useState([]);
   const popoutKeys = useMemo(() => new Set(popouts.map((entry) => `${entry.sessionId}:${entry.pane}`)), [popouts]);
-  const openPaneTile = useCallback((kind, sessionId = currentRef.current ?? HOME_TILE_KEY) => {
+  const openPaneTile = useCallback((kind, sessionId = tileOwnerRef.current) => {
     // A pane window has its one pane; files it opens go to the main window (openFileRef).
     openSessionPaneTile(tileStore, sessionId, kind, { paneWindow: PANE_WINDOW });
   }, []);
   // poppedOut (TR3): the tile left for its own window (cccc2cf0a XO calls closeSidePane, not the tile's onClose), so a
   // /btw child is not closed with it.
   const closePaneTile = useCallback((kind, sessionId = currentRef.current ?? HOME_TILE_KEY, { poppedOut = false } = {}) => {
+    if (sessionId === HOME_TILE_KEY && tileOwnerRef.current !== HOME_TILE_KEY) sessionId = tileOwnerRef.current;
     // A pane window's pane closes with its window, which docks it back into the window that popped it out.
     // TR3: the /btw popout's last tab closing closes its child as the docked pane does, and the window with it (no
     // dock back: entryPoint "close").
@@ -1688,7 +2010,7 @@ function App({ side = 0, initialSession = null }) {
   };
   const setPanel = useCallback((value) => {
     if (value !== null) { openPaneTile(value); return; }
-    const id = currentRef.current ?? HOME_TILE_KEY;
+    const id = tileOwnerRef.current;
     if (tileStore.getSession(id)?.tileLayout) tileStore.setSession(id, { tileLayout: null, baseLayout: null, expandedTile: null });
   }, [openPaneTile]);
   const togglePaneTile = (kind) => (openPanes.has(kind) ? closePaneTile(kind) : openPaneTile(kind));
@@ -1697,6 +2019,7 @@ function App({ side = 0, initialSession = null }) {
   // it from inside hands focus back to the composer. A tab the agent opens (run_in_terminal) shows its session's pane.
   const [terminalFocus, setTerminalFocus] = useState(0);
   const terminalAvailable = section === "new" && !!workdir && !!api?.terminal;
+  const effectiveTerminalAvailable = cloudViewActive ? (section === "new" && !!cloudApi) : terminalAvailable;
   const terminalOwner = ownerKeyOf(current ?? null, current ? null : workdir);
   // '!' shell mode through the terminal pane, for a core without its own (shell-mode-model.mjs): a local session only.
   const shellOptions = { terminal: terminalAvailable && !!current };
@@ -1720,7 +2043,8 @@ function App({ side = 0, initialSession = null }) {
   // g10: the rail re-measures once the frame's fold (narrow viewport, or g10's pane squeeze) has landed (source-session-rail.jsx).
   const frameNarrow = useSyncExternalStore(officialFrameStore.subscribe, () => officialFrameStore.getState().isNarrowViewport === true);
   const sessionRail = useSessionRail({ enabled: mode === "code" && !PANE_WINDOW, sessionId: section === "new" ? current : null,
-    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1, remeasureKey: frameNarrow });
+    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1, remeasureKey: frameNarrow,
+    cloudSessionId: cloudViewActive ? activeCloudSession.id : null });
   // R4i-rail RL2, cc43287c9 Mte `mr = tp(Zn, e => e.railMode)`: no PR band in rail mode (the rail shows the PR rows).
   const railHidesBand = useSessionRailHidesBand(sessionRail);
   const sessionRailToggle = sessionRail.railToggle;
@@ -1761,13 +2085,21 @@ function App({ side = 0, initialSession = null }) {
   const previewReopening = useRef(false);
   const canReopenPreview = previewAvailable && previewSnapshot?.canReopenTab && (openPanes.has('preview') || previewSnapshot.lastTabClosed);
   const toggleTerminalPane = () => {
-    if (!terminalAvailable) return;
+    if (!effectiveTerminalAvailable) return;
     if (!openPanes.has("terminal")) { openPaneTile("terminal"); setTerminalFocus(nextTerminalFocusRequest()); return; }
-    const inside = !!document.activeElement?.closest?.('[data-tile-id="terminal"]');
+    const inside = !!document.activeElement?.closest?.(TERMINAL_FOCUS_SELECTOR);
     closePaneTile("terminal");
     // This side's composer (split view: never the other side's).
-    if (inside) requestAnimationFrame(() => scope().querySelector(".source-chat-tile-content .ProseMirror")?.focus({ preventScroll: true }));
+    if (inside) requestAnimationFrame(() => (cloudViewActiveRef.current ? cloudTextarea.current : scope().querySelector(".source-chat-tile-content .ProseMirror"))?.focus({ preventScroll: true }));
   };
+  const openCloudTerminalTile = useCallback((id, { pickerHint = undefined } = {}) => {
+    if (!id) return;
+    openPaneTile("terminal", `cloud:${id}`);
+    setTerminalFocus(nextTerminalFocusRequest());
+    if (pickerHint !== undefined) {
+      setCloudPickerHints((prev) => (prev[id] === pickerHint ? prev : { ...prev, [id]: pickerHint }));
+    }
+  }, [openPaneTile]);
   // "Open in terminal" (the git band's folder menu, a Files tree folder): a tab in the built-in pane in that folder, as
   // the official app does (git-status-card wt = openTerminalTab); Terminal.app only where there is no pane.
   const openTerminalIn = async (dir) => {
@@ -1825,7 +2157,7 @@ function App({ side = 0, initialSession = null }) {
     if (typeof event?.sessionId === "string" && event.sessionId) openPaneTile("terminal", event.sessionId);
   }), [openPaneTile]);
   const changeTileLayout = useCallback((next, changedKeys) => {
-    const id = currentRef.current ?? HOME_TILE_KEY;
+    const id = tileOwnerRef.current;
     const flexByKind = tileStore.getState().lastPaneFlexByKind;
     const remembered = rememberPaneFlex(next, changedKeys, flexByKind);
     if (remembered !== flexByKind) tileStore.setGlobal({ lastPaneFlexByKind: remembered });
@@ -1835,7 +2167,7 @@ function App({ side = 0, initialSession = null }) {
   // session it was read for.
   const restoreTileLayout = useCallback((next, owner) => { tileStore.setSession(owner, { tileLayout: next }); }, []);
   const toggleExpandTile = useCallback((kind) => {
-    const id = currentRef.current ?? HOME_TILE_KEY, entry = tileStore.getSession(id);
+    const id = tileOwnerRef.current, entry = tileStore.getSession(id);
     if (!entry?.tileLayout) return;
     if (entry.expandedTile === kind) { tileStore.setSession(id, { tileLayout: entry.baseLayout ?? entry.tileLayout, baseLayout: null, expandedTile: null }); return; }
     const base = baseTileLayout(entry);
@@ -1843,11 +2175,11 @@ function App({ side = 0, initialSession = null }) {
     tileStore.setSession(id, { tileLayout: fromSpec({ direction: "row", children: [kind] }), baseLayout: base, expandedTile: kind });
   }, []);
   const moveTileEdge = useCallback((kind, edge) => {
-    const id = currentRef.current ?? HOME_TILE_KEY, entry = tileStore.getSession(id);
+    const id = tileOwnerRef.current, entry = tileStore.getSession(id);
     if (!entry?.tileLayout) return;
     tileStore.setSession(id, { tileLayout: moveTileToEdge(baseTileLayout(entry), kind, edge), baseLayout: null, expandedTile: null });
   }, []);
-  const changeTileView = useCallback((patch) => { tileStore.setSession(currentRef.current ?? HOME_TILE_KEY, patch); }, []);
+  const changeTileView = useCallback((patch) => { tileStore.setSession(tileOwnerRef.current, patch); }, []);
   // Pop-out (official Ix/tear-off: requestPopOut -> openPopout -> closeSidePane).
   // The tile leaves the layout only after the window was actually created.
   const popoutTile = useCallback(async (kind, position = null) => {
@@ -3211,8 +3543,16 @@ function App({ side = 0, initialSession = null }) {
           : selected?.defaultReasoningEffort || "medium",
       );
       // r3-composer-02: only b.error is a failure; b.warnings (main.cjs account/models refused, a save that failed) are notes.
-      if (mode === "code" && toasts) { setError(b.error || ""); for (const warning of b.warnings ?? []) codeWarning(warning); }
-      else setError(b.error || b.warnings?.join("\n") || "");
+      const localizeBootWarning = (msg) => {
+        if (typeof msg !== "string") return "";
+        const notInstalled = /^(.+?)\s+is not installed\. Install it in Settings › Cores, or put `?([^`\s]+)`? on your PATH\.$/.exec(msg.trim());
+        if (notInstalled) {
+          return t("{name} is not installed. Install it in Settings › Cores, or put {binary} on your PATH.", { name: notInstalled[1], binary: notInstalled[2] });
+        }
+        return msg;
+      };
+      if (mode === "code" && toasts) { setError(b.error || ""); for (const warning of b.warnings ?? []) codeWarning(localizeBootWarning(warning)); }
+      else setError(b.error || b.warnings?.map(localizeBootWarning).join("\n") || "");
       if (b.approvalSnapshot)
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
@@ -3228,7 +3568,7 @@ function App({ side = 0, initialSession = null }) {
       if (side > 0 && initialSession && b.connected) navigate(initialSession);
       if (side === 0 && b.connected && listed) restorePendingWindowLayout();
       // A foreign session clicked before the core switch reloaded this window (openForeignSession) opens now.
-      if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) navigate(pending.id); }
+      if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) (navigateRef.current ?? navigate)(pending.id); }
       // A move to another core that a core switch reloaded this window in the middle of (driveCoreMove) carries on.
       if (side === 0 && b.connected) { const move = takePendingMove(globalThis.sessionStorage); if (move) void driveCoreMove(move, coreEngine(b.core)); }
     } catch (e) {
@@ -3252,7 +3592,7 @@ function App({ side = 0, initialSession = null }) {
     setHiddenSessions({ otherEngine, missing, missingIds });
     sessionsCoreRef.current = coreEngine(b.core);
     // Tile layouts of hidden sessions are kept for when their core is back.
-    tileStore.prune([HOME_TILE_KEY, ...own, ...archivedIds]);
+    tileStore.prune([HOME_TILE_KEY, ...own, ...archivedIds, ...cloudSessionsRef.current.map((entry) => `cloud:${entry.id}`)]);
     sessionsLoadedRef.current = true;
     setSessionsLoaded(true);
     return { active, archived };
@@ -3572,7 +3912,21 @@ function App({ side = 0, initialSession = null }) {
     update(); media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [theme]);
-  const prefs = appearancePreferences(localPreferences);
+  const [fontRevision, setFontRevision] = useState(0);
+  useEffect(() => {
+    const bump = () => setFontRevision((n) => n + 1);
+    const onStorage = (event) => {
+      if (!event?.key || event.key === PERSISTED_INTERFACE_FONT_KEY || event.key === CHAT_FONT_STORAGE_KEY) bump();
+    };
+    window.addEventListener(FONT_CHANGE_EVENT, bump);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(FONT_CHANGE_EVENT, bump);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  const rawPrefs = appearancePreferences(localPreferences);
+  const prefs = { ...rawPrefs, interfaceFont: resolveInterfaceFont(rawPrefs.interfaceFont, tileStorage) };
   // fix-r2 U-33 / U-34: the official editorPrefs store's root writers (settings-pages-host.jsx).
   useOfficialEditorPrefsRoot(prefs);
   // Official rg/sR: html carries data-system-font / data-dyslexic-font, and every
@@ -3585,11 +3939,11 @@ function App({ side = 0, initialSession = null }) {
   useEffect(() => { setPersona(boot?.config?.persona); }, [boot?.config?.persona]);
   useEffect(() => {
     // appearance-root.mjs: the same writer a popped-out pane window uses (PopoutApp), so both look alike.
-    applyAppearanceRoot(document.documentElement, prefs, { setThemes: setCodeThemes, colors: codeThemeColors });
+    applyAppearanceRoot(document.documentElement, prefs, { setThemes: setCodeThemes, colors: codeThemeColors, storage: tileStorage });
     window.dispatchEvent(new Event("local-motion-change"));
     // Keyed on the appearance values, not the object: a model or effort save re-creates localPreferences
     // (applyConfirmedPreferences) and must not re-apply appearance or announce a motion change.
-  }, [JSON.stringify(prefs)]);
+  }, [JSON.stringify(prefs), fontRevision]);
   useEffect(() => { writeSessionViews(localStorage, sessionViews); }, [sessionViews]);
   useEffect(() => { applyCustomTheme(document, boot?.config); }, [JSON.stringify(boot?.config?.customTheme ?? null)]);
   // titlebar-release-notes.js:5166-5168 B: markSeen() as soon as the notes open,
@@ -3613,7 +3967,7 @@ function App({ side = 0, initialSession = null }) {
   viewNudge.current.run = (view, sessionId, shownView) => {
     // Eg: nothing before the preferences are in (boot); Chat has no transcript view.
     if (!boot || !toasts || mode === "chat") return;
-    if (!viewNudgeApplies({ view, sessionId, currentSessionId: currentRef.current, defaultView: prefs.transcriptView,
+    if (!viewNudgeApplies({ view, sessionId, currentSessionId: activeTranscriptKeyRef.current, defaultView: prefs.transcriptView,
       shownView: shownView ?? effectiveView(sessionViews[sessionId], prefs.transcriptView, { hasThinking }) })) return;
     const nudges = readViewNudges(localStorage), { next, due } = recordViewPick(nudges, view, sessionViewHash(sessionId));
     if (next !== nudges) writeViewNudges(localStorage, next);
@@ -3635,10 +3989,13 @@ function App({ side = 0, initialSession = null }) {
     if (via === "keyboard") viewNudge.current.timer = setTimeout(() => { viewNudge.current.timer = null; viewNudge.current.run?.(view, sessionId); }, VIEW_NUDGE_DELAY);
     else viewNudge.current.run(view, sessionId, view);
   };
-  const hasThinking = sessionHasThinking(items);
+  const activeTranscriptKey = cloudViewActive ? `cloud:${activeCloudSession.id}` : current;
+  activeTranscriptKeyRef.current = activeTranscriptKey;
+  const activeTranscriptItems = cloudViewActive ? (activeCloudSnapshot?.items ?? []) : items;
+  const hasThinking = sessionHasThinking(activeTranscriptItems);
   // w13-close-chat-messages (chatui-thinking-search-01): a Chat conversation has no ctrl+o view — cc1aae219's timeline
   // always draws a thought as c05b96c7f Gg's folded step — so it reads as the Thinking view (reasoning kept, steps shut).
-  const transcriptView = mode === "chat" ? "thinking" : effectiveView(sessionViews[current], prefs.transcriptView, { hasThinking });
+  const transcriptView = mode === "chat" ? "thinking" : effectiveView(sessionViews[activeTranscriptKey], prefs.transcriptView, { hasThinking });
   // Closed dialogs stay mounted through their exit transition (source-dialog.jsx useDialogRetention); the rename
   // form is keyed by its session so typing (a new rename object per keystroke) does not remount it.
   const shownActionDialog = useDialogRetention(actionDialog), shownConfirmDelete = useDialogRetention(confirmDelete);
@@ -3777,7 +4134,7 @@ function App({ side = 0, initialSession = null }) {
       // view, which ⇧⌘T can reopen. Elsewhere, or under a menu or dialog, the key stays unhandled and File's
       // own ⌘W item (Close Pane / Close Window) applies.
       if (command === "close-session") {
-        if (menu || actionDialog || rename || whatsNew || layerOpen() || !(session || splitView.open || SESSION_POPOUT) || section !== "new") return;
+        if (menu || actionDialog || rename || whatsNew || layerOpen() || !(session || cloudViewActive || splitView.open || SESSION_POPOUT) || section !== "new") return;
         e.preventDefault();
         if (!e.repeat) closeSessionView();
         return;
@@ -3823,9 +4180,9 @@ function App({ side = 0, initialSession = null }) {
       // path (c360a9e1c-GPs-MV9u.js um, via "keyboard") shows no 'Switched transcript view' toast (3.6556.2 has no
       // thinking toggle on the working line either, r4-composer-03).
       if (command === "transcript-view") {
-        if (menu || actionDialog || rename || whatsNew || layerOpen() || !current || section !== "new") return;
+        if (menu || actionDialog || rename || whatsNew || layerOpen() || !activeTranscriptKey || section !== "new" || !!e.target?.closest?.(TERMINAL_FOCUS_SELECTOR) || expandedTile === "terminal") return;
         e.preventDefault();
-        pickSessionView(current, nextTranscriptView(transcriptView, { hasThinking }), "keyboard");
+        pickSessionView(activeTranscriptKey, nextTranscriptView(transcriptView, { hasThinking }), "keyboard");
         return;
       }
       if (command === "new-session") {
@@ -3899,6 +4256,16 @@ function App({ side = 0, initialSession = null }) {
       }
       const command = chinShortcutCommand(e);
       if (!command) return;
+      if (e.target?.closest?.(TERMINAL_FOCUS_SELECTOR)) return;
+      if (cloudViewActive) {
+        if (expandedTile === "terminal" || command === "fast") return;
+        e.preventDefault(); e.stopPropagation();
+        if (!e.repeat && activeCloudSession.status === "running") {
+          const slash = command === "model" ? "/model" : command === "effort" ? "/effort" : "/permissions";
+          void sendAntigravityCloudPrompt(activeCloudSession.id, slash, { clearDraft: false });
+        }
+        return;
+      }
       if (command === "model" && mode === "chat") return; // w13-chatfn-history: ⇧⌘I is the incognito chat shortcut in Chat (shared-1 / shared-21 oO)
       if (command === "fast") {
         // ca80fca8d B$ (:29068-29075): honored whenever the model menu's own Fast control is (s && !a), a running
@@ -3933,14 +4300,19 @@ function App({ side = 0, initialSession = null }) {
   // notifications); one listener per window, mounted by the primary side.
   useFocusRegionNavigation(side === 0);
   const paneKeyFacts = useRef(null);
-  paneKeyFacts.current = { blocked: !!(settings || actionDialog || rename || whatsNew || menu || workflowLaunch || bypassMode.confirming) || section !== "new",
-    landing: !current };
+  paneKeyFacts.current = {
+    blocked: !!(settings || actionDialog || rename || whatsNew || menu || workflowLaunch || bypassMode.confirming || environmentEditor) || section !== "new" || (cloudViewActive && expandedTile === "terminal"),
+    landing: !current && !cloudViewActive,
+    activeCloud: cloudViewActive,
+  };
   useEffect(() => {
     function paneKey(event) {
-      const facts = paneKeyFacts.current, transcript = transcriptRef.current;
+      const facts = paneKeyFacts.current;
+      const transcript = transcriptRef.current;
       if (event.defaultPrevented) { transcript?.cancelKeyScroll?.(); return; }
       if (!splitActiveRef.current || facts.blocked) return;
-      const composer = textarea.current;
+      if (event.target?.closest?.(TERMINAL_FOCUS_SELECTOR)) return;
+      const composer = facts.activeCloud ? cloudTextarea.current : textarea.current;
       const viewport = transcript?.getViewport?.() ?? null;
       const locked = !composer?.focusAndInsert || composer.getAttribute("aria-disabled") === "true" || !!composer.closest("[inert]");
       const action = paneKeyAction(event, paneKeyContext(event, { doc: document, transcript: viewport, landing: facts.landing, locked }));
@@ -4218,6 +4590,29 @@ function App({ side = 0, initialSession = null }) {
     return (entries) => left && isHomeHistoryEntry(entries[at]) ? entries.map((entry, index) => index === at ? left : entry) : entries;
   };
   function navigate(id, options = {}) {
+    if (typeof id === "string" && id.startsWith("cloud:")) {
+      const cloudId = id.slice(6);
+      if (cloudId) {
+        if (!currentRef.current && modeRef.current === "code" && section === "new" && typeof activeCloudSessionIdRef !== "undefined" && activeCloudSessionIdRef.current === cloudId) {
+          return;
+        }
+        if (currentRef.current && guardFileEdits(() => navigate(id, options), { sessionId: currentRef.current, leavesSession: true })) return;
+        const shownOn = splitStore.getState().open ? splitStore.sideShowing(id) : null;
+        if (shownOn !== null && shownOn !== side) { splitStore.focus(shownOn, { move: true }); return; }
+        closePeek();
+        setDraftGroup(null);
+        setSection("new");
+        setRoutineSelection(null);
+        setMenu(null);
+        const recordLeft = withLeftHomeRecorded(historyAt);
+        setHistory((h) => [...recordLeft(h).slice(0, historyAt + 1), id]);
+        setHistoryAt(historyAt + 1);
+        if (currentRef.current || modeRef.current !== "code") openSession(null, { surface: "code" });
+        if (typeof setActiveCloudSessionId === "function") setActiveCloudSessionId(cloudId);
+        noteSessionSwitch(id);
+        return;
+      }
+    }
     if (id !== currentRef.current && guardFileEdits(() => navigate(id, options), { sessionId: currentRef.current, leavesSession: true })) return;
     // Split view: a session the other side already shows is focused there, never opened twice in one window.
     const shownOn = id && splitStore.getState().open ? splitStore.sideShowing(id) : null;
@@ -4226,6 +4621,7 @@ function App({ side = 0, initialSession = null }) {
     closePeek();
     // Any navigation drops a pending custom-group "New session" (groupAction sets it after navigating).
     setDraftGroup(null);
+    if (!options.keepCloudSession && typeof setActiveCloudSessionId === "function") setActiveCloudSessionId(null);
     setSection("new");
     setRoutineSelection(null);
     setMenu(null);
@@ -4284,11 +4680,20 @@ function App({ side = 0, initialSession = null }) {
     closePeek();
     setMenu(null);
     if (isSessionsPageRoute(history[at])) {
+      if (typeof setActiveCloudSessionId === "function") setActiveCloudSessionId(null);
       setSessionsPageSurface(history[at].surface);
       setSection("sessions");
       return;
     }
     setSection("new");
+    if (typeof history[at] === "string" && history[at].startsWith("cloud:")) {
+      const cloudId = history[at].slice(6);
+      if (currentRef.current || modeRef.current !== "code") openSession(null, { surface: "code" });
+      if (typeof setActiveCloudSessionId === "function") setActiveCloudSessionId(cloudId);
+      noteSessionSwitch(history[at]);
+      return;
+    }
+    if (typeof setActiveCloudSessionId === "function") setActiveCloudSessionId(null);
     // A Home entry reopens that Home on its own surface (and project), not on whichever surface is current.
     if (history[at]?.page === "home") { openSession(null, { surface: history[at].surface, projectId: history[at].projectId }); noteSessionSwitch(null); return; }
     openSession(history[at]);
@@ -4348,8 +4753,9 @@ function App({ side = 0, initialSession = null }) {
   function openInFocusedSide(id, { focusComposerEnd = false } = {}) {
     const split = splitStore.getState();
     closePeek();
-    if (focusComposerEnd && id && id === currentRef.current && section === "new" && (!split.open || split.active === 0)) {
-      const input = textarea.current;
+    const shownCloudId = cloudViewActive ? `cloud:${activeCloudSession.id}` : null;
+    if (focusComposerEnd && id && (id === currentRef.current || (shownCloudId && id === shownCloudId)) && section === "new" && (!split.open || split.active === 0)) {
+      const input = shownCloudId && id === shownCloudId ? cloudTextarea.current : textarea.current;
       input?.focus();
       const end = input?.value?.length ?? 0;
       input?.setSelectionRange?.(end, end);
@@ -4362,7 +4768,7 @@ function App({ side = 0, initialSession = null }) {
   function restoreWindowLayout(layout) {
     // Another core's row is not reopened by itself: only a click switches cores (openForeignSession).
     const known = (id) => typeof id === "string" && sessionsRef.current.some((thread) => thread.id === id && !foreignCoreOf(thread, sessionsCoreRef.current));
-    if (known(layout?.current)) navigate(layout.current);
+    if (known(layout?.current)) (navigateRef.current ?? navigate)(layout.current);
     const split = layout?.split;
     // Every saved pane whose session still exists comes back (split-view-model.mjs savedSplit; the earlier two-sided shape too).
     if (split) splitStore.restore(split, { known });
@@ -4414,6 +4820,7 @@ function App({ side = 0, initialSession = null }) {
     if (splitView.open) { void closeSplitSide(side, splitStore.close); return; }
     // B27: a session popout's ⌘W closes the window once no pane is left (c5638815a Ze closePane, then the window).
     if (SESSION_POPOUT) { window.close(); return; }
+    if (!current && cloudViewActive) { navigate(null); return; }
     if (!current) return;
     setClosedSessions((stack) => pushClosedSession(stack, current));
     navigate(null);
@@ -4480,7 +4887,7 @@ function App({ side = 0, initialSession = null }) {
       const kind = focusedPaneKind() ?? PANE_KINDS.find((candidate) => openPanes.has(candidate));
       if (kind) closePaneTile(kind);
     }
-    else if (e.kind === "close-session") { if (!(settings || menu || actionDialog || rename || whatsNew || layerOpen()) && (session || splitView.open || SESSION_POPOUT) && section === "new") closeSessionView(); }
+    else if (e.kind === "close-session") { if (!(settings || menu || actionDialog || rename || whatsNew || layerOpen()) && (session || cloudViewActive || splitView.open || SESSION_POPOUT) && section === "new") closeSessionView(); }
     else if (e.kind === "reopen-closed") { if (!(settings || actionDialog || rename || whatsNew || layerOpen())) reopenClosedSession(); }
     else if (e.kind === "open-shortcuts") openShortcuts();
     else if (e.kind === "cycle-session") { if (!(settings || actionDialog || rename || whatsNew) && (e.delta === -1 || e.delta === 1)) sessionCycler.current.step(e.delta); }
@@ -4503,16 +4910,16 @@ function App({ side = 0, initialSession = null }) {
   const menuAreas = menuSurfaces.map(id => ({ id, label: t(id === 'code' ? 'Code' : homeNameFor(id)), selected: (mode === 'code' ? 'code' : menuHome) === id,
     items: id === 'code' ? 'sessions' : id === 'cowork' && !menuMerged ? 'tasks' : 'chats' }));
   const menuCloseTarget = paneMenuAvailable && mode !== 'code' ? (mode === 'cowork' && !menuMerged ? 'task' : 'chat') : null;
-  const menuState = { findInFiles: {enabled:paneMenuAvailable && !!workdir && !settings && !actionDialog && !rename && !whatsNew}, panes: { changes: { enabled: paneMenuAvailable, open: openPanes.has("changes") }, files: { enabled: filesAvailable, open: openPanes.has("files") },
-    terminal: { enabled: terminalAvailable && !settings, open: openPanes.has("terminal") },
-    preview: { enabled: previewAvailable && !settings, open: openPanes.has("preview") },
+  const menuState = { findInFiles: {enabled:paneMenuAvailable && !cloudViewActive && !!workdir && !settings && !actionDialog && !rename && !whatsNew}, panes: { changes: { enabled: paneMenuAvailable && !cloudViewActive, open: openPanes.has("changes") }, files: { enabled: filesAvailable && !cloudViewActive, open: openPanes.has("files") },
+    terminal: { enabled: effectiveTerminalAvailable && !settings, open: openPanes.has("terminal") },
+    preview: { enabled: previewAvailable && !cloudViewActive && !settings, open: openPanes.has("preview") },
     ...(commandContext.sideQuestions !== false ? { sideChat: { enabled: !!current && !settings && commandContext.sideQuestions === true, open: mode === "chat" ? chatSideChatOpen : sideChat.open || (btwEligible && openPanes.has('session')) } } : {}),
     // W14-code fr2-20: 3.6556.2 c11959232 am `...(D && { pageItem: { enabled: O, open: k, ...D } })` — D = cc43287c9 _V
     // (presets on, D10: Show/Hide Session Rail, Session Rail), O = fm (a rail registered its sessionRailMenu: yV, while
     // jre's railToggle exists), k = dm (that rail onScreen).
     pageItem: { enabled: !!sessionRailToggle && !settings, open: !!sessionRailToggle?.onScreen, showLabel: t("Show Session Rail"), hideLabel: t("Hide Session Rail"), name: t("Session Rail") } },
     closePane: { enabled: PANE_KINDS.some((kind) => openPanes.has(kind)) },
-    session: { open: paneMenuAvailable || splitView.open }, reopenClosed: { available: true, enabled: !!canReopenPreview || hasClosedSession(closedSessions, sessionExists) },
+    session: { open: paneMenuAvailable || cloudViewActive || splitView.open }, reopenClosed: { available: true, enabled: !!canReopenPreview || hasClosedSession(closedSessions, sessionExists) },
     goMenuAreas: menuAreas, closeMenuTarget: menuCloseTarget };
   const menuStateKey = JSON.stringify(menuState);
   useEffect(() => { if (splitActive) call("menu-state", menuState).catch(() => {}); }, [menuStateKey, splitActive]);
@@ -4962,8 +5369,11 @@ function App({ side = 0, initialSession = null }) {
     // send is in flight, other text is held behind it (busy Send) and goes out when it is over; the text in flight again,
     // or an empty composer, is refused.
     if (holdSubmitWhileInFlight({ inFlight: sendInFlight.current, priority, key: heldStartKeyNow(), text: draft, empty: !draft && !attachments.length, heldStart, bumpHeldStart }) !== "send") return;
+    // Antigravity Cloud Home slash commands (/projects, /resume, /model, /effort, /permissions) bypass local unknown-command rejection.
+    const isCloudHomeLaunch = !current && mode === "code" && !!selectedCloudEnvironment && antigravityCloudEnabled;
+    const cloudSlashCmd = isCloudHomeLaunch && CLOUD_SLASH_COMMANDS.has(draft.trim().split(/\s+/)[0].toLowerCase());
     // A known skill ('/pdf …', a chip from '/' or Add › Skills) parses without error and goes out as a message.
-    const parsed = parseSessionCommand(draft, commandContext);
+    const parsed = cloudSlashCmd ? null : parseSessionCommand(draft, commandContext);
     if (parsed?.coreCommand) {
       if (parsed.error) { setError(parsed.error); return; }
       setSpawnNotice(null);
@@ -4992,6 +5402,28 @@ function App({ side = 0, initialSession = null }) {
       return;
     }
     if (actionPending) return;
+    // Antigravity Cloud (`agy --remote-agent`): handle BEFORE local ACP signInRequired so a missing `agy`
+    // binary surfaces a clean composer error banner (preserving draft) instead of hijacking into Settings › Account.
+    if (!current && mode === "code" && selectedCloudEnvironment && antigravityCloudEnabled) {
+      const promptText = draft.trim();
+      if (!promptText && attachments.length === 0) return;
+      if (cloudStatus?.available === false) {
+        setError(t("Antigravity CLI (agy) is not installed. Install agy to start cloud sessions."));
+        return;
+      }
+      if (cloudStatus?.available === true && cloudStatus?.signedIn === false) {
+        if (hasSignInOptions(boot?.core)) startCoreSignIn();
+        else setError(t("Sign in with a personal Google account (AI Pro / Ultra) to run Antigravity Remote Agents."));
+        return;
+      }
+      const started = await startAntigravityCloudSession({ prompt: promptText, stay: priority === "stay" });
+      if (started) {
+        setDraft("");
+        setAttachments([]);
+        setMentions([]);
+      }
+      return;
+    }
     // A core that needs a sign-in it doesn't have (account/read requiresOpenaiAuth with no account: Codex, the ACP
     // cores' signInPrompt) would only fail the request upstream with a 401 after its retries. Like the DeepSeek key
     // gate above, nothing is sent and the draft stays; the core's sign-in starts instead (slash commands, /login
@@ -5527,6 +5959,7 @@ function App({ side = 0, initialSession = null }) {
         const rest = list.filter((thread) => thread.id !== id).map((thread) => thread.id === origin ? { ...thread, archived: true } : thread), at = rest.findIndex((thread) => thread.id === origin);
         return at < 0 ? [r.thread, ...rest] : [...rest.slice(0, at), r.thread, ...rest.slice(at)];
       });
+      setClearedFrom((prev) => ({ ...prev, [id]: { previousId: origin, previousThread: old, surface: mode } }));
       clearCommand();
       if (currentRef.current === origin) navigate(id, { started: r, surface: mode });
       // The same folder (and worktree) goes on in the new session: archive the old one in the background without
@@ -5539,6 +5972,30 @@ function App({ side = 0, initialSession = null }) {
         .catch((e) => codeWarning(t("The new session started, but the old one couldn’t be archived: {error}", { error: e.message }), { timeout: MAX_IMAGES_TIMEOUT }));
     } catch (error) { if (!started) return failed(error); throw error; } finally { actionLock.current.delete(origin); if (clearingRef.current === origin) clearingRef.current = null; }
     return true;
+  }
+  async function undoClearSession(sessionId) {
+    const entry = clearedFrom[sessionId];
+    if (!entry || undoingClearId === sessionId) return;
+    setUndoingClearId(sessionId);
+    const placeholder = sessions.find((thread) => thread.id === sessionId);
+    try {
+      await sessionAction("unarchive", entry.previousThread, { keepView: true });
+      setClearedFrom((prev) => {
+        if (!(sessionId in prev)) return prev;
+        const { [sessionId]: _dropped, ...rest } = prev;
+        return rest;
+      });
+      if (currentRef.current === sessionId) navigate(entry.previousId, { surface: entry.surface });
+      if (placeholder) {
+        void sessionAction("archive", placeholder, { keepView: true, worktreeChecked: true, worktree: null }).catch(() => {});
+      }
+    } catch (error) {
+      console.warn("epitaxy: undo clear failed", error);
+      const text = t("Couldn’t undo the clear.");
+      if (toasts) toasts.add(text, { variant: "danger" }); else setError(text);
+    } finally {
+      setUndoingClearId((id) => (id === sessionId ? null : id));
+    }
   }
   // A core command (/goal …) runs on the core against the open session's agent, never as a model message; the core
   // answers {kind: "success" | "error", text} (codeDesktop/commands/execute).
@@ -6336,6 +6793,7 @@ function App({ side = 0, initialSession = null }) {
   }
   // automatic: a turn finishing elsewhere marks its row unread; main.cjs skips it while any window shows the session.
   async function updateSessionMetadata(id, patch, { automatic = false } = {}) {
+    if (typeof id === "string" && id.startsWith("cloud:")) return;
     applySidebarState(await call("sidebar-state", { operation: "metadata", id, patch, ...(automatic ? { automatic: true } : {}) }));
   }
   // The session's own worktree before archive / delete (main worktree-status): null when it has none or another session
@@ -6747,6 +7205,10 @@ function App({ side = 0, initialSession = null }) {
   }
   // onFailure (the Rename session dialog): report the failure there instead of the composer error row.
   async function renameSession(id, name, { onFailure } = {}) {
+    if (typeof id === "string" && id.startsWith("cloud:")) {
+      cloudTitleStore.set(id.slice(6), name);
+      return true;
+    }
     const request = Symbol();
     latestRename.current.set(id, request);
     try {
@@ -6783,6 +7245,10 @@ function App({ side = 0, initialSession = null }) {
     setRename(null);
     if (!next.name) return;
     const { id } = target, name = next.name;
+    if (typeof id === "string" && id.startsWith("cloud:")) {
+      void renameSession(id, name);
+      return;
+    }
     const previous = sessions.find((thread) => thread.id === id)?.name;
     setSessions((list) => list.map((thread) => thread.id === id ? { ...thread, name } : thread));
     void renameSession(id, name, { onFailure: () => {
@@ -6938,7 +7404,7 @@ function App({ side = 0, initialSession = null }) {
       }
       if (request !== surfaceNavigation.current) return;
       setWorktree(false);
-      navigate(null, { surface: next });
+      navigate(null, { surface: next, keepCloudSession: true });
       // Persist the last product, without a late preference acknowledgement changing a newer navigation.
       await call('settings', { mode: next });
     } catch (error) { if (request === surfaceNavigation.current) setError(error.message); }
@@ -7275,7 +7741,7 @@ function App({ side = 0, initialSession = null }) {
       // The model picked for it (OpenCode's provider › model menu): the new session runs on it (applySessionModel).
       if (move.model) await updateSessionMetadata(result.threadId, { model: move.model }).catch(() => {});
       await refreshSession(result.threadId);
-      navigate(result.threadId);
+      (navigateRef.current ?? navigate)(result.threadId);
       const name = move.modelName ? `${move.toName || coreLabel(move.to)} · ${move.modelName}` : move.toName || coreLabel(move.to);
       const title = t("Continuing in {core}. The original stays in {from}.", { core: name, from: coreLabel(move.from) });
       const description = importedNotice(result, name);
@@ -7478,15 +7944,31 @@ function App({ side = 0, initialSession = null }) {
   // frame-sidebar-nav LocalSessions (frame-sidebar-nav-host.jsx): the Code sessions in the official record shape, in every
   // mode (the official LocalSessionManager list does not follow the shown surface), one array per change of the list.
   // The row's status dot (running / awaiting input) follows the engine state: active turns, pending approvals and their owners.
-  // Core marks on sidebar session rows are omitted so titles stay clean (groups already identify cores).
-  const navCoreMarks = useMemo(() => new Map(), []);
+  // Core marks on sidebar session rows are omitted so titles stay clean (groups already identify cores),
+  // except idle/exited Antigravity Cloud sessions which carry a subtle Cloud glyph (overridden by running/awaiting dots).
+  const navCoreMarks = useMemo(() => {
+    const map = new Map();
+    if (!antigravityCloudEnabled || !cloudSessions.length) return map;
+    for (const cs of cloudSessions) {
+      const snap = cloudSnapshots[cs.id] ?? null;
+      const isAwaiting = cs.status === "running" && !!(snap?.pendingPrompt || cs.toolConfirmationPending);
+      const isRunning = cs.status === "running" && !isAwaiting && !!(snap?.responding ?? cs.responding);
+      if (!isRunning && !isAwaiting) {
+        map.set(`cloud:${cs.id}`, React.createElement(CdsIcon, { name: "Cloud", size: "xs", className: "text-muted shrink-0", "data-env-glyph": "cloud" }));
+      }
+    }
+    return map;
+  }, [antigravityCloudEnabled, cloudSessions, cloudSnapshots]);
   // Group by › Core (frame-sidebar-nav-groups.jsx): the sections of the Code list, one per core: the running one, the cores
   // whose sessions it lists, the ones Import Core added (while set up here). A session's core is its row's.
   const navCoreOfSession = useMemo(() => {
     const running = sessionsCoreRef.current;
     const cores = new Map(codeSessions.map((session) => [session.id, foreignCoreOf(session, running) ?? running]));
-    return (id) => cores.get(id) ?? null;
-  }, [codeSessions, sessionsLoaded]);
+    if (antigravityCloudEnabled) {
+      for (const cs of cloudSessions) cores.set(`cloud:${cs.id}`, "antigravity");
+    }
+    return (id) => cores.get(id) ?? (typeof id === "string" && id.startsWith("cloud:") ? "antigravity" : null);
+  }, [codeSessions, sessionsLoaded, antigravityCloudEnabled, cloudSessions]);
   const installedCores = useMemo(() => (Array.isArray(moveListing?.cores) ? new Set(moveListing.cores.filter((core) => core.installed === true).map((core) => core.id)) : null), [moveListing]);
   const allNavCores = useMemo(() => sidebarCoreList({ running: sessionsCoreRef.current ?? null, sessions: allCodeSessions,
     coreOf: (session) => foreignCoreOf(session, sessionsCoreRef.current) ?? sessionsCoreRef.current ?? null,
@@ -7504,12 +7986,60 @@ function App({ side = 0, initialSession = null }) {
   useEffect(() => { if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models); }, [boot?.connected, boot?.core, models]);
   const navLocalSessions = useMemo(() => codeSessions.map((session) => officialLocalSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false }))),
     [codeSessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected]);
+  const cloudNavRecords = useMemo(() => {
+    if (!antigravityCloudEnabled || !cloudSessions.length) return [];
+    return cloudSessions.map((cs) => {
+      const snap = cloudSnapshots[cs.id] ?? null;
+      const isAwaiting = cs.status === "running" && !!(snap?.pendingPrompt || cs.toolConfirmationPending);
+      const isRunning = cs.status === "running" && !isAwaiting && !!(snap?.responding ?? cs.responding);
+      const title = cloudSessionTitle(cs, cloudTitles);
+      return {
+        sessionId: `cloud:${cs.id}`,
+        cwd: "",
+        originCwd: "",
+        isRunning,
+        turnRunning: isRunning,
+        pendingToolPermissions: isAwaiting ? CLOUD_PENDING_PERMISSIONS : undefined,
+        title,
+        createdAt: cs.createdAt || Date.now(),
+        lastActivityAt: cs.lastActivityAt || cs.createdAt || Date.now(),
+        branch: cs.repos?.[0]?.branch || undefined,
+        model: cs.model?.id || undefined,
+        startedFromEnvironmentId: cs.environmentId || undefined,
+        isArchived: false,
+        isStarred: false,
+      };
+    });
+  }, [antigravityCloudEnabled, cloudSessions, cloudSnapshots, cloudTitles]);
   // U-03: the Chat and Cowork sessions for the nav's LocalAgentModeSessions bridge (the merged rail's "Chats and tasks").
   const navAgentSessions = useMemo(() => surfaceSessions(sessions, "cowork", sessionMetadata).map((session) => officialAgentSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false }))),
     [sessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected]);
   // The sidebar's list keeps its identity across renders: a fresh filter per render re-ran the sidebar's [sessionById]
   // effects on every keystroke, and their queued updates chained into React #185 under fast typing.
-  const sidebarSessions = useMemo(() => (mode === "code" ? codeSessions : surfaceSessions(sessions, mode, sessionMetadata)), [mode, codeSessions, sessions, sessionMetadata]);
+  const sidebarSessions = useMemo(() => {
+    if (mode !== "code") return surfaceSessions(sessions, mode, sessionMetadata);
+    if (!antigravityCloudEnabled || !cloudSessions.length) return codeSessions;
+    const cloudEntries = cloudSessions.map((cs) => {
+      const snap = cloudSnapshots[cs.id] ?? null;
+      const isAwaiting = cs.status === "running" && !!(snap?.pendingPrompt || cs.toolConfirmationPending);
+      const isRunning = cs.status === "running" && !isAwaiting && !!(snap?.responding ?? cs.responding);
+      const title = cloudSessionTitle(cs, cloudTitles);
+      return {
+        id: `cloud:${cs.id}`,
+        name: title,
+        title,
+        preview: title,
+        cwd: "",
+        createdAt: cs.createdAt || Date.now(),
+        updatedAt: cs.lastActivityAt || cs.createdAt || Date.now(),
+        archived: false,
+        isCloud: true,
+        cloudResponding: isRunning,
+        cloudPendingPrompt: isAwaiting,
+      };
+    });
+    return [...cloudEntries, ...codeSessions];
+  }, [mode, codeSessions, sessions, sessionMetadata, antigravityCloudEnabled, cloudSessions, cloudSnapshots, cloudTitles]);
   const codeSessionFolders = useMemo(() => codeSessions.filter((session) => typeof session?.cwd === "string" && session.cwd).map((session) => ({ id: session.id, cwd: session.cwd })), [codeSessions]);
   const codeSessionFoldersKey = JSON.stringify(codeSessionFolders);
   const [recentFolderFields, setRecentFolderFields] = useState(null), [detectedProjects, setDetectedProjects] = useState(null);
@@ -7585,20 +8115,239 @@ function App({ side = 0, initialSession = null }) {
   const selectSavedEnvironment = async id => {
     try {
       await savedEnvironments.run({ op: 'select', id });
-    } catch (reason) { setError(reason.message); }
+    } catch (reason) { setError(reason?.message ? t(reason.message) : String(reason)); }
+  };
+  const refreshCloudStatus = useCallback(() => (
+    cloudApi
+      ? cloudApi.call("status", { force: true }).then((res) => { if (res) setCloudStatus(res); return res; }).catch(() => null)
+      : Promise.resolve(null)
+  ), [cloudApi]);
+  const startAntigravityCloudSession = async ({ prompt = "", continueLatest = false, environment = null, stay = false } = {}) => {
+    if (!cloudApi) {
+      setError(t("Antigravity Cloud terminal is not available in this window."));
+      return null;
+    }
+    if (cloudStartingRef.current || cloudStarting) return null;
+    cloudStartingRef.current = true;
+    const targetEnv = environment ?? selectedCloudEnvironment ?? {
+      id: ANTIGRAVITY_CLOUD_DEFAULT_ID,
+      name: t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL),
+      target: { kind: "cloud", worker: { type: "environment", id: ANTIGRAVITY_CLOUD_WORKER_PREFIX }, repos: [] },
+    };
+    const details = cloudEnvironmentDetails(targetEnv);
+    setCloudStarting(true);
+    setError("");
+    try {
+      const result = await cloudApi.call("start", {
+        environmentId: details.id,
+        environmentName: details.name,
+        project: details.project,
+        repos: details.repos,
+        continueLatest,
+        prompt,
+        model: model || "",
+        effort: effort || "",
+        permission: effectivePermission || "",
+      });
+      if (!details.isDefault) {
+        void savedEnvironments.run({ op: "used", id: details.id }).catch(() => {});
+      }
+      if (result?.session) {
+        setCloudSessions((list) => upsertCloudSession(list, result.session));
+        if (result.snapshot) {
+          setCloudSnapshots((prev) => ({ ...prev, [result.session.id]: result.snapshot }));
+        }
+        if (!stay) {
+          const cloudKey = `cloud:${result.session.id}`;
+          const at = historyAtRef.current;
+          const recordLeft = withLeftHomeRecorded(at);
+          setHistory((h) => [...recordLeft(h).slice(0, at + 1), cloudKey]);
+          setHistoryAt(at + 1);
+          setActiveCloudSessionId(result.session.id);
+          noteSessionSwitch(cloudKey);
+          const firstToken = typeof prompt === "string" ? prompt.trim().split(/\s+/)[0].toLowerCase() : "";
+          if (CLOUD_SLASH_COMMANDS.has(firstToken)) {
+            openCloudTerminalTile(result.session.id, { pickerHint: firstToken });
+          }
+        }
+        return result.session;
+      }
+      return null;
+    } catch (reason) {
+      setError(reason?.message ? t(reason.message) : String(reason));
+      return null;
+    } finally {
+      cloudStartingRef.current = false;
+      setCloudStarting(false);
+    }
+  };
+  const sendAntigravityCloudPrompt = async (id, text, { clearDraft = false } = {}) => {
+    if (!cloudApi || !id) return;
+    const clean = typeof text === "string" ? text.trim() : "";
+    if (!clean) return;
+    setCloudSending(true);
+    setError("");
+    try {
+      const result = await cloudApi.call("send", { id, text: clean });
+      if (result?.snapshot) {
+        setCloudSnapshots((prev) => ({ ...prev, [id]: result.snapshot }));
+      }
+      if (result?.interactive) {
+        const cmd = clean.startsWith("/") ? clean.split(/\s+/)[0] : true;
+        openCloudTerminalTile(id, { pickerHint: cmd });
+      } else if (clearDraft) {
+        transcriptRef.current?.jumpToLatest?.();
+      }
+      if (clearDraft) {
+        setCloudDrafts((prev) => ({ ...prev, [id]: "" }));
+      }
+    } catch (reason) {
+      setError(reason?.message ? t(reason.message) : String(reason));
+    } finally {
+      setCloudSending(false);
+    }
+  };
+  const openCloudTerminalAndSend = (id, cmd) => {
+    if (!id || !cmd) return;
+    const hint = typeof cmd === "string" && cmd.startsWith("/") ? cmd.split(/\s+/)[0] : true;
+    openCloudTerminalTile(id, { pickerHint: hint });
+    void sendAntigravityCloudPrompt(id, cmd, { clearDraft: false });
+  };
+  const interruptAntigravityCloudSession = async (id) => {
+    if (!cloudApi || !id) return;
+    setCloudStopping((prev) => ({ ...prev, [id]: true }));
+    try {
+      const res = await cloudApi.call("interrupt", { id });
+      if (!res?.ok) {
+        setCloudStopping((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+    } catch (reason) {
+      setCloudStopping((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setError(reason?.message ? t(reason.message) : String(reason));
+    }
+  };
+  const respondAntigravityCloudPrompt = async (id, opts = {}) => {
+    if (!cloudApi || !id) return;
+    try {
+      await cloudApi.call("respond", { id, ...opts });
+    } catch (reason) {
+      setError(reason?.message ? t(reason.message) : String(reason));
+    }
+  };
+  const restartAntigravityCloudSession = async (id, { continueLatest = false } = {}) => {
+    if (!cloudApi || !id) return;
+    if (cloudRestartingRef.current.has(id)) return;
+    cloudRestartingRef.current.add(id);
+    setCloudRestarting((prev) => ({ ...prev, [id]: true }));
+    setError("");
+    try {
+      const result = await cloudApi.call("restart", {
+        id,
+        continueLatest,
+        model: model || "",
+        effort: effort || "",
+        permission: effectivePermission || "",
+      });
+      if (result?.session) {
+        setCloudSessions((list) => upsertCloudSession(list, result.session));
+        if (result.snapshot) {
+          setCloudSnapshots((prev) => ({ ...prev, [result.session.id]: result.snapshot }));
+        }
+      }
+    } catch (reason) {
+      const msg = reason?.message ? String(reason.message) : String(reason);
+      if (!/Cloud session restart cancelled/i.test(msg)) {
+        setError(reason?.message ? t(reason.message) : msg);
+      }
+    } finally {
+      cloudRestartingRef.current.delete(id);
+      setCloudRestarting((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+  };
+  const closeAntigravityCloudSession = async (id) => {
+    if (!cloudApi || !id) return;
+    try {
+      const nextActive = nextCloudSessionIdAfterRemoval(cloudSessionsRef.current, id);
+      await cloudApi.call("close", { id });
+      setCloudSessions((list) => list.filter((entry) => entry.id !== id));
+      setCloudSnapshots((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setCloudDrafts((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setCloudStopping((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      cleanupCloudSessionUiState(id);
+      setActiveCloudSessionId((prev) => (prev === id ? nextActive : prev));
+    } catch (reason) {
+      setError(reason?.message ? t(reason.message) : String(reason));
+    }
   };
   const editSavedEnvironment = id => {
     closeMenu();
     const editing = id ? savedEnvironments.environments.find(row => row.id === id) : null;
     if (id && !editing) { setError(t('This environment no longer exists.')); return; }
-    setEnvironmentEditor(editing ? { editing } : { initialTarget: { kind: 'local', cwd: workdir || '', additionalFolders }, initialSettings: { worktree, branch: branchCheckoutTarget(workspaceInfo) || undefined } });
+    setEnvironmentEditor(editing
+      ? { editing }
+      : selectedCloudEnvironment && antigravityCloudEnabled
+        ? { initialTarget: { kind: 'cloud', worker: { type: 'environment', id: ANTIGRAVITY_CLOUD_WORKER_PREFIX }, repos: [] }, initialSettings: {} }
+        : { initialTarget: { kind: 'local', cwd: workdir || '', additionalFolders }, initialSettings: { worktree, branch: branchCheckoutTarget(workspaceInfo) || undefined } });
+  };
+  const editCloudSessionEnvironment = (cloudSession) => {
+    closeMenu();
+    const envId = cloudSession?.environmentId;
+    const isSaved = envId && envId !== ANTIGRAVITY_CLOUD_DEFAULT_ID;
+    const editing = isSaved ? savedEnvironments.environments.find((row) => row.id === envId) : null;
+    if (editing) {
+      setEnvironmentEditor({ editing });
+      return;
+    }
+    setEnvironmentEditor({
+      initialTarget: {
+        kind: "cloud",
+        worker: { type: "environment", id: ANTIGRAVITY_CLOUD_WORKER_PREFIX },
+        repos: Array.isArray(cloudSession?.repos) ? cloudSession.repos : [],
+        ...(cloudSession?.project ? { project: cloudSession.project } : {}),
+      },
+      initialSettings: {},
+    });
   };
   // W14-code r3 r3-shared-02: cc43287c9 c8 through h2 (`shortcutsActive: s?.chords?.active`, hse `de = t && O`: the picker
   // is shown and its pane ownsGlobalShortcuts; shared-46 qL `gate: "sessionPresets"`): on the Code start page of the
   // focused side, ⌘⌥1…9 picks the picker's Nth place and ⌘⌥0 opens New environment (source-environment-menu.jsx).
   const environmentChords = useEnvironmentChords({ environments: savedEnvironments.environments, starred: savedEnvironments.starred,
-    selectedId: selectedEnvironment?.id, onSelect: selectSavedEnvironment, onLocal: () => selectSavedEnvironment(null), onNew: () => editSavedEnvironment(null),
-    shortcutsActive: mode === "code" && !current && splitActive && savedEnvironments.ready && hostGrowthBookFlag("claudeai_cc_epitaxy_session_presets_main"),
+    selectedId: selectedCloudEnvironment && !isDefaultCloudSelected ? selectedCloudEnvironment.id : selectedEnvironment?.id,
+    onSelect: selectSavedEnvironment, onLocal: () => selectSavedEnvironment(null),
+    onCloud: () => selectSavedEnvironment(ANTIGRAVITY_CLOUD_DEFAULT_ID),
+    cloudEnabled: antigravityCloudEnabled, cloudSelected: isDefaultCloudSelected,
+    onNew: () => editSavedEnvironment(null),
+    shortcutsActive: mode === "code" && section === "new" && !current && !cloudViewActive && splitActive && savedEnvironments.ready && hostGrowthBookFlag("claudeai_cc_epitaxy_session_presets_main"),
     menu: { rootPopup: () => (menu?.kind === "home-environment" ? document.querySelector(".smenu-popup.environment-picker-popup") : null), close: closeMenu } });
   // W14-code r8 gen-final-8 review fix: cc43287c9 Dle `$i = yte({onRequestComposerFocus: ht, isPanelActive: Mt,
   // keyboardOnly: !0})` (c227f4d5e K6), the presets environment bar's picker and folder menu finalFocus (menuContent's
@@ -7916,6 +8665,7 @@ function App({ side = 0, initialSession = null }) {
   // for an open session in the chat section (SourceTitlebar `session &&
   // section === "new"`); Files also needs a workspace folder.
   paneShortcutRef.current = (kind) => {
+    if (cloudViewActive) return;
     // B39: Preview also works on the New session page (its folder's browser; previewAvailable says when).
     // R2-topbar TT-02: Files too, where the New session page's titlebar offers it (filesAvailable).
     if (settings || actionDialog || rename || whatsNew || (!session && kind !== "preview" && !(kind === "files" && filesAvailable)) || section !== "new") return;
@@ -7945,8 +8695,11 @@ function App({ side = 0, initialSession = null }) {
   // default. A pick runs the default-view nudge (pickSessionView, cc43287c9 jV / kV); no analytics.
   function transcriptViewSubmenu(sessionId) {
     if (!sessionId) return null;
+    const transcriptItems = typeof sessionId === "string" && sessionId.startsWith("cloud:")
+      ? (cloudSnapshots[sessionId.slice(6)]?.items || [])
+      : (state.items[sessionId] || []);
     const rows = transcriptViewMenu({ sessionView: sessionViews[sessionId], defaultView: prefs.transcriptView,
-      hasThinking: sessionHasThinking(state.items[sessionId] || []) });
+      hasThinking: sessionHasThinking(transcriptItems) });
     return <SourceMenu.Submenu>
       <SourceMenu.SubmenuTrigger label={t("Transcript view")}>{t("Transcript view")}</SourceMenu.SubmenuTrigger>
       <SourceMenu.Popup label={t("Transcript view")}>
@@ -7969,9 +8722,12 @@ function App({ side = 0, initialSession = null }) {
         // R3-home: the picker opens its own SearchablePopup (h2: the search field is the popup's fixed header).
         return <SourceSavedEnvironmentMenu popup={{ anchor: menu.anchor, side: ENV_MENUS[menu.kind].side, align: ENV_MENUS[menu.kind].align, label: t(ENV_MENUS[menu.kind].label), onClose: closeMenu,
           finalFocus: hostComposerFinalFocus(composerFinalFocus, menu.anchor) }}
-          environments={savedEnvironments.environments} starred={savedEnvironments.starred} selectedId={selectedEnvironment?.id}
+          environments={savedEnvironments.environments} starred={savedEnvironments.starred}
+          selectedId={selectedCloudEnvironment && !isDefaultCloudSelected ? selectedCloudEnvironment.id : selectedEnvironment?.id}
+          cloudEnabled={antigravityCloudEnabled} cloudSelected={isDefaultCloudSelected}
+          onCloud={() => selectSavedEnvironment(ANTIGRAVITY_CLOUD_DEFAULT_ID)}
           onSelect={selectSavedEnvironment} onEdit={editSavedEnvironment} onCreate={() => editSavedEnvironment(null)} onLocal={() => selectSavedEnvironment(null)}
-          onStar={id => savedEnvironments.run({ op: 'star', id }).catch(reason => setError(reason.message))}
+          onStar={id => savedEnvironments.run({ op: 'star', id }).catch(reason => setError(reason?.message ? t(reason.message) : String(reason)))}
           onVariables={() => { closeMenu(); setLocalEnvOpen(true); }} error={savedEnvironments.error} chords={environmentChords}
           folders={<SourceRecentFolderMenu rows={recentFolderList.rows} onSelect={pickRecentFolder} onDismiss={dismissRecentFolder} onBrowse={folder} />} />;
       case "home-folder":
@@ -7998,6 +8754,99 @@ function App({ side = 0, initialSession = null }) {
             </React.Fragment>)}
           </SourceMenu.Group>
         );
+      case "cloud-origin": {
+        const origin = menu.data;
+        if (!origin) return null;
+        const dotTone = origin.status === "disconnected"
+          ? "bg-fill-danger"
+          : origin.status === "waitingForYou"
+            ? "bg-fill-warning"
+            : origin.status === "connecting" || origin.status === "working"
+              ? "bg-fill-accent"
+              : "bg-fill-success";
+        const accountDisplay = origin.account && origin.planTier
+          ? `${origin.account} (${origin.planTier})`
+          : origin.account || origin.planTier || "";
+        const detailRows = [
+          origin.environmentName ? { label: t("Environment"), value: origin.environmentName } : null,
+          accountDisplay ? { label: origin.account ? t("Account") : t("Plan"), value: accountDisplay } : null,
+          origin.project ? { label: t("Project"), value: origin.project } : null,
+          origin.statusLabel ? { label: t("Status"), value: origin.statusLabel } : null,
+        ].filter(Boolean);
+        return <>
+          <SourceMenu.Group>
+            <SourceMenu.GroupLabel className="flex items-center justify-between gap-2">
+              <span>{t("Cloud")}</span>
+              <span className={`inline-block size-[7px] shrink-0 rounded-full ${dotTone}`} aria-hidden="true" />
+            </SourceMenu.GroupLabel>
+            {detailRows.length > 0 && (
+              <div className="px-2 pb-1 flex flex-col gap-1 text-footnote">
+                {detailRows.map((row) => (
+                  <div key={row.label} className="flex items-baseline justify-between gap-2">
+                    <span className="text-muted-as-secondary shrink-0">{row.label}</span>
+                    <span className="min-w-0 truncate text-primary" title={row.value}>{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SourceMenu.Group>
+          {(origin.onRestart || origin.onEditEnvironment) && <>
+            <SourceMenu.Separator />
+            <SourceMenu.Group>
+              {origin.onRestart && (
+                <SourceMenu.Item icon="ArrowClockwise" disabled={!!origin.restarting} onClick={() => { closeMenu(); origin.onRestart(); }}>
+                  {t("Restart session")}
+                </SourceMenu.Item>
+              )}
+              {origin.onEditEnvironment && (
+                <SourceMenu.Item icon="Settings" onClick={() => { closeMenu(); origin.onEditEnvironment(); }}>
+                  {t("Edit cloud environment")}
+                </SourceMenu.Item>
+              )}
+            </SourceMenu.Group>
+          </>}
+        </>;
+      }
+      case "cloud-repo": {
+        const origin = menu.data;
+        if (!origin) return null;
+        const repoSlug = origin.primaryRepo || "";
+        const repoUrl = cloudGitHubUrl(repoSlug);
+        const branchName = origin.branch || "";
+        const cloudId = origin.sessionId || activeCloudSession?.id || null;
+        const canSlash = origin.status !== "disconnected";
+        return (
+          <SourceMenu.Group>
+            <SourceMenu.GroupLabel>{t("Cloud environment")}</SourceMenu.GroupLabel>
+            {repoUrl && (
+              <SourceMenu.Item icon="ArrowUpRight" onClick={() => { closeMenu(); call("external", { url: repoUrl }).catch(actionFailed("open-link")); }}>
+                {t("Open repository")}
+              </SourceMenu.Item>
+            )}
+            {repoSlug && (
+              <SourceMenu.Item onClick={() => { closeMenu(); copyWithToast(repoSlug, t("Copied to clipboard.")); }}>
+                {t("Copy repository")}
+              </SourceMenu.Item>
+            )}
+            {branchName && (
+              <SourceMenu.Item onClick={() => { closeMenu(); copyWithToast(branchName, t("Branch name copied to clipboard.")); }}>
+                {t("Copy branch name")}
+              </SourceMenu.Item>
+            )}
+            {(repoUrl || repoSlug || branchName) && (cloudId || origin.onEditEnvironment) && <SourceMenu.Separator />}
+            {cloudId && (
+              <SourceMenu.Item icon="Folder" disabled={!canSlash} onClick={() => { closeMenu(); openCloudTerminalAndSend(cloudId, "/projects"); }}>
+                {t("Manage remote projects (/projects)")}
+              </SourceMenu.Item>
+            )}
+            {origin.onEditEnvironment && (
+              <SourceMenu.Item icon="Settings" onClick={() => { closeMenu(); origin.onEditEnvironment(); }}>
+                {t("Edit cloud environment")}
+              </SourceMenu.Item>
+            )}
+          </SourceMenu.Group>
+        );
+      }
       case "add": {
         // Official composer Add menu (ca80fca8d KN/GN + zN :12490-12620 = [GN 'Add files or photos', 'Add folder'
         // (icon Folder), ...jN: 'Slash commands', connectors, plugins], no separators; 'Import GitHub/Linear issue'
@@ -8157,6 +9006,9 @@ function App({ side = 0, initialSession = null }) {
         return <ChatAddMenuItems entries={codeEntries} />;
       }
       case "titlebar": {
+        const isCloudTitlebar = !!(menu.data?.cloud || (typeof menu.data?.id === "string" && menu.data.id.startsWith("cloud:")));
+        const cloudId = isCloudTitlebar ? (menu.data.cloudId || String(menu.data.id).slice(6)) : null;
+        const cloudCanSlash = isCloudTitlebar && menu.data?.cloudSession?.status === "running";
         const railRows = titlebarRailMenuItems(titlebarRailFolded ? sessionRailToggle : undefined);
         const viewRows = titlebarViewOptionsItems({ surface: mode, session: !!menu.data, terminalAvailable, previewAvailable, filesAvailable, panes: openPanes,
             hiddenCount: titlebarHidden, hasTasks: tasks.length > 0, hasPlan: !!(state.plans[current]?.length || state.planDocs?.[current]),
@@ -8164,7 +9016,9 @@ function App({ side = 0, initialSession = null }) {
             sideChatAvailable: mode === "code" && !!menu.data && menu.data.id === current && !sessionArchived(menu.data) && commandContext.sideQuestions === true,
             sideChatShown: sideChat.open || openPanes.has("session"), taskCount: runningTaskCount,
             onToggleTerminal: toggleTerminalPane, onTogglePane: togglePaneTile,
-            onToggleSideChat: () => setSideChat((value) => ({ open: !value.open, pending: null })) });
+            onToggleSideChat: () => setSideChat((value) => ({ open: !value.open, pending: null })),
+            cloud: isCloudTitlebar, cloudTerminalAvailable: effectiveTerminalAvailable });
+        const hasPriorRows = railRows.length > 0 || viewRows.length > 0 || isCloudTitlebar || (!isCloudTitlebar && !sessionArchived(menu.data));
         return <>
           {/* R3-topbar TT-03 (2.42304.0 c73f45bc3 Vh): first the toggles the titlebar folded away (`jh(Rh(...),
               hiddenMainPaneCount).folded`, in toggle order, each with the toggle's icon, label and shortcut, checked while
@@ -8180,12 +9034,28 @@ function App({ side = 0, initialSession = null }) {
               {...(item.count !== undefined && !item.checked ? { role: "menuitemcheckbox", "aria-checked": false } : { checked: item.checked })}
               trailing={item.count > 0 ? <CdsCounter size="sm" variant="neutral" value={item.count} /> : undefined}
               onClick={item.onSelect}>{t(item.label)}</SourceMenu.Item>)}
+          {isCloudTitlebar && <>
+            {(railRows.length > 0 || viewRows.length > 0) && <SourceMenu.Separator />}
+            <SourceMenu.Group>
+              {transcriptViewSubmenu(menu.data?.id)}
+              {cloudId && (
+                <SourceMenu.Item icon="Folder" disabled={!cloudCanSlash} onClick={() => { closeMenu(); openCloudTerminalAndSend(cloudId, "/projects"); }}>
+                  {t("Manage remote projects (/projects)")}
+                </SourceMenu.Item>
+              )}
+              {cloudId && (
+                <SourceMenu.Item icon="History" disabled={!cloudCanSlash} onClick={() => { closeMenu(); openCloudTerminalAndSend(cloudId, "/resume"); }}>
+                  {t("Switch remote conversation (/resume)")}
+                </SourceMenu.Item>
+              )}
+            </SourceMenu.Group>
+          </>}
           {/* cf74bc599 ZT (11900-12070) View options: the view items, then a separator and 'Keep computer awake' (only
               for this session). Lifecycle items (rename, export, fork, archive, delete), Open in and Transcript view live in
               the header session menu ('session-title'); zt clears them from this one. Its Debug submenu is gated off
               (KT("")) and the session rail toggle has no local counterpart. c593f7513 kp (6759-6777) offers keepAwake
               only for a session that is not archived; without it ZT renders neither the row nor its separator. */}
-          {!sessionArchived(menu.data) && <>
+          {!isCloudTitlebar && !sessionArchived(menu.data) && <>
             {/* hM `U = z && F.length > 0 && Separator`: only below rail / view rows, never leading the menu. */}
             {(railRows.length > 0 || viewRows.length > 0) && <SourceMenu.Separator />}
             <SessionKeepAwakeGroup session={menu.data} metadata={sessionMetadata[menu.data.id]} showIcons showGroupLabel
@@ -8196,7 +9066,7 @@ function App({ side = 0, initialSession = null }) {
           {(() => {
             const items = paneMenuItems(splitStore.getState(), side);
             return items.length > 0 && <>
-              <SourceMenu.Separator />
+              {hasPriorRows && <SourceMenu.Separator />}
               {items.map((item) => <SourceMenu.Item key={item.label} data-split-pane-item={item.kind}
                 onClick={() => (item.kind === "close" ? void closeSplitSide(side, splitStore.close) : splitStore.move(side, item.target))}>{t(item.label)}</SourceMenu.Item>)}
             </>;
@@ -8240,6 +9110,64 @@ function App({ side = 0, initialSession = null }) {
               keepAwake: sessionArchived(target) ? null : { checked: sessionMetadata[target.id]?.keepAwake === true, onToggle: (value) => act("keep-awake", { value }) },
               keepAwakeLidClosed: sessionArchived(target) ? null : { checked: sessionMetadata[target.id]?.keepAwakeLidClosed === true, onToggle: (value) => act("keep-awake-lid-closed", { value }) } }} />;
         }
+        if (mode === "code" && (menu.data?.cloud || String(menu.data?.id || "").startsWith("cloud:"))) {
+          const target = menu.data;
+          const cloudId = target.cloudId || String(target.id).slice(6);
+          const cs = target.cloudSession || cloudSessions.find((entry) => entry.id === cloudId) || null;
+          const canSlash = cs?.status === "running";
+          const splitItem = windowActions?.splitItem?.(target.id) ?? null;
+          return <div className="source-session-menu-contents" data-cloud-title-menu="">
+            {(splitItem?.kind === "open" || splitItem?.kind === "close") && <>
+              <SourceMenu.Group>
+                {splitItem.kind === "open" && windowActions?.onOpenSplit && (
+                  <SourceMenu.Submenu>
+                    <SourceMenu.SubmenuTrigger icon="ArrowUpRight" label={t("Open in")}>{t("Open in")}</SourceMenu.SubmenuTrigger>
+                    <SourceMenu.Popup label={t("Open in")}>
+                      <SourceMenu.Item icon="PaneRight" data-testid="open-in-split-trigger" onClick={() => { closeMenu(); windowActions.onOpenSplit(target); }}>
+                        {t("Split view")}
+                      </SourceMenu.Item>
+                    </SourceMenu.Popup>
+                  </SourceMenu.Submenu>
+                )}
+                {splitItem.kind === "close" && windowActions?.onCloseSplit && (
+                  <SourceMenu.Item icon="PaneRight" onClick={() => { closeMenu(); windowActions.onCloseSplit(splitItem.side); }}>
+                    {t("Close split view")}
+                  </SourceMenu.Item>
+                )}
+              </SourceMenu.Group>
+              <SourceMenu.Separator />
+            </>}
+            <SourceMenu.Group>
+              <SourceMenu.Item icon="Edit" shortcut="R" onClick={() => {
+                closeMenu();
+                const id = target.id;
+                setTimeout(() => setTitleRenameRequest((last) => ({ id, token: (last?.token ?? 0) + 1 })), RENAME_START_DELAY_MS);
+              }}>{t("Rename")}</SourceMenu.Item>
+              {transcriptViewSubmenu(target.id)}
+            </SourceMenu.Group>
+            <SourceMenu.Separator />
+            <SourceMenu.Group>
+              <SourceMenu.Item icon="Settings" onClick={() => editCloudSessionEnvironment(cs)}>
+                {t("Edit cloud environment")}
+              </SourceMenu.Item>
+              <SourceMenu.Item icon="Folder" disabled={!canSlash} onClick={() => { closeMenu(); openCloudTerminalAndSend(cloudId, "/projects"); }}>
+                {t("Manage remote projects (/projects)")}
+              </SourceMenu.Item>
+              <SourceMenu.Item icon="History" disabled={!canSlash} onClick={() => { closeMenu(); openCloudTerminalAndSend(cloudId, "/resume"); }}>
+                {t("Switch remote conversation (/resume)")}
+              </SourceMenu.Item>
+              <SourceMenu.Item icon="ArrowClockwise" disabled={!!cloudRestarting[cloudId]} onClick={() => { closeMenu(); void restartAntigravityCloudSession(cloudId); }}>
+                {t("Restart cloud session")}
+              </SourceMenu.Item>
+            </SourceMenu.Group>
+            <SourceMenu.Separator />
+            <SourceMenu.Group>
+              <SourceMenu.Item icon="Disconnect" variant="danger" onClick={() => { closeMenu(); void closeAntigravityCloudSession(cloudId); }}>
+                {t("Close session")}
+              </SourceMenu.Item>
+            </SourceMenu.Group>
+          </div>;
+        }
         // c593f7513 wm Rt → Om k (7740-7850, 8150-8210): the title's CaretDown and its context menu. canPin false, no
         // readState, hideMoveToGroup, and Om drops keepAwake/paneItems: Open PR, Open in, Rename (onRenameStart: the
         // inline title edit, deferred 100ms), Export, Share/Copy link, Fork, then the Transcript view submenu (xm),
@@ -8257,11 +9185,24 @@ function App({ side = 0, initialSession = null }) {
           {moveModelItems(menu.data.id, menu.data.core, menu.data.name, menu.data.groups)}
         </>;
       case "session":
+        if (menu.data?.isCloud) {
+          return <SourceSidebarCloudSessionMenu
+            session={menu.data}
+            windowActions={windowActions}
+            canEditEnvironment={!!antigravityCloudEnabled}
+            onClose={closeMenu}
+            onRename={() => setRename(renameDialogFor(menu.data))}
+            onEditEnvironment={() => editCloudSessionEnvironment(menu.data.cloudSession)}
+            onRestart={() => void restartAntigravityCloudSession(menu.data.cloudId)}
+            onCloseSession={() => void closeAntigravityCloudSession(menu.data.cloudId)}
+          />;
+        }
         // Multi-core sidebar: another core's row gets its short menu (Open in {core}, Pin) until that core runs.
         if (foreignCoreOf(menu.data, sessionsCoreRef.current)) return <>
           <SourceSidebarForeignSessionMenu session={menu.data} core={foreignCoreOf(menu.data, sessionsCoreRef.current)}
             metadata={sessionMetadata[menu.data.id]} onClose={closeMenu} onOpen={(target) => navigate(target.id)}
-            onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))} />
+            onAction={(...args) => sessionAction(...args).catch(actionFailed(sessionActionErrorKind(args[0])))}
+            onDelete={(target) => void requestSessionDelete(target)} />
           {moveCoreSubmenu(menu.data)}
         </>;
         // bugcheck-1206 #23: a Chat or Cowork row (the Tasks / Chats page lists them) takes the menu its sidebar row has
@@ -8789,13 +9730,13 @@ function App({ side = 0, initialSession = null }) {
         .group(
           groupFileTools,
           withLocalCommandRows(
-            withModelWorkflowRows(toolRuns.items, { connected: isBootConnected }),
+            withModelWorkflowRows(withAgentSpawns(toolRuns.items, current), { connected: isBootConnected }),
             [...(currentLocalCommandRows || []), ...toolRuns.rows],
           ),
           transcriptView,
         )
         .flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row])),
-    [mcpAppRows, toolRuns, isBootConnected, currentLocalCommandRows, transcriptView, mode],
+    [mcpAppRows, toolRuns, current, isBootConnected, currentLocalCommandRows, transcriptView, mode],
   );
   shownRowCount.current = { id: current, count: shownRows.length };
   // W14-code renderer-core (E86, 3413676205 code_unified_renderer): a Code session's transcript is the 3.6556.2
@@ -9012,6 +9953,14 @@ function App({ side = 0, initialSession = null }) {
       onConfirm={confirmApproveOnce} onCancel={() => setApproveOncePrompt(null)} />;
     return codeNoticeSlots ? <SourceCodeNoticeRegion session={current || null}>{bands}{stack}{approveOnce}</SourceCodeNoticeRegion> : <>{inlineCards}{bands}{stack}{approveOnce}</>;
   };
+  const cloudHomeSelected = antigravityCloudEnabled && mode === "code" && !current && !!selectedCloudEnvironment;
+  const cloudHomePermissionPending = cloudHomeSelected && !(boot || initSettled) && !permissionLayers.hasExplicitChoice;
+  const selectedCloudDetails = selectedCloudEnvironment ? cloudEnvironmentDetails(selectedCloudEnvironment) : null;
+  const cloudEnvironmentLine = cloudHomeSelected && cloudStatus?.available === false
+    ? { kind: "blocking", content: <CloudEnvironmentStatusLine kind="missing" onRefresh={() => void refreshCloudStatus()} /> }
+    : cloudHomeSelected && cloudStatus?.available === true && cloudStatus?.signedIn === false
+      ? { kind: "blocking", content: <CloudEnvironmentStatusLine kind="signed-out" onSignIn={hasSignInOptions(boot?.core) ? startCoreSignIn : null} onRefresh={() => void refreshCloudStatus()} /> }
+      : null;
   const renderMainComposer = ({ notices = false } = {}) => (
     <CdsRoot density={windowDensity} font={cdsFont} platform="desktop" experimental={codePaneExperimental} className="contents">
     <CdsCoreRoot font={cdsCoreFont} platform="desktop" experimental={codePaneExperimental} className="contents">
@@ -9054,8 +10003,8 @@ function App({ side = 0, initialSession = null }) {
         onOpenChanges={() => setPanel("changes")} onToggleChanges={() => togglePaneTile("changes")} onMeasured={rememberBandHeight} />
         // Sje's stale hold (gje / sAe): the revisited session's last row, held inert at its remembered height.
         : bandHold ? <SessionBandHold status={bandHold.status} heightPx={bandHold.heightPx} /> : null)}</> : false}
-      // code-start v4: 4.16336.0 draws the Clawd inside the start card (cc43287c9 Aye / Dve lead H5 -> g_e), not above the
-      // composer (3.6556.2 jfe), so the composer's pet slot stays off.
+      // Quiet Start (2026-12-14 Claude Desktop): Code Home mounts Clawd on the 2-row composer card (quietStart).
+      quietStart={mode === "code" && !current && !cloudViewActive && section === "new"}
       showPet={false}
       // marlin-chin (U-MARLIN): ca2ef848d Zle's chin child, H9 `inline: !0` for the open Chat conversation.
       // cowork-r4-04: shared-36 PT isAnsweringQuestion (shared-9 gO `mo`): a question a message can answer is waiting.
@@ -9114,14 +10063,15 @@ function App({ side = 0, initialSession = null }) {
       // the core is away (only an archived session locks it); sending waits for both (send() checks too).
       // Jr also holds `c > 0`: Home stays locked while a 'Send and stay here' spawn is in flight.
       editable={!session?.archived && !(backgroundSpawns > 0 && !current)}
-      canSubmit={!!boot?.connected && !loading}
+      canSubmit={cloudHomeSelected ? !loading : (!!boot?.connected && !loading)}
       // Enter while sending is gated: say why under the composer (still starting, or a session loading).
-      connectingHint={!boot?.connected && (loading || !initSettled) ? t("Still connecting to DeepSeek. Try again in a moment.")
+      connectingHint={cloudHomeSelected ? undefined
+        : !boot?.connected && (loading || !initSettled) ? t("Still connecting to DeepSeek. Try again in a moment.")
         : boot?.connected && loading ? t("Wait for the session to load") : undefined}
       // Escape belongs to the topmost local layer (the window handler above) before it stops a turn.
       // A pending approval, plan or question card claims it too: Esc answers the card (Deny, Revise…) through
       // its document hotkeys, and when the card does not take it (a draft here) it must not stop the turn.
-      escapeClaimed={!!(settings || actionDialog || rename || whatsNew || workflowLaunch || bypassMode.confirming || confirmDelete || worktreeQueue.length || localEnvOpen || showSearch || (effectiveCollapsed && peek.hovering)
+      escapeClaimed={!!(settings || actionDialog || rename || whatsNew || workflowLaunch || bypassMode.confirming || confirmDelete || worktreeQueue.length || localEnvOpen || showSearch || environmentEditor || (effectiveCollapsed && peek.hovering)
         || (current && shownApprovals.length > 0 && !!boot?.connected && !loading))}
       // Esc Esc (code-workspace.js Gl → openRewindPicker): Rewind for an idle, live session whose core serves
       // thread/revert and that has a turn to go back to, as the message menu's 'Rewind to here'.
@@ -9139,26 +10089,34 @@ function App({ side = 0, initialSession = null }) {
       mentionActions={mentionActions}
       // A DeepSeek core without a key: the warning row stands in for the sign-in gate (send() refuses), and
       // its Add key opens the same key step as the home key card's.
-      warning={boot !== null && boot?.connected === false && !loading ? t("Connection to {core} lost.", { core: coreName(boot?.core ?? bootEngine(boot)) })
-        : boot?.connected && boot.account?.deepseek && !boot.account.account ? t("Add a DeepSeek API key to start a session.")
-        : signInRequired ? t("Sign in to {name} to start a session.", { name: signInPrompt.name }) : undefined}
+      warning={!cloudHomeSelected && boot !== null && boot?.connected === false && !loading ? t("Connection to {core} lost.", { core: coreName(boot?.core ?? bootEngine(boot)) })
+        : !cloudHomeSelected && boot?.connected && boot.account?.deepseek && !boot.account.account ? t("Add a DeepSeek API key to start a session.")
+        : signInRequired && !cloudHomeSelected ? t("Sign in to {name} to start a session.", { name: signInPrompt.name }) : undefined}
       // A missing sign-in's action is the sign-in itself (send() starts it too); a missing DeepSeek key's is
       // Add key, setup's Connect a model step like the home key card's (it saves the key and restarts the
       // core); any other sign-in prompt re-reads account/read; a lost connection reconnects.
-      onReconnect={signInRequired ? startCoreSignIn : boot?.connected && boot.account?.deepseek && !boot.account.account ? () => setOnboarding("connect")
+      onReconnect={signInRequired && !cloudHomeSelected ? startCoreSignIn : !cloudHomeSelected && boot?.connected && boot.account?.deepseek && !boot.account.account ? () => setOnboarding("connect")
         : boot?.connected && signInPrompt ? () => call("account-auth", { operation: "refresh" }).catch((e) => setError(e.message)) : reconnect}
-      reconnectLabel={signInRequired ? t("Sign in") : boot?.connected && boot.account?.deepseek && !boot.account.account ? t("Add key") : undefined}
+      reconnectLabel={signInRequired && !cloudHomeSelected ? t("Sign in") : !cloudHomeSelected && boot?.connected && boot.account?.deepseek && !boot.account.account ? t("Add key") : undefined}
       onStop={stop}
       workdir={workdir}
-      environmentName={selectedEnvironment?.name}
-      environmentLine={environmentFolderGone && selectedEnvironment ? { kind: "blocking", content: <EnvironmentGoneLine name={selectedEnvironment.name} folder={selectedEnvironment.target.cwd} onEdit={() => editSavedEnvironment(selectedEnvironment.id)} /> } : null}
+      environmentName={selectedCloudEnvironment?.name ?? selectedEnvironment?.name}
+      environmentKind={selectedCloudEnvironment ? "cloud" : "local"}
+      cloudRepos={selectedCloudDetails?.repos ?? []}
+      cloudProject={selectedCloudDetails?.project ?? ""}
+      onCloudRepoClick={selectedCloudDetails ? () => editSavedEnvironment(selectedCloudDetails.isDefault ? null : selectedCloudDetails.id) : null}
+      onCloudBranchClick={selectedCloudDetails ? () => editSavedEnvironment(selectedCloudDetails.isDefault ? null : selectedCloudDetails.id) : null}
+      environmentLine={environmentFolderGone && selectedEnvironment ? { kind: "blocking", content: <EnvironmentGoneLine name={selectedEnvironment.name} folder={selectedEnvironment.target.cwd} onEdit={() => editSavedEnvironment(selectedEnvironment.id)} /> } : cloudEnvironmentLine}
       environmentMenu={mode === 'code' && !current}
       gitRequired={mode === "code" && !current && worktree && !workspaceInfo?.isRepo && workspaceInfo?.gitUnavailable ? gitWarning(workspaceInfo.gitUnavailable) : undefined}
       onMenu={openMenu}
       model={chosen}
       effort={effort}
       // Before init() settles the saved mode is unknown: null makes the chip a neutral "Mode" placeholder.
-      permission={boot || initSettled ? effectivePermission : null}
+      // Antigravity Cloud Home decouples from local ACP boot so it never shows an aria-busy skeleton pill.
+      permission={cloudHomeSelected ? (cloudHomePermissionPending ? "default" : effectivePermission) : (boot || initSettled ? effectivePermission : null)}
+      defaultPermission={permission}
+      permissionChipLabel={cloudHomePermissionPending ? t("Permissions") : null}
       // fix4 permission-capsule: the Chat / Cowork new page's dl picker (shared-8 kJ → wq, its own CDS Dropdown) applies a pick here.
       onPermissionChange={(value) => bypassMode.select(value)}
       permissionOpen={menu?.kind === "permission"}
@@ -9172,7 +10130,7 @@ function App({ side = 0, initialSession = null }) {
       // r2 chat-home-r2-01 + composer-12: Chat / Cowork and Code "+" menus all render via their own CDS Dropdown.
       chatAddMenu={mode === "chat" || mode === "cowork" ? (menu?.kind === "add" ? menuContent() : null) : undefined}
       codeAddMenu={mode === "code" ? (menu?.kind === "add" ? menuContent() : null) : undefined}
-      modelsLoading={boot === null}
+      modelsLoading={cloudHomeSelected ? false : boot === null}
       menuKind={menu?.kind}
       usage={state.usage[current]} planUsage={planUsage}
       // c360a9e1c hd Y: with no session (sessionRef null) the trigger reads 'Context 0'.
@@ -9203,15 +10161,186 @@ function App({ side = 0, initialSession = null }) {
     </CdsCoreRoot>
     </CdsRoot>
   );
+  const composerEscapeClaimed = !!(settings || actionDialog || rename || whatsNew || workflowLaunch || bypassMode.confirming || confirmDelete || worktreeQueue.length || localEnvOpen || showSearch || environmentEditor || (effectiveCollapsed && peek.hovering));
+  const activeCloudUsage = activeCloudSession
+    ? normalizeCloudContextUsage(
+        telemetryToComposerUsage(
+          activeCloudSnapshot?.telemetry ?? (activeCloudSession.contextWindow ? { context_window: activeCloudSession.contextWindow } : null),
+        ),
+        activeCloudSnapshot?.telemetry?.context_window ?? activeCloudSession.contextWindow ?? null,
+      )
+    : null;
+  const activeCloudDraft = activeCloudSession ? (cloudDrafts[activeCloudSession.id] ?? "") : "";
+  const setActiveCloudDraft = (next) => {
+    if (!activeCloudSession) return;
+    const id = activeCloudSession.id;
+    setCloudDrafts((prev) => ({
+      ...prev,
+      [id]: typeof next === "function" ? next(prev[id] ?? "") : next,
+    }));
+  };
+  const attachCloudQuoteToDraft = useCallback((text) => {
+    if (!activeCloudSession) return;
+    const quoted = quoteBlock(text);
+    if (!quoted) return;
+    setActiveCloudDraft((prev) => (prev && prev.trim() ? `${prev.replace(/\s+$/, "")}\n\n${quoted}\n` : `${quoted}\n`));
+    requestAnimationFrame(() => cloudTextarea.current?.focus?.());
+  }, [activeCloudSession?.id]);
+  const openCloudFilePath = useCallback((filePath) => {
+    const clean = typeof filePath === "string" ? filePath.trim() : "";
+    if (!clean) return;
+    if (workdir && (clean === workdir || clean.startsWith(`${workdir}/`))) {
+      openFileRef({ path: clean });
+      return;
+    }
+    navigator.clipboard?.writeText?.(clean).catch(() => {});
+    toasts?.add?.(t("Copied path: {path}", { path: clean }), { variant: "neutral" });
+  }, [workdir, openFileRef, toasts]);
+  const cloudCodeBlockActions = useMemo(() => {
+    if (!activeCloudSession || !cloudApi) return null;
+    const id = activeCloudSession.id;
+    return {
+      sessionKey: `cloud:${id}`,
+      powerShell: false,
+      inlineRun: () => null,
+      subscribeInline: () => () => {},
+      runRecord: () => undefined,
+      run: (_runId, command) => {
+        if (!command) return;
+        openCloudTerminalTile(id);
+        void cloudApi.call("send", { id, text: `Run \`${command}\`` }).catch(() => {});
+      },
+      cancel: () => { void interruptAntigravityCloudSession(id); },
+      openInTerminal: () => { openCloudTerminalTile(id); },
+      bashTurn: null,
+    };
+  }, [activeCloudSession?.id, cloudApi, openCloudTerminalTile]);
+  const renderCloudComposer = () => (
+    <CdsRoot density={windowDensity} font={cdsFont} className="contents">
+      <SourceAntigravityCloudComposer
+        session={activeCloudSession}
+        snapshot={activeCloudSnapshot}
+        usage={activeCloudUsage}
+        planUsage={planUsage}
+        models={models}
+        fallbackModel={chosen}
+        fallbackEffort={effort}
+        draft={activeCloudDraft}
+        setDraft={setActiveCloudDraft}
+        textarea={cloudTextarea}
+        sending={cloudSending}
+        stopping={!!cloudStopping[activeCloudSession?.id]}
+        isPanelActive={splitActive}
+        escapeClaimed={composerEscapeClaimed}
+        menuKind={menu?.kind}
+        windowDensity={windowDensity}
+        cdsFont={cdsFont}
+        cdsCoreFont={cdsCoreFont}
+        codePaneExperimental={codePaneExperimental}
+        onOpenMenu={openMenu}
+        onCloseMenu={closeMenu}
+        onSendPrompt={(id, text, opts) => void sendAntigravityCloudPrompt(id, text, opts)}
+        onInterrupt={(id) => void interruptAntigravityCloudSession(id)}
+        onSwitchTerminal={(id) => openCloudTerminalTile(id)}
+      />
+    </CdsRoot>
+  );
+  const activeCloudOrigin = cloudViewActive ? (() => {
+    const isRunning = activeCloudSession.status === "running";
+    const isAwaiting = isRunning && !!(activeCloudSnapshot?.pendingPrompt || activeCloudSession.toolConfirmationPending);
+    const isWorking = isRunning && !isAwaiting && !!(activeCloudSnapshot?.responding ?? activeCloudSession.responding);
+    const agentState = activeCloudSnapshot?.agentState ?? activeCloudSession.agentState ?? "initializing";
+    const hasTurn = (activeCloudSnapshot?.items?.length ?? 0) > 0;
+    const isConnecting = isRunning && !isAwaiting && !hasTurn && agentState === "initializing";
+    const status = !isRunning ? "disconnected" : isAwaiting ? "waitingForYou" : isConnecting ? "connecting" : isWorking ? "working" : "connected";
+    const statusLabel = status === "disconnected" ? t("Disconnected")
+      : status === "waitingForYou" ? t("Needs input")
+      : status === "connecting" ? t("Starting…")
+      : status === "working" ? t("Working")
+      : t("Connected");
+    const repos = Array.isArray(activeCloudSession.repos)
+      ? activeCloudSession.repos.filter((repo) => typeof repo?.key === "string" && repo.key.trim())
+      : [];
+    const primaryRepo = repos[0]?.key ?? null;
+    const extraRepoCount = repos.length > 1 ? repos.length - 1 : 0;
+    const branch = repos[0]?.branch || null;
+    const project = !activeCloudSnapshot?.projectFallback && typeof activeCloudSession.project === "string"
+      ? activeCloudSession.project.trim()
+      : "";
+    const environmentName = localizeCloudEnvironmentName(activeCloudSession.environmentName);
+    const account = cloudStatus?.account || cloudStatus?.email || boot?.account?.account?.email || "";
+    const planTier = cloudStatus?.planTier || cloudStatus?.plan || "";
+    const isDefaultEnvironment = !activeCloudSession.environmentId || activeCloudSession.environmentId === ANTIGRAVITY_CLOUD_DEFAULT_ID;
+    const pillParts = [];
+    if (primaryRepo) pillParts.push(branch ? `${primaryRepo} (${branch})` : primaryRepo);
+    else if (project) pillParts.push(project);
+    if (environmentName) pillParts.push(environmentName);
+    return {
+      sessionId: activeCloudSession.id,
+      status,
+      statusLabel,
+      environmentName,
+      isDefaultEnvironment,
+      environmentId: activeCloudSession.environmentId || null,
+      primaryRepo,
+      extraRepoCount,
+      branch,
+      project,
+      account,
+      planTier,
+      pillTooltip: pillParts.join(" · ") || environmentName,
+      restarting: !!cloudRestarting[activeCloudSession.id],
+      onRestart: () => void restartAntigravityCloudSession(activeCloudSession.id),
+      onEditEnvironment: () => editCloudSessionEnvironment(activeCloudSession),
+    };
+  })() : null;
+  const titlebarSession = cloudViewActive
+    ? {
+        id: `cloud:${activeCloudSession.id}`,
+        cloudId: activeCloudSession.id,
+        cloud: true,
+        isCloud: true,
+        cloudSession: activeCloudSession,
+        name: activeCloudTitle,
+        preview: "",
+        cwd: "",
+        archived: false,
+      }
+    : session;
+  const cloudRailData = cloudViewActive ? {
+    environmentName: activeCloudOrigin.environmentName,
+    status: activeCloudOrigin.status,
+    account: activeCloudOrigin.account,
+    planTier: activeCloudOrigin.planTier,
+    project: activeCloudOrigin.project,
+    repos: Array.isArray(activeCloudSession.repos)
+      ? activeCloudSession.repos.filter((repo) => typeof repo?.key === "string" && repo.key.trim())
+      : [],
+    onEditEnvironment: () => editCloudSessionEnvironment(activeCloudSession),
+    onOpenProjects: () => openCloudTerminalAndSend(activeCloudSession.id, "/projects"),
+    onOpenResume: () => openCloudTerminalAndSend(activeCloudSession.id, "/resume"),
+    onOpenExternal: (url) => call("external", { url }).catch(actionFailed("open-link")),
+    copyText: (text, message) => copyWithToast(text, message),
+    context: {
+      usage: activeCloudUsage,
+      core: boot?.core,
+      modelId: activeCloudSession.model?.id || model || null,
+      running: activeCloudSession.status === "running" && (activeCloudSnapshot?.responding ?? activeCloudSession.responding ?? false),
+      connected: activeCloudSession.status === "running",
+      compacting: false,
+      fresh: !activeCloudUsage,
+      onCompact: undefined,
+    },
+  } : null;
   // R4f-rail SR-7: the chat tile's data for the session rail (source-session-rail.jsx SessionRailRow and fO's host stand-in):
   // the session record comes from main (session-rail-meta), the rest is what this tile already shows — the folder's git
   // status and the band's Commit, the transcript's output files, the Preview pane's servers, the Background tasks pane's
   // tasks and stops, and the Finder / clipboard / terminal actions of the band's folder menu.
   const sessionRailHost = {
-    call, desktop: api, cwd: workdir, items: state.items[current], transcriptRef, coreName: coreName(boot?.core), recordKey: `${session?.archived === true}`, mountKey: current ?? "draft",
+    call, desktop: api, cwd: workdir, items: state.items[current], transcriptRef, coreName: coreName(boot?.core), recordKey: `${session?.archived === true}`, mountKey: current ?? (cloudViewActive ? `cloud:${activeCloudSession.id}` : "draft"),
     // W14-code r4 shell fr4-12a: the rail's Goal card (railGoal over the core's goal) and its Edit goal.
     goal: current ? state.goals?.[current] ?? null : null, editGoal: session?.archived ? undefined : editGoal,
-    readOnly: !!session?.archived, isPanelActive: splitActive, onRequestComposerFocus: () => textarea.current?.focus(),
+    readOnly: !!session?.archived, isPanelActive: splitActive, onRequestComposerFocus: () => (cloudViewActiveRef.current ? cloudTextarea.current : textarea.current)?.focus(),
     environmentId: current ? sessionMetadata[current]?.environmentId : undefined, savedEnvironments: savedEnvironments.environments,
     // R4i-rail RL1: the Connectors card (the session's connector list from the Customize store, its opener Customize ›
     // Connectors while the core is connected) and the rail's Save environment (the saved environment dialog's save).
@@ -9253,6 +10382,7 @@ function App({ side = 0, initialSession = null }) {
     updateEnvironment: (id, value) => savedEnvironments.run({ op: 'save', id, value }),
     deleteEnvironment: (id) => savedEnvironments.run({ op: 'delete', id }),
     askDeleteEnvironment,
+    cloud: cloudViewActive ? cloudRailData : null,
   };
   // W14-code r4 sidebar-new fr4-06: the Routines section's open handlers (shared-21 y3 `b(t, e)` / `x(f, e)`) and X4's
   // leave-after-delete, over the Routines page selection and the session navigation the rest of the app uses.
@@ -9294,19 +10424,27 @@ function App({ side = 0, initialSession = null }) {
   // hide other cores' chats in one click and always restore them from the same header slot.
   const otherCoresToggle = { offered: mode === "code" && (allNavCores.length > 1 || hideOtherCores), hidden: hideOtherCores, onToggle: () => updateHideOtherCores((value) => !value) };
   const sidebarNavValue = {
-    mode, section, modelGroups, coreGroups, otherCoresToggle, current: splitView.open ? splitView.sides[splitView.active].current : current, routineId: routineSelection,
+    mode, section, modelGroups, coreGroups, otherCoresToggle, current: splitView.open ? splitView.sides[splitView.active].current : (current ?? (cloudViewActive ? `cloud:${activeCloudSession.id}` : null)), routineId: routineSelection, cloudSessionId: cloudViewActive ? activeCloudSession.id : null,
     localSessions: navLocalSessions, agentSessions: navAgentSessions,
+    cloudLocalSessions: cloudNavRecords,
     // The manager's load state (getSessionList waits for "loaded"; "failed" is the settled init without a list, as the
     // SourceSidebar loading / loadFailed props below read it).
     localSessionsState: sessionsLoaded ? "loaded" : initSettled && !loading ? "failed" : "loading",
     // sidebar-titlebar r1-01: + archive / delete / rename, the LocalAgentModeSessions bridge's CoworkSessionRow actions.
-    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action) ? keepPageAfterNavRemoval(action, id, sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload))
+    sessionAction: (action, id, payload) => ["fork", "archive", "delete", "rename"].includes(action)
+      ? (typeof id === "string" && id.startsWith("cloud:")
+        ? (action === "rename" ? renameSession(id, payload?.name ?? "")
+          : action === "delete" ? closeAntigravityCloudSession(id.slice(6))
+          : Promise.reject(new Error(t("This action is not available in OpenClaude Desktop."))))
+        : keepPageAfterNavRemoval(action, id, sessionAction(action, sessions.find((session) => session.id === id) ?? { id }, payload)))
       : Promise.reject(new Error(t("This action is not available in OpenClaude Desktop."))),
     // sidebar-titlebar r2-01: the entry the official CommandPaletteToggle value carries ("default" / "search"); the Search row
     // opens "search" (closing the row menu as ⇧⌘K does).
     searchOpen: !!showSearch, searchEntry: showSearch || null,
     setSearchOpen: (open) => { if (open) setMenu(null); setShowSearch(open ? (open === "default" ? "default" : "search") : false); },
     navigateOfficial: (pathname) => { const routed = officialPathToHostRoute(pathname, sidebarNavRoutes, { mode }); if (!routed) console.warn(`frame-sidebar-nav: no host route for ${pathname}`); return routed; },
+    openSplit: (id) => splitStore.open(id),
+    openSurface: sidebarNavRoutes.openSurface,
     travel, account: { display_name: accountButton.name, full_name: accountButton.avatarName },
     markUnread: (id) => updateSessionMetadata(id, { unread: true }),
     // Multi-core sidebar: the official row's vmMark (generated shared-57 rC, frame-sidebar-nav host sessionVmMark): the row's
@@ -9317,6 +10455,21 @@ function App({ side = 0, initialSession = null }) {
     // U-NAV-MENU: the official session row's right-click / ⋯ menu (frame-sidebar-nav-session-actions.jsx; c39a247c4 / ce4f4374c
     // are not shipped) opens the host's own session menu, SourceSidebarSessionMenu over sessionAction, as the classic sidebar did.
     openSessionMenu: (id, { anchor = null, point, starred } = {}) => {
+      if (typeof id === "string" && id.startsWith("cloud:")) {
+        const cloudId = id.slice(6);
+        const cs = cloudSessions.find((entry) => entry.id === cloudId);
+        if (!cs) return false;
+        const target = {
+          id,
+          cloudId: cs.id,
+          isCloud: true,
+          cloudSession: cs,
+          name: cloudSessionTitle(cs, cloudTitles),
+          preview: "",
+        };
+        openMenu("session", anchor, target, undefined, point);
+        return true;
+      }
       const session = sessions.find((entry) => entry.id === id);
       if (!session) return false;
       if (starred !== undefined && starred !== !!sessionMetadata[id]?.pinned) updateSessionMetadata(id, { pinned: starred });
@@ -9428,7 +10581,7 @@ function App({ side = 0, initialSession = null }) {
         onMode={switchMode}
         onNew={() => openInFocusedSide(null)}
         groups={groups}
-        current={splitView.open ? splitView.sides[splitView.active].current : current}
+        current={splitView.open ? splitView.sides[splitView.active].current : (current ?? (cloudViewActive ? `cloud:${activeCloudSession.id}` : null))}
         state={state}
         onOpen={openInFocusedSide}
         onProject={(dir) => pickRecentFolder(dir, { open: true })}
@@ -9624,6 +10777,30 @@ function App({ side = 0, initialSession = null }) {
           ) : tileId === "terminal" ? (
             // A pane window (B27) shows its session's terminal once that session is open, never the Home folder's.
             PANE_WINDOW && current !== PANE_WINDOW.sessionId ? null :
+            cloudViewActive ? (
+              <CloudTerminalPane
+                key={activeCloudSession.id}
+                sessionId={activeCloudSession.id}
+                cloudApi={cloudApi}
+                pickerHint={activeCloudPickerHint}
+                onDismissPickerHint={() => setCloudPickerHints((prev) => {
+                  if (!Object.prototype.hasOwnProperty.call(prev, activeCloudSession.id)) return prev;
+                  const next = { ...prev };
+                  delete next[activeCloudSession.id];
+                  return next;
+                })}
+                error={error}
+                onDismissError={() => setError("")}
+                onOpenExternal={(url) => call("external", { url }).catch(actionFailed("open-link"))}
+                onError={(msg) => setError(msg ? t(msg) : "")}
+                focusRequest={terminalFocus || null}
+                headerCenter={tileApi.dragHandle}
+                controls={<SourcePaneControls tileId="terminal" paneName={PANE_NAMES.terminal} layout={baseTileLayout(tileEntry)} expanded={expandedTile === "terminal"}
+                  onMoveToEdge={(edge) => moveTileEdge("terminal", edge)} onToggleExpand={() => toggleExpandTile("terminal")}
+                  onClose={() => closePaneTile("terminal")} />}
+                onBackToChat={() => closePaneTile("terminal")}
+              />
+            ) :
             <SourceTerminalPane sessionId={current ?? null} homeWorkspace={current ? null : workdir} cwd={workdir} focusRequest={terminalFocus || null}
               headerCenter={tileApi.dragHandle} onOpenFile={openFileRef} onOpenExternal={PANE_WINDOW ? (url) => { call("external", { url }).catch(() => {}); } : openWebLink}
               onClosePane={() => closePaneTile("terminal", current ?? HOME_TILE_KEY)}
@@ -9743,19 +10920,20 @@ function App({ side = 0, initialSession = null }) {
           ) : (
           // R4i-graph GR3: the session pane's root is YI (`p(YI, {onDropped: jn, appDrag: Mn, disabled: me || !Bt, …})`):
           // a drop anywhere over the Code pane goes to the composer; inert (filesElsewhere) on Chat / Cowork.
-          <SourcePaneDropZone dropRef={paneDropRef} owner={fileContextOwner} filesElsewhere={mode !== "code"} disabled={!composerAttachable}>
-          <div className="source-chat-tile-content" data-surface={mode} data-section={section} data-home={!current && section === "new" || undefined}>
+          <SourcePaneDropZone dropRef={paneDropRef} owner={fileContextOwner} filesElsewhere={mode !== "code"} disabled={!composerAttachable || cloudViewActive}>
+          <div className="source-chat-tile-content" data-surface={mode} data-section={section} data-home={(!current && !cloudViewActive && section === "new") || undefined} data-quiet-start={(mode === "code" && !current && !cloudViewActive && section === "new") || undefined} data-cloud-active={cloudViewActive ? "true" : undefined}>
             {!artifactPreviewOpen && <SourceTitlebar surface={mode} activityOpen={activityShown}
               onToggleActivity={toggleActivity} activityShortcut={activityKeyBound} onExitIncognito={incognitoActive && !incognitoShell ? () => incognitoKey.current?.() : undefined /* w13-close-chat-surface (E77): in the shell, Iy sits in the Fy row */} collapsed={effectiveCollapsed && !SESSION_POPOUT} onExpand={expandSidebar} section={section}
+              topLeft={side === 0 && !SESSION_POPOUT}
               sectionLabel={mode !== 'code' && section === 'routines' ? t('Scheduled')
                 // shell-37: the Chat / Cowork tasks page names itself in the top bar as its page title does (6.28899.6
                 // c623cddd3-De50QDOu.js ln "Tasks"; chats only: shared-33 conversationsTab kind "chats"), not "Sessions".
                 : mode !== 'code' && section === 'sessions' ? (coworkSurfaceListed() ? t('Tasks') : t('Chats'))
                 : undefined}
-              session={session} panes={openPanes} onTogglePane={(kind) => (kind === "terminal" ? toggleTerminalPane() : togglePaneTile(kind))} onMenu={openMenu} menuKind={menu?.kind} menuAtPointer={!!menu?.point}
+              session={titlebarSession} cloudOrigin={activeCloudOrigin} panes={openPanes} onTogglePane={(kind) => (kind === "terminal" ? toggleTerminalPane() : togglePaneTile(kind))} onMenu={openMenu} menuKind={menu?.kind} menuAtPointer={!!menu?.point}
               titleMenu={(mode === "chat" || mode === "cowork") && session ? { items: menu?.kind === "session-title" ? menuContent() : null /* sidebar-titlebar r4-03: ca2ef848d eae's CDS Dropdown / ContextMenu */,
-                setOpen: (open, point) => setMenu((m) => open ? { kind: "session-title", data: session, point, token: ++menuToken.current } : (m?.kind === "session-title" ? null : m)) } : undefined} loading={loading}
-              terminalAvailable={terminalAvailable} terminalBusy={terminalBusy} spawning={!current && !!spawnPhase}
+                setOpen: (open, point) => setMenu((m) => open ? { kind: "session-title", data: session, point, token: ++menuToken.current } : (m?.kind === "session-title" ? null : m)) } : undefined} loading={cloudViewActive ? false : loading}
+              terminalAvailable={effectiveTerminalAvailable} terminalBusy={cloudViewActive ? false : terminalBusy} spawning={!current && !!spawnPhase}
               spawn={!current ? titlebarSpawnSource({ spawnPhase, cwd }) : null}
               sessionNotFound={!!current && historyUnavailable === current} starting={!current && !!spawnPhase}
               previewAvailable={previewAvailable} previewRunning={previewRunning} filesAvailable={filesAvailable} onFoldChange={setTitlebarHidden}
@@ -9776,6 +10954,32 @@ function App({ side = 0, initialSession = null }) {
           <SourceNewPageFrame home={!current && mode !== 'code' && section === 'new'}>
           <div ref={bandEnterRef} {...(!current && mode !== 'code' && section === 'new' ? { [NEW_PAGE_SCROLL_COLUMN]: "" } : {})} className={`conversation ${!current && mode !== 'code' && section === 'new' ? homeScrollClass : codeLanding ? LANDING_SCROLL_CLASS : ''} ${sessionRail.bandClassName}`}>
             {section === "new" ? (
+              cloudViewActive ? (
+                <SourceAntigravityCloudView
+                  session={activeCloudSession}
+                  snapshot={activeCloudSnapshot}
+                  transcriptView={transcriptView}
+                  composer={renderCloudComposer()}
+                  findBarRef={findBarRef}
+                  transcriptRef={transcriptRef}
+                  isPanelActive={splitActive}
+                  escapeBlocked={composerEscapeClaimed || !!menu}
+                  pane={SESSION_POPOUT ? "popout" : side !== 0 ? "secondary" : undefined}
+                  restarting={!!cloudRestarting[activeCloudSession.id]}
+                  stopping={!!cloudStopping[activeCloudSession.id]}
+                  error={error}
+                  onDismissError={() => setError("")}
+                  onFocusComposer={() => cloudTextarea.current?.focus()}
+                  onAttachText={attachCloudQuoteToDraft}
+                  onOpenFilePath={openCloudFilePath}
+                  codeBlockActions={cloudCodeBlockActions}
+                  onRespondPrompt={(id, opts) => void respondAntigravityCloudPrompt(id, opts)}
+                  onOpenTerminal={() => openCloudTerminalTile(activeCloudSession.id)}
+                  onRestart={(id, opts) => void restartAntigravityCloudSession(id, opts)}
+                  onStartNew={() => void startAntigravityCloudSession({ environment: selectedCloudEnvironment })}
+                  onOpenExternal={(url) => call("external", { url }).catch(actionFailed("open-link"))}
+                />
+              ) : (
               <SourceSurfaceHome active={!current && mode !== 'code'}>
                 {/* R4f-error E36: the chat panel's load error boundary (c11959232 Nm / Pm, c5638815a lt: RenderErrorBoundary with
                     cc43287c9 fV), one fixed place for a session and the draft alike (source-session-error-boundary.jsx). */}
@@ -9812,21 +11016,15 @@ function App({ side = 0, initialSession = null }) {
                   // W14-code r6 review fix R6T-01 = gates-r6-01: a Code session with the renderer's feed list scrolls in Aat's ooe
                   // (c4a9ee384 Hp); rollback local_feed_ooe_scroller (host-growthbook.mjs; r7 R7DC-07: source-code-feed.jsx officialFeedScrollerOn).
                   officialScroller={mode === "code" && !!current && codeTranscriptRendererOn(current) && officialFeedScrollerOn()}
-                  turnScope={current ? { turnId: state.active[current], turnStats: state.turnStats?.[current], items: state.items[current], itemPhases: state.itemPhases?.[current] } : null}
+                  turnScope={current ? { codex: coreForEngine(boot?.core?.engine).id === "codex", turnId: state.active[current], turnStats: state.turnStats?.[current], items: state.items[current], itemPhases: state.itemPhases?.[current] } : null}
                   onFeedEscape={() => textarea.current?.focus()}
                   chapters={chapterList}
                   chapterSessionId={current}
                 >
                   {!current && mode === "code" && (
                     <div className="welcome">
-                      {/* Official start card (shared-20 sh): shown by session/draft state, never by tile panes; the home layout always holds the chat tile, so the old openPanes.size===0 guard never rendered it. */}
-                      {<SourceCodeStart ready={sessionsLoaded && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready} folders={recentFolderList.rows} folder={workdir}
-                        savedEnvironments={savedEnvironments.environments} selectedEnvironmentId={selectedEnvironment?.id} onSelectEnvironment={selectSavedEnvironment}
-                        onSelect={pickRecentFolder} onChoose={anchor => openMenu("home-environment", anchor)} chooseOpen={menu?.kind === "home-environment"}
-                        call={call} onError={setError} sessions={startCardSessions} onOpenSession={navigate}
-                        workspace={workspaceInfo} worktree={worktree} onSetWorktree={setWorktree} starting={!!spawnPhase}
-                        onStartBesideDraft={startBesideDraft} showTasks={!hasPane}
-                        onTake={takeStartTask} onFocusComposer={() => textarea.current?.focus()} />}
+                      {/* Quiet Start greeting (2026-12-14 Claude Desktop: c93e87569 Sj + cf6ca6d60 Cr). */}
+                      <SourceCodeQuietGreeting name={displayName || accountButton.name} />
                       {/* W14-code r3 r3-shared-02: h2 xi, the picker's sr-only "{name} selected" status after a chord pick. */}
                       <EnvironmentChordStatus picked={environmentChords.chordPicked} />
                       {/* Zk (cc43287c9-BMbiZYzF.js:5104-5180) has no connection card: nothing shows
@@ -9852,7 +11050,7 @@ function App({ side = 0, initialSession = null }) {
                       )}
                       {/* The running core's sign-in (account-label-model coreSignInPrompt): Codex's ChatGPT sign-in starts
                           here; a bridge core's sign-ins and keys are in Settings › Account. The DeepSeek core never asks. */}
-                      {signInPrompt && (
+                      {signInPrompt && !(antigravityCloudEnabled && selectedCloudEnvironment) && (
                           <div className="sh-card is-outline connection-card" data-testid="core-sign-in-card" data-core-sign-in={signInPrompt.action}>
                             <div className="connection-card-copy">
                               <span className="connection-card-title">{t("Sign in to {name}", { name: signInPrompt.name })}</span>
@@ -9900,7 +11098,7 @@ function App({ side = 0, initialSession = null }) {
                     const parent = sessions.find((row) => row.id === parentId);
                     return <SourceForkLineage parentTitle={parent ? parent.name || parent.preview || null : null} onOpen={parent ? () => navigate(parentId) : null} />;
                   })()}
-                  {codeTranscriptRows(shownRows, (item, index, displayedItems) => { // W14-code renderer-core (E86): see codeTranscriptRows
+                  {!emptyPane && codeTranscriptRows(shownRows, (item, index, displayedItems) => { // W14-code renderer-core (E86): see codeTranscriptRows
                     // A /workflow run's local row; a model-started run (model-workflow-model.mjs) is a turn row below.
                     if(item.workflowRun&&!item.turnId)return <SourceTranscriptRowBoundary key={item.id} sessionId={current} item={item}><WorkflowRow run={item.workflowRun} warningLimits={workflowWarningLimits} onOpen={()=>openWorkflow(workflowKey({...item.workflowRun,itemId:item.id}))}/></SourceTranscriptRowBoundary>;
                     // R4i-transcript TR2 (D34): the host-only rows below each sit in their own row boundary (source-r3b-transcript.jsx).
@@ -10067,7 +11265,7 @@ function App({ side = 0, initialSession = null }) {
                   {emptyPane === "unavailable" && <SourceTranscriptUnavailable sessionId={current} title={session?.name ?? null} isArchived={session?.archived === true}
                     archive={session ? () => sessionAction("archive", session) : undefined} requestDelete={session ? () => void requestSessionDelete(session) : undefined}
                     onError={(e) => toasts?.add?.(e?.message || String(e), { variant: "danger" })} />}
-                  {emptyPane === "empty" && <SourceTranscriptEmpty />}
+                  {emptyPane === "empty" && <SourceTranscriptEmpty onUndoClear={clearedFrom[current] ? () => void undoClearSession(current) : undefined} undoingClear={undoingClearId === current} />}
                   {/* R4g-btw BT4 (X7-16): one card slot for the area (c96d752d0 $j's qj, shared with the /btw pane): a card that
                       leaves after a keyboard decision with focus inside lands it on the next card, else hands it to the
                       composer (cc43287c9 Mte `no`: focusPreservingSelection() + ignoreStrayEnter()), and the Gj window guard follows. */}
@@ -10234,8 +11432,34 @@ function App({ side = 0, initialSession = null }) {
                   onError={error => setError(error.message)} />}
                 </SourceCoworkSessionStates>
                 </div>
+                {!current && mode === "code" && (
+                  <div className="oc-quiet-foot" data-quiet-foot="">
+                    <div className="oc-quiet-foot-column">
+                      <SourceCodeQuietRows
+                        ready={sessionsLoaded && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready}
+                        folder={workdir}
+                        cloudSelected={!!selectedCloudEnvironment}
+                        call={call}
+                        onError={setError}
+                        sessions={startCardSessions}
+                        onOpenSession={navigate}
+                        workspace={workspaceInfo}
+                        worktree={worktree}
+                        onSetWorktree={setWorktree}
+                        starting={!!spawnPhase}
+                        onChoose={anchor => openMenu("home-environment", anchor)}
+                        onStartBesideDraft={startBesideDraft}
+                        showTasks={!hasPane}
+                        onTake={takeStartTask}
+                        onFocusComposer={() => textarea.current?.focus()}
+                        hasText={!!draft.trim()}
+                      />
+                    </div>
+                  </div>
+                )}
                 </SourceSessionErrorBoundary>
               </SourceSurfaceHome>
+              )
             ) : section === 'sessions' && (mode === 'chat' || mode === 'cowork') ? <SourceChatsPage key={`chats:${historyAt}`} sessions={sidebarSessions} metadata={shownSessionMetadata}
               loading={!sessionsLoaded && (!initSettled || loading)} menuSessionId={menu?.kind === "session" ? menu.data?.id : undefined}
               /* w13-close-chat-surface (E74): with Cowork listed (shared-78 mY folds "chat" into "cowork") /chats is c623cddd3 H,
@@ -10340,20 +11564,34 @@ function App({ side = 0, initialSession = null }) {
       {menu?.kind === "model" && mode !== "code" ? null
       : menu?.kind === "model" ? <SourceModelMenu key={menu.token ?? "model"} anchor={menu.anchor} models={models} selected={model} groupByProvider={modelMenuByProvider} defaultModel={boot?.config?.model || null} onSelect={m => { Promise.resolve(chooseModel({model:m.model, effort:m.defaultReasoningEffort})).catch(modelChangeFailed(model)); }} fastTier={fastTier} fastMode={fastEnabled} speedTiers={speedTiers} speed={activeTier?.key ?? STANDARD_SPEED} onSpeedChange={value=>changeSpeed(value).catch(fastModeFailed)} fastDisabled={fastSaving || sending || !boot?.connected} fastSaving={fastSaving} onFastModeChange={value=>changeFastMode(value).catch(fastModeFailed)} onClose={closeMenu} initialHighlight={menu.entry} effortOpen={!!menu.data?.effortOpen}
         effort={menu.anchor?.closest?.("[data-env-bar-host], .sc-composer") && efforts.length > 0 ? { levels: markDefaultEffort(efforts, chosen?.defaultReasoningEffort), value: effort, onPick: pickEffort,
-          ultracode: ultracodeOffered ? { label: t("Ultracode"), checked: ultracodeOn, onToggle: setUltracode } : null } : null} /> : menu?.kind === "permission" ? <SourcePermissionMenu key={menu.token ?? "permission"} anchor={menu.anchor} value={effectivePermission} defaultValue={permission} bypassEnabled={bypassMode.available} bypassKept={bypassMode.kept}
+          ultracode: ultracodeOffered ? { label: t("Ultracode"), checked: ultracodeOn, onToggle: setUltracode } : null } : null}
+        permissionSubmenu={mode === "code" && !current && menu.anchor?.closest?.("[data-quiet-bar]") ? {
+          value: effectivePermission,
+          label: permissionLabel(effectivePermission),
+          options: PERMISSION_OPTIONS.filter(option => option.value !== "bypass" || bypassMode.available),
+          onChange: (value) => bypassMode.select(value),
+        } : null} /> : menu?.kind === "permission" ? <SourcePermissionMenu key={menu.token ?? "permission"} anchor={menu.anchor} value={effectivePermission} defaultValue={permission} bypassEnabled={bypassMode.available} bypassKept={bypassMode.kept}
         bypassOffer={bypassOffer({ enabled: bypassOptIn && !bypassRefusal, availability: bypassOptIn ? bypassRefusal : bypassRequirements })}
         onEnableBypass={() => { closeMenu(); setSettings("code#bypass"); }} onChange={value => bypassMode.select(value)} onClose={closeMenu} onSelectComplete={() => textarea.current?.focus()} initialHighlight={menu.entry}
         agents={primaryAgents?.rows ?? null} agentValue={agentChoice ?? primaryAgents?.defaultAgent ?? null} defaultAgent={primaryAgents?.defaultAgent ?? null}
         onAgentChange={(name) => setAgentChoices((choices) => ({ ...choices, [current || ""]: name }))} /> : menu?.kind === "session-title" && (mode === "chat" || mode === "cowork") ? null /* sidebar-titlebar r4-03 / new#6: SourceTitlebar titleMenu (CDS) */ : ["session", "session-title", "titlebar", "move-model"].includes(menu?.kind) ? <SourceSidebarMenu key={menu.token ?? menu.kind} anchor={menu.anchor} point={menu.point} kind={menu.kind} onClose={closeMenu} initialHighlight={menu.entry} align={menu.kind === "session-title" && mode !== "chat" ? "start" : undefined}>{menuContent()}</SourceSidebarMenu> : menu?.kind === "account" ? null /* r2 sidebar-titlebar-r2-03: the account menu is the official CDS Dropdown under frame-sidebar-host.jsx AccountMenu (frameHost.account.menuItems) */ : menu?.kind === "add" ? null /* composer-12: Chat, Cowork, and Code "+" menus all use CDS Dropdown (chatAddMenu / codeAddMenu) */ : menu?.kind === "effort" ? <SourceEffortPopover key={menu.token ?? "effort"} anchor={menu.anchor} levels={markDefaultEffort(efforts, chosen?.defaultReasoningEffort)} value={effort}
         onChange={pickEffort} onClose={closeMenu} />
-      : menu?.kind === "usage" ? <SourceUsagePopover key={menu.token ?? "usage"} anchor={menu.anchor} usage={state.usage[current]} fresh={!current}
+      : menu?.kind === "usage" ? <SourceUsagePopover key={menu.token ?? "usage"} anchor={menu.anchor}
+        usage={cloudViewActive ? activeCloudUsage : state.usage[current]}
+        fresh={cloudViewActive ? !activeCloudUsage : !current}
         plan={planUsage} onViewUsage={() => { closeMenu(); setSettings("usage"); }}
         onSeeDetails={current ? () => executeCommand("status") : undefined} onClose={closeMenu}
         // c360a9e1c :4136-4139 hd: oe = an onCompact for an open session; ae closes the popover, then compacts
         // (performOperation('compact') through executeCommand). Tw's inputs: replying, detached, compacting.
-        onCompact={current && !session?.archived && !unsupportedMethods?.includes("thread/compact/start") ? () => { closeMenu(); executeCommand("compact"); } : undefined}
-        compactState={{ running: running || (actionPending && operation?.operation !== "compact"), connected: !!boot?.connected,
-          compacting: operation?.operation === "compact" && actionPending, autoCompact: autoCompactHint(boot?.core, state.usage[current]) }} />
+        onCompact={cloudViewActive
+          ? undefined
+          : current && !session?.archived && !unsupportedMethods?.includes("thread/compact/start") ? () => { closeMenu(); executeCommand("compact"); } : undefined}
+        compactState={{
+          running: cloudViewActive ? (activeCloudSnapshot?.responding ?? activeCloudSession.responding ?? false) : (running || (actionPending && operation?.operation !== "compact")),
+          connected: cloudViewActive ? activeCloudSession.status === "running" : !!boot?.connected,
+          compacting: !cloudViewActive && operation?.operation === "compact" && actionPending,
+          autoCompact: autoCompactHint(boot?.core, cloudViewActive ? activeCloudUsage : state.usage[current]),
+        }} />
       : menu?.kind === "home-environment" || menu?.kind === "home-folder" ? <React.Fragment key={menu.token ?? menu.kind}>{menuContent()}</React.Fragment>
       : ENV_MENUS[menu?.kind] ? <SourceMenu.Popup key={menu.token ?? menu.kind} anchor={menu.anchor} {...ENV_MENUS[menu.kind]} label={t(ENV_MENUS[menu.kind].label)}
         onClose={closeMenu} initialHighlight={menu.kind === "home-environment" ? null : menu.entry}>{menuContent()}</SourceMenu.Popup>
@@ -10366,7 +11604,7 @@ function App({ side = 0, initialSession = null }) {
           setNewProjectFor(null);
         }} />}
       <EnvironmentDeleteQuestionHost />
-      {environmentEditor && <SourceSavedEnvironmentDialog {...environmentEditor} environments={savedEnvironments.environments} recentFolders={recentFolderList.rows} call={call}
+      {environmentEditor && <SourceSavedEnvironmentDialog {...environmentEditor} environments={savedEnvironments.environments} recentFolders={recentFolderList.rows} recentRepos={recentCloudRepos} cloudEnabled={antigravityCloudEnabled} call={call}
         onClose={() => setEnvironmentEditor(null)} onVariables={() => setLocalEnvOpen(true)}
         onSave={async value => { const result = await savedEnvironments.run({ op: 'save', id: environmentEditor.editing?.id, value }); await selectSavedEnvironment(result.environment.id); }}
         onDelete={id => savedEnvironments.run({ op: 'delete', id })} onDeleteAsk={askDeleteEnvironment} />}
@@ -10659,13 +11897,22 @@ function PopoutApp({ sessionId, pane, cwd }) {
   // GL2 (cd377abb5 Yn: a popout mirrors the opener's html attributes and code-theme/diff properties): this window is
   // its own renderer, so it writes the same appearance from the same saved preferences as App does: interface and code
   // fonts, code themes, Reduce motion, transcript size/width, and the custom theme.
-  const appearance = appearancePreferences(appearanceConfig ?? {});
+  const [popoutFontRevision, setPopoutFontRevision] = useState(0);
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (!event?.key || event.key === PERSISTED_INTERFACE_FONT_KEY || event.key === CHAT_FONT_STORAGE_KEY) setPopoutFontRevision((n) => n + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const rawAppearance = appearancePreferences(appearanceConfig ?? {});
+  const appearance = { ...rawAppearance, interfaceFont: resolveInterfaceFont(rawAppearance.interfaceFont, tileStorage) };
   useEffect(() => {
     if (!appearanceConfig) return;
-    applyAppearanceRoot(document.documentElement, appearance, { setThemes: setCodeThemes, colors: codeThemeColors });
+    applyAppearanceRoot(document.documentElement, appearance, { setThemes: setCodeThemes, colors: codeThemeColors, storage: tileStorage });
     window.dispatchEvent(new Event("local-motion-change"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appearanceConfig !== null, JSON.stringify(appearance)]);
+  }, [appearanceConfig !== null, JSON.stringify(appearance), popoutFontRevision]);
   useEffect(() => { if (appearanceConfig) applyCustomTheme(document, appearanceConfig); }, [JSON.stringify(appearanceConfig?.customTheme ?? null), appearanceConfig !== null]);
   // D1: 'Add to prompt' in this window (a changed-line comment, plan comments) has no composer here; main relays it to
   // the main window showing this session (popout-add-to-prompt). Taking the event tells the pane the comment landed.

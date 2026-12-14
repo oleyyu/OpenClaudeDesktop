@@ -442,6 +442,14 @@
       "head": "var rC = () => void 0;",
       "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3"
     },
+    "shared-57-grpFrBWt.js#jx": {
+      "name": "sidebarWorkingLook",
+      "kind": "hook",
+      "export": null,
+      "declarationSha256": "2e8ddb6015b98c49389d246df4f00db185a42877b37341cf855c39f2788b7f8e",
+      "head": "function jx() {",
+      "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3"
+    },
     "shared-123-1Hc1RTKl.js#v$": {
       "name": "useDialogPreloadProps",
       "kind": "hook",
@@ -1031,7 +1039,7 @@
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9",
     "adapterSha256": "7d63624afd6a3e7eaa2c42803aacdcf1a74ca479ffbed4d9c1f40c60e233ff1e"
   },
-  "adapterSha256": "db88ff514a48985506219a28ae0689da8f890d7631138662c087dbd1464d5951",
+  "adapterSha256": "71adb7b5b4aee42e15168a0247b0744b114252165818dc890fb6c3e14422feaa",
   "sharedGraphImports": [
     "$5 <- shared-0-CnnWnVrT.js#$5",
     "$L <- shared-92-BOgyxePb.js#$L",
@@ -1895,7 +1903,6 @@
     "useCdsOwnerWindow <- shared-frame-CJdE5Ria.js#mo",
     "useCdsOwnerWindow <- shared-frame-CJdE5Ria.js:Uf",
     "useCdsOwnerWindowAnchor <- shared-frame-CJdE5Ria.js:Kf",
-    "useCdsPrefersReducedMotion <- shared-frame-CJdE5Ria.js:Tu",
     "useCdsRootRemPx <- shared-frame-CJdE5Ria.js:bf",
     "useDirection <- vendor-frame-BckkO60Y.js:xa",
     "useEventCallback <- shared-0-CnnWnVrT.js#xe",

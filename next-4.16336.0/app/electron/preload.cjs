@@ -21,6 +21,29 @@ const unwrapped = (promise) => promise.catch((error) => {
   const message = String(error?.message ?? error ?? "").replace(IPC_PREFIX, "");
   throw new Error(message);
 });
+// Multiplex IPC event channels through one ipcRenderer listener per channel so
+// mounting multiple renderer hooks never trips Node's 10-listener MaxListenersExceededWarning.
+function createIpcEventHub(channel) {
+  const handlers = new Set();
+  const dispatch = (_event, payload) => {
+    for (const handler of [...handlers]) {
+      try { handler(payload); } catch {}
+    }
+  };
+  return (handler) => {
+    if (typeof handler !== "function") return () => {};
+    if (handlers.size === 0) ipcRenderer.on(channel, dispatch);
+    handlers.add(handler);
+    return () => {
+      handlers.delete(handler);
+      if (handlers.size === 0) ipcRenderer.removeListener(channel, dispatch);
+    };
+  };
+}
+const onDesktopEvent = createIpcEventHub("desktop:event");
+const onTerminalEvent = createIpcEventHub("terminal:event");
+const onCloudTerminalEvent = createIpcEventHub("antigravity-cloud:event");
+
 contextBridge.exposeInMainWorld("desktop", {
   call: (action, params) => unwrapped(ipcRenderer.invoke("desktop:call", action, params)),
   // w12c-wiring (w12b-settings-dialogs S3): the default browser's name (main.cjs "default-browser-name", Dtr), which
@@ -47,21 +70,20 @@ contextBridge.exposeInMainWorld("desktop", {
     if (typeof filePath !== "string" || filePath === "") return null;
     try { const url = ipcRenderer.sendSync("desktop:media-url", filePath); return typeof url === "string" ? url : null; } catch { return null; }
   },
-  onEvent: (handler) => {
-    const listener = (_e, event) => handler(event);
-    ipcRenderer.on("desktop:event", listener);
-    return () => ipcRenderer.removeListener("desktop:event", listener);
-  },
+  onEvent: onDesktopEvent,
   // Built-in terminal pane (terminal-service.cjs): requests, fire-and-forget keystrokes and the output/state events,
   // on their own channels so terminal output never passes through the app's desktop:event reducer.
   terminal: {
     call: (op, params) => unwrapped(ipcRenderer.invoke("terminal:call", String(op), params ?? {})),
     write: (id, data) => { if (typeof id === "string" && typeof data === "string") ipcRenderer.send("terminal:write", id, data); },
-    onEvent: (handler) => {
-      const listener = (_e, event) => handler(event);
-      ipcRenderer.on("terminal:event", listener);
-      return () => ipcRenderer.removeListener("terminal:event", listener);
-    },
+    onEvent: onTerminalEvent,
+  },
+  // Antigravity Remote Agents (`agy --remote-agent`) embedded PTY channel: keeps high-frequency TUI output
+  // off the main desktop:event reducer while running locally with the user's Google OAuth subscription.
+  cloudTerminal: {
+    call: (op, params) => unwrapped(ipcRenderer.invoke("antigravity-cloud:call", String(op), params ?? {})),
+    write: (id, data) => { if (typeof id === "string" && typeof data === "string") ipcRenderer.send("antigravity-cloud:write", id, data); },
+    onEvent: onCloudTerminalEvent,
   },
 });
 // claude.windowVibrancy (official mainView.js preload: `e["claude.windowVibrancy"].WindowVibrancy = {showUnderSidebar,

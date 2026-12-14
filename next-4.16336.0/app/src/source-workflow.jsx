@@ -8,7 +8,7 @@ import {StartMessage} from './source-code-start-adapters.jsx';
 // prestage-btgap: the desktop's 4.16336.0 workflow card (c96d752d0 jU, scripts/extract-workflow-card-v4.mjs), its task
 // record and a 4.16336.0 QueryClient (TanStack Query of generated/files-changes-v4, the one instance the slice links).
 import {WorkflowTaskCard} from './generated/workflow-card-v4/index.mjs';
-import {workflowTask} from './source-code-feed-adapters.jsx';
+import {workflowTask,workflowAgentLabel} from './source-code-feed-adapters.jsx';
 import {QueryClient,QueryClientProvider} from './generated/files-changes-v4/file-browser-query.mjs';
 import './source-workflow.css';
 import {t} from '../electron/i18n/index.mjs';
@@ -62,7 +62,7 @@ export const Cells=React.memo(function Cells({agents,compact=false,anticipate=fa
  const state=typeof hover==='number'?cells[hover]?.displayState:undefined;
  const content=hover==='ghost'&&anticipate?t('More agents may appear'):({error:t('Failed'),done:t('Done'),running:t('Running'),stalled:t('Stalled'),skipped:t('Skipped'),pending:t('Queued')})[state]||aria;
  function move(event){const cell=event.target.closest('[data-cell]');if(cell){hoverBounds.current=cell.getBoundingClientRect();setHover(cell.dataset.cell==='ghost'?'ghost':Number(cell.dataset.cell));return;}const r=hoverBounds.current;if(r&&event.clientX>=r.left-3&&event.clientX<=r.right+3&&event.clientY>=r.top-3&&event.clientY<=r.bottom+3)return;hoverBounds.current=null;setHover(null);}
- return <SourceTooltip delay={150} content={content} detail={typeof hover==='number'&&cells.length===agents.length?agents[hover]?.label:undefined} hoverable={false} closeOnClick={false} trackCursorAxis="both"><span className={'swf-cells'+(compact?' swf-cells-compact':'')} role="img" aria-label={aria} onPointerMove={move} onPointerLeave={()=>{hoverBounds.current=null;}} onPointerCancel={()=>{hoverBounds.current=null;}}>
+ return <SourceTooltip delay={150} content={content} detail={typeof hover==='number'&&cells.length===agents.length?workflowAgentLabel(agents[hover]):undefined} hoverable={false} closeOnClick={false} trackCursorAxis="both"><span className={'swf-cells'+(compact?' swf-cells-compact':'')} role="img" aria-label={aria} onPointerMove={move} onPointerLeave={()=>{hoverBounds.current=null;}} onPointerCancel={()=>{hoverBounds.current=null;}}>
   {cells.map((a,i)=><span key={i} className="swf-cell" data-cell={i} data-state={a.displayState} style={{'--pulse-duration':`${(2.4+((i*.7548776662)%1)*1.4).toFixed(2)}s`,'--pulse-delay':`${(-((i*.61803398875)%1)*(2.4+((i*.7548776662)%1)*1.4)).toFixed(2)}s`}}/>)}
   {anticipate&&<span className="swf-cell" data-cell="ghost" data-state="ghost" aria-hidden="true"/>}
  </span></SourceTooltip>;

@@ -81,6 +81,7 @@ import { useSidebarResizeHost } from "./source-sidebar-resize-adapters.jsx";
 import { SourceConfirmationDialog, SourceDialog, SourceDialogFooter, useDialogRetention } from "./source-dialog.jsx";
 import { SourceSwitch } from "./source-switch.jsx";
 import { hiddenSessionsNotice, coreEngine } from "./session-engine-model.mjs";
+import { forkHistoryDeleteMessage } from "./action-error-model.mjs";
 import { foreignCoreOf, listedCores, coreLabel } from "./foreign-sessions-model.mjs";
 import { SidebarCoreLogo } from "./source-sidebar-core-logo.jsx";
 import { SourceSidebarPalette } from "./source-sidebar-palette.jsx";
@@ -454,11 +455,76 @@ export function SourceSidebarSessionMenu({
  * core; until then only what the app keeps itself applies (Pin), so the rest of the session menu (rename, archive,
  * fork, export, delete: the other core's work) is not offered.
  */
-export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, onOpen, onAction, onClose }) {
+export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, onOpen, onAction, onDelete, onClose }) {
   return <div className="source-session-menu-contents" data-foreign-core={core}>
     <SourceMenu.Group>
       <Choice onClick={() => { onClose(); onOpen(session); }}>{t("Open in {core}", { core: coreLabel(core) })}</Choice>
       <Choice onClick={() => { onClose(); onAction(metadata.pinned ? "unpin" : "pin", session); }}>{metadata.pinned ? t("Unpin") : t("Pin")}</Choice>
+      {onDelete && <Choice variant="danger" onClick={() => { onClose(); onDelete(session); }}>{t("Delete")}</Choice>}
+    </SourceMenu.Group>
+  </div>;
+}
+
+/**
+ * Antigravity Cloud session row context menu: exposes only Cloud-compatible actions (Open in › Split view / Close split
+ * view, Rename, Edit cloud environment, Restart session, and Close session) with verified CDS icons.
+ */
+export function SourceSidebarCloudSessionMenu({
+  session, windowActions = null, canEditEnvironment = true, onClose, onRename, onEditEnvironment, onRestart, onCloseSession,
+}) {
+  const openSubmenu = useRef(null);
+  const hotkeys = useRef(new Map());
+  const digitActions = useRef(new Map());
+  useEffect(() => {
+    const handler = (event) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+      if (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR)) return;
+      const run = openSubmenu.current ? digitActions.current.get(openSubmenu.current)?.get(event.key) : hotkeys.current.get(event.key.toLowerCase());
+      if (!run) return;
+      event.preventDefault(); event.stopPropagation();
+      run();
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, []);
+  const trackSubmenu = (name) => (open) => {
+    if (open) openSubmenu.current = name;
+    else if (openSubmenu.current === name) openSubmenu.current = null;
+  };
+  const splitItem = windowActions?.splitItem?.(session?.id) ?? null;
+  const openInSplit = splitItem?.kind === "open" && windowActions?.onOpenSplit
+    ? () => { onClose?.(); windowActions.onOpenSplit(session); }
+    : null;
+  const closeSplit = splitItem?.kind === "close" && windowActions?.onCloseSplit
+    ? () => { onClose?.(); windowActions.onCloseSplit(splitItem.side); }
+    : null;
+  hotkeys.current = new Map([
+    ...(onRename ? [["r", () => { onClose?.(); onRename(); }]] : []),
+  ]);
+  digitActions.current = new Map(openInSplit ? [["open-in", new Map([[digitFor(0), openInSplit]])]] : []);
+  return <div className="source-session-menu-contents" data-cloud-session-menu="">
+    {(openInSplit || closeSplit) && <>
+      <SourceMenu.Group>
+        {openInSplit && <SourceMenu.Submenu onOpenChange={trackSubmenu("open-in")}>
+          <SourceMenu.SubmenuTrigger icon="ArrowUpRight" label={t("Open in")}>{t("Open in")}</SourceMenu.SubmenuTrigger>
+          <SourceMenu.Popup label={t("Open in")}>
+            <SourceMenu.Item icon="PaneRight" data-testid="open-in-split-trigger" shortcut={digitFor(0)} digit={digitFor(0)}
+              onClick={openInSplit}>{t("Split view")}</SourceMenu.Item>
+          </SourceMenu.Popup>
+        </SourceMenu.Submenu>}
+        {closeSplit && <SourceMenu.Item icon="PaneRight" onClick={closeSplit}>{t("Close split view")}</SourceMenu.Item>}
+      </SourceMenu.Group>
+      <Divider />
+    </>}
+    <SourceMenu.Group>
+      <SourceMenu.Item icon="Edit" shortcut="R" onClick={() => { onClose?.(); onRename?.(); }}>{t("Rename")}</SourceMenu.Item>
+      {canEditEnvironment && <SourceMenu.Item icon="Cloud" onClick={() => { onClose?.(); onEditEnvironment?.(); }}>{t("Edit cloud environment")}</SourceMenu.Item>}
+      <SourceMenu.Item icon="ArrowClockwise" onClick={() => { onClose?.(); onRestart?.(); }}>{t("Restart session")}</SourceMenu.Item>
+    </SourceMenu.Group>
+    <Divider />
+    <SourceMenu.Group>
+      <SourceMenu.Item icon="Disconnect" variant="danger" onClick={() => { onClose?.(); onCloseSession?.(); }}>{t("Close session")}</SourceMenu.Item>
     </SourceMenu.Group>
   </div>;
 }
@@ -1399,6 +1465,7 @@ export function SourceSidebar({
     // (Y1-R3-sidebar2-3/-7): the flow and YX's S / C counts (a cancelled worktree confirm is neither) are
     // sidebar-bulk-model runBulkSessions, tested there.
     const { results, done, failed } = await runBulkSessions(action, targets, payload, { current, run: onSessionAction,
+      ...(runningCore === "codex" && { forkParentId: (session) => session.forkedFromId ?? sessionMetadata[session.id]?.forkedFrom }),
       present: (id) => sessionById.has(id), archived: (id) => sessionArchived(sessionById.get(id)) });
     // W14-code fr6-07: c39a247c4 `i.formatMessage(zt[e].success, {count: x})` … `s(y, t => i.formatMessage(zt[e].failure,
     // {count: t}))`; the Older bucket (shared-22 wT) says `CT.olderBulkArchived` / `CT.olderBulkDeleted` and fails with
@@ -1420,6 +1487,10 @@ export function SourceSidebar({
     } else if (failed > 0) notify(toasts ? intl.formatMessage(toasts.failure, { count: failed })
       // Another bulk action names its first refusal; without one, the official generic c39a247c4 /8e0dnRw0I copy.
       : results.find((result) => result.status === "rejected")?.reason?.message || t("Something went wrong. Try again in a moment."), { variant: "danger" });
+    if (action === "delete") {
+      const blocked = results.find((result) => result.status === "rejected" && forkHistoryDeleteMessage(result.reason));
+      if (blocked) notify(forkHistoryDeleteMessage(blocked.reason), { variant: "danger", key: "delete-fork-history" });
+    }
     setSelectionState(clearSelection);
   };
   // A single Delete goes straight to the session action (the open session is
@@ -2299,7 +2370,7 @@ export function SourceSidebar({
       })()}
       {menu.kind === "foreign-session" && <SourceSidebarForeignSessionMenu session={menu.session}
         core={foreignCoreOf(menu.session, runningCore)} metadata={sessionMetadata[menu.session.id]} onClose={() => setMenu(null)}
-        onOpen={(target) => onOpen?.(target.id)} onAction={runAction} />}
+        onOpen={(target) => onOpen?.(target.id)} onAction={runAction} onDelete={(target) => requestDelete([target])} />}
       {menu.kind === "session" && !(mode === "chat" && !menu.multi) && !(mode !== "code" && menu.multi) && <SourceSidebarSessionMenu session={menu.session} metadata={sessionMetadata[menu.session.id]} customGroups={menu.multiRows ? navGroups : customGroups}
         state={state} onAction={runAction} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.session.id)}
         unarchiving={!!unarchiving?.has?.(menu.session.id)}

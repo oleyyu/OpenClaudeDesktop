@@ -229,7 +229,7 @@ test('control: with mo\'s scope (from the answered steer row) the rows carry exa
   const { marks, labels, marked } = renderRows({ ...SCOPE, items: fromSteer });
   assert.equal(marks, 1);
   assert.deepEqual(marked, ['busy|Editing landing-performance-benchmark.cjs']);
-  assert.deepEqual(labels, ['busy|Running a command', 'busy|Editing landing-performance-benchmark.cjs']);
+  assert.deepEqual(labels, ['busy|Running landing-performance-hotfix.mjs', 'busy|Editing landing-performance-benchmark.cjs']);
   const holders = markHolders(groupFileTools(ITEMS, 'normal'), Model.transcriptLiveScope({ ...SCOPE, items: fromSteer }), true);
   assert.deepEqual(holders.map(holder => holder.row), [LAST_EDIT]);
 });

@@ -376,7 +376,9 @@ export function connectWorktreeProbes(call) {
 }
 /** shared-21 row menu open: probe the rows the menu acts on. */
 export function prefetchWorktreeProbes(ids) {
-  worktreeProbes.prefetch(ids, worktreeProbeCall);
+  const localIds = Array.from(ids || []).filter((id) => !String(id).startsWith("cloud:"));
+  if (!localIds.length) return;
+  worktreeProbes.prefetch(localIds, worktreeProbeCall);
 }
 /**
  * c6b8adeaf's archive (onMutate + mutationFn) over a probe: `{ worktree, late }` — `worktree` the status to dispose after the
@@ -417,6 +419,25 @@ export async function mapConcurrent(items, limit, task) {
   return results;
 }
 
+// Codex can share a history prefix with a fork. Wait for selected forks to
+// finish before deleting their source, while keeping unrelated deletes parallel.
+async function deleteForksFirst(sessions, forkParentId, run) {
+  const pending = new Map(sessions.map((session) => [session.id, session]));
+  const results = new Map();
+  while (pending.size) {
+    const parents = new Set([...pending.values()].map(forkParentId));
+    const leaves = [...pending.values()].filter((session) => !parents.has(session.id));
+    // If lineage is cyclic, let the core decide which deletes can proceed.
+    const batch = leaves.length ? leaves : [...pending.values()];
+    const settled = await mapConcurrent(batch, 8, run);
+    batch.forEach((session, index) => {
+      results.set(session.id, settled[index]);
+      pending.delete(session.id);
+    });
+  }
+  return sessions.map((session) => results.get(session.id));
+}
+
 /**
  * SourceSidebar runBulk's flow (shared-19 YX for archive / delete, c39a247c4 ve for pin / unpin / set-model): the open
  * session is skipped by archive / delete (YX `vo()===Za(e.ref)?(y.skip(e.codeRef),!1)`, counted neither way) and goes
@@ -425,12 +446,15 @@ export async function mapConcurrent(items, limit, task) {
  * `run(action, session, payload)` is the host's onSessionAction. Returns {results, done, failed}.
  */
 export async function runBulkSessions(action, targets = [], payload, { current = null, run, provider = nestedFamilies,
-  present = () => true, archived = () => false } = {}) {
+  present = () => true, archived = () => false, forkParentId } = {}) {
   const lifecycle = action === "archive" || action === "delete";
   const list = lifecycle ? targets.filter((session) => session.id !== current)
     : action === "pin" || action === "unpin" || action === "set-model" ? openSessionLast(targets, current) : targets;
   const { bulk, asking } = lifecycle ? bulkFamilyPlan(action, list, provider) : { bulk: list, asking: [] };
-  const results = await mapConcurrent(bulk, 8, (session) => run(action, session, bulkActionPayload(action, payload)));
+  const runSession = (session) => run(action, session, bulkActionPayload(action, payload));
+  const results = action === "delete" && forkParentId
+    ? await deleteForksFirst(bulk, forkParentId, runSession)
+    : await mapConcurrent(bulk, 8, runSession);
   const asked = asking.length === 0 ? 0 : await runAskingFamilies(asking, action, { currentId: current, present, archived,
     run: (session) => provider?.run?.(action, session) ?? run(action, session, payload) });
   return { results, ...bulkOutcome(action, results, asked) };

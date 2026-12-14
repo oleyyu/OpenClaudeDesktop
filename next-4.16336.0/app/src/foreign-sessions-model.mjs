@@ -16,9 +16,10 @@ export const PENDING_FOREIGN_OPEN_KEY = "openclaude.foreignSession.pending";
 // A pending open older than this (a switch that never came back) is dropped instead of run by surprise.
 export const PENDING_FOREIGN_OPEN_TTL = 2 * 60 * 1000;
 
-// Row menu actions the app keeps itself (sessionMetadata, pinnedOrder, the folder on disk): they work on a foreign row.
+// Row menu actions the app keeps itself (sessionMetadata, pinnedOrder, the folder on disk) or can route/clean up
+// cross-core (delete): they work on a foreign row without switching the active core first.
 export const FOREIGN_LOCAL_ACTIONS = Object.freeze(new Set(["pin", "unpin", "pinned-order", "mark-read", "mark-unread", "move-to-group",
-  "open-in-editor", "open-terminal", "reveal-folder"]));
+  "open-in-editor", "open-terminal", "reveal-folder", "delete"]));
 
 /**
  * A sidebar row for a session another core recorded: its remembered metadata (the thread minus turns, main.cjs

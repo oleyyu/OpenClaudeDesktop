@@ -720,3 +720,47 @@ test('MiMo workflow watching: immediate fetch on workflow.phase/finished, 2500ms
     thread.close('done')
   }
 })
+
+test('codex-app-server apply does not read un-injected ctx.codeDesktopIo directly on a strict Cordis Context proxy', async () => {
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const stateDir = makeTmp('codex-cordis-proxy-')
+  const services = { codeDesktopIo: { input, output } }
+  const target = {
+    logger: () => ({ warn: () => {}, info: () => {}, error: () => {}, debug: () => {} }),
+    llm: { listProviders: () => [], listModels: async () => [] },
+    agents: { get: () => undefined, list: () => [] },
+    sessions: { get: () => undefined },
+    sessionPersistence: { list: async () => [], stat: async () => ({ revision: 1 }) },
+    permissionPresets: {},
+    get: (name) => services[name],
+    on: () => () => {},
+    inject: () => () => {},
+    effect: () => () => {},
+  }
+  // Mirrors @deepseek-ai/cordis ReflectService.handler.get: un-declared properties throw instead of returning undefined.
+  const strictCtx = new Proxy(target, {
+    get(obj, prop, receiver) {
+      if (typeof prop === 'symbol' || Object.hasOwn(obj, prop)) return Reflect.get(obj, prop, receiver)
+      throw new Error(`cannot get property "${String(prop)}" without inject`)
+    },
+  })
+
+  applyCodexAppServer(strictCtx, { provider: 'deepseek-official', model: 'deepseek-chat', stateDir })
+
+  const rl = readline.createInterface({ input: output })
+  try {
+    const response = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('initialize timed out')), 3000)
+      rl.once('line', (line) => { clearTimeout(timer); resolve(JSON.parse(line)) })
+    })
+    input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'test', version: '0.3.1' } } }) + '\n')
+    const msg = await response
+    assert.equal(msg.id, 1)
+    assert.equal(msg.result?.engine, 'deepseek-harness')
+  } finally {
+    rl.close()
+    input.end()
+    output.end()
+  }
+})

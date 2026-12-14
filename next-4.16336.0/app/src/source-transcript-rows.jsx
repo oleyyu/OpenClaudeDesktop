@@ -24,12 +24,12 @@ import { transcriptLiveScope, intersectLiveIds, stepState } from "./transcript-r
 export { useTurnStatusRows };
 
 export function TranscriptRowsScope({ sessionKey = null, turnId = null, items = null, itemPhases = null, responding = false, turnStats = null, awaiting = false,
-  statusRows = true, children }) {
+  codex = false, statusRows = true, children }) {
   // claude-6.28899.6-1to1-20261130 code-07: 6.28899.6 removed the turnStatusRows GrowthBook flag (__gb__2846116625) and
   // TurnStatusRowsProvider; Code status rows always render in row mode (statusRows defaults to true, while Chat / Cowork
   // still opt out via statusRows={false} until their surfaces migrate). No longer reads the retired gate context.
   const rowsOn = statusRows !== false;
-  const scope = transcriptLiveScope({ sessionKey, turnId, items, itemPhases, responding, turnStats, awaiting });
+  const scope = transcriptLiveScope({ codex, sessionKey, turnId, items, itemPhases, responding, turnStats, awaiting });
   const current = [...scope.liveRunningToolIds].join("\n");
   // cb6930dae ho: `[w,T]=re(y,()=>b.endsInUnansweredUserRow?"":C);!b.endsInUnansweredUserRow&&w!==C&&T(C);
   // let E=…b.endsInUnansweredUserRow?lo(C,w):C` — the running ids last seen for the session (re: state keyed by the
@@ -45,15 +45,18 @@ export function TranscriptRowsScope({ sessionKey = null, turnId = null, items = 
   const live = useMemo(() => ({ sessionId: scope.sessionId, turnLive: scope.turnLive,
     liveRunningToolIds: new Set(idsKey === "" ? [] : idsKey.split("\n")), liveRunningShellCalls: undefined }),
   [scope.sessionId, scope.turnLive, idsKey]);
-  const host = useMemo(() => ({ sessionId: scope.sessionId, turnStartedAt: scope.turnStartedAt, awaiting: scope.awaiting }),
-    [scope.sessionId, scope.turnStartedAt, scope.awaiting]);
+  const host = useMemo(() => ({ sessionId: scope.sessionId, turnStartedAt: scope.turnStartedAt, awaiting: scope.awaiting, modelThinking: scope.modelThinking }),
+    [scope.sessionId, scope.turnStartedAt, scope.awaiting, scope.modelThinking]);
   // ho: `D = ne && Lt(ne.name, ne.input)`, the last tool's activity while the turn responds.
   const activity = scope.lastTool ? toolActivity(scope.lastTool.name, scope.lastTool.input) : undefined;
   return <TurnStatusRowsOverride value={rowsOn}>
     <TranscriptHostScope.Provider value={host}>
       <TranscriptLiveScopeContext.Provider value={live}>
         <TurnActivityContext.Provider value={activity}>
-          <TurnMarkBroker>{children}</TurnMarkBroker>
+          {/* Codex alternates tools and model waits within one group. Moving that group into
+              the working line on every call removes a row, then adds it back on completion.
+              Keep the tool in place and let the working line own the mark throughout. */}
+          {codex && rowsOn ? children : <TurnMarkBroker>{children}</TurnMarkBroker>}
         </TurnActivityContext.Provider>
       </TranscriptLiveScopeContext.Provider>
     </TranscriptHostScope.Provider>

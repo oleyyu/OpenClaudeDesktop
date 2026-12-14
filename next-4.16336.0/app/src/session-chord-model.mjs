@@ -303,15 +303,30 @@ export function titlebarViewOptionsItems({
   onToggleTerminal,
   onTogglePane,
   onToggleSideChat,
+  cloud = false,
+  cloudTerminalAvailable = undefined,
 } = {}) {
   const open = panes instanceof Set ? panes : new Set(panes);
+  if (cloud) {
+    return titlebarFoldedToggles(
+      { surface, session, cloud: true, terminalAvailable: cloudTerminalAvailable ?? terminalAvailable, previewAvailable: false, filesAvailable: false, panes: open },
+      hiddenCount,
+    ).map((spec) => ({
+      kind: spec.pane,
+      label: spec.label,
+      icon: spec.icon,
+      shortcut: spec.shortcut,
+      checked: open.has(spec.pane),
+      onSelect: () => (spec.pane === "terminal" ? onToggleTerminal?.() : onTogglePane?.(spec.pane)),
+    }));
+  }
   return [
     ...titlebarFoldedToggles({ surface, session, terminalAvailable, previewAvailable, filesAvailable, panes: open }, hiddenCount)
       .map((spec) => ({ kind: spec.pane, label: spec.label, icon: spec.icon, shortcut: spec.shortcut })),
     // 4.16336.0 c73f45bc3 q_: `py(L, { icon: "Chats", label: "Side chat", checked: R.shown, shortcut: Ce("toggleSideChat") })`
     // (L = Cy: the session can host a side chat) ahead of Background tasks, which carries `count: E` (running tasks).
     ...(sideChatAvailable ? [{ kind: "sideChat", label: "Side chat", icon: "Chats", shortcut: "cmd+;", checked: sideChatShown === true, onSelect: () => onToggleSideChat?.() }] : []),
-    ...((hasTasks || taskCount > 0 || open.has("tasks")) ? [{ kind: "tasks", label: "Background tasks", icon: "AgentsSimple", ...(taskCount === undefined ? {} : { count: taskCount }) }] : []),
+    ...(hasTasks || taskCount > 0 || open.has("tasks") ? [{ kind: "tasks", label: "Background tasks", icon: "AgentsSimple", ...(taskCount === undefined ? {} : { count: taskCount }) }] : []),
     ...((hasPlan || open.has("plan")) ? [{ kind: "plan", label: "Plan", icon: "Checklist" }] : []),
     ...(hasRuns ? [{ kind: "runs", label: "Runs", icon: "Clock" }] : []),
   ].map((item) => ({

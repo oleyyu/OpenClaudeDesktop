@@ -25,6 +25,7 @@ import {
   CoworkArtifacts as ge,
   LocalSessions as ie,
   useRoutePrefetchHandlers as je,
+  sidebarWorkingLook as jx,
   sidebarStateForTelemetry as lc,
   LazySidebarNewMenuRowsEntry as mO,
   useDialogPreloadProps as nn,
@@ -88,7 +89,6 @@ import {
   CdsContextMenu as W,
   memoStoreDeps4 as Z4,
   CdsCheckbox as j,
-  useCdsPrefersReducedMotion as k,
   CdsRoot as w,
 } from "../cds-core/shared-frame.mjs";
 import { useDirection as S, clsx as r } from "../cds-core/vendor-frame.mjs";
@@ -537,7 +537,6 @@ import {
   Qq as De,
   GS as Ee,
   zW as Fe,
-  ji as Ge,
   ux as He,
   gf as Ke,
   rH as Me,
@@ -8765,11 +8764,6 @@ function Ax(e) {
           )
         : $[5];
   }
-}
-function jx() {
-  let e = k(),
-    t = Ge("(forced-colors: active)");
-  return e || t ? "still" : "moving";
 }
 var Mx = { variant: "strong", className: "inline-block align-top" };
 function Nx(e) {

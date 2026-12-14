@@ -48,7 +48,7 @@
       "target": "shared-0.mjs",
       "source": "shared-0-CnnWnVrT.js",
       "sourceSha256": "eb5fb89d8b47627c28969bd1df41f25a49a3e1d6ed91c5af2d980d5847d78ae1",
-      "sha256": "ab5ff3a5e7dc9ff9b3c6abd83b3d3120b758d7f37846ea12c23960fab22c0356",
+      "sha256": "4f3393b09ab30e53974436fbb5879ec2178ad4ac941e578727013e823dc2f6c1",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -144,114 +144,6 @@
           "sha256": "bbaece0334e585b9b355d5585e93ac0be322329cd1137e3511311c26ca6f78f5"
         },
         {
-          "name": "lF",
-          "sha256": "fc8ddc9fcdd86b2b8c03705ef1e8fe7560e9be417429ca64da5485e5fce1cf6b"
-        },
-        {
-          "name": "uF",
-          "sha256": "dc78aca58ba80656239d8708d1f9b1d46e67c5947b70078c74aa37a6b57c9f37"
-        },
-        {
-          "name": "dF",
-          "sha256": "c4ea7fa5c582c189c5bd5879dab2e7f0052f715b39f51406541c1f1f3d5ac81d"
-        },
-        {
-          "name": "bF",
-          "sha256": "4cb19792599a0ef9b54c15de66c9704b6b73e98e00b228ddcfecd385fe97e6a7"
-        },
-        {
-          "name": "MF",
-          "sha256": "da084a69be6688d47feaa4c5ee7356ecfcf9076a454893be7486c01b3bc109dc"
-        },
-        {
-          "name": "q",
-          "sha256": "8f72111716956eab84c7ace635435e724888cfe9e36d9aa52700419f39e6ba7b"
-        },
-        {
-          "name": "NF",
-          "sha256": "dba678fcdfe67e9c8409f7a45d5646df9aa30dcc758dfb20b4be88da050404de"
-        },
-        {
-          "name": "PF",
-          "sha256": "ac591819ce14d88fa255c9ef4f88dcd3e0954e1882201242a91850033a99b659"
-        },
-        {
-          "name": "FF",
-          "sha256": "b65432e31cef8774f703a20e1df19a3acf9da225375c2de34e7cf96a26fff614"
-        },
-        {
-          "name": "RF",
-          "sha256": "bdeab7cbfdc5a2cbe356b2a71e9e9fba9e6fce9c50f12a0f82e63f45b172c74e"
-        },
-        {
-          "name": "zF",
-          "sha256": "643323a6b41ed4b7e1a2f794212d4587881c9c1be4d696ce20a59ffacfd5674f"
-        },
-        {
-          "name": "BF",
-          "sha256": "bb7d81fc16710ac8d5dd4415ae360751ef3ef7a5823faa6ae2d561a51656111a"
-        },
-        {
-          "name": "VF",
-          "sha256": "8687c9363c524266b18a5c23451abc4463344fd9ee390157190337f8ab9d8f0e"
-        },
-        {
-          "name": "JF",
-          "sha256": "290e2a80e31b80890da8a1ba2cee904e85a0ac03d0b3263735af53a77594c71e"
-        },
-        {
-          "name": "YF",
-          "sha256": "41803c1e72d8a47abedd5d58e3d3b455591d54ade51e73a1d88835365a8f17e2"
-        },
-        {
-          "name": "XF",
-          "sha256": "94639d16f8ad651e32f038f7ca770c3b016c36a7920a3f8619904558408f25a9"
-        },
-        {
-          "name": "QF",
-          "sha256": "e992d392d4e593b582f7fd8e3c55b35b0fee20526c13fbca7dbac00e7f57a60d"
-        },
-        {
-          "name": "$F",
-          "sha256": "b824c69eafc4e25fe005bee30d3fcf99581eda530f55886b9504dc81f7659a19"
-        },
-        {
-          "name": "eI",
-          "sha256": "a124592b8209198d1484347994278ad663bed567ed185f64a35462fa30fe4d4e"
-        },
-        {
-          "name": "tI",
-          "sha256": "d82d3c9701c4385dc9839dac010549c3b33b5ee3d93ae94ec403047b22cbc332"
-        },
-        {
-          "name": "nI",
-          "sha256": "f811c95ac9490233baf64f10e6c9104bf3043db36b4e9dde5f878443ed01a086"
-        },
-        {
-          "name": "rI",
-          "sha256": "9286b34715902ffef2197c860a6ce2e73f01e9330b30acabd1211049d0e93a44"
-        },
-        {
-          "name": "iI",
-          "sha256": "ba4e4e845ecd51354b95d4139cf2ca596fd8cd2d55b495c5e182c1eafe51277f"
-        },
-        {
-          "name": "aI",
-          "sha256": "c7c2ee745d9a202c76f11686281ab8c03ef3d48e1ab4a86e8e980876c4cef785"
-        },
-        {
-          "name": "oI",
-          "sha256": "3347fec5bc252f48e87fe0b77cc0a94e34ac2df114bd13ddc1b2f51ed1e5f011"
-        },
-        {
-          "name": "sI",
-          "sha256": "3bfddf3c0c7199719ee252ade8aeb5d94902702f82ae709221af05204266318b"
-        },
-        {
-          "name": "cI",
-          "sha256": "c5e29f6be6a179921196eef407a37afe1f5b3189e06d3b29a57cfd2f98fcdeee"
-        },
-        {
           "name": "_I",
           "sha256": "f5c74e7ddea782a24ec01a34f71cd99727c2d9d3894b7c37ea6f33338ec8124e"
         },
@@ -260,20 +152,8 @@
           "sha256": "b21538ff439ce368ac113171a46cfa9725fccb6b317cb38f5f3d0ea732ffe8eb"
         },
         {
-          "name": "yI",
-          "sha256": "333d55b833fd5850da76d9e9f80fe98cfd415eec3179618aee50d24292444c74"
-        },
-        {
           "name": "bI",
           "sha256": "4671c3dc185d24236a5bb791a6fec939c177ad554b0478f3f14064cf8a874434"
-        },
-        {
-          "name": "CI",
-          "sha256": "694b1826d887cb7c4491217a841642f8c5d21649efb2784e29a8374ead7c5d86"
-        },
-        {
-          "name": "wI",
-          "sha256": "57a9e9059a17a63eb16c1d1b830ebe5f65d61406813769bd9cbd25652affb4f0"
         },
         {
           "name": "OI",
@@ -307,28 +187,12 @@
       "initializers": [],
       "imports": [
         {
-          "local": "AF",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "AF",
-          "via": "shared-0-CnnWnVrT.js#AF",
-          "kind": "shared-graph",
-          "original": "AF"
-        },
-        {
           "local": "Ac",
           "from": "../cds-core/shared-0.mjs",
           "name": "Ac",
           "via": "shared-0-CnnWnVrT.js#Ac",
           "kind": "shared-graph",
           "original": "Ac"
-        },
-        {
-          "local": "EF",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "EF",
-          "via": "shared-0-CnnWnVrT.js#EF",
-          "kind": "shared-graph",
-          "original": "EF"
         },
         {
           "local": "Fc",
@@ -345,22 +209,6 @@
           "via": "shared-0-CnnWnVrT.js#Pc",
           "kind": "shared-graph",
           "original": "Pc"
-        },
-        {
-          "local": "SI",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "SI",
-          "via": "shared-0-CnnWnVrT.js#SI",
-          "kind": "shared-graph",
-          "original": "SI"
-        },
-        {
-          "local": "ZF",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "ZF",
-          "via": "shared-0-CnnWnVrT.js#ZF",
-          "kind": "shared-graph",
-          "original": "ZF"
         },
         {
           "local": "bV",
@@ -417,28 +265,12 @@
           "original": "hu"
         },
         {
-          "local": "jF",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "jF",
-          "via": "shared-0-CnnWnVrT.js#jF",
-          "kind": "shared-graph",
-          "original": "jF"
-        },
-        {
           "local": "jc",
           "from": "../cds-core/shared-0.mjs",
           "name": "jc",
           "via": "shared-0-CnnWnVrT.js#jc",
           "kind": "shared-graph",
           "original": "jc"
-        },
-        {
-          "local": "kF",
-          "from": "../cds-core/shared-0.mjs",
-          "name": "kF",
-          "via": "shared-0-CnnWnVrT.js#kF",
-          "kind": "shared-graph",
-          "original": "kF"
         },
         {
           "local": "ku",
@@ -482,58 +314,27 @@
         "pk",
         "qO",
         "vee",
-        "wI",
         "xO",
         "y4",
         "yee"
       ],
       "heldByViewTabs": [
-        "$F",
-        "BF",
         "Bu",
-        "CI",
-        "FF",
         "Ic",
-        "JF",
         "Lc",
-        "MF",
         "N",
-        "NF",
-        "PF",
-        "QF",
-        "RF",
         "Rc",
         "SV",
-        "VF",
-        "XF",
         "Y",
-        "YF",
         "_I",
         "_u",
-        "aI",
-        "bF",
-        "cI",
-        "dF",
-        "eI",
         "gu",
         "iF",
-        "iI",
         "ju",
-        "lF",
-        "nI",
-        "oI",
-        "q",
         "rF",
-        "rI",
-        "sI",
-        "tI",
-        "uF",
         "vI",
-        "wI",
         "y4",
-        "yI",
         "yu",
-        "zF",
         "zu"
       ]
     },
@@ -2005,7 +1806,7 @@
       "target": "shared-92.mjs",
       "source": "shared-92-BOgyxePb.js",
       "sourceSha256": "ef73b1ca0bd064d1d7e606cdedd6c457cb99ffb02f93b7f8b00d8226941a3ada",
-      "sha256": "d365f5b9e5713eb98b489d97eadddc8c81b68a9031bdde4b5d39f3931f33d2ec",
+      "sha256": "f90cde2bd34d5cb5f06de95e351c5da55f890951649a69e34cdb7c19f4662ad6",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2161,10 +1962,11 @@
         },
         {
           "local": "ue",
-          "from": "./shared-0.mjs",
-          "name": "wI",
+          "from": "../../settings-pages-adapter.mjs",
+          "name": "isDesktopApp",
           "via": "shared-0-CnnWnVrT.js:Gp",
-          "kind": "generated"
+          "kind": "adapter",
+          "original": "wI"
         }
       ],
       "exports": {},

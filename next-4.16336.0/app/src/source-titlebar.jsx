@@ -48,6 +48,7 @@ import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { SourceTitlebarSpawnLead } from "./source-titlebar-spawn-lead.jsx";
 import { TitlebarOriginLabel, originPillStaticClass, originPillStaticPanelsClass } from "./generated/code-current/titlebar-spawn-lead.mjs";
 import { folderPillTriggerClass, folderPillTriggerPanelsClass } from "./generated/code-current/titlebar-folder-pill.mjs";
+import { panelsOriginBoxClass } from "./generated/code-current/titlebar-origin-classes.mjs";
 // surfaces wave 3 (titlebar frame): the Code titlebar is the 4.16336.0 frame shared-20 o_ (generated/titlebar-frame,
 // src/titlebar-frame-host.jsx), assembled here as cc43287c9 RX does; the panels scope is its shared-120 qe over cds-core Ke
 // (true only inside the frame's OS provider).
@@ -179,6 +180,50 @@ function TitlebarPanelsScoped({ render }) {
   return render(useTitlebarPanelsScope());
 }
 
+function cloudOriginIconTone(status) {
+  switch (status) {
+    case "disconnected": return "text-danger";
+    case "waitingForYou": return "text-warning";
+    case "connecting": return "text-accent";
+    default: return "text-primary";
+  }
+}
+
+function CloudOriginGutter({ cloudOrigin, titlebarPanels, menuKind, onMenu }) {
+  const disconnected = cloudOrigin?.status === "disconnected";
+  const open = menuKind === "cloud-origin";
+  const label = cloudOrigin?.statusLabel ? `${t("Cloud")} · ${cloudOrigin.statusLabel}` : t("Cloud");
+  const iconToneClass = cloudOriginIconTone(cloudOrigin?.status);
+  return (
+    <span className={titlebarPanels ? panelsOriginBoxClass : "st-origin"}>
+      <CdsTooltip content={label} side="bottom" open={open ? false : undefined}>
+        <CdsButton
+          iconOnly
+          variant="ghost"
+          pressed={open || undefined}
+          tooltip={false}
+          aria-label={label}
+          data-testid="epitaxy-origin-gutter"
+          {...menuTriggerProps({
+            open,
+            onOpen: (entry, event) => onMenu?.("cloud-origin", event.currentTarget, cloudOrigin, entry),
+          })}
+          onClick={(event) => onMenu?.("cloud-origin", event.currentTarget, cloudOrigin, event.detail === 0 ? "first" : undefined)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            onMenu?.("cloud-origin", event.currentTarget, cloudOrigin);
+          }}
+          icon={
+            <span className={iconToneClass}>
+              <CdsIcon name={disconnected ? "CloudSlash" : "Cloud"} size={titlebarPanels ? "auto" : "sm"} />
+            </span>
+          }
+        />
+      </CdsTooltip>
+    </span>
+  );
+}
+
 export function SourceTitlebar({
   surface = "code",
   activityOpen = false,
@@ -264,6 +309,9 @@ export function SourceTitlebar({
   // sidebar-titlebar r4-03 (ca2ef848d eae): a Chat title's menu as the official CDS Dropdown (caret) and ContextMenu (the
   // h2): { items, setOpen(open, point) }, items = main.jsx's 'session-title' rows while that menu is open (CDS parts).
   titleMenu,
+  // Antigravity Cloud: when set on a Code session, renders the Cloud origin gutter button + repo/environment pill and
+  // scopes the pane toggles to Terminal only (zero change when null/omitted).
+  cloudOrigin = null,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -297,6 +345,14 @@ export function SourceTitlebar({
   const title = session?.name || session?.preview || t("Untitled");
   const folder =
     session?.cwd?.split(/[\\/]/).filter(Boolean).at(-1) || t("Workspace");
+  const cloudPillLabel = cloudOrigin
+    ? (cloudOrigin.primaryRepo
+      ? (cloudOrigin.extraRepoCount > 0 ? `${cloudOrigin.primaryRepo} +${cloudOrigin.extraRepoCount}` : cloudOrigin.primaryRepo)
+      : (cloudOrigin.project || cloudOrigin.environmentName || t("Cloud")))
+    : "";
+  const cloudPillEnv = cloudOrigin && (cloudOrigin.primaryRepo || cloudOrigin.project)
+    ? (cloudOrigin.environmentName || undefined)
+    : undefined;
   sessionId.current = session?.id;
   // R3-topbar TT-03 (2.42304.0 cc43287c9 wW; 3.6556.2 oG): the official fold measure (3.6556.2 cd54a5401 nn, generated
   // titlebar-fold-measure.mjs, W2 w2-titlebar-current) watches the row (.st-inner, wW's sectionsRef) and the toggle group (wW `he`) and
@@ -314,7 +370,7 @@ export function SourceTitlebar({
   const sessionState = titlebarSessionState({ session, loading, spawning, sessionNotFound: notFound, starting });
   // oG mounts FW only for `ae||o||re.origin` (sessionState.togglesMounted): a not-found session has no pane toggles.
   const specs = sessionState.togglesMounted
-    ? titlebarOwnerSpecs(sessionState.toggleOwner, { surface, terminalAvailable, previewAvailable, filesAvailable, panes }) : [];
+    ? titlebarOwnerSpecs(sessionState.toggleOwner, { surface, cloud: !!cloudOrigin, terminalAvailable, previewAvailable, filesAvailable, panes }) : [];
   const foldable = surface === "code" && !!session && section === "new";
   const ownRailToggleRef = useRef(null);
   const railRef = railToggleRef ?? ownRailToggleRef;
@@ -528,7 +584,9 @@ export function SourceTitlebar({
       {/* verify:titlebar: 4.16336.0 c73f45bc3 Qb `t === null ? r("span", {className: l ? bi : Ci})` (l = Ei() = shared-120 qe,
           bi = shared-38 gn "ps-md shrink-0", Ci = hn, the 3.6556.2 qh copy): the panels box inside the frame. */}
       {surface === "code" && railMode && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={titlebarPanels ? titlebarLeadNoOriginPanelsClass : LEAD_NO_ORIGIN_CLASS} />} />}
-      {surface === "code" && !railMode && <span className="st-origin">
+      {surface === "code" && !railMode && (cloudOrigin ? (
+        <TitlebarPanelsScoped render={(titlebarPanels) => <CloudOriginGutter cloudOrigin={cloudOrigin} titlebarPanels={titlebarPanels} menuKind={menuKind} onMenu={onMenu} />} />
+      ) : <span className="st-origin">
         <SourceTooltip content={t("Local")}>
           <span
             className="st-origin-glyph"
@@ -539,7 +597,7 @@ export function SourceTitlebar({
             <Icon name="Laptop" size={18} />
           </span>
         </SourceTooltip>
-      </span>}
+      </span>)}
       <div className="st-title-and-pill">
         <TitleLead wrap={surface === "code" && !loading}>
         {editing && surface !== "code" ? (
@@ -732,9 +790,27 @@ export function SourceTitlebar({
             so a compact pill keeps its accessible name): loading `${x ? Fv : Nv} cursor-default`, ready
             `O.Trigger({className: x ? Iv : Pv})`. st-folder is only the host fold's data-folder-hidden hook. */}
         {surface === "code" && !railMode && loading && (session.name || session.preview) && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={`${titlebarPanels ? originPillStaticPanelsClass : originPillStaticClass} cursor-default st-folder`}>
-          <TitlebarOriginLabel label={folder} />
+          {cloudOrigin ? <TitlebarOriginLabel label={cloudPillLabel} environmentName={cloudPillEnv} repository /> : <TitlebarOriginLabel label={folder} />}
         </span>} />}
-        {surface === "code" && !railMode && !loading && <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={session.cwd || undefined} open={menuKind === "folder" ? false : undefined}>
+        {surface === "code" && !railMode && !loading && (cloudOrigin ? (
+          <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={cloudOrigin.pillTooltip || undefined} open={menuKind === "cloud-repo" ? false : undefined}>
+          <button
+            type="button"
+            className={`${titlebarPanels ? folderPillTriggerPanelsClass : folderPillTriggerClass} st-folder`}
+            {...menuTriggerProps({
+              open: menuKind === "cloud-repo",
+              onOpen: (entry, event) => onMenu?.("cloud-repo", event.currentTarget, cloudOrigin, entry),
+            })}
+            onClick={(event) => onMenu?.("cloud-repo", event.currentTarget, cloudOrigin, event.detail === 0 ? "first" : undefined)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              onMenu?.("cloud-repo", event.currentTarget, cloudOrigin);
+            }}
+          >
+            <TitlebarOriginLabel label={cloudPillLabel} environmentName={cloudPillEnv} repository />
+          </button>
+          </SourceTooltip>} />
+        ) : <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={session.cwd || undefined} open={menuKind === "folder" ? false : undefined}>
         <button
           type="button"
           className={`${titlebarPanels ? folderPillTriggerPanelsClass : folderPillTriggerClass} st-folder`}
@@ -749,7 +825,7 @@ export function SourceTitlebar({
         >
           <TitlebarOriginLabel label={folder} />
         </button>
-        </SourceTooltip>} />}
+        </SourceTooltip>} />)}
       </div>
       {renameError && (
         <span id={errorId} className="sr-only" role="alert">

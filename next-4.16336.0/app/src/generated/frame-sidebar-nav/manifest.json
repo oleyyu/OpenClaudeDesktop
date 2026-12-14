@@ -9498,7 +9498,7 @@
       "target": "shared-25-D-aF0gt9.js",
       "source": "shared-25-D-aF0gt9.js",
       "sourceSha256": "29089e649e4a1179c6a21019ba8d9c78732c4d70a3ce66587f311002189a7183",
-      "sha256": "7c48e81006fecee702a6897c6e889bb72a9a1636efa51ad0cde490329e478e5a",
+      "sha256": "469c367b5b1b3e363c3bf7bfa0a5b21da20cc96fdbecf333227628fd6d9b6f22",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -9536,14 +9536,6 @@
         {
           "name": "Ai",
           "sha256": "193036bd78398556457bd634d3ac0023b60ccd0947d75e52bda307eda211a4e2"
-        },
-        {
-          "name": "ji",
-          "sha256": "d0a224c000d463044907de8b57379ee4f1fb22c399c703c6d70d5a0d2aea8c63"
-        },
-        {
-          "name": "Mi",
-          "sha256": "886956f2af4ef84484b7bab8459270426b5854d153df6c679493a8b0944421c8"
         },
         {
           "name": "Ui",
@@ -13839,7 +13831,6 @@
         "is",
         "jY",
         "jh",
-        "ji",
         "jj",
         "jo",
         "jq",
@@ -88969,7 +88960,7 @@
       "target": "shared-57.mjs",
       "source": "shared-57-grpFrBWt.js",
       "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3",
-      "sha256": "8c209a1c2aa22234c52b1fa95112258c0f57880998df836bc3317fb83caf8415",
+      "sha256": "2981271ff7a396c2cb8f032aeaf9aee5b27d2d79d3567e3e89787e7cab7feac9",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -90567,10 +90558,6 @@
         {
           "name": "Ax",
           "sha256": "52522312e915546aa7c1042ce234cb09be19ef7d5eba73e8622b3007a4b8a714"
-        },
-        {
-          "name": "jx",
-          "sha256": "2e8ddb6015b98c49389d246df4f00db185a42877b37341cf855c39f2788b7f8e"
         },
         {
           "name": "Mx",
@@ -93537,13 +93524,6 @@
           "from": "./shared-39.mjs",
           "name": "jf",
           "via": "shared-39-ZCs0lAwB.js:fo",
-          "kind": "generated"
-        },
-        {
-          "local": "Ge",
-          "from": "./shared-25-D-aF0gt9.js",
-          "name": "ji",
-          "via": "shared-25-D-aF0gt9.js:tv",
           "kind": "generated"
         },
         {
@@ -96888,12 +96868,12 @@
           "original": "vT"
         },
         {
-          "local": "k",
-          "from": "../cds-core/shared-frame.mjs",
-          "name": "useCdsPrefersReducedMotion",
-          "via": "shared-frame-CJdE5Ria.js:Tu",
-          "kind": "shared-graph",
-          "original": "Jg"
+          "local": "jx",
+          "from": "../../frame-sidebar-nav-adapter.mjs",
+          "name": "sidebarWorkingLook",
+          "via": "shared-57-grpFrBWt.js#jx",
+          "kind": "adapter",
+          "original": "jx"
         },
         {
           "local": "ka",

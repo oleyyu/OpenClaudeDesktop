@@ -1,0 +1,269 @@
+/* Antigravity Cloud (`agy --remote-agent`) lean session body, native terminal tile, and composer row facts. */
+.acv-nowrap-cmd {
+  white-space: nowrap;
+}
+
+/* Preserve SessionRailRow's RAIL_BAND_PADDING_CLASS on .conversation. */
+.source-chat-tile-content[data-cloud-active="true"] .conversation {
+  overflow: visible;
+  justify-content: flex-start;
+}
+
+.acv-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--cds-text-primary);
+}
+
+/* Native side-tile terminal pane matching source-terminal-pane.css */
+.acv-terminal-pane.source-file-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.acv-terminal-pane > .source-pane-header {
+  flex: none;
+}
+
+.acv-terminal-picker-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: var(--cds-font-size-footnote, 12px);
+  line-height: var(--cds-leading-footnote, 16px);
+  color: var(--cds-text-secondary);
+  background: var(--cds-surface-2);
+  border-top: 1px solid var(--cds-border);
+  border-bottom: 1px solid var(--cds-border);
+  flex-shrink: 0;
+}
+
+.acv-terminal-picker-hint-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.acv-terminal-error {
+  padding: 8px 12px 0;
+  flex-shrink: 0;
+}
+
+/* Active Cloud Composer chin row facts (responsive against ChatComposerChin's @container) */
+.sc-chin :has(> .acv-row-facts) {
+  min-width: 0;
+}
+
+.acv-row-facts {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.acv-row-facts-env,
+.acv-row-facts-repo,
+.acv-row-facts-branch {
+  min-width: 0;
+}
+
+.acv-row-facts-env-text,
+.acv-row-facts-repo-text,
+.acv-row-facts-branch-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 544px) {
+  .acv-row-facts-branch {
+    display: none;
+  }
+}
+
+@container (max-width: 448px) {
+  .acv-row-facts-repo {
+    display: none;
+  }
+}
+
+@container (max-width: 416px) {
+  .acv-row-facts-env-text {
+    max-width: 6.5rem;
+  }
+}
+
+.acv-chat-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+}
+
+.acv-transcript-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+/* Match Local split-reply spacing directly below a user bubble (30px instead of 38px) and boot working-line margin (15px). */
+.acv-transcript-wrap [data-transcript-row].mt-xs {
+  margin-top: 0 !important;
+}
+.acv-transcript-wrap .source-transcript-content > .source-transcript-status:first-child {
+  margin-top: var(--chat-turn-gap, 15px);
+}
+.acv-transcript-wrap .source-transcript-content:has(> .acv-empty-state) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.acv-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 24px;
+  max-width: 560px;
+  margin: auto;
+}
+
+.acv-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--cds-alpha-1);
+  color: var(--cds-text-secondary);
+}
+
+.acv-empty-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+
+.acv-empty-subtitle {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cds-text-secondary);
+  text-wrap: balance;
+}
+
+.acv-error-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 36px 24px;
+  max-width: 480px;
+  margin: 24px auto;
+  border-radius: var(--cds-radius-composer, 0.875rem);
+  background: var(--cds-surface-2);
+  box-shadow: 0 0 0 1px var(--cds-border-strong, var(--cds-border));
+}
+
+.acv-chat-dock {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.acv-chat-dock > .composer-error {
+  margin-bottom: 8px;
+}
+
+.acv-composer-slot {
+  width: 100%;
+}
+
+.acv-prompt-dock {
+  --chat-column-gutter-start: var(--chat-gutter-start, var(--chat-gutter, 32px));
+  --chat-column-gutter-end: var(--chat-gutter-end, var(--chat-gutter, 32px));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--local-transcript-width, 768px) + var(--chat-column-gutter-start) + var(--chat-column-gutter-end));
+  padding-inline: var(--chat-column-gutter-start) var(--chat-column-gutter-end);
+  margin: 0 auto 8px;
+}
+
+[data-chat-gutter-start="shave"] .acv-prompt-dock {
+  --chat-column-gutter-start: var(--chat-gutter-start, calc(var(--chat-gutter) - (var(--tiles-gap) - var(--tiles-padding))));
+}
+
+[data-chat-gutter-end="shave"] .acv-prompt-dock {
+  --chat-column-gutter-end: var(--chat-gutter-end, calc(var(--chat-gutter) - (var(--tiles-gap) - var(--tiles-padding))));
+}
+
+[data-chat-gutter-end="bleed"] .acv-prompt-dock {
+  --chat-column-gutter-end: var(--chat-gutter-end, calc(var(--chat-gutter) + var(--tiles-padding)));
+}
+
+@container (max-width: 560px) {
+  .acv-prompt-dock {
+    --chat-gutter: 16px;
+  }
+}
+
+.acv-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--cds-pad-md, 12px) 0;
+  --terminal-gutter: var(--cds-pad-md, 12px);
+  background: transparent;
+}
+
+.acv-xterm-mount {
+  width: 100%;
+  height: 100%;
+}
+
+.acv-xterm-mount .xterm {
+  height: 100%;
+  padding-left: var(--terminal-gutter, 12px);
+  cursor: text;
+}
+
+.acv-xterm-mount .xterm-viewport {
+  background-color: transparent !important;
+  scrollbar-width: thin;
+}
+
+.acv-xterm-mount .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  width: 6px !important;
+  left: 6px !important;
+  border-radius: 3px;
+  background: var(--cds-alpha-4, rgba(128, 128, 128, 0.3));
+}
+
+.acv-xterm-mount .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover {
+  background: var(--cds-alpha-5, rgba(128, 128, 128, 0.45));
+}
+
+.acv-xterm-mount .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active {
+  background: var(--cds-alpha-6, rgba(128, 128, 128, 0.6));
+}
+
+.acv-xterm-mount .xterm .xterm-scrollable-element > .shadow {
+  box-shadow: none !important;
+}

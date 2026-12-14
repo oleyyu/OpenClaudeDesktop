@@ -115,10 +115,11 @@ test('antigravity tool classification, update_steps plan projection, and run_wor
     { type: 'mcp', server: 'chrome-devtools', tool: 'list_pages' },
   )
   assert.equal(antigravity.appToolsInstructions(), ANTIGRAVITY_PROGRESS_NOTE)
-  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /update_steps/)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /Task list \(`update_steps`\)/)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /collapsed from the user/i)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /real milestones/i)
-  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /2–4 updates/i)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /~5–6 tool rounds/i)
+  assert.match(ANTIGRAVITY_PROGRESS_NOTE, /strictly ONE short sentence/i)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /<subagent_reminder>/)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /`finish` workflow-result tool/)
   assert.match(ANTIGRAVITY_PROGRESS_NOTE, /run_workflow/)
@@ -584,6 +585,95 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     await server.shutdown()
   }
   // Shutdown stops every process, the spare included.
+  const pids = [...new Set(entries().filter((e) => e.event === 'spawn').map((e) => e.pid))]
+  await waitFor(() => pids.every((pid) => { try { process.kill(pid, 0); return false } catch { return true } }))
+  fs.rmSync(tmp, { recursive: true, force: true })
+})
+
+test('antigravity spare host serves a New session in another folder (Bypass), never across folders in Auto (workspace-write)', async () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-spare-any-')))
+  const folderA = path.join(tmp, 'project-a')
+  const folderB = path.join(tmp, 'project-b')
+  fs.mkdirSync(folderA)
+  fs.mkdirSync(folderB)
+  const fakeBin = path.join(tmp, 'agy')
+  const log = path.join(tmp, 'log.jsonl')
+  fs.writeFileSync(fakeBin, `#!/usr/bin/env node
+import fs from 'node:fs'
+import readline from 'node:readline'
+const note = (entry) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: process.pid, ...entry }) + '\\n')
+note({ event: 'spawn', cwd: process.cwd() })
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+let n = 0
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.id == null) return
+  note({ event: msg.method, cwd: msg.params?.cwd ?? null })
+  if (msg.method === 'initialize') send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, close: {}, resume: {} } }, authMethods: [] } })
+  else if (msg.method === 'session/new') send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-' + process.pid + '-' + (++n), modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }] } } })
+  else if (msg.method === 'session/list') send({ jsonrpc: '2.0', id: msg.id, result: { sessions: [] } })
+  else send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const server = serve({ input, output, adapter: antigravity, log: () => {},
+    env: { ...process.env, HOME: tmp, CODE_DESKTOP_ACP_AGENT: 'antigravity', CODE_DESKTOP_AGENT_BINARY: fakeBin, CODE_DESKTOP_AGENT_VERSION: '1.5.30', CODE_DESKTOP_BRIDGE_STATE: path.join(tmp, 'state') } })
+  let buf = ''
+  const pending = new Map()
+  output.on('data', (chunk) => {
+    buf += chunk.toString()
+    let idx
+    while ((idx = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, idx).trim()
+      buf = buf.slice(idx + 1)
+      if (!line) continue
+      const msg = JSON.parse(line)
+      if (msg.id && pending.has(msg.id)) { const p = pending.get(msg.id); pending.delete(msg.id); msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result) }
+    }
+  })
+  let seq = 1
+  const call = (method, params = {}) => new Promise((resolve, reject) => { const id = seq++; pending.set(id, { resolve, reject }); input.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') })
+  const entries = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
+  const waitFor = async (check) => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 25)) } throw new Error('timed out') }
+  const pidOf = (threadId) => Number(threadId.split('-')[1])
+  const warmSpareBesides = (used) => entries().find((e) => e.event === 'session/list' && !used.has(e.pid))?.pid
+  const bypass = { approvalPolicy: 'never', sandbox: 'danger-full-access', codeDesktop: { permissionMode: 'bypass', afterPlan: 'bypass' } }
+  const auto = { approvalPolicy: 'on-request', sandbox: 'workspace-write', codeDesktop: { permissionMode: 'auto', afterPlan: 'auto' } }
+  try {
+    await call('initialize', { clientInfo: { name: 'test', version: '0.1.0' } })
+    // Bypass: the spare warmed in project A takes a New session in project B, and the session gets B as its folder.
+    const first = await call('thread/start', { cwd: folderA, ...bypass })
+    const used = new Set([pidOf(first.thread.id)])
+    await waitFor(() => warmSpareBesides(used))
+    const spareA = warmSpareBesides(used)
+    assert.equal(entries().find((e) => e.pid === spareA && e.event === 'spawn').cwd, folderA)
+    const second = await call('thread/start', { cwd: folderB, ...bypass })
+    assert.equal(pidOf(second.thread.id), spareA, 'the warm spare served a New session in another folder')
+    assert.equal(entries().find((e) => e.pid === spareA && e.event === 'session/new').cwd, folderB)
+    used.add(spareA)
+    // The next spare warms (Bypass, from project B); Auto doesn't take it either way.
+    await waitFor(() => warmSpareBesides(used))
+    used.add(warmSpareBesides(used))
+
+    // Auto (workspace-write): the Seatbelt profile names the folder, so a spare warmed for B never serves A.
+    const third = await call('thread/start', { cwd: folderB, ...auto })
+    assert.ok(!used.has(pidOf(third.thread.id)), 'Auto never takes a Bypass spare')
+    used.add(pidOf(third.thread.id))
+    await waitFor(() => warmSpareBesides(used))
+    const spareB = warmSpareBesides(used)
+    assert.equal(entries().find((e) => e.pid === spareB && e.event === 'spawn').cwd, folderB)
+    const fourth = await call('thread/start', { cwd: folderA, ...auto })
+    assert.ok(pidOf(fourth.thread.id) !== spareB && !used.has(pidOf(fourth.thread.id)), 'an Auto spare stays with its own folder')
+    // Same folder in Auto still reuses its spare.
+    await waitFor(() => warmSpareBesides(new Set([...used, spareB, pidOf(fourth.thread.id)])))
+    const spareA2 = warmSpareBesides(new Set([...used, spareB, pidOf(fourth.thread.id)]))
+    const fifth = await call('thread/start', { cwd: folderA, ...auto })
+    assert.equal(pidOf(fifth.thread.id), spareA2, 'an Auto spare serves a New session in its own folder')
+  } finally {
+    await server.shutdown()
+  }
   const pids = [...new Set(entries().filter((e) => e.event === 'spawn').map((e) => e.pid))]
   await waitFor(() => pids.every((pid) => { try { process.kill(pid, 0); return false } catch { return true } }))
   fs.rmSync(tmp, { recursive: true, force: true })
@@ -4012,6 +4102,19 @@ test('live workflow child waiting > SUBAGENT_QUIET_MS on CHECKPOINT, slow thinki
     run = antigravity.workflowFromTask(run, tasks, { time: now + 2000 })
     assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'done', 'transitions cleanly from progress -> done on finish')
 
+    // Late background-task notification after `finish` wakes the finished conversation for a stray normal reply (code=4):
+    // must STAY 'completed' / 'done' and never regress to 'running' -> 'Stalled Xm'.
+    cdb = new DatabaseSync(auditorFile)
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (99, 101, 3, NULL)').run()
+    cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (100, 15, 3, NULL)').run()
+    cdb.prepare('INSERT INTO executor_metadata VALUES (2, ?)').run(pb([[1, 4], [2, 1], [3, 100]]))
+    cdb.close()
+    setMtime(auditorFile, quiet5mAgo)
+    assert.equal(antigravityAgentFacts(env, auditorId, { now, workflow: true })?.state, 'completed', 'post-finish stray reply keeps workflow agent completed instead of reverting to running/stalled')
+    tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now + 3000 })
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'done', 'workflowProgress keeps finished agent done after post-finish notification')
+
     // 2. Transient tool error (132, 7), transient planner error (15, 7), and retriable STEP_ERROR (17, 3) past SUBAGENT_QUIET_MS:
     // stay 'running' while workflow is live, and resolve to 'interrupted' / 'errored' when settled, staleMs-expired, or terminal.
     const makeQuietChild = (id, stepRows, emPayload = null) => {
@@ -4079,6 +4182,374 @@ test('live workflow child waiting > SUBAGENT_QUIET_MS on CHECKPOINT, slow thinki
     const cancelTasks = await antigravity.workflowTasks(ctx, null, parentId)
     assert.equal(cancelTasks.facts(unsettledCancelChild)?.state, 'interrupted', 'workflowTasks marks child of non-running root workflow step settled')
   } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('antigravity /compact while background run_workflow runs: detaches on finished STEP_CHECKPOINT without prematurely detaching mid-turn auto-compaction', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { antigravityBackgroundState } = await import('../packages/acp-bridge/src/agents/antigravity.js')
+  const { LineTransport } = await import('../packages/acp-bridge/src/transport.js')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-compact-bg-')))
+  const convDir = path.join(tmp, '.gemini', 'antigravity-cli', 'conversations')
+  fs.mkdirSync(convDir, { recursive: true })
+  const env = { ...process.env, HOME: tmp }
+  const ctx = { env }
+
+  // Helper to encode protobuf fields for step_payload (`run_workflow` tool call)
+  const varint = (n) => {
+    const out = []
+    let v = BigInt(n)
+    while (v >= 0x80n) { out.push(Number((v & 0x7fn) | 0x80n)); v >>= 7n }
+    out.push(Number(v))
+    return Buffer.from(out)
+  }
+  const pbBytes = (field, buf) => {
+    const b = Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf), 'utf8')
+    return Buffer.concat([varint((field << 3) | 2), varint(b.length), b])
+  }
+  const wfPayload = (callId) => pbBytes(5, pbBytes(4, Buffer.concat([pbBytes(1, callId), pbBytes(2, 'run_workflow')])))
+
+  try {
+    // 1. Unit checks: checkpointDone vs idle + normal auto-compaction guard + watermark guard.
+    const unitId = '33333333-4444-4555-8666-777777777771'
+    const unitDbFile = path.join(convDir, `${unitId}.db`)
+    let db = new DatabaseSync(unitDbFile)
+    db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB, metadata BLOB)')
+    db.prepare('INSERT INTO steps VALUES (1, 132, 2, ?, NULL), (2, 15, 3, NULL, NULL), (3, 14, 3, NULL, NULL), (4, 23, 2, NULL, NULL)').run(wfPayload('wf-unit-1'))
+    db.close()
+
+    const runningCkState = antigravityBackgroundState(env, unitId)
+    assert.deepEqual(runningCkState, { idle: false, running: 1, runningCommands: 0, runningWorkflows: 1, runningSchedules: 0 }, 'enumerable shape stays unchanged')
+    assert.equal(runningCkState.checkpointDone, false, 'STEP_CHECKPOINT status=2 (running) is not checkpointDone')
+
+    const baseThread = {
+      id: unitId,
+      agyEnv: env,
+      agyIdleBaseIdx: 2,
+      detachedWorkflows: new Map([['wf-unit-1', { toolCallId: 'wf-unit-1' }]]),
+      compaction: { itemId: 'compaction-1', text: '' },
+    }
+    assert.equal(antigravity.backgroundIdle(ctx, baseThread), null, '/compact must not detach while STEP_CHECKPOINT is still running')
+
+    // Mark STEP_CHECKPOINT done (status = 3)
+    db = new DatabaseSync(unitDbFile)
+    db.prepare('UPDATE steps SET status = 3 WHERE idx = 4').run()
+    db.close()
+
+    const doneCkState = antigravityBackgroundState(env, unitId)
+    assert.equal(doneCkState.idle, false, 'idle stays false on STEP_CHECKPOINT so normal turns never detach on auto-compaction')
+    assert.equal(doneCkState.checkpointDone, true, 'checkpointDone is true on STEP_CHECKPOINT status=3')
+
+    // Normal turn (compaction: null) hitting auto-compaction mid-turn must NOT detach!
+    assert.equal(
+      antigravity.backgroundIdle(ctx, { ...baseThread, compaction: null }),
+      null,
+      'normal turn hitting mid-turn auto-compaction STEP_CHECKPOINT must NOT detach before STEP_PLANNER_RESPONSE',
+    )
+    // Stale checkpoint (lastIdx <= agyIdleBaseIdx) must NOT detach!
+    assert.equal(
+      antigravity.backgroundIdle(ctx, { ...baseThread, agyIdleBaseIdx: 4 }),
+      null,
+      'stale STEP_CHECKPOINT at or before agyIdleBaseIdx must NOT detach',
+    )
+    // Active /compact turn with advanced STEP_CHECKPOINT + running workflow DOES detach!
+    assert.deepEqual(
+      antigravity.backgroundIdle(ctx, baseThread),
+      { calls: [] },
+      '/compact with advanced finished STEP_CHECKPOINT and running workflow detaches cleanly',
+    )
+    // Suppressed-after-cancel compaction prompt also clears once STEP_CHECKPOINT finishes!
+    assert.deepEqual(
+      antigravity.backgroundIdle(ctx, { ...baseThread, compaction: null, prompt: null, detachedPrompt: { suppressedAfterCancel: true, compaction: true } }),
+      { calls: [] },
+      'suppressedAfterCancel compaction prompt clears once STEP_CHECKPOINT finishes',
+    )
+
+    // 2. End-to-end ACP bridge test: detached run_workflow + /compact + follow-up turn + Esc interrupt during/after checkpoint.
+    const sid = '33333333-4444-4555-8666-777777777772'
+    const dbFile = path.join(convDir, `${sid}.db`)
+    db = new DatabaseSync(dbFile)
+    db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB, metadata BLOB)')
+    db.close()
+
+    const finishCkFlag = path.join(tmp, 'finish-ck')
+    const finishCk2Flag = path.join(tmp, 'finish-ck2')
+    const cancelLog = path.join(tmp, 'cancels.jsonl')
+    const wfPayloadHex = wfPayload('wf-live-1').toString('hex')
+    const fakeAgy = path.join(tmp, 'fake-agy-compact-bg.mjs')
+    fs.writeFileSync(fakeAgy, `#!/usr/bin/env node
+import fs from 'node:fs'
+import readline from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+
+const dbFile = ${JSON.stringify(dbFile)}
+const sid = ${JSON.stringify(sid)}
+const finishCkFlag = ${JSON.stringify(finishCkFlag)}
+const finishCk2Flag = ${JSON.stringify(finishCk2Flag)}
+const cancelLog = ${JSON.stringify(cancelLog)}
+const wfPayload = Buffer.from(${JSON.stringify(wfPayloadHex)}, 'hex')
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n')
+
+let openPromptId = null
+let stepIdx = 0
+let ck1Idx = 0
+let ck2Idx = 0
+let compactCount = 0
+
+function withDb(fn) {
+  const d = new DatabaseSync(dbFile)
+  try { return fn(d) } finally { d.close() }
+}
+
+const poll = setInterval(() => {
+  if (ck1Idx && fs.existsSync(finishCkFlag)) {
+    fs.unlinkSync(finishCkFlag)
+    withDb((d) => { d.prepare('UPDATE steps SET status = 3 WHERE idx = ?').run(ck1Idx) })
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: 22000, size: 1048576 } } })
+    ck1Idx = 0
+  }
+  if (ck2Idx && fs.existsSync(finishCk2Flag)) {
+    fs.unlinkSync(finishCk2Flag)
+    withDb((d) => { d.prepare('UPDATE steps SET status = 3 WHERE idx = ?').run(ck2Idx) })
+    ck2Idx = 0
+  }
+}, 20)
+poll.unref?.()
+
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') return send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } })
+  if (msg.method === 'session/new') return send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: sid } })
+  if (msg.method === 'session/cancel') {
+    fs.appendFileSync(cancelLog, JSON.stringify({ at: Date.now() }) + '\\n')
+    return
+  }
+  if (msg.method === 'session/prompt') {
+    if (openPromptId !== null) {
+      const prev = openPromptId
+      openPromptId = null
+      send({ jsonrpc: '2.0', id: prev, result: { stopReason: 'end_turn' } })
+    }
+    openPromptId = msg.id
+    const text = (msg.params?.prompt ?? []).map((p) => p.text ?? '').join('')
+    if (text.startsWith('/compact')) {
+      compactCount += 1
+      withDb((d) => {
+        d.prepare('INSERT INTO steps VALUES (?, 14, 3, NULL, NULL)').run(++stepIdx)
+        const idx = ++stepIdx
+        d.prepare('INSERT INTO steps VALUES (?, 23, 2, NULL, NULL)').run(idx)
+        if (compactCount === 1) ck1Idx = idx
+        else ck2Idx = idx
+      })
+      // Keep openPromptId open because wf-live-1 is still running!
+      return
+    }
+    if (text === 'start workflow') {
+      withDb((d) => {
+        d.prepare('INSERT INTO steps VALUES (?, 14, 3, NULL, NULL)').run(++stepIdx)
+        d.prepare('INSERT INTO steps VALUES (?, 132, 2, ?, NULL)').run(++stepIdx, wfPayload)
+        d.prepare('INSERT INTO steps VALUES (?, 15, 3, NULL, NULL)').run(++stepIdx)
+      })
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: 500000, size: 1048576 } } })
+      send({
+        jsonrpc: '2.0', method: 'session/update',
+        params: {
+          sessionId: sid,
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'wf-live-1',
+            _meta: { toolName: 'run_workflow' },
+            title: 'Run run_workflow',
+            kind: 'other',
+            status: 'in_progress',
+            rawInput: { Description: 'Background Audit', Script: 'phase("Audit")\\n' },
+          },
+        },
+      })
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Workflow started in background.' } } } })
+      return
+    }
+    // Follow-up message while workflow still runs
+    withDb((d) => {
+      d.prepare('INSERT INTO steps VALUES (?, 14, 3, NULL, NULL)').run(++stepIdx)
+      d.prepare('INSERT INTO steps VALUES (?, 15, 3, NULL, NULL)').run(++stepIdx)
+    })
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Follow-up after compact ok.' } } } })
+    return
+  }
+  if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} })
+})
+`, { mode: 0o755 })
+
+    const toServer = new PassThrough(), toClient = new PassThrough(), notes = []
+    const bridgeEnv = { PATH: process.env.PATH, HOME: tmp, CODE_DESKTOP_AGENT_BINARY: fakeAgy, CODE_DESKTOP_AGENT_VERSION: '1.5.29', CODE_DESKTOP_BRIDGE_STATE: path.join(tmp, 'state') }
+    const server = serve({ input: toServer, output: toClient, adapter: { ...antigravity, spareHost: false }, log: () => {}, env: bridgeEnv })
+    const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (m, p) => notes.push({ m, p }), log: () => {} })
+    client.start()
+    const call = (m, p) => client.call(m, p, 30000)
+    const waitForNote = async (pred, timeoutMs = 6000) => {
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        const hit = notes.find(pred)
+        if (hit) return hit
+        await new Promise((r) => setTimeout(r, 20))
+      }
+      throw new Error('Timed out waiting for notification')
+    }
+    try {
+      await call('initialize', {})
+      const { thread } = await call('thread/start', { cwd: tmp })
+
+      // Turn 1: launch background workflow and let it detach.
+      const t1 = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'start workflow', text_elements: [] }] })
+      await waitForNote((n) => n.m === 'turn/completed' && n.p.turn?.id === t1.turn.id)
+
+      // Start /compact while wf-live-1 is still running!
+      const beforeCompactIdx = notes.length
+      await call('thread/compact/start', { threadId: thread.id })
+      const compactStart = await waitForNote((n, i) => i >= beforeCompactIdx && n.m === 'turn/started' && n.p.threadId === thread.id)
+      const compactTurnId = compactStart.p.turn.id
+
+      // While STEP_CHECKPOINT is still status=2, /compact must stay running (wait 500ms > 300ms delay).
+      await new Promise((r) => setTimeout(r, 500))
+      assert.equal(
+        notes.some((n) => n.m === 'turn/completed' && n.p.turn?.id === compactTurnId),
+        false,
+        '/compact must NOT complete before STEP_CHECKPOINT reaches status=3',
+      )
+
+      // Now finish STEP_CHECKPOINT in SQLite + emit reduced usage_update (keeping session/prompt open!).
+      fs.writeFileSync(finishCkFlag, '1')
+      const compactDone = await waitForNote((n) => n.m === 'turn/completed' && n.p.turn?.id === compactTurnId)
+      assert.equal(compactDone.p.turn.status, 'completed', '/compact completes cleanly once STEP_CHECKPOINT finishes')
+      assert.ok(
+        notes.some((n) => n.m === 'item/completed' && n.p.turnId === compactTurnId && n.p.item?.type === 'contextCompaction'),
+        'emits item/completed for contextCompaction',
+      )
+      assert.ok(
+        notes.some((n) => n.m === 'thread/tokenUsage/updated' && n.p.tokenUsage?.last?.totalTokens === 22000),
+        'publishes reduced post-compaction context usage',
+      )
+      assert.equal(fs.existsSync(cancelLog), false, 'must NOT send session/cancel (would kill detached workflow)')
+
+      // Follow-up user turn immediately after detached /compact works and detaches cleanly!
+      const t3 = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'a', text_elements: [] }] })
+      const t3Done = await waitForNote((n) => n.m === 'turn/completed' && n.p.turn?.id === t3.turn.id)
+      assert.equal(t3Done.p.turn.status, 'completed', 'follow-up turn after detached /compact completes cleanly')
+
+      // Second /compact interrupted mid-flight (STEP_CHECKPOINT still status=2): interrupts locally without session/cancel.
+      const beforeCompact2 = notes.length
+      await call('thread/compact/start', { threadId: thread.id })
+      const compact2Start = await waitForNote((n, i) => i >= beforeCompact2 && n.m === 'turn/started' && n.p.threadId === thread.id)
+      await new Promise((r) => setTimeout(r, 100))
+      await call('turn/interrupt', { threadId: thread.id })
+      const compact2Done = await waitForNote((n) => n.m === 'turn/completed' && n.p.turn?.id === compact2Start.p.turn.id)
+      assert.equal(compact2Done.p.turn.status, 'interrupted', 'mid-flight /compact interrupt settles interrupted locally')
+      assert.equal(fs.existsSync(cancelLog), false, 'mid-flight /compact interrupt with detached workflow must NOT send session/cancel')
+      fs.writeFileSync(finishCk2Flag, '1')
+      await new Promise((r) => setTimeout(r, 450))
+    } finally {
+      await server.shutdown()
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('thread/resume while background work runs on a live host does not tighten permissions or kill background work', async () => {
+  const { LineTransport } = await import('../packages/acp-bridge/src/transport.js')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-resume-bg-')))
+  const fakeBin = path.join(tmp, 'mock-agent')
+  fs.writeFileSync(fakeBin, `#!/usr/bin/env node
+import readline from 'node:readline'
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n')
+let seq = 0
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const m = JSON.parse(line)
+  if (m.method === 'initialize') return send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } })
+  if (m.method === 'session/new') return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: 'sess-bg-' + (++seq) } })
+  if (m.method === 'session/load' || m.method === 'session/resume') return send({ jsonrpc: '2.0', id: m.id, result: {} })
+  if (m.method === 'session/prompt') {
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: m.params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } } } })
+    return send({ jsonrpc: '2.0', id: m.id, result: { stopReason: 'end_turn' } })
+  }
+  if (m.id != null) send({ jsonrpc: '2.0', id: m.id, result: {} })
+})
+`, { mode: 0o755 })
+
+  let stopAllCount = 0
+  let bgActive = true
+  let launchCount = 0
+  const mockAdapter = {
+    id: 'mock',
+    name: 'Antigravity',
+    engine: 'mock',
+    binaryNames: ['mock-agent'],
+    clientCapabilities: { fs: {}, terminal: false },
+    home: (env) => path.join(env.HOME, '.mock'),
+    agentPaths: () => [],
+    modeIds: { plan: 'plan', default: 'default' },
+    launch: () => { launchCount++; return { args: [], env: {} } },
+    account: () => ({ kind: 'oauth', label: 'Mock' }),
+    backgroundProcesses: () => (bgActive ? [{ itemId: 'wf-1', processId: 'wf-1', command: 'Workflow 2 (Implement & Code Review)' }] : []),
+    stopAllBackground: () => { stopAllCount++; bgActive = false },
+  }
+
+  const toServer = new PassThrough(), toClient = new PassThrough(), notes = []
+  const server = serve({
+    input: toServer, output: toClient, adapter: mockAdapter, log: () => {},
+    env: { PATH: process.env.PATH, HOME: tmp, CODE_DESKTOP_AGENT_BINARY: fakeBin, CODE_DESKTOP_AGENT_VERSION: '1.0.0', CODE_DESKTOP_BRIDGE_STATE: path.join(tmp, 'state') },
+  })
+  const client = new LineTransport(toClient, toServer, { onRequest: async () => ({}), onNotification: (m, p) => notes.push({ m, p }), log: () => {} })
+  client.start()
+  const waitFor = async (check, ms = 8000) => {
+    const end = Date.now() + ms
+    while (!check()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 25)) }
+  }
+  try {
+    await client.call('initialize', {}, 30000)
+    // Start in Bypass (sandbox: none) so a subsequent Auto/Plan resume would look strictly tighter.
+    const { thread } = await client.call('thread/start', {
+      cwd: tmp,
+      approvalPolicy: 'never',
+      sandbox: 'danger-full-access',
+      codeDesktop: { permissionMode: 'bypass' },
+    }, 30000)
+    const launchesAfterStart = launchCount
+
+    // Simulate window reload (e.g. language switch) sending thread/resume with a stricter mode while background work runs.
+    await client.call('thread/resume', {
+      threadId: thread.id,
+      approvalPolicy: 'on-request',
+      sandbox: 'workspace-write',
+      codeDesktop: { permissionMode: 'auto' },
+    }, 30000)
+    await new Promise((r) => setTimeout(r, 250))
+
+    assert.equal(stopAllCount, 0, 'thread/resume must not stop running background work')
+    assert.equal(launchCount, launchesAfterStart, 'thread/resume must not restart live host while background work runs')
+    assert.equal(
+      notes.some((n) => n.m === 'warning' && /stricter permission mode/i.test(String(n.p?.message ?? ''))),
+      false,
+      'thread/resume must not emit stricter permission mode restart warning',
+    )
+
+    // Explicit tightening on turn/start MUST still enforce the stricter mode and stop background work.
+    await client.call('turn/start', {
+      threadId: thread.id,
+      approvalPolicy: 'on-request',
+      sandboxPolicy: { type: 'readOnly' },
+      codeDesktop: { permissionMode: 'plan' },
+      input: [{ type: 'text', text: 'tighten explicitly', text_elements: [] }],
+    }, 30000)
+    await waitFor(() => stopAllCount >= 1)
+    assert.equal(stopAllCount, 1, 'explicit turn/start with stricter permission mode still stops background work')
+  } finally {
+    await server.shutdown()
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })

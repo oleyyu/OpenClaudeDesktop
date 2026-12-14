@@ -16,7 +16,7 @@ export const appearanceDefaults = Object.freeze({ motion: 'system', interfaceFon
 // Code theme ids are validated against the catalog and their column's mode (a dark theme is not a light theme).
 const codeThemeKeys = { codeThemeLight: 'light', codeThemeDark: 'dark' };
 const choices = { theme:['light','dark','system'], mode:['code','chat','cowork'], permission:['auto','ask','acceptEdits','plan','bypass'],
-  motion:['system','reduce'], interfaceFont:['anthropic','system','dyslexic'], transcriptSize:['s','m','l'], transcriptWidth:['s','m','l'],
+  motion:['system','reduce'], interfaceFont:['anthropic','system','dyslexic','atkinson'], transcriptSize:['s','m','l'], transcriptWidth:['s','m','l'],
   transcriptView:[...TRANSCRIPT_VIEWS], locale:[...LOCALE_CODES],
   // Codex-only (main.cjs decorates thread/turn requests for the Codex core): its web_search mode and its personality
   // (Codex /personality). 'default' leaves Codex's own configuration in charge.

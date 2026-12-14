@@ -40,11 +40,11 @@ export function cjkOrder(languages, uiLocale = null) {
   return cjkOrderOf(uiLocale);
 }
 
-// Writes (or clears) html[data-cjk-order]; returns the value written.
+// Writes html[data-cjk-order] (or "none" when no CJK language is present, matching official ion-dist/index.html `t ?? "none"`);
+// returns the value written.
 export function applyCjkOrder(root, { desktopLanguages, navigatorLanguages, uiLocale } = {}) {
-  const order = cjkOrder(preferredLanguages(desktopLanguages, navigatorLanguages), uiLocale);
+  const order = cjkOrder(preferredLanguages(desktopLanguages, navigatorLanguages), uiLocale) ?? "none";
   if (!root?.setAttribute) return order;
-  if (order === null) root.removeAttribute?.("data-cjk-order");
-  else root.setAttribute("data-cjk-order", order);
+  root.setAttribute("data-cjk-order", order);
   return order;
 }

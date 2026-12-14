@@ -23,7 +23,9 @@ test('explicit standard speed clears inherited Fast and arbitrary tiers are reje
 test('appearance config normalizes legacy and invalid data, validates font names',()=>{
   assert.deepEqual(appearancePreferences({motion:'oops',transcriptSize:'l'}),{motion:'system',interfaceFont:'anthropic',codeFont:'',transcriptSize:'l',transcriptWidth:'s',codeThemeLight:'claude-light',codeThemeDark:'claude-dark',transcriptView:'normal'});
   assert.equal(appearancePreferences({interfaceFont:'dyslexic'}).interfaceFont,'dyslexic');
+  assert.equal(appearancePreferences({interfaceFont:'atkinson'}).interfaceFont,'atkinson');
   assert.equal(settingsPatch({}, {interfaceFont:'dyslexic'}).interfaceFont,'dyslexic');
+  assert.equal(settingsPatch({}, {interfaceFont:'atkinson'}).interfaceFont,'atkinson');
   assert.throws(()=>settingsPatch({}, {interfaceFont:'comic'}));
   assert.equal(settingsPatch({}, {codeFont:'JetBrains Mono'}).codeFont,'JetBrains Mono');
   assert.throws(()=>settingsPatch({}, {codeFont:'x; color:red'}));

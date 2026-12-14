@@ -387,6 +387,7 @@ test('4. background-tasks: passes codeDesktop.parentThreadId to bridge cores, om
   activeClient = makeClient({ engine: 'codex' });
   await tasks.read({ threadId: 'parent-1' }, { fresh: true });
   const codexListCall = calls.find((c) => c.engine === 'codex' && c.method === 'thread/list');
+  assert.equal(codexListCall.params.parentThreadId, 'parent-1');
   assert.equal('codeDesktop' in codexListCall.params, false, 'native Codex receives no codeDesktop hint');
 });
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ACTION_ERROR_COPY, actionErrorMessage, cleanErrorReason, reportActionError, sessionActionErrorKind } from "../src/action-error-model.mjs";
+import { getLocale, setLocale } from "../electron/i18n/index.mjs";
 
 const catalog = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../reference/current-2.2553.1/ion-dist/i18n/en-US.json"), "utf8"));
 const IDS = {
@@ -52,4 +53,20 @@ test("reportActionError adds one keyed danger toast and logs only the cleaned re
   assert.equal(added.length, 1, "a silent kind adds no toast");
   assert.equal(logged.length, 2, "but still logs");
   assert.doesNotThrow(() => reportActionError(null, "pin", new Error("x"), { warn }));
+});
+
+test("a blocked Codex delete directs users to the archived forks in their UI language", () => {
+  const locale = getLocale();
+  const reason = new Error("cannot delete thread 00000000-0000-0000-0000-000000000001: forked history still references it");
+  const display = (kind, error = reason) => reportActionError(null, kind, error, { warn: null });
+  try {
+    setLocale("en-US");
+    assert.match(display("delete"), /delete the fork first.*archived sessions/);
+    assert.equal(display("archive"), actionErrorMessage("archive"));
+    assert.equal(display("delete", new Error("thread not found")), actionErrorMessage("delete"));
+    setLocale("zh-CN");
+    assert.match(display("delete"), /先删除分叉.*归档列表/);
+  } finally {
+    setLocale(locale);
+  }
 });

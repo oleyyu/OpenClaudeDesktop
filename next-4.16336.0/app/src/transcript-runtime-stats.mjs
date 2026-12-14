@@ -80,8 +80,12 @@ export function subscribeTurnClock(startedAt, notify, host = globalThis) {
 }
 
 const tools = new Set(['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'webSearch', 'computerUse']);
-export const liveTurnItems = (turnId, items, phases) => items.filter(item => item.turnId === turnId
-  && (phases[item.id] === 'streaming' || ['inProgress', 'running'].includes(item.status)) && phases[item.id] !== 'completed');
+export const liveTurnItems = (turnId, items, phases) => {
+  const list = Array.isArray(items) ? items : [];
+  const phaseMap = phases && typeof phases === 'object' ? phases : {};
+  return list.filter(item => item?.turnId === turnId
+    && (phaseMap[item.id] === 'streaming' || ['inProgress', 'running'].includes(item.status)) && phaseMap[item.id] !== 'completed');
+};
 
 // approval-shared-current.js:1966-1981 Du: Tu = minimum time "active" is
 // shown for a thought, Eu = how long "Thought for Ns" stays afterwards.
@@ -157,14 +161,16 @@ export function thinkingLabel(state, seconds) {
  * compaction and tool labels keep precedence over the thinking label. */
 export function turnActivity(turnId, items = [], phases = {}, seconds, thinking = thinkingState(turnId, items, phases)) {
   if (!turnId) return null;
+  const list = Array.isArray(items) ? items : [];
+  const phaseMap = phases && typeof phases === 'object' ? phases : {};
   // Codex waits on a background terminal (terminalInteraction with empty stdin) and nothing has happened since: the
   // turn's newest item is that command (tui command_lifecycle.rs 'Waiting for background terminal · <command>').
-  const newest = [...items].reverse().find(item => item?.turnId === turnId);
+  const newest = [...list].reverse().find(item => item?.turnId === turnId);
   if (newest?.type === 'commandExecution' && newest.terminalWaitingAt) {
     const command = commandText(newest.command).replace(/\s+/g, ' ').trim();
     return { kind: 'tools', label: command ? t('Waiting for {command}', { command: command.length > 48 ? `${command.slice(0, 47)}…` : command }) : t('Waiting for a background terminal') };
   }
-  const live = liveTurnItems(turnId, items, phases);
+  const live = liveTurnItems(turnId, list, phaseMap);
   if (live.some(item => item.type === 'contextCompaction')) return { kind: 'compacting', label: t('Compacting session…') };
   if (live.some(item => tools.has(item.type))) return { kind: 'tools', label: t('Running tools…') };
   const label = thinkingLabel(thinking, seconds);

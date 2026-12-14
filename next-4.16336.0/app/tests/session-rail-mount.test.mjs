@@ -576,7 +576,8 @@ test('main.jsx: the rail is wired into the chat tile (state, toggle, body row, p
     [['useSessionRail', 'useSessionRailHidesBand', 'SessionRailShownScope', 'SessionRailRow', 'SessionRailChatBody', 'SessionRailColumn', 'SessionRailStartLine' /* r4 shell fr4-08 */,
       'railRepoMenuItems' /* W14-code r7 css7-git-band-prbarrow: the band's repo menu (Zje st over the Vz port) */]]);
   assert.equal(count(main, 'const sessionRail = useSessionRail({ enabled: mode === "code" && !PANE_WINDOW, sessionId: section === "new" ? current : null,\n'
-    + '    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1 });'), 1);
+    + '    sessionNotFound: !!current && historyUnavailable === current, besidePane: openPanes.size > 1, remeasureKey: frameNarrow,\n'
+    + '    cloudSessionId: cloudViewActive ? activeCloudSession.id : null });'), 1);
   assert.equal(count(main, 'const sessionRailToggle = sessionRail.railToggle;'), 1);
   assert.equal(count(main, 'const sessionRailToggle = undefined;'), 0);
   // after SR-6's pair (tests/titlebar-rail-toggle.test.mjs reads it), jre's `mn` as railToggleRef (shared with jH's toggleRef).

@@ -48,6 +48,7 @@
 // the call); a host "inProgress" call outside it reads completed, as the desktop reads a call whose result reached the
 // model (c62da1b56 pt). The streaming assistant entry of the running turn carries provisionalMessageId (the renderer
 // holds its live text, 2714218019 code_stream_live_text).
+import { runningCommandDescription } from "./command-row-model.mjs";
 import { codexPlanTool, sdkToolName, sdkTools, workflowRunTool } from "./transcript-sdk-tools.mjs";
 import { isHiddenTranscriptItem, reasoningText } from "./transcript-item-visibility.mjs";
 import { basename, shownUserItem, userMessageContent } from "./composer-attachments-model.mjs";
@@ -346,7 +347,9 @@ export function codeSubagents(items, viewOf) {
     const view = viewOf(item);
     if (!view || !["running", "completed", "failed", "stopped", "unknown"].includes(view.status)) continue;
     const status = view.status === "unknown" ? "stopped" : view.status;
-    const latest = (Array.isArray(view.items) ? view.items : []).map((one) => sdkToolName(one)).filter(Boolean).at(-1);
+    const last = Array.isArray(view.items) && view.items.findLast((one) => sdkToolName(one));
+    const name = last && sdkToolName(last);
+    const latest = view.thinkingLabel ?? (name === "Bash" ? runningCommandDescription(last) ?? name : name);
     // display-bugs-20261114 D-02: the desktop builds subagentActivity on the sub-agent's first tool_use only
     // (`{latestToolName: O(e.name), toolCallCount, model}`); its heartbeat (`e.subagentActivity !== void 0` → rx(…,
     // latestToolName)) calls startsWith on the name, so a sub-agent with no tool call yet has none (React #520 otherwise).

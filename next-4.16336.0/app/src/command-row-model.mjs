@@ -21,7 +21,7 @@ import {connectionInterrupted} from "./item-observation.mjs";
 //   shared-2  :12279      the client-side interrupt sentence
 // TurnStatus.Step outcome words: c05970c42 :61-92.
 import { stripAnsi } from "./ansi-model.mjs";
-import { summarizeCommand } from "./command-summary.mjs";
+import { commandDescription, summarizeCommand } from "./command-summary.mjs";
 import { describeVerb } from "./description-verb-model.mjs";
 import { commandText } from "./shell-command-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
@@ -51,6 +51,17 @@ export function commandRowState(item = {}, awaitingApproval = false) {
   // official row never reads an exit code at all), so it is not a failure here.
   if (status === "failed") return "failed";
   return "done";
+}
+
+// A child thread may still be running after its last command has ended.
+export function runningCommandDescription(item) {
+  if (item?.type !== "commandExecution" || commandRowState(item) !== "busy") return null;
+  const description = commandDescription(item);
+  return description ? describeVerb(description)?.running ?? description : null;
+}
+
+export function commandItemLabel(item, state) {
+  return commandRowLabel(item.command, state, commandDescription(item));
 }
 
 /**

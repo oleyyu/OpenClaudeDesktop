@@ -37,7 +37,8 @@ function createBackgroundTasks({getClient,getConfig,timeoutMs=DEFAULT_TIMEOUT_MS
     const result={children:[],terminals:[],errors:[]};
     let childrenError=null,terminalsError=null;
     const isBridgeCore=Boolean(owner?.serverInfo?.engine&&owner.serverInfo.engine!=='codex');
-    const childrenParams={sourceKinds:['subAgentThreadSpawn'],limit:100,modelProviders:[],...(isBridgeCore?{codeDesktop:{parentThreadId:threadId}}:{})};
+    // Codex hides spawned threads from unscoped lists. Bridges use their own parent hint.
+    const childrenParams={sourceKinds:['subAgentThreadSpawn'],limit:100,modelProviders:[],...(isBridgeCore?{codeDesktop:{parentThreadId:threadId}}:{parentThreadId:threadId})};
     for(const [key,method,params] of [['children','thread/list',childrenParams],['terminals','thread/backgroundTerminals/list',{threadId,limit:100}]]){
      try{let cursor=null;const seen=new Set();do{const page=await owner.request(method,{...params,...(cursor?{cursor}:{})},timeoutMs,connection);if(stale())throw Error('Connection changed.');if(!Array.isArray(page.data))throw Error('Background task list is unavailable.');result[key].push(...page.data);cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw Error('Background task pagination did not advance.');if(cursor)seen.add(cursor);if(seen.size>=100)throw Error('Background task list is incomplete.');}while(cursor);
      }catch(error){if(stale())throw error;result.errors.push(`${key}: ${error.message}`);if(key==='children')childrenError=error;else terminalsError=error;}}

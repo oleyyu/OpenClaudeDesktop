@@ -468,7 +468,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   function requireAgent() {
     if (initError) throw new RpcError(SERVER_ERROR, initError)
     if (!adapter) throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop could not tell which ACP agent to run (set CODE_DESKTOP_ACP_AGENT to antigravity).')
-    if (!program.binary) throw new RpcError(SERVER_ERROR, `${adapter.name} is not installed. Install it in Settings › Cores, or put \`${adapter.binaryNames[0]}\` on your PATH.`)
+    if (!program.binary) throw new RpcError(SERVER_ERROR, `${adapter.name} is not installed. Install it in Settings › Cores, or put ${adapter.binaryNames[0]} on your PATH.`)
   }
 
   /** The adapter's own sandbox additions for its processes (MiniMax: ~/.Trash in workspace-write, shell rc files never written). */
@@ -977,7 +977,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const state = thread.prompt
     const own = !state && thread.agentTurn && !thread.agentTurn.fromLog ? thread.agentTurn : null
     const suppressedDetached = !state && !own && thread.detachedPrompt?.suppressedAfterCancel ? thread.detachedPrompt : null
-    if (!(state?.promptSent && !state.cancelled && !thread.compaction) && !own && !suppressedDetached) return
+    if (!(state?.promptSent && !state.cancelled) && !own && !suppressedDetached) return
     if (suppressedDetached) {
       let suppressedIdle = null
       try { suppressedIdle = adapter.backgroundIdle(ctx, thread) ?? null } catch (error) { log(`background idle: ${error?.message ?? error}`) }
@@ -995,7 +995,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const itemIds = new Set(calls.map((call) => thread.projector.calls.get(call.toolCallId)?.item?.id).filter(Boolean))
     const rootPending = [...thread.pending.values()].some((entry) => !isBackgroundPending(thread, entry))
     const busy = !idle || rootPending || thread.suppress || !turn
-      || turn.items.some((item) => item.status === 'inProgress' && !itemIds.has(item.id) && !['agentMessage', 'reasoning', 'userMessage', 'plan'].includes(item.type))
+      || turn.items.some((item) => item.status === 'inProgress' && !itemIds.has(item.id) && !['agentMessage', 'reasoning', 'userMessage', 'plan', 'contextCompaction'].includes(item.type))
     // Not yet: looked at again while the turn runs (the agent may have gone quiet for a long model call).
     if (busy) { armBackgroundIdle(thread, { rearm: true }); return }
     thread.backgroundIdleBackoff = 0
@@ -2507,7 +2507,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     const rootWork = !filtered.child && !filtered.drop && (AGENT_WORK_UPDATES.has(rawUpdate?.sessionUpdate) || AGENT_WORK_UPDATES.has(filtered.update?.sessionUpdate))
     // A sub-agent's, dropped background-command's, or non-work metadata update is not the root at work: never keep an idle root's turn open.
-    if (rootWork) armBackgroundIdle(thread)
+    // Exception: during `/compact`, Antigravity emits only `usage_update` (sometimes dropped when inflated) on completion — re-arm to settle promptly.
+    if (rootWork || (thread.compaction && !filtered.child && rawUpdate?.sessionUpdate === 'usage_update')) armBackgroundIdle(thread)
     // A run the agent starts by itself (Qwen's cron and /loop runs echo their prompt first): its own turn.
     if (filtered.agentTurn && !thread.suppress && !thread.detachedPrompt?.suppressedAfterCancel) {
       if (!thread.prompt && !thread.projector.activeTurn && startAgentTurn(thread, filtered.agentTurn)) armAgentTurnClose(thread, false)
@@ -4510,7 +4511,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       turn.items.push(item)
       notify('item/started', { item, threadId: thread.id, turnId: turn.id, startedAtMs: Date.now() })
     }
-    const state = { turnId: turn.id, cancelled: false, hostCancelSent: false, startedAtMs: turn.startedAtMs }
+    const state = { turnId: turn.id, cancelled: false, hostCancelSent: false, startedAtMs: turn.startedAtMs, compaction: Boolean(compaction) }
     thread.detachedCancelled = null
     if (thread.detachedPrompt?.suppressedAfterCancel) thread.detachedPrompt.suppressedAfterCancel = false
     thread.spontaneousBlockedUntil = 0
@@ -4558,6 +4559,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         try {
           stopped()
           state.promptSent = true
+          if (compaction && adapter.backgroundIdle) armBackgroundIdle(thread)
           result = await host.call('session/prompt', { sessionId: thread.id, prompt: blocks, ...(continuation && adapter.continueMeta ? { _meta: { ...adapter.continueMeta } } : {}) }, 0)
           break
         } catch (error) {
@@ -4770,6 +4772,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let note = turnNote
     const state = thread.prompt
     thread.prompt = null
+    if (!thread.detachedPrompt?.suppressedAfterCancel) {
+      clearTimeout(thread.backgroundIdleTimer)
+      thread.backgroundIdleTimer = null
+    }
     thread.approvedPaths.clear()
     settleStale(thread)
     clearTimeout(thread.liveUsage?.timer)
@@ -5209,12 +5215,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   // answers, while later session/new calls take milliseconds, so every /clear and New session waited those 7 s. The
   // spare is warmed with a read-only session/list (no conversation is created), handed to the next thread/start whose
   // launch matches (folder, sandbox, writable roots, command and env), and stopped after SPARE_IDLE_MS unused.
-  const SPARE_IDLE_MS = 10 * 60 * 1000
+  // adapter.spareAnyFolder: the agent takes the folder from session/new alone (agy acp: the shell's working directory,
+  // project skills and AGENTS.md all follow the session's cwd, never the process's), so the folder is left out of the
+  // match unless the sandbox profile names it (workspace-write: the folder is one of its writable roots). A New session
+  // in another project then starts on the warm process instead of waiting for a cold `agy acp` (~2 s).
+  // An idle spare costs memory only (agy acp sits at ~0% CPU), so it waits 30 minutes: a New session after a coffee
+  // break still skips the cold start (each turn's end and each thread/start restart the wait).
+  const SPARE_IDLE_MS = 30 * 60 * 1000
   let spare = null
   let spareTarget = null
   let spareGen = 0
   const takingSpares = new Set()
-  const spareFingerprint = (config, launch) => JSON.stringify([commandLine(program, launch.args), launch.env, config.sandbox, config.sandbox === 'workspace-write' ? config.writable : [], config.cwd])
+  const spareFingerprint = (config, launch) => JSON.stringify([commandLine(program, launch.args), launch.env, config.sandbox, config.sandbox === 'workspace-write' ? config.writable : [], adapter?.spareAnyFolder && config.sandbox !== 'workspace-write' ? null : config.cwd])
 
   function dropSpare() {
     spareGen += 1
@@ -7124,7 +7136,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         if (typeof thread.cwd === 'string') lastCwd = thread.cwd
         const folderMessages = hostAlive(thread.host) ? [] : folderNotices(thread.cwd)
-        applySettings(thread, params, { preservePermission: thread.running })
+        let liveBackground = false
+        if (!thread.running && hostAlive(thread.host) && thread.sessionReady) {
+          await refreshBackground(thread)
+          assertOpenThread(thread)
+          let scheduled = false
+          try { scheduled = Boolean(adapter.keepLoaded?.(thread)) } catch {}
+          liveBackground = hasBackgroundWork(thread) || scheduled
+        }
+        applySettings(thread, params, { preservePermission: thread.running || liveBackground })
         const response = sessionResponse(thread, { includeTurns: params.excludeTurns !== true })
         setImmediate(() => { if (isThreadActive(thread)) warnFolder(thread, folderMessages) })
         if (params.initialTurnsPage) response.initialTurnsPage = pageTurns(thread.projector.turns, params.initialTurnsPage, thread.projector)
@@ -7148,9 +7168,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           }
         })
         // The agent process starts in the background, so the first turn is quick; a spare warms beside it for /clear.
-        // While a turn is already running, never restart or reconfigure its host mid-turn; mark stale if launch settings changed.
+        // While a turn or background work (workflows, delegates, background shells, scheduled tasks) is actively running
+        // on the live host, never restart or tighten permissions on a UI re-attach (thread/resume); mark stale if launch
+        // settings changed so they take effect cleanly once idle.
         warmSpare(thread)
-        if (!thread.running) {
+        if (!thread.running && !liveBackground) {
           void ensureHost(thread).then(async () => { if (!isThreadActive(thread) || thread.running) return; await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
         } else if (hostAlive(thread.host) && thread.sessionReady && keyOf(launchConfig(thread)) !== thread.hostKey) {
           thread.staleAfterTurn = true

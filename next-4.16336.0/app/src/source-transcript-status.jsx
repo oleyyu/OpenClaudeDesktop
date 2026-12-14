@@ -4,6 +4,7 @@ import "./source-transcript-status.css";
 import { createThinkingReader, elapsedTurnSeconds, subscribeThinkingClock, subscribeTurnClock, thinkingChangeAt, thinkingState, turnActivity } from './transcript-runtime-stats.mjs';
 import { turnWaiting, workingLineProps, workingLineThinking } from "./working-line-model.mjs";
 import { SourceWorkingLine } from "./source-working-line.jsx";
+import { TranscriptHostScope } from "./transcript-host-scope.mjs";
 import { TranscriptTail } from "./source-transcript-rows.jsx";
 // 3.6556.2 cb6930dae So (2.42304.0 Ja; c96d752d0 `ev`): whether a running tool row holds the turn's mark (the transcript's
 // TurnMarkBroker), under its working-line semantic name.
@@ -13,6 +14,8 @@ import { SourceChatFooter, chatFooterAvatarState } from "./source-chat-footer.js
 
 
 const noElapsedOnServer = () => null;
+const EMPTY_ITEM_PHASES = Object.freeze({});
+const EMPTY_ITEMS = Object.freeze([]);
 // Whe :58132-58145 over createFinishedTaskHold (the timer lives in the model); 2.42304.0 zet holds the same 1500 ms.
 export function useFinishedTaskHold(running, owner = null) {
   const [, rerender] = useReducer(count => count + 1, 0);
@@ -46,18 +49,23 @@ export function SourceTranscriptStatus({ textSize = "m", turnId, turnStats, item
   const working = view.phase === 'running' && !view.retry;
   const chatSurface = useChatThinkingSurface();
   const chatFooterActive = !!(chatSurface && state.sessionKey && state.ready && !view.retry);
+  const safeItems = Array.isArray(items) ? items : EMPTY_ITEMS;
+  const safePhases = itemPhases && typeof itemPhases === "object" ? itemPhases : EMPTY_ITEM_PHASES;
   const heldForClock = useTurnMarkHeld();
-  const compacting = working && turnActivity(turnId, items, itemPhases, 0, null)?.kind === 'compacting';
+  const compacting = working && turnActivity(turnId, safeItems, safePhases, 0, null)?.kind === 'compacting';
   const quietHeld = heldForClock && working && view.kind !== 'spawn' && !compacting;
   const clockStartedAt = chatFooterActive || quietHeld ? null : startedAt;
   const subscribe = useCallback(notify => subscribeTurnClock(clockStartedAt, notify), [clockStartedAt]);
   const snapshot = useCallback(() => elapsedTurnSeconds(clockStartedAt, Date.now()), [clockStartedAt]);
   const elapsed = useSyncExternalStore(subscribe, snapshot, noElapsedOnServer);
-  const thought = useThinkingState(turnId, items, itemPhases, working && !chatFooterActive);
-  const activity = working ? turnActivity(turnId, items, itemPhases, elapsed, thought) : null;
+  const thought = useThinkingState(turnId, safeItems, safePhases, working && !chatFooterActive);
+  const activity = working ? turnActivity(turnId, safeItems, safePhases, elapsed, thought) : null;
   // ITe: `open` while the thought streams; without a clock thinkingState reports only a streaming thought.
-  const thinking = working ? workingLineThinking(thought, thinkingState(turnId, items || [], itemPhases || {}) !== null) : null;
-  const waiting = working ? turnWaiting(turnId, items || [], itemPhases || {}, activity) : null;
+  const { modelThinking } = React.useContext(TranscriptHostScope);
+  const thinking = working && modelThinking && !compacting
+    ? { kind: "active", open: true }
+    : working ? workingLineThinking(thought, thinkingState(turnId, safeItems, safePhases) !== null) : null;
+  const waiting = working ? turnWaiting(turnId, safeItems, safePhases, activity) : null;
   // T8 `c = ev()`: w8's markHeld / quiet, so the line steps back (same grid cell) while a tool row holds the mark.
   const markHeld = useTurnMarkHeld();
   const line = workingLineProps(view, { retrying: state.retrying, elapsed, outputTokens: owned?.outputTokens, activity, thinking, waiting,
@@ -65,7 +73,7 @@ export function SourceTranscriptStatus({ textSize = "m", turnId, turnStats, item
   // chat-conversation r3-02: a Chat conversation ends with ca2ef848d ele's chat-footer-row (source-chat-footer.jsx), not
   // the Code working line; an API retry keeps the host line (official Vce has no local counterpart).
   if (chatFooterActive)
-    return <SourceChatFooter status={view.phase} isStreaming={working}
+    return <SourceChatFooter status={view.phase} isStreaming={working} modelThinking={working && modelThinking && !compacting}
       avatarState={chatFooterAvatarState({ working, turnId, items })} />;
   // Every invisible local presentation is a source state without a row (home, loading, hideLoader when the approval
   // card replaces the loader), so the tasks button never resurrects the row on its own.

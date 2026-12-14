@@ -1,10 +1,11 @@
 // Independent adapter: scroll-messages-current:16884–16909/17118–17151;
 // panes-tile-current:15894–16155. No synthetic child transcript entries.
+import { agentTaskDescription } from './agent-tool-titles.mjs';
 import { describeVerb } from './description-verb-model.mjs';
 import { genericToolLabel } from './generic-tool-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 import { compactTokens } from './context-usage-model.mjs';
-import { formatDuration } from './command-row-model.mjs';
+import { formatDuration, runningCommandDescription } from './command-row-model.mjs';
 const TOOL_TYPES = new Set(['commandExecution','fileChange','mcpToolCall','dynamicToolCall','collabAgentToolCall','webSearch','imageView','imageGeneration','computerUse']);
 const TERMINAL = new Set(['completed','failed','stopped','denied']);
 export function agentStatus(status) {
@@ -50,26 +51,46 @@ export function observeAgentEvent(previous = {}, event, active = {}, now = Date.
   return next;
 }
 export const agentTargets = item => [...new Set([...(item?.receiverThreadIds || []), ...Object.keys(item?.agentsStates || {})])];
+// Codex v2 reports the spawn call as an activity. Reuse the existing Task UI
+// without changing the wire items or adding child output to the parent. A
+// message ('interacted') can target the parent or a sibling, not just a child.
+export function withAgentSpawns(items, ownerId) {
+  if (!items.some(item => item.type === 'subAgentActivity' && item.kind === 'started')) return items;
+  const seen = new Set([ownerId]);
+  for (const item of items) {
+    if (item.type === 'collabAgentToolCall' && item.tool === 'spawnAgent')
+      for (const id of agentTargets(item)) seen.add(id);
+  }
+  return items.map(item => {
+    if (item.type !== 'subAgentActivity' || item.kind !== 'started') return item;
+    const id = item.agentThreadId;
+    if (typeof id !== 'string' || !id || seen.has(id)) return item;
+    seen.add(id);
+    const description = typeof item.agentPath === 'string' ? item.agentPath.split('/').filter(Boolean).at(-1) : null;
+    return {...item, type:'collabAgentToolCall', tool:'spawnAgent', status:'completed',
+      senderThreadId:ownerId, receiverThreadIds:[id], description};
+  });
+}
 export function agentName(thread, item) {
   const name=[thread?.agentNickname,thread?.agentRole].filter(Boolean).join(' · ');
   // item.description: the DeepSeek core's delegation label, before the child thread is known.
-  return name || (typeof item?.description==='string' && item.description.trim()) || item?.prompt?.split(/\r?\n/)[0]?.slice(0,80) || t('Agent');
+  return name || agentTaskDescription(item) || t('Agent');
 }
-function toolName(item) {
+function toolName(item, activity) {
   if (item.type === 'commandExecution') {
     const action=item.commandActions?.length===1 && item.commandActions[0];
-    return ({read:'Read',search:'Grep',listFiles:t('List files')})[action?.type] || t('Run command');
+    return ({read:'Read',search:'Grep',listFiles:t('List files')})[action?.type] || activity || t('Run command');
   }
   return ({fileChange:'Edit',webSearch:t('Web search'),collabAgentToolCall:t('Agent'),imageView:t('View image'),imageGeneration:t('Image generation')})[item.type] || [item.server,item.tool || item.name].filter(Boolean).join(' · ') || t('Tool');
 }
 // jC (cccc2cf0a :11451-11454): a running agent's last tool as the running verb the transcript row would read
 // (c52b02f3f Pf with no input: Read → 'Reading', Grep/Glob → 'Searching', LS → 'Listing', Bash → 'Running a command',
 // Edit → 'Editing', WebSearch → 'Searching web', Agent → 'Running agent', any other tool → 'Using {label}').
-export function toolRunningVerb(item) {
+export function toolRunningVerb(item, activity = runningCommandDescription(item)) {
   if (!item) return null;
   if (item.type === 'commandExecution') {
     const action=item.commandActions?.length===1 && item.commandActions[0];
-    return ({read:t('Reading'),search:t('Searching'),listFiles:t('Listing')})[action?.type] || t('Running a command');
+    return ({read:t('Reading'),search:t('Searching'),listFiles:t('Listing')})[action?.type] || activity || t('Running a command');
   }
   if (item.type === 'fileChange') {
     const kinds=new Set((item.changes || []).map(change=>typeof change?.kind==='string' ? change.kind : change?.kind?.type));
@@ -99,10 +120,23 @@ export function agentView(state, item, id = agentTargets(item)[0]) {
     : observed?.status==='unknown' ? (TERMINAL.has(fallbackStatus) ? fallbackStatus : 'unknown')
     : observed?.status || fallbackStatus;
   const tools=items.filter(entry=>TOOL_TYPES.has(entry.type));
+  const last=tools.at(-1);
+  // The last tool remains in the transcript while the child samples again.
+  // Don't keep reporting a finished command as the agent's current activity.
+  const newest=items.at(-1);
+  const thinking=status==='running' && last?.type==='commandExecution' && (
+    (newest?.type==='reasoning' && state.itemPhases?.[id]?.[newest.id]==='streaming') ||
+    (newest===last && !last.shell && last.source!=='userShell' && ['completed','failed'].includes(last.status) &&
+      !tools.some(tool=>tool.turnId===last.turnId && ['running','inProgress'].includes(tool.status)))
+  );
+  const thinkingLabel=thinking ? t('Thinking…') : null;
+  const activity=runningCommandDescription(last);
   const lastText=[...items].reverse().find(entry=>entry.type==='agentMessage' && entry.text?.trim())?.text;
   const result=lastText || observed?.message || latest?.agentsStates[id]?.message || item.agentsStates?.[id]?.message || null;
   return {id,name:agentName(thread,item),model:thread?.model || item.model || null,status,items,prompt:item.prompt || null,
-    toolCallCount:tools.length,latestToolName:tools.length ? toolName(tools.at(-1)) : null,latestToolVerb:tools.length ? toolRunningVerb(tools.at(-1)) : null,result,
+    toolCallCount:tools.length,thinkingLabel,result,
+    latestToolName:thinkingLabel ?? (last ? toolName(last,activity) : null),
+    latestToolVerb:thinkingLabel ?? toolRunningVerb(last,activity),
     completedObservedAt:observed?.completedObservedAt || null};
 }
 const AGGREGATE_STATUS_PRIORITY = ['running', 'unknown', 'failed', 'denied', 'stopped', 'completed'];

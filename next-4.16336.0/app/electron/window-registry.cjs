@@ -207,7 +207,7 @@ function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout,
         const owner = validSessionId(item.senderThreadId) || validSessionId(p.threadId);
         if (owner) for (const cid of Object.keys(item.agentsStates)) noteParent(cid, owner);
       }
-      if (item.type === "subAgentActivity" && typeof item.agentThreadId === "string") {
+      if (item.type === "subAgentActivity" && item.kind === "started" && typeof item.agentThreadId === "string") {
         noteParent(item.agentThreadId, p.threadId);
       }
     }

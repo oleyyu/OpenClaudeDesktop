@@ -59,6 +59,14 @@ export function feedFollow(api) {
 }
 
 import React from "react";
+import { describeVerb } from "./description-verb-model.mjs";
+
+// Preserve the workflow's own agent label and keep activity out of saved labels.
+export function workflowAgentLabel(agent) {
+  const description = agent?.activeCommandDescription;
+  if (!description || agent.state !== "progress" || !(agent.activeTools > 0)) return agent?.label;
+  return [agent.label, describeVerb(description)?.running ?? description].filter(Boolean).join(" · ");
+}
 
 /** cef1e6037 Z, the local session client (`capabilities: {cancelQueued: …, fetchTail: !1, …}`): none here. */
 export const localSessionClient = Object.freeze({ capabilities: Object.freeze({}) });
@@ -80,7 +88,8 @@ export function workflowTask(run, toolUseId = null) {
         .filter((entry) => entry && typeof entry === "object" && typeof entry.type === "string")
         .map((entry) => {
           if (entry.type !== "workflow_agent") return entry;
-          let next = entry;
+          let next = status === "running" && entry.activeCommandDescription
+            ? { ...entry, label: workflowAgentLabel(entry) } : entry;
           if (status === "stopped" && next.error === "Stopped before completion") {
             const { error: _syntheticStop, ...rest } = next;
             next = rest;

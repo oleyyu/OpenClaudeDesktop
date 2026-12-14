@@ -12,6 +12,11 @@ readline.createInterface({input:process.stdin}).on('line',line=>{const q=JSON.pa
   reply(q.id,{turn:{id:turnId,status:'inProgress',items:[]}});
   note('turn/started',{threadId,turn:{id:turnId,status:'inProgress'}});
   if(text==='WAIT')return;
+  if(text==='COMMANDS'){
+   const git={id:'git',type:'commandExecution',source:'unifiedExecStartup',command:"/bin/zsh -lc 'git status --short'"};
+   const build={...git,id:'build',command:'npm run build'};
+   for(const [method,item] of [['item/started',git],['item/started',build],['item/completed',build],['item/completed',git]])note(method,{threadId,turnId,item});
+  }
   const finish=()=>{note('thread/tokenUsage/updated',{threadId,tokenUsage:{total:{totalTokens:20,inputTokens:12,outputTokens:8,reasoningOutputTokens:0,cachedInputTokens:0}}});note('item/agentMessage/delta',{threadId,turnId,itemId:'answer',delta:'fixture result'});note('item/completed',{threadId,turnId,item:{id:'answer',type:'agentMessage',text:'fixture result'}});note('turn/completed',{threadId,turn:{id:turnId,status:text==='FAIL'?'failed':'completed',error:text==='FAIL'?{message:'Fixture failed',codexErrorInfo:'badRequest'}:null}});};
   if(text==='FAST')finish();else setTimeout(finish,text==='GUI'?2000:250);return;}
  if(q.method==='turn/interrupt'){reply(q.id,{});return note('turn/completed',{threadId:q.params.threadId,turn:{id:q.params.turnId,status:'interrupted'}});}

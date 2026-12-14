@@ -15,7 +15,8 @@
 // size / width (chatTextSize ↔ transcriptSize, transcriptWidthChoice ↔ transcriptWidth, the s / m / l values both use),
 // and an official write to it (c0db37792 mn / hn, shown on General only while their gates are on) saves the host
 // preference, so the host stays the one saved source.
-import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { FONT_CHANGE_EVENT } from './appearance-root.mjs';
 import { GeneralAppearance } from './generated/settings-pages-v4/general.mjs';
 // Round 4: the Claude Code page code looks (cda9efc49 R Code appearance, M Appearance; c71860c77-puomdTO2 Ea `x && !C`).
 import { CodeAppearanceSection, CodeTranscriptAppearanceSection } from './generated/settings-pages-v4/code-appearance.mjs';
@@ -112,7 +113,14 @@ export function useOfficialEditorPrefsRoot({ transcriptSize, transcriptWidth } =
 
 function useHostValue({ theme, motion, interfaceFont, save, transcriptView }) {
   const dark = useSyncExternalStore(subscribeDark, prefersDark, () => false);
-  return useMemo(() => settingsPagesHostValue({ theme, motion, interfaceFont, prefersDark: dark, save, transcriptView }), [theme, motion, interfaceFont, dark, save, transcriptView]);
+  const saveWithFontNotify = useCallback((patch) => {
+    const result = save(patch);
+    if (patch && Object.hasOwn(patch, 'interfaceFont')) {
+      try { globalThis.window?.dispatchEvent?.(new Event(FONT_CHANGE_EVENT)); } catch {}
+    }
+    return result;
+  }, [save]);
+  return useMemo(() => settingsPagesHostValue({ theme, motion, interfaceFont, prefersDark: dark, save: saveWithFontNotify, transcriptView }), [theme, motion, interfaceFont, dark, saveWithFontNotify, transcriptView]);
 }
 
 // SourceSettings › General (tab 'preferences'): the official Appearance group.

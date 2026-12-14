@@ -52,9 +52,43 @@ holdLocalGroupScope();
 loadModelGroupChoice();
 provideNavGroups(NAV_GROUP_ANSWERS);
 
+const EPITAXY_NON_SESSION_SEGMENTS = new Set(["scheduled", "projects", "flask"]);
+
 // The frame-sidebar SidebarNavBody slot: KR passes PI's props (coworkChecklistMounted, codeSessionListChrome,
 // classicSearchRow; official shared-22 KR `o(PI,{coworkChecklistMounted:_,codeSessionListChrome:u,classicSearchRow:de})`).
 export function HostSidebarNavBody({ value, ...props }) {
+  const handleNavClickCapture = (event) => {
+    if (event.button && event.button !== 0) return;
+    const altSplit = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+    const modClick = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    if (!altSplit && !modClick) return;
+    if (event.target?.closest?.("button, input, textarea, select")) return;
+    const link = event.target?.closest?.('a[href^="/epitaxy/"]');
+    if (!link) return;
+    const href = link.getAttribute("href");
+    if (!href) return;
+    let pathname;
+    try { pathname = new URL(href, "http://host").pathname.replace(/\/+$/, ""); } catch { return; }
+    const match = /^\/epitaxy\/([^/]+)$/.exec(pathname);
+    if (!match || EPITAXY_NON_SESSION_SEGMENTS.has(match[1])) return;
+    let sessionId;
+    try { sessionId = decodeURIComponent(match[1]); } catch { return; }
+    if (!sessionId) return;
+    if (altSplit) {
+      if (typeof value?.openSplit === "function") {
+        event.preventDefault();
+        event.stopPropagation();
+        value.openSplit(sessionId);
+      }
+      return;
+    }
+    if (modClick && sessionId.startsWith("cloud:")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof value?.openSurface === "function") value.openSurface("code", sessionId);
+      else value?.navigateOfficial?.(`/epitaxy/${encodeURIComponent(sessionId)}`);
+    }
+  };
   // The official PerformanceMetricsProvider (shared-4 jk, sliced by this graph; context cds-core ctx_shared4_rO) gives
   // usePerformanceMetrics (shared-4 tA) its value. Official placement is the app root (index vD); in this host the nav body is
   // the only subtree that reads the context, so it wraps the body, inside the host table's provider (its boundaries answer from it).
@@ -69,5 +103,5 @@ export function HostSidebarNavBody({ value, ...props }) {
   // look through cds-core reportHubLook (shared-123 nd → Zu / Qu / $u, read by useHubLook everywhere) and mounts the session-presets
   // latch (cds-core shared-39 Pu, gate claudeai_cc_epitaxy_session_presets_main through cds-core's go / Z boundaries,
   // host-session-presets.mjs) around the nav body, whose rows read Iu / Lu.
-  return <FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><CoworkSupportStatusContext.Provider value={HOST_COWORK_STATUS}><HubSidebarFirstLook><NavPinsMirror /><SidebarNavBody {...props} /></HubSidebarFirstLook></CoworkSupportStatusContext.Provider></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} onOpenCore={value?.openImportCore} /></FrameSidebarNavHost>;
+  return <div className="contents" onClickCapture={handleNavClickCapture}><FrameSidebarNavHost value={value}><AppFeaturesBootstrap /><PerformanceMetricsProvider><CoworkSupportStatusContext.Provider value={HOST_COWORK_STATUS}><HubSidebarFirstLook><NavPinsMirror /><SidebarNavBody {...props} /></HubSidebarFirstLook></CoworkSupportStatusContext.Provider></PerformanceMetricsProvider><NavImportRow onOpen={value?.openImport} onOpenCore={value?.openImportCore} /></FrameSidebarNavHost></div>;
 }

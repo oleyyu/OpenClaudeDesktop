@@ -211,16 +211,16 @@ test('a completed sub-agent transcript ends with tool calls, tokens and duration
 test('a command task is titled like its transcript row, never with the whole script; the full command stays on the task',()=>{
  const script="python3 -u - <<'PY'\nimport json,urllib.request\nprint('result',flush=True)\nPY";
  const wrapped=`/bin/zsh -lc "${script}"`;
- assert.equal(commandTaskTitle(wrapped),'python3\u2026');
+ assert.equal(commandTaskTitle(wrapped),'Run python3 script');
  const s={...emptyState,approvalConnectionId:'c',items:{parent:[{id:'cmd',type:'commandExecution',command:wrapped,processId:'42',status:'inProgress'}]},background:{parent:{connectionId:'c',terminals:[{...terminal,command:wrapped}],knownTerminals:{}}}};
  const [task]=backgroundTasks(s,'parent');
- assert.equal(task.description,'python3\u2026');assert.equal(task.command,wrapped);
+ assert.equal(task.description,'Run python3 script');assert.equal(task.command,wrapped);
  // No summary (a && chain): the one-line command itself; several lines: the first, marked as cut.
  assert.equal(commandTaskTitle('sleep 30 && echo hi'),'sleep 30 && echo hi');
  assert.equal(commandTaskTitle('sleep 30 && echo hi\necho done'),'sleep 30 && echo hi\u2026');
  // Soe's refusals hold here too: a command that names a credential falls back to the plain label.
  assert.equal(commandTaskTitle("curl -H 'Authorization: Bearer abc' https://x && echo"),'');
- assert.equal(monitorTasks([{id:'m',command:script,status:'running'}])[0].description,'python3\u2026');
+ assert.equal(monitorTasks([{id:'m',command:script,status:'running'}])[0].description,'Run python3 script');
  assert.equal(monitorTasks([{id:'m',description:'Watch logs',command:script,status:'running'}])[0].description,'Watch logs');
 });
 
@@ -298,6 +298,25 @@ test('BUG-21: backgroundStopped resolves gone terminal to stopped; ACP commandEx
  [acpTask]=backgroundTasks(acp,'p');
  assert.equal(acpTask.status,'stopped');assert.equal(acpTask.output,'listening on :3000\n');
  assert.equal(acpTask.completedAt,7000);assert.equal(acpTask.durationMs,6000);
+});
+
+test('Codex terminal-only tasks and live subagent activity show command descriptions',()=>{
+ const command="/bin/zsh -lc 'git diff --stat'";
+ const s=state();
+ s.background.parent.terminals=[{...terminal,command}];
+ assert.equal(backgroundTasks(s,'parent')[0].description,'Check git diff');
+ s.items.parent.push({id:'spawn',type:'collabAgentToolCall',tool:'spawnAgent',receiverThreadIds:['child'],agentsStates:{child:{status:'running'}}});
+ const item={id:'c',type:'commandExecution',source:'unifiedExecStartup',status:'inProgress',command};
+ s.items.child=[item];
+ s.threads={child:{agentNickname:'Nova'}};
+ s.items.parent[0].prompt='\n  Audit changes  \nDetails';
+ assert.equal(backgroundTasks(s,'parent').find(t=>t.kind==='agent').description,'Nova · Audit changes');
+ const activity=()=>backgroundTasks(s,'parent').find(t=>t.kind==='agent').lastTool;
+ assert.equal(activity(),'Checking git diff');
+ item.description='检查改动';
+ assert.equal(activity(),'检查改动');
+ item.status='completed';
+ assert.equal(activity(),'Thinking…');
 });
 
 test('a command task prefers explicit description from item or terminal codeDesktop over commandTaskTitle',()=>{
