@@ -53,6 +53,36 @@
 .source-chat-tile-content:not([data-surface="code"]) .source-assistant-message .source-markdown { font-family: var(--font-serif); }
 /* Installed chat-header DQ/LQ: 48px row, title + adjacent caret, without Code origin/folder chips. */
 .source-chat-tile-content:not([data-surface="code"]) > .workspace-toolbar.st-toolbar { height: 48px; min-height: 48px; padding: 0; }
+.source-chat-tile-content:not([data-surface="code"])[data-home] > .workspace-toolbar.st-toolbar { height: 44px; min-height: 44px; padding: 0; }
 .st-toolbar:not([data-surface="code"]) .st-inner { padding-inline: 24px 12px; }
 .st-toolbar:not([data-surface="code"]) .st-title { font-size: 16px; font-weight: 500; }
+
+/* Incognito new page vertical centering: compensate for SourceIncognitoShell's 48px top bar so greeting sits at ~37.5% and composer at 50%. */
+.source-chat-tile-content[data-incognito-home] .surface-home-column {
+  padding-top: max(1.5rem, calc(var(--prerender-activation-viewport-height, 100vh) * 0.375 - var(--desktop-top-bar-row-height, 48px) - 12px)) !important;
+}
+
+/* Official Claude claude-web-live-20261215 index.html `_y2q07`: centered incognito landing note below composer (24px gap-6 + 16px = 40px). */
+.incognito-landing-note {
+  max-width: 576px;
+  margin: 16px auto 0;
+  padding-inline: 8px;
+  box-sizing: content-box;
+  color: var(--cds-text-secondary);
+  font-size: var(--cds-font-size-body-sm, 0.875rem);
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+.incognito-landing-note a {
+  color: var(--cds-text-accent);
+  text-decoration: underline color-mix(in srgb, currentColor var(--cds-link-line, 40%), transparent);
+  text-underline-offset: 3px;
+  margin: auto;
+  display: table;
+}
+.incognito-landing-note a:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: var(--cds-link-line-hover, auto);
+}
 

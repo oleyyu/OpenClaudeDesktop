@@ -5830,22 +5830,44 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
 
   // ------------------------------------------------------------ listing
 
+  const AGENT_SESSIONS_CACHE_MS = 10_000
+  let agentSessionsCache = null
+  let agentSessionsInFlight = null
+  function invalidateAgentSessionsCache() {
+    agentSessionsCache = null
+  }
+
   /** The agent's own sessions: ACP session/list when offered, else the adapter's reader. */
-  async function listAgentSessions() {
+  async function listAgentSessions({ fresh = false } = {}) {
     requireAgent()
-    if (adapter.listSessions) return adapter.listSessions(ctx)
-    return withUtility(async (host) => {
-      if (!host.can('list')) return []
-      const rows = []
-      let cursor
-      for (let page = 0; page < 20; page++) {
-        const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
-        for (const session of result?.sessions ?? []) rows.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
-        cursor = result?.nextCursor
-        if (!cursor) break
-      }
+    if (!fresh && agentSessionsCache && Date.now() - agentSessionsCache.at < AGENT_SESSIONS_CACHE_MS) {
+      return agentSessionsCache.rows
+    }
+    if (agentSessionsInFlight) return agentSessionsInFlight
+    const pending = (async () => {
+      const rows = adapter.listSessions
+        ? await adapter.listSessions(ctx)
+        : await withUtility(async (host) => {
+          if (!host.can('list')) return []
+          const listed = []
+          let cursor
+          for (let page = 0; page < 20; page++) {
+            const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
+            for (const session of result?.sessions ?? []) listed.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
+            cursor = result?.nextCursor
+            if (!cursor) break
+          }
+          return listed
+        })
+      if (!closed) agentSessionsCache = { at: Date.now(), rows }
       return rows
-    })
+    })()
+    agentSessionsInFlight = pending
+    try {
+      return await pending
+    } finally {
+      if (agentSessionsInFlight === pending) agentSessionsInFlight = null
+    }
   }
 
   function threadObject(id, { child = null, parent = null, includeTurns = false, backfill = true } = {}) {
@@ -6030,7 +6052,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // The agent's own sessions join the index (sessions started in its CLI show up too); external CLI sessions never have a parentThreadId.
     if (wantMain && !targetParentId) {
       try {
-        for (const session of await listAgentSessions()) {
+        for (const session of await listAgentSessions({ fresh: true })) {
           if (!session?.sessionId || store.has(session.sessionId) || workflowAgents.has(session.sessionId) || isEphemeralSession(session)) continue
           store.update(session.sessionId, { cwd: session.cwd ?? os.homedir(), createdAt: session.createdAt ?? session.updatedAt ?? Date.now(), updatedAt: session.updatedAt ?? Date.now(), agentTitle: session.title ?? null, preview: session.preview ?? null, source: 'agent' })
         }
@@ -7127,6 +7149,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       }
       case 'thread/start': {
         const thread = await createThread(params)
+        invalidateAgentSessionsCache()
         const response = sessionResponse(thread)
         notify('thread/started', { thread: response.thread })
         return response
@@ -7212,6 +7235,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const id = requireId(params.threadId)
         const name = typeof params.name === 'string' ? params.name.trim() : ''
         store.update(id, { name: name || null })
+        invalidateAgentSessionsCache()
         if (name && adapter?.renameSession) {
           const live = threads.get(id)
           if (adapter.sessionFeatures?.profileOffline) void profileOp(id, (extra) => adapter.renameSession(ctx, id, name, null, extra), 'rename')
@@ -7223,6 +7247,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'thread/archive': {
         const id = requireId(params.threadId)
         store.update(id, { archived: true, archiveChangedAt: Date.now() })
+        invalidateAgentSessionsCache()
         const live = threads.get(id)
         if (live && !live.running) { void evictThread(id, live).then(() => agentArchive(id, true)) }
         else void agentArchive(id, true)
@@ -7233,6 +7258,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         const id = requireId(params.threadId)
         if (!store.has(id) || store.get(id).deleted) throw threadNotFound(id)
         store.update(id, { archived: false, archiveChangedAt: Date.now() })
+        invalidateAgentSessionsCache()
         void agentArchive(id, false)
         notify('thread/unarchived', { threadId: id })
         return { thread: threadObject(id) }
@@ -7240,6 +7266,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'thread/delete': {
         const id = requireId(params.threadId)
         await discardThread(id)
+        invalidateAgentSessionsCache()
         notify('thread/deleted', { threadId: id })
         return {}
       }
@@ -8017,6 +8044,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   function shutdown() {
     if (shuttingDown) return shuttingDown
     closed = true
+    invalidateAgentSessionsCache()
+    agentSessionsInFlight = null
     quotaWatch.stop()
     const adapterStop = Promise.resolve().then(() => adapter?.shutdown?.(ctx))
     mcpLogins.clear()

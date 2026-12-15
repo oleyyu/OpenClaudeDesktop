@@ -3564,15 +3564,18 @@ app.whenReady().then(async () => {
         assertExpectedConnection();
         if (expectedOwner && expectedOwner !== client) throw new Error("The core connection changed. Try again.");
         const params = { ...(p.params || {}), ...(p.params?.codeDesktop ? { codeDesktop: { ...p.params.codeDesktop } } : {}) };
-        const { takeSurface } = await import('./surface-policy.mjs');
-        const requestedSurface = takeSurface(params);
-        const { applyProjectContext } = await import('./local-projects.mjs');
-        const requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
-        await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, requestedSurface, { dataDir: app.getPath('userData'), project: requestedProject }); // w13-chatfn-context
-        // w13-chatfn-history: an incognito chat (codeDesktop.incognito, read by the chat-context memory contributor above) is the app's own mark; the core never sees it.
-        const startIncognito = p.method === "thread/start" && (await import('./chat-incognito-model.mjs')).incognitoStart(params.codeDesktop, requestedSurface); if (params.codeDesktop && Object.hasOwn(params.codeDesktop, "incognito")) { delete params.codeDesktop.incognito; if (!Object.keys(params.codeDesktop).length) delete params.codeDesktop; }
-        const requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
-          getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
+        let requestedSurface = null, requestedProject = null, startIncognito = false, requestedEnvironment = null;
+        if (p.method !== "thread/read") {
+          const { takeSurface } = await import('./surface-policy.mjs');
+          requestedSurface = takeSurface(params);
+          const { applyProjectContext } = await import('./local-projects.mjs');
+          requestedProject = applyProjectContext(config, p.method, params, requestedSurface);
+          await (await import('./chat-context.mjs')).applyChatContext(config, p.method, params, requestedSurface, { dataDir: app.getPath('userData'), project: requestedProject }); // w13-chatfn-context
+          // w13-chatfn-history: an incognito chat (codeDesktop.incognito, read by the chat-context memory contributor above) is the app's own mark; the core never sees it.
+          startIncognito = p.method === "thread/start" && (await import('./chat-incognito-model.mjs')).incognitoStart(params.codeDesktop, requestedSurface); if (params.codeDesktop && Object.hasOwn(params.codeDesktop, "incognito")) { delete params.codeDesktop.incognito; if (!Object.keys(params.codeDesktop).length) delete params.codeDesktop; }
+          requestedEnvironment = await takeSavedEnvironment(params, { method: p.method, surface: requestedSurface,
+            getEnvironment: id => savedEnvironments.run({ op: 'get', id }), worktreeOrigins: config.worktreeOrigins });
+        }
         // The renderer's per-turn workflow facts (Mode, the "ultracode" keyword, ultracode mode) never reach a core:
         // taken here, used once the request is otherwise ready (workflow-tool-service.cjs turnStart).
         let workflowTurn = null;
@@ -3916,6 +3919,7 @@ app.whenReady().then(async () => {
         // never present it as a rejected send and invite a duplicate retry.
         try { confirmBtwTurn?.(result); } catch (error) { console.warn('Side session turn metadata:', error.message); }
         let configDirty = false;
+        let metadataChanged = false;
         if (p.method === "thread/start") {
           bindAgentTools(params, result.thread);
           if (requestedEnvironment) {
@@ -3941,20 +3945,31 @@ app.whenReady().then(async () => {
         }
         if (result.thread && (config.threadIds.includes(result.thread.id) || config.archivedThreadIds.includes(result.thread.id))) {
           const { turns, ...metadata } = result.thread;
+          const prevMeta = config.threadMetadata[result.thread.id];
+          const sameMeta = prevMeta && p.method === "thread/read" && !(turns?.length) && JSON.stringify(prevMeta) === JSON.stringify(metadata);
           config.threadMetadata[result.thread.id] = metadata;
           for (const turn of turns ?? []) for (const item of turn.items ?? []) artifactIndex.recordArtifactItem(config, result.thread.id, item, (turn.completedAt ?? metadata.updatedAt ?? Date.now() / 1000) * 1000);
           if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
           // A session started inside a prepared worktree remembers its creation base.
           const base = p.method === "thread/start" && typeof metadata.cwd === "string" ? config.worktreeBases[metadata.cwd] : undefined;
-          if (base && !config.sessionMetadata[result.thread.id]?.baseBranch)
+          if (base && !config.sessionMetadata[result.thread.id]?.baseBranch) {
             config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], baseBranch: base };
+            configDirty = true;
+          }
           // ...and the repository the worktree was cut from (getAll originCwd for the Recent folders list).
           const originCwd = p.method === "thread/start" && typeof metadata.cwd === "string" ? config.worktreeOrigins?.[metadata.cwd] : undefined;
-          if (typeof originCwd === "string" && originCwd && !config.sessionMetadata[result.thread.id]?.originCwd)
+          if (typeof originCwd === "string" && originCwd && !config.sessionMetadata[result.thread.id]?.originCwd) {
             config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], originCwd };
-          configDirty = true;
+            configDirty = true;
+          }
+          if (p.method === "thread/read") {
+            if (!sameMeta) metadataChanged = true;
+          } else {
+            configDirty = true;
+          }
         }
         if (configDirty) save();
+        else if (metadataChanged) scheduleSave();
         if (p.method === "thread/list" && Array.isArray(result?.data))
           for (const thread of result.data) if (typeof thread?.cwd === "string") observedThreadCwds.add(thread.cwd);
         if (p.method === "thread/name/set" && config.threadMetadata[params.threadId]) {
@@ -4895,6 +4910,34 @@ app.whenReady().then(async () => {
         // Read before Codex connects (official Ti/Kk local store + preferred name): the greeting never waits for the
         // catalog. W14-code R5DC-07: the Action Center is gone, so its remembered counts are no longer kept or returned.
         return { displayName: config.displayName || "" };
+      case "sidebar-bootstrap": {
+        // Instant pre-connect sidebar snapshot from preferences.json in memory so the left sidebar paints remembered
+        // sessions immediately instead of holding a skeleton while connect() spawns the core and fetches models.
+        let core = null;
+        try { core = activeCoreId(); } catch { core = process.env.CODE_DESKTOP_CORE || config?.core || null; }
+        return {
+          core,
+          extensionCores: extensionPacks.descriptors(),
+          coworkEnabled: COWORK_ENABLED,
+          config: {
+            cwd: config.cwd,
+            mode: config.mode,
+            displayName: config.displayName || "",
+            sidebarWidth: config.sidebarWidth,
+            sidebarCollapsed: config.sidebarCollapsed === true,
+            sidebarPreferences: config.sidebarPreferences || {},
+            sessionMetadata: config.sessionMetadata || {},
+            customGroups: config.customGroups || [],
+            sidebarSections: config.sidebarSections,
+            pinnedOrder: Array.isArray(config.pinnedOrder) ? config.pinnedOrder : [],
+            projectOrder: Array.isArray(config.projectOrder) ? config.projectOrder : [],
+            sidebarRevision: config.sidebarRevision || 0,
+            threadIds: config.threadIds || [],
+            archivedThreadIds: config.archivedThreadIds || [],
+            threadMetadata: config.threadMetadata || {},
+          },
+        };
+      }
       case "stats": {
         // The original stats object (readCodeStats). A failed read without a kept result is
         // an actual failure (official $O: query error without cached data → no card). The
@@ -6017,6 +6060,8 @@ app.whenReady().then(async () => {
   // the menu (CM) whenever ko() flips.
   watchOtherWindowFocus({ app, otherWindowFocused, rebuild: installAppMenu });
   desktopReady = true;
+  // Pre-start the core connection in parallel with renderer HTML/JS load so call("init") joins an already-booting core.
+  if (!quitting) void connect().catch(() => {});
   const [firstWindow, ...otherWindows] = windowRegistry.mainWindows();
   for (const window of otherWindows) loadMainWindow(window).catch(() => {});
   await loadMainWindow(firstWindow);

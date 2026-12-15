@@ -34,7 +34,8 @@ import React from 'react';
 // render: Button`, source-chat-composer.jsx), so this module renders $H's `Q.Popup` and its KH content.
 import { CdsBadge, CdsDropdown, CdsIcon, CdsSwitch, CdsTooltip } from './cds-core.mjs';
 import { useDirection } from './source-sidebar-resize-adapters.jsx';
-import { effortMenuMessages, modelSelector, modelSelectorMessages, modelSelectorPopupClass, modelSelectorSubmenuPopupClass, splitModelName } from './generated/chat-composer/model-selector.mjs';
+import { effortMenuMessages, modelSelector, modelSelectorMessages, modelSelectorPopupClass, modelSelectorSubmenuPopupClass } from './generated/chat-composer/model-selector.mjs';
+import { splitDisplayModelName } from './source-chat-composer.jsx';
 import { effortId, effortName, modelMenuSections, modelProviderGroups, pickableModels, providerMenuSections, providerModelName } from './model-menu-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
@@ -65,7 +66,7 @@ export function chatModelMenuGroups({ models = [], selected = null, defaultModel
 
 /** jH with mutedSuffix (AH): the name, its version tail (kH) in the muted class. */
 function RowName({ name }) {
-  const { base, tail } = splitModelName(name);
+  const { base, tail } = splitDisplayModelName(name);
   return tail ? <>{base}<span className={modelSelector.menu.mutedTailClass}>{` ${tail}`}</span></> : name;
 }
 

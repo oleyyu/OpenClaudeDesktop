@@ -12,6 +12,7 @@ import { Icon } from "./icons";
 import { ToolButton } from "./code-ui";
 // surfaces wave 2 (titlebar): Back / Forward, the pane toggles, the View options glyph and the pane icons are 4.16336.0 slices.
 import { SidebarHistoryNav, TitlebarPaneToggle, titlebarOverflowIcon } from "./titlebar-host.jsx";
+import { ChatIncognitoToggle } from "./chat-header-host.jsx";
 // R6: SourceCollapsedChrome's trigger is shared-21 gI, a CDS Tooltip around a CDS Button (main.jsx graph, not E41's).
 // 4.16336.0 host wiring (frame): Badge / Button / Icon / TextLink / Tooltip are the cds-core facade's (the Show-sidebar
 // Tooltip passes hoverable false itself, the 4.16336.0 default).
@@ -230,8 +231,10 @@ export function SourceTitlebar({
   onToggleActivity,
   // w13-close-main-jsx-tests (coworkui-panel-03): main.jsx binds c21f11e6d cN's ⇧⌘S for this side (shared-16 Oc `C = vc(kc)`).
   activityShortcut = false,
-  // w13-close-main-jsx-tests: shared-20 Iy's toggle while the Chat page or chat is incognito (main.jsx incognitoKey).
+  // w13-close-main-jsx-tests: shared-20 Iy's toggle while the Chat / Cowork page or session is incognito (main.jsx incognitoKey).
   onExitIncognito,
+  // Official Claude claude-web-live-20261215 shared-960 header.end / 19.9903.1 lvc: Ghost button on fresh Chat & Cowork pages.
+  onStartIncognito,
   collapsed,
   onExpand,
   // cc43287c9 Vh data-top-left: this header is the frame's top-left pane header (the primary session pane).
@@ -863,6 +866,7 @@ export function SourceTitlebar({
     {onExitIncognito && <ToolButton label={t("Exit incognito")} icon="X" className={titlebarControlClass(false, "group draggable-none")}
       tooltip={{content:t("Exit incognito"), shortcut:"cmd+shift+i", side:"left", hoverable:false, automatic:false, open:menuKind ? false : undefined}}
       onClick={onExitIncognito} />}
+    {!onExitIncognito && onStartIncognito && <ChatIncognitoToggle enabled={false} onToggle={onStartIncognito} tooltipSide="bottom" />}
     {/* 3.6556.2 cb63ed069 V: `t(c, { variant: "ghost", onClick: () => a(!0), className: "text-accent", children: "What’s
         new" m/7Y4kJLsg })` (c = the CDS Button), only while `justUpdated || modalOpen` (whats-new-model.mjs). */}
     {!session && section === "new" && showWhatsNew && (

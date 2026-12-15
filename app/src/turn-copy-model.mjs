@@ -18,7 +18,7 @@ export function turnCopyText(items) {
  * The anchor is the final non-user item, even if it renders no visible body.
  * Root can insert a sibling footer after that item without changing item keys.
  */
-export function buildTurnCopyFooters(items, { activeTurnId, streamingTurnIds = [], isResponding = false } = {}) {
+export function buildTurnCopyFooters(items, { activeTurnId, activeTurnIds = null, streamingTurnIds = [], isResponding = false } = {}) {
   const groups = new Map();
   let latestTurnId = null;
   for (const item of items) {
@@ -38,13 +38,14 @@ export function buildTurnCopyFooters(items, { activeTurnId, streamingTurnIds = [
   // loading/render flag must not expose a known live turn. Callers pass null
   // after the actual turn/completed event (including failure/interruption).
   const activeKnown = typeof activeTurnId === "string" && activeTurnId.length > 0;
+  const activeSet = activeTurnIds ? new Set([...activeTurnIds].filter(id => typeof id === "string" && id.length > 0)) : null;
   // Main supplies real turn identities from item phases only while an active
   // state has not yet been observed. This covers a text/tool event arriving
   // before turn/started or resume without hiding an unrelated finished tail.
   const streaming = new Set([...streamingTurnIds].filter(id => typeof id === "string" && id.length > 0));
   return [...groups.values()].flatMap(group => {
-    const live = (activeKnown && group.turnId === activeTurnId) || streaming.has(group.turnId)
-      || (!activeKnown && !streaming.size && isResponding && group.turnId === latestTurnId);
+    const live = (activeKnown && group.turnId === activeTurnId) || (activeSet?.has(group.turnId) ?? false) || streaming.has(group.turnId)
+      || (!activeKnown && !(activeSet?.size) && !streaming.size && isResponding && group.turnId === latestTurnId);
     // 0.2.72: suppress empty action rows for whitespace-only assistant items
     // per the user's request; actual copy payload and separators stay intact.
     const hasText = group.items.some(item => item.type === "agentMessage" &&

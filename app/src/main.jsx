@@ -25,13 +25,14 @@ import { LANDING_SCROLL_CLASS, useLandingOverflow } from './landing-overflow.mjs
 import { SourceChatGreeting, SourceNewPageFrame, SourceNewPageCardSlot, NEW_PAGE_SCROLL_COLUMN } from './source-chat-home.jsx';
 import { SourceChatMessageActions, SourceChatDisclaimer, useChatFeedback, useChatBranches, withChatBranchMetadata, turnAttachments } from './source-chat-message-actions.jsx'; // w13-chatui-message-actions, w13-chatfn-branches, w13-close-chat-messages
 import { chatMessageRows } from './source-chat-message-row.jsx'; // chat-conversation r1-01
-import { incognitoLeft, isIncognitoSession, withIncognito } from './chat-incognito-model.mjs'; // w13-chatfn-history
+import { incognitoLeft, isIncognitoSession, isIncognitoSurface, withIncognito } from './chat-incognito-model.mjs'; // w13-chatfn-history
 import { retryPrompt } from './chat-feedback-model.mjs'; // w13-chatui-message-actions
 import { SourceCoworkHome } from './source-cowork-home.jsx';
 import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';
 // R4f-proposal P5: the transcript's inline proposal group card (2.42304.0 c96d752d0 R$ / z$ → B$, presets-on branch, D10).
 import { useProposalCards, proposalCardsActive, withoutProposalCardTools, ProposalTurnCard, ProposalFeedEnd, ProposalTranscriptScope } from "./source-proposal-host.jsx";
 import { SourceCodeQuietGreeting, SourceCodeQuietRows, SourceCodeStart } from "./source-code-start.jsx";
+import { startQuietSendAnimation } from "./quiet-send-animation.mjs";
 import { startSessions } from "./code-start-host-model.mjs";
 import { SourceTaskBacklog } from "./source-task-backlog.jsx";
 import { insertTakenPrompt } from "./task-backlog-model.mjs";
@@ -54,7 +55,7 @@ import {mergeWorkflow} from "./workflow-progress-model.mjs";
 import {parseWorkflowLaunch} from "./workflow-launch-model.mjs";
 import {isModelWorkflow,modelWorkflowRuns,withModelWorkflowRows,workflowTask,workflowKey} from "./model-workflow-model.mjs";
 import {SourceBackgroundTasks,taskRowsStore,dismissedTasksStore} from "./source-background-tasks.jsx";
-import {backgroundTasks,createBackgroundTerminalsSync,restorableRunningTaskIds,settledStoppingTaskIds} from "./background-tasks-model.mjs";
+import {backgroundTasks,createBackgroundTerminalsSync,effectiveActiveTurnId,hasRunningBackgroundWork,pendingBackgroundTurnIds,restorableRunningTaskIds,settledStoppingTaskIds} from "./background-tasks-model.mjs";
 const backgroundTerminalsSync = createBackgroundTerminalsSync((() => { try { return globalThis.localStorage; } catch { return null; } })());
 import { SourceTasksPane } from "./source-agent.jsx";
 import { SourceRunsPane } from "./source-runs-pane.jsx";
@@ -371,7 +372,7 @@ import { readFizzyLakeParts } from "./cds-core.mjs";
 import { useCdsDensity } from "./cds-core.mjs";
 // SB-0 / H11 (round4 wave8b sidebar): the official frame store shared-92 Y (qg), held by cds-core; main.jsx drives its actions.
 import { store_shared92_Y as officialFrameStore } from "./cds-core.mjs";
-import { SourceIncognitoShell, frameShellMounted } from "./source-incognito-shell.jsx"; // w13-close-chat-surface (E77)
+import { SourceIncognitoLandingNotice, SourceIncognitoShell, frameShellMounted } from "./source-incognito-shell.jsx"; // w13-close-chat-surface (E77)
 import { CdsDropdown, CdsIcon } from "./cds-core.mjs"; // w12c-wiring: the account menu's Learn more links (cd75f6c8c X); host-wiring root: 4.16336.0 shared-frame Bs (export lf)
 import { CdsLocaleContext } from "./generated/view-tabs/index.js"; // w11-sweep-rest: the root CDS locale (below)
 // R4i-graph GR2 (Y1-R3-graph-1): the app root's CDS labels (shared-23 UG passes CdsRoot `labels: Ev()`); see cds-labels.mjs.
@@ -682,6 +683,8 @@ function App({ side = 0, initialSession = null }) {
     // placeholder and the remembered shape follow the session query, not boot).
     [sessionsLoaded, setSessionsLoaded] = useState(false),
     sessionsLoadedRef = useRef(false),
+    sessionsOptimisticRef = useRef(false),
+    initInFlightRef = useRef(false),
     // Session ids whose thread/unarchive is in flight (ce4f4374c Ae isUnarchiving → "Unarchiving…").
     [unarchiving, setUnarchiving] = useState(() => new Set()),
     // The core whose sessions the list holds (coreEngine of the boot loadSessions read): a reconnect onto another core reloads it.
@@ -1738,6 +1741,21 @@ function App({ side = 0, initialSession = null }) {
     if (chapterSession.userChapters.some((chapter) => chapter.afterId === anchorId)) chapterStore().unpinAt(current, anchorId);
     else chapterStore().addUserChapter(current, anchorId, seedChapterTitle(seed));
   };
+  const workflows=useMemo(()=>workflowRuns.filter(run=>run.threadId===current),[workflowRuns,current]);
+  const tasks=useMemo(()=>[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)],[state,current,boot?.connected,workflows,items]);
+  const runningTaskCount=useMemo(()=>tasks.filter(task=>task.status==='running').length,[tasks]);
+  const backgroundWorkRunning=useMemo(()=>hasRunningBackgroundWork(tasks),[tasks]);
+  const effectiveRunning=running||backgroundWorkRunning;
+  const ownItems = useMemo(() => (items.some((item) => isImportedTurn(item.turnId)) ? items.filter((item) => !isImportedTurn(item.turnId)) : items), [items]);
+  const pendingTurnIdsRef = useRef(new Set());
+  const pendingTurnIds = useMemo(() => {
+    const next = pendingBackgroundTurnIds(ownItems, tasks, { activeTurnId: state.active[current] ?? null });
+    const prev = pendingTurnIdsRef.current;
+    if (prev.size === next.size && [...next].every((id) => prev.has(id))) return prev;
+    pendingTurnIdsRef.current = next;
+    return next;
+  }, [ownItems, tasks, current, state.active]);
+  const activeTurnForUi = useMemo(() => effectiveActiveTurnId(ownItems, tasks, state.active[current] ?? null), [ownItems, tasks, current, state.active]);
   // R4f-proposal P5 (c96d752d0 _K / JGe): while the inline proposal card is drawn, the spawn_task calls it shows leave
   // the rows before grouping; footers and rows read the same list (source-proposal-host.jsx).
   const proposalGate = proposalCardsActive(mode, current);
@@ -1750,9 +1768,9 @@ function App({ side = 0, initialSession = null }) {
       .map(item => item.turnId).filter(Boolean);
     if (operation?.operation === "review" && operationPending(operation) && operation.turnId) streamingTurnIds.push(operation.turnId);
     return new Map(buildTurnCopyFooters(proposalItems, {
-      activeTurnId: state.active[current], isResponding: running, streamingTurnIds,
+      activeTurnId: activeTurnForUi, activeTurnIds: pendingTurnIds.size ? pendingTurnIds : null, isResponding: effectiveRunning, streamingTurnIds,
     }).map(footer => [footer.anchorItemId, footer]));
-  }, [items, proposalItems, current, running, state.active, state.itemPhases, operation]);
+  }, [items, proposalItems, current, effectiveRunning, activeTurnForUi, pendingTurnIds, state.active, state.itemPhases, operation]);
   // Good / Bad response on replies (capabilities.messageFeedback: the DeepSeek bridge's dsh-message-feedback): this
   // session's ratings by agentMessage item id, read when the session opens.
   const [messageRatings, setMessageRatings] = useState({});
@@ -1802,7 +1820,6 @@ function App({ side = 0, initialSession = null }) {
   const misalignedTurn = current ? misalignmentStop(items, state.turnErrors?.[current], { activeTurnId: state.active[current] }) : null;
   // Per-turn edits card (turn-edits-model.mjs, Vpe): what each finished turn changed; Undo on the latest turn only.
   // An imported conversation's display prefix (import-history-display.mjs, `imported-` turns) is no turn of this session.
-  const ownItems = useMemo(() => (items.some((item) => isImportedTurn(item.turnId)) ? items.filter((item) => !isImportedTurn(item.turnId)) : items), [items]);
   // Stabilize completed fileChange references so streaming text/reasoning/command deltas never re-run turnEdits or fileChangesDiff.
   const completedOwnFileChangesRef = useRef([]);
   const completedOwnFileChanges = useMemo(() => {
@@ -1812,7 +1829,7 @@ function App({ side = 0, initialSession = null }) {
     completedOwnFileChangesRef.current = next;
     return next;
   }, [ownItems]);
-  const editsByTurn = useMemo(() => turnEdits(completedOwnFileChanges, { activeTurnId: state.active[current] }), [completedOwnFileChanges, current, state.active]);
+  const editsByTurn = useMemo(() => turnEdits(completedOwnFileChanges, { activeTurnId: activeTurnForUi, activeTurnIds: pendingTurnIds.size ? pendingTurnIds : null }), [completedOwnFileChanges, activeTurnForUi, pendingTurnIds]);
   // The Changes pane outside a git repo: the core's turn diff when it sends one, else the session's own fileChange
   // edits (DeepSeek and the bridges send no turn/diff/updated), so View changes is never a dead button.
   const editsNeeded = !gitStatus?.isRepo && !(current && state.diffs[current]);
@@ -1958,19 +1975,18 @@ function App({ side = 0, initialSession = null }) {
   };
   const [taskFocus,setTaskFocus]=useState(null);
   const [workflowLoadedSession,setWorkflowLoadedSession]=useState(null);
-  const workflows=useMemo(()=>workflowRuns.filter(run=>run.threadId===current),[workflowRuns,current]);
-  const tasks=useMemo(()=>[...backgroundTasks(state,current,{connected:!!boot?.connected}),...[...workflows,...modelWorkflowRuns(items,current,{connected:!!boot?.connected})].map(workflowTask)],[state,current,boot?.connected,workflows,items]);
-  const runningTaskCount=useMemo(()=>tasks.filter(task=>task.status==='running').length,[tasks]);
+  const refreshBackgroundRef=useRef(null);
   useEffect(()=>{if(!current){setWorkflowLoadedSession(null);return;}let alive=true;call('workflow-list',{threadId:current}).then(rows=>{if(alive){setWorkflowRuns(old=>rows.reduce(mergeWorkflow,old));setWorkflowLoadedSession(current);}}).catch(e=>{if(alive){setError(e.message);setWorkflowLoadedSession(current);}});return()=>{alive=false;};},[current]);
   const openWorkflow=id=>{changeTileView({taskViews:[]});setTaskFocus('workflow:'+id);openPaneTile('tasks');};
-  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current))return;let live=true,timer,inFlight=false;const id=current,connectionId=state.approvalConnectionId;
+  useEffect(()=>{if(!current||!boot?.connected||session?.archived||session?.otherEngine||foreignCoreOf(session,sessionsCoreRef.current)){refreshBackgroundRef.current=null;return;}let live=true,timer,inFlight=false,recheck=false;const id=current,connectionId=state.approvalConnectionId;
     const shared=backgroundTerminalsSync.read(connectionId,id);
     if(shared)dispatch({type:'backgroundSync',id,connectionId,knownTerminals:shared});
     const offSync=backgroundTerminalsSync.subscribe(data=>{if(live&&data?.connectionId===connectionId&&data.sessions?.[id])dispatch({type:'backgroundSync',id,connectionId,knownTerminals:data.sessions[id]});});
-    const poll=async()=>{if(!live||inFlight)return;inFlight=true;clearTimeout(timer);const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{inFlight=false;if(live){const delay=typeof document!=='undefined'&&document.visibilityState==='hidden'?6000:2000;timer=setTimeout(poll,delay);}}};
+    const poll=async()=>{if(!live)return;if(inFlight){recheck=true;return;}inFlight=true;recheck=false;clearTimeout(timer);const requestId=Symbol('background-read');dispatch({type:'backgroundReadStarted',id,connectionId,requestId});try{const snapshot=await call('background-read',{threadId:id});if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot});}catch(e){if(live)dispatch({type:'backgroundSnapshot',id,connectionId,requestId,snapshot:{errors:[e.message],terminalsError:e.message,terminals:[]}});}finally{inFlight=false;if(live){if(recheck){recheck=false;void poll();}else{const delay=typeof document!=='undefined'&&document.visibilityState==='hidden'?6000:2000;timer=setTimeout(poll,delay);}}}};
+    refreshBackgroundRef.current=()=>{if(live){clearTimeout(timer);void poll();}};
     const onVisibility=()=>{if(live&&!inFlight&&typeof document!=='undefined'&&document.visibilityState==='visible'){clearTimeout(timer);void poll();}};
     document.addEventListener?.('visibilitychange',onVisibility);
-    void poll();return()=>{live=false;clearTimeout(timer);document.removeEventListener?.('visibilitychange',onVisibility);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
+    void poll();return()=>{live=false;refreshBackgroundRef.current=null;clearTimeout(timer);document.removeEventListener?.('visibilitychange',onVisibility);offSync();dispatch({type:'backgroundStale',id});};},[current,boot?.connected,state.approvalConnectionId,session?.archived,session?.otherEngine,session?.foreignCore]);
   useEffect(()=>{const bg=current?state.background?.[current]:null;if(bg?.connectionId&&bg.connectionId===state.approvalConnectionId&&bg.knownTerminals&&bg.fresh!==false){const liveIds=new Set((bg.terminals||[]).map(t=>t?.itemId).filter(Boolean));backgroundTerminalsSync.write(bg.connectionId,current,bg.knownTerminals,{liveIds});}},[current,state.approvalConnectionId,state.background?.[current]?.knownTerminals,state.background?.[current]?.terminals,state.background?.[current]?.fresh]);
   const openBackgroundTask=itemId=>{changeTileView({taskViews:[]});setTaskFocus('bash:'+itemId);openPaneTile('tasks');};
   // A task-event row (source-task-event.jsx, L2): the Background tasks pane, on the run its <task-id> names when listed.
@@ -3493,6 +3509,7 @@ function App({ side = 0, initialSession = null }) {
     }
   }
   async function init() {
+    initInFlightRef.current = true;
     setLoading(true);
     try {
       const b = await call("init");
@@ -3557,16 +3574,35 @@ function App({ side = 0, initialSession = null }) {
         dispatch({ event: { ...b.approvalSnapshot, kind: "approval-snapshot" } });
       for (const notice of Array.isArray(b.connectionNotices) ? b.connectionNotices : []) dispatch({ event: notice });
       for (const operation of b.sessionOperations || []) dispatch({event:{...operation, kind:'session-operation', connectionId:b.approvalSnapshot?.connectionId, connectionEpoch:b.approvalSnapshot?.connectionEpoch}});
-      // The window layout waits for a session listing: on a cold start the connection event's second init lists the
-      // sessions too and supersedes this listing (loadSessions answers null), so whichever listing lands restores it.
+      // The window layout waits for a session listing: on a cold start, paint optimistically from remembered
+      // threadMetadata (0ms) so the sidebar never blocks behind N × thread/read RPCs, then refresh in the background.
       if (side === 0 && b.connected) pendingWindowLayout.current = b.windowLayout ?? null;
-      const listed = b.connected ? await loadSessions(b, { restoreLayout: false }) : null;
+      let listed = null;
+      if (b.connected) {
+        const own = b.config.threadIds || [];
+        const threadMeta = b.config.threadMetadata || {};
+        const engine = coreEngine(b.core);
+        const ownForEngine = own.filter((id) => {
+          const owner = sessionEngine(threadMeta[id]);
+          return owner === null || owner === engine;
+        });
+        const canOptimisticInit = ownForEngine.length > 0 && ownForEngine.some((id) => Boolean(threadMeta[id]));
+        if (canOptimisticInit) {
+          listed = applyOptimisticSessions(b);
+          const layoutTarget = b.windowLayout?.current;
+          const layoutReady = !layoutTarget || sessionsRef.current.some((thread) => thread.id === layoutTarget && !foreignCoreOf(thread, sessionsCoreRef.current));
+          if (side === 0 && layoutReady) restorePendingWindowLayout();
+          void loadSessions(b, { restoreLayout: !layoutReady }).catch(() => {});
+        } else {
+          listed = await loadSessions(b, { restoreLayout: false });
+        }
+      }
       // The context usage main kept for threads still attached across a window reload (no core replays it then).
       if (b.connected && b.threadUsage && typeof b.threadUsage === "object") dispatch({ type: "usage-restore", usage: b.threadUsage });
       // Split view / windows: the secondary side opens the session it was split with; the primary side restores this
       // window's layout (a relaunch, or the session a new window was opened for: main.cjs windowLayout).
       if (side > 0 && initialSession && b.connected) navigate(initialSession);
-      if (side === 0 && b.connected && listed) restorePendingWindowLayout();
+      if (side === 0 && b.connected && listed && pendingWindowLayout.current !== undefined) restorePendingWindowLayout();
       // A foreign session clicked before the core switch reloaded this window (openForeignSession) opens now.
       if (side === 0 && b.connected) { const pending = takePendingForeignOpen(globalThis.sessionStorage, coreEngine(b.core)); if (pending) (navigateRef.current ?? navigate)(pending.id); }
       // A move to another core that a core switch reloaded this window in the middle of (driveCoreMove) carries on.
@@ -3574,6 +3610,7 @@ function App({ side = 0, initialSession = null }) {
     } catch (e) {
       setError(e.message);
     } finally {
+      initInFlightRef.current = false;
       setLoading(false);
       setInitSettled(true);
     }
@@ -3585,14 +3622,15 @@ function App({ side = 0, initialSession = null }) {
     setToolsCatalog(null);
     setPlanLimits(null);
   }
-  function applyPartitionedSessions(b, { active, archived, otherEngine, missing, missingIds, foreign = [] }) {
+  function applyPartitionedSessions(b, { active, archived, otherEngine, missing, missingIds, foreign = [] }, { optimistic = false } = {}) {
     const own = b.config.threadIds || [], archivedIds = b.config.archivedThreadIds || [];
     const listedActive = [...active, ...foreign.filter((row) => !row.archived)].sort((a, c) => (c.updatedAt ?? 0) - (a.updatedAt ?? 0));
     setSessions([...listedActive, ...archived, ...foreign.filter((row) => row.archived)]);
-    setHiddenSessions({ otherEngine, missing, missingIds });
+    setHiddenSessions(optimistic ? { otherEngine, missing: 0, missingIds: [] } : { otherEngine, missing, missingIds });
     sessionsCoreRef.current = coreEngine(b.core);
-    // Tile layouts of hidden sessions are kept for when their core is back.
-    tileStore.prune([HOME_TILE_KEY, ...own, ...archivedIds, ...cloudSessionsRef.current.map((entry) => `cloud:${entry.id}`)]);
+    // Tile layouts of hidden sessions are kept for when their core is back; wait for an authoritative listing before pruning.
+    if (!optimistic) tileStore.prune([HOME_TILE_KEY, ...own, ...archivedIds, ...cloudSessionsRef.current.map((entry) => `cloud:${entry.id}`)]);
+    sessionsOptimisticRef.current = optimistic;
     sessionsLoadedRef.current = true;
     setSessionsLoaded(true);
     return { active, archived };
@@ -3604,7 +3642,7 @@ function App({ side = 0, initialSession = null }) {
       ids: own, metadata: b.config.threadMetadata || {}, archivedIds, engine: coreEngine(b.core),
       previousRows: sessionsRef.current, foreign: true, surfaceOf: (id) => sessionSurface(id, sessionMeta),
     });
-    return applyPartitionedSessions(b, partitioned);
+    return applyPartitionedSessions(b, partitioned, { optimistic: true });
   }
   // Session list (thread/read per owned id + archived metadata). Marks the list
   // loaded so the home leaves its remembered-shape placeholder. Sessions of
@@ -3770,6 +3808,8 @@ function App({ side = 0, initialSession = null }) {
           const reconnectTarget = currentRef.current;
           if (currentRef.current) loadQueue(currentRef.current);
           if (manualReconnectRef.current && e.switched) return;
+          // Cold start: initial init() is awaiting this exact connect() and will apply boot + loadSessions itself.
+          if (initInFlightRef.current && !bootRef.current) return;
           call("init").then((fresh) => {
             if (rSeq !== reconnectSeq.current || latestState.current.connected === false) return;
             if (!fresh?.connected) return;
@@ -3802,7 +3842,8 @@ function App({ side = 0, initialSession = null }) {
           ? rows.map((row) => row.id === e.params.threadId ? { ...row, status: e.params.status } : row)
           : rows);
       if ((e.method === "thread/started" || e.method === "codeDesktop/thread/updated") && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
-      if (e.method === "turn/completed") { if (typeof e.params?.threadId === "string") startingSessionsRef.current.delete(e.params.threadId); refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); } }
+      if (e.method === "turn/completed") { if (typeof e.params?.threadId === "string") startingSessionsRef.current.delete(e.params.threadId); refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); refreshBackgroundRef.current?.(); } }
+      if (e.method === "item/completed" && e.params?.threadId === currentRef.current && e.params?.item?.type === "commandExecution" && e.params?.item?.processId && e.params?.item?.exitCode == null) refreshBackgroundRef.current?.();
       // Steers the model never took: an interrupted turn discards them on the server, so they come back to the
       // composer (Codex input_restore.rs); after a normal end they are dropped once the transcript is reloaded.
       if (e.method === "turn/completed" && pendingSteersRef.current[e.params?.threadId]?.length) {
@@ -3877,6 +3918,44 @@ function App({ side = 0, initialSession = null }) {
     loadStats();
     call("home-shape").then((shape) => {
       setDisplayName((value) => value || shape?.displayName || "");
+    }).catch(() => {});
+    if (side === 0 && !NO_SIDEBAR) call("sidebar-bootstrap").then((snap) => {
+      if (!snap?.config || bootRef.current || sessionsLoadedRef.current) return;
+      registerCores(snap.extensionCores);
+      setSidebarPreferences(snap.config.sidebarPreferences || {});
+      setSessionMetadata(snap.config.sessionMetadata || {});
+      setCustomGroups(snap.config.customGroups || []);
+      setSidebarSections(sidebarSectionsFor(snap.config));
+      setPinnedOrder(Array.isArray(snap.config.pinnedOrder) ? snap.config.pinnedOrder : []);
+      setProjectOrder(Array.isArray(snap.config.projectOrder) ? snap.config.projectOrder : []);
+      sidebarRevision.current = snap.config.sidebarRevision || 0;
+      setSidebarWidth(storedSidebarWidth(snap.config.sidebarWidth));
+      collapsedRef.current = snap.config.sidebarCollapsed === true;
+      setCollapsed(collapsedRef.current);
+      if (snap.config.displayName) setDisplayName((value) => value || snap.config.displayName);
+      if (!currentRef.current) {
+        const nextMode = NO_SIDEBAR ? 'code' : validSurface(snap.config.mode) ? resolveSurface(snap.config.mode, { coworkEnabled: snap.coworkEnabled === true }) : 'code';
+        if (nextMode !== modeRef.current) switchComposerDraft(null, null, modeRef.current, nextMode);
+        setMode(nextMode);
+        if (snap.config.cwd) {
+          surfaceFolders.current.code = snap.config.cwd;
+          if (nextMode === 'code') setCwd((value) => value || snap.config.cwd);
+        }
+      }
+      const bootLike = { config: snap.config, core: snap.core ? { engine: snap.core } : undefined };
+      const engine = coreEngine(bootLike.core);
+      const partitioned = partitionSessionsOptimistic({
+        ids: snap.config.threadIds || [],
+        metadata: snap.config.threadMetadata || {},
+        archivedIds: snap.config.archivedThreadIds || [],
+        engine,
+        previousRows: sessionsRef.current,
+        foreign: true,
+        surfaceOf: (id) => sessionSurface(id, snap.config.sessionMetadata || {}),
+      });
+      if (partitioned.active.length > 0 || partitioned.archived.length > 0 || (partitioned.foreign?.length ?? 0) > 0) {
+        applyPartitionedSessions(bootLike, partitioned, { optimistic: true });
+      }
     }).catch(() => {});
     return () => {
       window.removeEventListener?.("focus", flushBatcherOnFocus);
@@ -4266,7 +4345,7 @@ function App({ side = 0, initialSession = null }) {
         }
         return;
       }
-      if (command === "model" && mode === "chat") return; // w13-chatfn-history: ⇧⌘I is the incognito chat shortcut in Chat (shared-1 / shared-21 oO)
+      if (command === "model" && isIncognitoSurface(mode)) return; // w13-chatfn-history: ⇧⌘I is the incognito shortcut in Chat & Cowork (shared-1 / shared-21 oO)
       if (command === "fast") {
         // ca80fca8d B$ (:29068-29075): honored whenever the model menu's own Fast control is (s && !a), a running
         // turn included: the speed is saved at once and the next turn goes out with it, like Mode and Model.
@@ -5416,11 +5495,14 @@ function App({ side = 0, initialSession = null }) {
         else setError(t("Sign in with a personal Google account (AI Pro / Ultra) to run Antigravity Remote Agents."));
         return;
       }
+      const quietSendAnim = priority === "stay" ? null : startQuietSendAnimation(window, { scope: scope() });
       const started = await startAntigravityCloudSession({ prompt: promptText, stay: priority === "stay" });
       if (started) {
         setDraft("");
         setAttachments([]);
         setMentions([]);
+      } else {
+        quietSendAnim?.cancel();
       }
       return;
     }
@@ -5525,6 +5607,7 @@ function App({ side = 0, initialSession = null }) {
     // A thread this send created whose first turn never started (turn/start refused: an image the core can't read,
     // an oversized attachment, a disconnect) is discarded instead of left as an empty sidebar row.
     let createdHere = false, turnStarted = false, historyPushed = false;
+    let quietSendAnim = null;
     const restoreStay = () => {
       if (beside) return;
       const live = liveComposer.current;
@@ -5603,6 +5686,9 @@ function App({ side = 0, initialSession = null }) {
         setWorkspaceInfo((info) => (info && info.branch === checkout ? { ...info, checkedOut: checkout } : info));
       }
       if (!id) {
+        if (!stay && !beside && !demonstration && !resend && mode === "code" && section === "new") {
+          quietSendAnim = startQuietSendAnimation(window, { scope: scope() });
+        }
         const permParams = threadPermissionParams({permission: effectivePermission, mode, ...permissionHints()});
         const startParams = {
           cwd: turnCwd,
@@ -5617,7 +5703,10 @@ function App({ side = 0, initialSession = null }) {
         };
         // The draft's turned-off tools (Add › Tools); main saves them as the new session's.
         if (toolSelection) startParams.codeDesktop = { ...startParams.codeDesktop, tools: sessionTools };
-        const r = await rpc("thread/start", withAgentChoice(startParams, ""));
+        const [r] = await Promise.all([
+          rpc("thread/start", withAgentChoice(startParams, "")),
+          quietSendAnim?.phase1Ready,
+        ]);
         id = r.thread.id;
         createdHere = true;
         startingSessionsRef.current.add(id);
@@ -5680,6 +5769,9 @@ function App({ side = 0, initialSession = null }) {
           // R2-composer cc43287c9 :47145: the session this window just created opens with scheduleFocus({yieldsToUser})
           // and ignoreStrayEnter(): for 500ms an Enter (a repeat of the one that sent) is not taken as the next send.
           createdSessionFocus({ composer: () => textarea.current, stillCurrent: () => currentRef.current === id });
+        } else {
+          quietSendAnim?.cancel();
+          quietSendAnim = null;
         }
         resumed.current.add(id);
         // A core that names its sessions (generatesTitles) keeps its own title; the first message stays the local name meanwhile.
@@ -5707,6 +5799,8 @@ function App({ side = 0, initialSession = null }) {
         if (!beside) forgetDraft(browserStorage(), homeDraftKey, { text });
       } else if (!resend && !demonstration) clearComposerDraft(sendSequence, text, entries, origin, id);
     } catch (e) {
+      quietSendAnim?.cancel();
+      quietSendAnim = null;
       // w11-submit-queue-wiring (cc43287c9 :49054 `(!Ot||kt)&&M()&&u.current?.dropQueuedSubmit()`, :56265 for a start): a
       // failed send drops what was held behind it; that draft stays unsent.
       dropHeldSubmit({ heldStart, bumpHeldStart });
@@ -7881,7 +7975,7 @@ function App({ side = 0, initialSession = null }) {
       // On a core switch, re-partition the sidebar synchronously from threadMetadata (0ms) so the clicked session opens
       // immediately without head-of-line blocking behind N × thread/read calls, then refresh in the background.
       let listed = null;
-      if (b.connected && (!sessionsLoadedRef.current || coreChanged)) {
+      if (b.connected && (!sessionsLoadedRef.current || sessionsOptimisticRef.current || coreChanged)) {
         if (coreChanged || switchCtx?.switching) {
           listed = applyOptimisticSessions(b);
           if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current);
@@ -7984,8 +8078,29 @@ function App({ side = 0, initialSession = null }) {
   // Each core's catalog as it last reported it: a move to a core that is not running offers its models from it
   // (OpenCode: Continue in › OpenCode › provider › model).
   useEffect(() => { if (boot?.connected && models.length) rememberCoreCatalog(globalThis.localStorage, coreEngine(boot.core), models); }, [boot?.connected, boot?.core, models]);
-  const navLocalSessions = useMemo(() => codeSessions.map((session) => officialLocalSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false }))),
-    [codeSessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected]);
+  const backgroundWorkIdsKey = useMemo(() => {
+    if (boot?.connected === false || state.connected === false) return "";
+    const ids = new Set();
+    if (current && backgroundWorkRunning) ids.add(current);
+    for (const run of workflowRuns) if (run?.threadId && run.status === "running") ids.add(run.threadId);
+    for (const [sid, bg] of Object.entries(state.background || {})) {
+      if (sid === current || bg?.connectionId !== state.approvalConnectionId || !Array.isArray(bg.terminals) || !bg.terminals.length) continue;
+      if (bg.terminals.some((t) => !["monitor", "monitor_mcp", "monitor_ws"].includes(t?.codeDesktop?.kind))) ids.add(sid);
+    }
+    for (const [sid, children] of Object.entries(state.childThreads || {})) {
+      if (!Array.isArray(children) || !children.length || ids.has(sid)) continue;
+      for (const cid of children) {
+        if (state.threads?.[cid]?.source?.subAgent?.thread_spawn && (state.active?.[cid] || state.agentLifecycle?.[cid]?.status === "running")) {
+          ids.add(sid);
+          break;
+        }
+      }
+    }
+    return [...ids].sort().join("\0");
+  }, [boot?.connected, state.connected, current, backgroundWorkRunning, workflowRuns, state.background, state.approvalConnectionId, state.childThreads, state.threads, state.active, state.agentLifecycle]);
+  const backgroundWorkIds = useMemo(() => new Set(backgroundWorkIdsKey ? backgroundWorkIdsKey.split("\0") : []), [backgroundWorkIdsKey]);
+  const navLocalSessions = useMemo(() => codeSessions.map((session) => officialLocalSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false, hasBackgroundWork: backgroundWorkIds.has(session.id) }))),
+    [codeSessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected, backgroundWorkIds]);
   const cloudNavRecords = useMemo(() => {
     if (!antigravityCloudEnabled || !cloudSessions.length) return [];
     return cloudSessions.map((cs) => {
@@ -8012,8 +8127,8 @@ function App({ side = 0, initialSession = null }) {
     });
   }, [antigravityCloudEnabled, cloudSessions, cloudSnapshots, cloudTitles]);
   // U-03: the Chat and Cowork sessions for the nav's LocalAgentModeSessions bridge (the merged rail's "Chats and tasks").
-  const navAgentSessions = useMemo(() => surfaceSessions(sessions, "cowork", sessionMetadata).map((session) => officialAgentSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false }))),
-    [sessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected]);
+  const navAgentSessions = useMemo(() => surfaceSessions(sessions, "cowork", sessionMetadata).map((session) => officialAgentSession(session, sessionMetadata[session.id], officialSessionLive(session, { active: state.active, threadStatus: state.threadStatus, approvals: state.approvals, threadParents: state.threadParents }, { connected: boot?.connected !== false, hasBackgroundWork: backgroundWorkIds.has(session.id) }))),
+    [sessions, sessionMetadata, state.active, state.threadStatus, state.approvals, state.threadParents, boot?.connected, backgroundWorkIds]);
   // The sidebar's list keeps its identity across renders: a fresh filter per render re-ran the sidebar's [sessionById]
   // effects on every keystroke, and their queued updates chained into React #185 under fast typing.
   const sidebarSessions = useMemo(() => {
@@ -9539,21 +9654,21 @@ function App({ side = 0, initialSession = null }) {
   // or leaving it, disarms it. The chat sent from it starts with codeDesktop.incognito, and once the window leaves that
   // chat it is deleted (a running one when its turn ends; main sweeps what a quit left, chat-history.mjs).
   const [incognitoArm, setIncognitoArm] = useState(null);
-  useEffect(() => { if (incognitoArm && (historyAt !== incognitoArm.at || mode !== "chat")) setIncognitoArm(null); }, [historyAt, mode, incognitoArm]);
-  const incognitoDraft = mode === "chat" && !current && incognitoArm?.at === historyAt;
-  // w13-close-chat-surface (E77): the incognito page / chat; in the main window (side 0, not a popout or pane window)
-  // it gets the official incognito shell (source-incognito-shell.jsx: shared-78 vK unmounts the frame shell and its
-  // sidebar, shared-23 VA's 48px Fy row, LA's vA() padding, shared-20 Jy's frame).
-  const incognitoActive = mode === "chat" && (incognitoDraft || isIncognitoSession(current, sessionMetadata));
+  useEffect(() => { if (incognitoArm && (historyAt !== incognitoArm.at || !isIncognitoSurface(mode) || section !== "new")) setIncognitoArm(null); }, [historyAt, mode, section, incognitoArm]);
+  const incognitoDraft = isIncognitoSurface(mode) && !current && section === "new" && incognitoArm?.at === historyAt;
+  // w13-close-chat-surface (E77): the incognito page / session (Chat & Cowork); in the main window (side 0, not a popout
+  // or pane window) it gets the official incognito shell (source-incognito-shell.jsx: shared-78 vK unmounts the frame shell
+  // and its sidebar, shared-23 VA's 48px Fy row, LA's vA() padding, shared-20 Jy / 19.9903.1 AGC's frame).
+  const incognitoActive = isIncognitoSurface(mode) && (incognitoDraft || isIncognitoSession(current, sessionMetadata));
   const incognitoShell = incognitoActive && side === 0 && !NO_SIDEBAR;
-  const startIncognito = () => { if (mode !== "chat") return; if (current) { navigate(null); setIncognitoArm({ at: historyAt + 1 }); } else setIncognitoArm({ at: historyAt }); };
-  // ⇧⌘I (shared-1 `incognito` shortcut; shared-21 oO, a capture listener that is off on Code routes, sO): on the New chat
-  // page or in an incognito chat it toggles incognito, elsewhere in Chat it opens an incognito New chat. Code keeps ⇧⌘I
-  // for Open model menu (c518a31cc He); the chin chord stands down in Chat.
+  const startIncognito = () => { if (!isIncognitoSurface(mode)) return; if (section !== "new") setSection("new"); if (current) { navigate(null); setIncognitoArm({ at: historyAt + 1 }); } else setIncognitoArm({ at: historyAt }); };
+  // ⇧⌘I (shared-1 `incognito` shortcut; shared-21 oO, a capture listener that is off on Code routes, sO): on the New
+  // Chat/Cowork page or in an incognito session it toggles incognito, elsewhere in Chat/Cowork it opens an incognito New
+  // page. Code keeps ⇧⌘I for Open model menu (c518a31cc He); the chin chord stands down in Chat & Cowork.
   const incognitoKey = useRef(null);
-  incognitoKey.current = () => { if (!current) setIncognitoArm(incognitoDraft ? null : { at: historyAt }); else if (isIncognitoSession(current, sessionMetadata)) navigate(null); else startIncognito(); };
+  incognitoKey.current = () => { if (!current && section === "new") setIncognitoArm(incognitoDraft ? null : { at: historyAt }); else if (isIncognitoSession(current, sessionMetadata)) navigate(null); else startIncognito(); };
   useEffect(() => {
-    if (mode !== "chat") return undefined;
+    if (!isIncognitoSurface(mode)) return undefined;
     const onKey = (e) => {
       if (e.defaultPrevented || e.isComposing || !e.metaKey || !e.shiftKey || e.altKey || e.ctrlKey || e.code !== "KeyI" || !splitActiveRef.current || settings) return;
       e.preventDefault(); e.stopImmediatePropagation();
@@ -9564,7 +9679,7 @@ function App({ side = 0, initialSession = null }) {
   }, [mode, settings]);
   const incognitoOpen = useRef(null), incognitoLeaving = useRef(new Set());
   useEffect(() => {
-    const shown = mode === "chat" ? current : null, left = incognitoLeft(incognitoOpen.current, shown, sessionMetadata);
+    const shown = isIncognitoSurface(mode) ? current : null, left = incognitoLeft(incognitoOpen.current, shown, sessionMetadata);
     if (left) incognitoLeaving.current.add(left);
     incognitoOpen.current = isIncognitoSession(shown, sessionMetadata) ? shown : null;
     for (const id of [...incognitoLeaving.current]) {
@@ -9684,7 +9799,7 @@ function App({ side = 0, initialSession = null }) {
       renderMarkdown: (text) => <SourceMarkdown text={text} cwd={workdir} onOpenFileRef={openFileRef} /> } });
   // turn-plan: the ccd_turn calls draw no row where the turn box shows them (c06cf64bb), and each settled wrap-up's receipt
   // sits in front of the prompt that answered it (c96d752d0 settledTurnBox).
-  const rawSettledTurnBoxes = useSettledWrapUps({ sessionId: current, items, activeTurnId: state.active[current] ?? null, turnErrors: state.turnErrors?.[current] ?? null, enabled: mode === "code" });
+  const rawSettledTurnBoxes = useSettledWrapUps({ sessionId: current, items, activeTurnId: activeTurnForUi, activeTurnIds: pendingTurnIds.size ? pendingTurnIds : null, turnErrors: state.turnErrors?.[current] ?? null, enabled: mode === "code" });
   const settledTurnBoxesRef = useRef(rawSettledTurnBoxes);
   const settledTurnBoxes = (() => {
     const prev = settledTurnBoxesRef.current, next = rawSettledTurnBoxes;
@@ -9761,7 +9876,7 @@ function App({ side = 0, initialSession = null }) {
     const at = new Map(rows.map((row, index) => [row, index]));
     const draw = (row) => render(row, at.get(row) ?? rows.indexOf(row), rows);
     return <CodeTranscriptBoundary sessionId={current} fallback={() => rows.map(render)}>
-      <SourceCodeTranscript sessionId={current} items={rows} responding={!!running} activeTurnId={state.active[current] ?? null}
+      <SourceCodeTranscript sessionId={current} items={rows} responding={!!effectiveRunning} activeTurnId={activeTurnForUi} activeTurnIds={pendingTurnIds.size ? pendingTurnIds : null}
         streamingItemId={streamingAgentMessage(rows, (row) => isItemStreaming(state, current, row))?.id ?? null /* W14-code r7 复核 R7T-06: the live stream (code-stream-feed.mjs) */}
         isPanelActive={splitActive /* W14-code r8 gates-r8-01: dw's isPanelActive (the stream's reveal pace) */}
         promptBlocks={state.promptBlocks?.[current] ?? null /* W14-code transcript-rest TA-2 */}
@@ -10009,7 +10124,7 @@ function App({ side = 0, initialSession = null }) {
       // marlin-chin (U-MARLIN): ca2ef848d Zle's chin child, H9 `inline: !0` for the open Chat conversation.
       // cowork-r4-04: shared-36 PT isAnsweringQuestion (shared-9 gO `mo`): a question a message can answer is waiting.
       chatAnsweringQuestion={mode !== "code" && shownApprovals.some((request) => !!dismissQuestionPayload(request))}
-      chatDisclaimer={mode === "chat" && current ? <SourceChatDisclaimer inline conversationUuid={current} onOpenLink={transcriptActions.onOpenLink} incognito={isIncognitoSession(current, sessionMetadata)} /> : null}
+      chatDisclaimer={(mode === "chat" || (mode === "cowork" && isIncognitoSession(current, sessionMetadata))) && current ? <SourceChatDisclaimer inline conversationUuid={current} onOpenLink={transcriptActions.onOpenLink} incognito={isIncognitoSession(current, sessionMetadata)} surface={mode} /> : null}
       showContext={mode === "code" && !current}
       // cc43287c9 :28686 placeholder Yn ? 'Type / for commands' : 'Describe a task or ask a question'
       // (Yn = Pn?.id ?? null, :27454) — composer-placeholder.mjs; chat mode keeps its own copy.
@@ -10138,7 +10253,7 @@ function App({ side = 0, initialSession = null }) {
       mode={mode}
       onCodeMode={mode === "chat" ? () => switchMode("code") : undefined}
       surfaceFolder={current ? workdir : boot?.config?.surfaceFolders?.[mode]}
-      incognito={incognitoDraft || (mode === "chat" && isIncognitoSession(current, sessionMetadata))} // w13-close-chat-composer: shared-9 wD Ae → vm variant "incognito"
+      incognito={incognitoDraft || (isIncognitoSurface(mode) && isIncognitoSession(current, sessionMetadata))} // w13-close-chat-composer: shared-9 wD Ae → vm variant "incognito"
       surfaceFolderLabel={boot?.config?.localProjects?.find(project => project.id === (current ? sessionMetadata[current]?.projectId : projectDraftId))?.name}
       // composer fix2 (新增第 2 / 8 题): the hub home chin's LY picker lists the local projects; a pick toggles the draft's
       // project (as the + menu's "Add to project" does for a draft).
@@ -10921,9 +11036,9 @@ function App({ side = 0, initialSession = null }) {
           // R4i-graph GR3: the session pane's root is YI (`p(YI, {onDropped: jn, appDrag: Mn, disabled: me || !Bt, …})`):
           // a drop anywhere over the Code pane goes to the composer; inert (filesElsewhere) on Chat / Cowork.
           <SourcePaneDropZone dropRef={paneDropRef} owner={fileContextOwner} filesElsewhere={mode !== "code"} disabled={!composerAttachable || cloudViewActive}>
-          <div className="source-chat-tile-content" data-surface={mode} data-section={section} data-home={(!current && !cloudViewActive && section === "new") || undefined} data-quiet-start={(mode === "code" && !current && !cloudViewActive && section === "new") || undefined} data-cloud-active={cloudViewActive ? "true" : undefined}>
-            {!artifactPreviewOpen && <SourceTitlebar surface={mode} activityOpen={activityShown}
-              onToggleActivity={toggleActivity} activityShortcut={activityKeyBound} onExitIncognito={incognitoActive && !incognitoShell ? () => incognitoKey.current?.() : undefined /* w13-close-chat-surface (E77): in the shell, Iy sits in the Fy row */} collapsed={effectiveCollapsed && !SESSION_POPOUT} onExpand={expandSidebar} section={section}
+          <div className="source-chat-tile-content" data-surface={mode} data-section={section} data-home={(!current && !cloudViewActive && section === "new") || undefined} data-incognito-home={(incognitoDraft && !cloudViewActive) || undefined} data-quiet-start={(mode === "code" && !current && !cloudViewActive && section === "new") || undefined} data-cloud-active={cloudViewActive ? "true" : undefined}>
+            {!artifactPreviewOpen && !(incognitoShell && !current) && <SourceTitlebar surface={mode} activityOpen={activityShown}
+              onToggleActivity={toggleActivity} activityShortcut={activityKeyBound} onExitIncognito={incognitoActive && !incognitoShell ? () => incognitoKey.current?.() : undefined /* w13-close-chat-surface (E77): in the shell, Iy sits in the Fy row */} onStartIncognito={isIncognitoSurface(mode) && !current && section === "new" && !incognitoActive && !cloudViewActive ? startIncognito : undefined} collapsed={effectiveCollapsed && !SESSION_POPOUT} onExpand={expandSidebar} section={section}
               topLeft={side === 0 && !SESSION_POPOUT}
               sectionLabel={mode !== 'code' && section === 'routines' ? t('Scheduled')
                 // shell-37: the Chat / Cowork tasks page names itself in the top bar as its page title does (6.28899.6
@@ -10989,7 +11104,7 @@ function App({ side = 0, initialSession = null }) {
                     recounts against the new transcript (scope and reveal are read
                     through transcriptRef at call time). */}
                 {!current && mode === 'chat' && <SourceChatGreeting incognito={incognitoDraft || undefined} />}{/* w13-chatfn-history: shared-23 Dy "You’re incognito" */}
-                {!current && mode === 'cowork' && <SourceSurfaceGreeting name={boot?.config?.displayName} />}
+                {!current && mode === 'cowork' && <SourceSurfaceGreeting name={boot?.config?.displayName} incognito={incognitoDraft || undefined} />}
                 <SourceFindBar ref={findBarRef} shortcuts={splitActive} sessionKey={current ?? "draft"}
                   getScope={() => { if (findBarOpen()) transcriptRef.current?.holdAllRows?.(); else transcriptRef.current?.releaseRows?.(); /* W14-code r4 ct-feed R4T-09: the find bar searches every row; r5 R5T-REG-03: closed, the hold ends */ return transcriptRef.current?.getContent?.(); }}
                   scroll={{ reveal: (rect) => transcriptRef.current?.reveal?.(rect) ?? false }} />
@@ -11009,7 +11124,7 @@ function App({ side = 0, initialSession = null }) {
                   ready={!loading}
                   pendingInput={approvals.length > 0}
                   interactionHandlers={turnInteraction.handlers}
-                  messageActions={mode === "chat" ? { ...transcriptActions, surface: "chat", incognito: isIncognitoSession(current, sessionMetadata) /* w13-close-chat-messages */ } : transcriptActions /* w13-chatui-message-actions */}
+                  messageActions={mode === "chat" ? { ...transcriptActions, surface: "chat", incognito: isIncognitoSession(current, sessionMetadata) /* w13-close-chat-messages */ } : mode === "cowork" ? { ...transcriptActions, incognito: isIncognitoSession(current, sessionMetadata) } : transcriptActions /* w13-chatui-message-actions */}
                   responding={running}
                   landsFocus={mode === "code" /* W14-code r2 DC-07: c96d752d0's onFocus f6 */}
                   statusRows={mode === "code" /* W14-code r4 gates-r4-11: cf74bc599 Gn (rendererChrome), not a served gate */}
@@ -11186,7 +11301,7 @@ function App({ side = 0, initialSession = null }) {
                       })()}
                       {item.turnId && editsByTurn.has(item.turnId) && displayedItems.findLastIndex(row => row.turnId === item.turnId) === index && (() => {
                         const edits = editsByTurn.get(item.turnId);
-                        const canUndo = item.turnId === latestTurnId && !running && !loading && !sending && !!boot?.connected && !session?.archived && !misalignedTurn;
+                        const canUndo = item.turnId === latestTurnId && !effectiveRunning && !loading && !sending && !!boot?.connected && !session?.archived && !misalignedTurn;
                         return <SourceTurnEdits edits={edits} turnId={item.turnId} sessionKey={current}
                           onUndo={canUndo ? () => void sendUndoTurn(edits.files) : undefined}
                           // R3b-transcript (2.42304.0 c96d752d0 M2e / F2e / S0 over the c856385e2 session file contexts): the
@@ -11422,7 +11537,10 @@ function App({ side = 0, initialSession = null }) {
                       onDiscardError={(message) => { if (toasts) toasts.add(message, { variant: "danger" }); else setError(message); }} /></div>
                   : !current && mode !== 'code' ? <SourceNewPageCardSlot>{renderMainComposer({ notices: true })}</SourceNewPageCardSlot> /* r2 chat-home-r2-05: shared-19 ED's card column; cowork-r4-09: Cowork's new page too (its task list stays ED's sibling `ac`, W) */
                   : renderMainComposer({ notices: true })}
-                {!current && mode === 'cowork' && <SourceCoworkHome call={call} sessions={sessions} metadata={sessionMetadata} state={state} ready={sessionsLoaded}
+                {!current && isIncognitoSurface(mode) && incognitoDraft && (
+                  <SourceIncognitoLandingNotice surface={mode} onOpenLink={(url) => call("external", { url }).catch(actionFailed("open-link"))} />
+                )}
+                {!current && mode === 'cowork' && !incognitoDraft && <SourceCoworkHome call={call} sessions={sessions} metadata={sessionMetadata} state={state} ready={sessionsLoaded}
                   sidebarCollapsed={NO_SIDEBAR || collapsed || narrowViewport}
                   onOpenRoutine={id => { setRoutineSelection(id); setSection('routines'); }}
                   onOpen={navigate} onClearActive={rows => Promise.all(rows.map(row => updateSessionMetadata(row.sessionId, { unread: false })))}

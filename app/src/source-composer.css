@@ -100,7 +100,8 @@
    trigger and yZ ring button (source-composer-row-chin.jsx) with their own utility classes (min-w-0 max-w-full +
    truncate, the Va grid's minmax(0,max-content) columns, the shared-8 KV svg); no local geometry. The chat composer's
    own model button (source-chat-composer.jsx, not a ModelSelector) keeps the truncating label. */
-.sc-model-trigger:not([data-cds="ModelSelector"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-model-trigger:not([data-cds="ModelSelector"]) > span { min-width: 0; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; line-height: normal; }
+.sc-model-trigger:not([data-cds="ModelSelector"]) > span .overflow-x-clip { overflow-y: visible; padding-block: 1px; }
 
 .sc-pet-slot { position: relative; height: 0; margin-bottom: -6px; pointer-events: none; }
 .sc-pet-animation { display: block; width: 100%; height: 100%; opacity: 0; }

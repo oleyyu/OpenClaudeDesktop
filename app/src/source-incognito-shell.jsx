@@ -36,35 +36,70 @@ import React from "react";
 // frame-sidebar's linked useWindowChrome), generated/chat-header through chat-header-host.jsx. The hand port of Fy / Qg /
 // xy that stood here (SourceIncognitoTopBar, SourceExitIncognito, SourceIncognitoGhostIcon) is gone.
 import { ChatDesktopTopBar } from "./chat-header-host.jsx";
+import { id as useHubLook } from "./generated/cds-core/shared-123.mjs";
+import { t } from "../electron/i18n/index.mjs";
 
 // VA's top bar row while incognito on a Mac (O = 48) and vA() with fizzy-lake panels off (gc() false → 48).
 export const INCOGNITO_TOP_BAR_ROW = "48px";
 export const INCOGNITO_MAIN_PADDING = "calc(48px - var(--desktop-top-bar-row-height, 0px)) 8px 8px";
+// Official Claude 6.28899.6 index-BGZ9T-YP.js#ban / 19.9903.1 index-z5XHsaqJ.js#AGC:
+// inset-[8px] + top calc(calc(3rem + 2px) + var(--app-top-offset, 0px)) + 6.25rem solid-primary/text-primary outer frame.
 export const INCOGNITO_FRAME_CLASS =
-  "animate-incognito-frame-in pointer-events-none fixed inset-[50px_8px_8px_8px] rounded-2xl shadow-[0_0_0_100px_var(--cds-text-primary)]";
+  "animate-incognito-frame-in pointer-events-none fixed inset-[8px] rounded-2xl shadow-[0_0_0_6.25rem_var(--cds-solid-primary,var(--cds-text-primary))]";
 // VA's content div while incognito (g = vK false, u = fizzy-lake panels false → yA(true)).
 export const INCOGNITO_CONTENT_CLASS =
   "flex min-h-0 min-w-0 w-full overflow-x-clip relative overflow-y-auto [scrollbar-gutter:stable] print:!overflow-visible";
 // LA's main-content (`o("w-full relative min-w-0 h-full print:!h-auto", h)`, h false: Mo() is true).
 export const INCOGNITO_MAIN_CLASS = "w-full relative min-w-0 h-full print:!h-auto";
 
+// Official Claude claude-web-live-20261215 shared-963-C1iAkiwX.js#55290: incognito landing note Learn more URL.
+export const INCOGNITO_LEARN_MORE_URL =
+  "https://support.claude.com/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context#h_4e397dd299";
+
 // shared-78 vK for the host: the frame shell (sidebar included) is mounted unless the window is incognito. The host
 // window is never in an iframe and has no computer-use takeover store (dK(yK)), so only isIncognito decides.
 export const frameShellMounted = ({ isIncognito }) => !isIncognito;
 
-// shared-20 Jy on a desktop top bar: the frame alone.
+// shared-20 Jy / 19.9903.1 AGC on a desktop top bar: the frame alone.
 export function SourceIncognitoFrame() {
   return (
     <div data-testid="incognito-frame" className={INCOGNITO_FRAME_CLASS}
-      style={{ top: "calc(50px + var(--app-top-offset, 0px))", clipPath: "inset(-50px -100px -100px)", zIndex: 20, opacity: 1 }} />
+      style={{ top: "calc(calc(3rem + 2px) + var(--app-top-offset, 0px))", clipPath: "inset(calc(-1 * calc(3rem + 2px)) -100px -100px)", zIndex: 20, opacity: 1 }} />
+  );
+}
+
+// Official Claude claude-web-live-20261215 shared-963-C1iAkiwX.js (`[data-incognito-note]` / `_y2q07`):
+// centered incognito privacy notice + "Learn more" link directly below the composer on the incognito New page.
+export function SourceIncognitoLandingNotice({ surface = "chat", onOpenLink = null } = {}) {
+  const hubLook = useHubLook();
+  const useSessionCopy = hubLook || surface === "cowork";
+  const notice = useSessionCopy
+    ? t("Incognito sessions stay out of your history, memory, and search, and aren’t used to train Claude.")
+    : t("Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude.");
+  return (
+    <p className="incognito-landing-note" data-incognito-note="">
+      {notice}
+      <a
+        href={INCOGNITO_LEARN_MORE_URL}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(event) => {
+          if (!onOpenLink) return;
+          event.preventDefault();
+          onOpenLink(INCOGNITO_LEARN_MORE_URL);
+        }}
+      >
+        {t("Learn more")}
+      </a>
+    </p>
   );
 }
 
 // VA + LA around the host's workspace. While `active` is false every wrapper is `display: contents` with no style, so
 // the workspace lays out in the frame root exactly as before, and the element tree (and the workspace's state) stays
 // the same when incognito turns on or off: only classes and styles change, the top bar and the frame fill fixed slots.
-// `pathname` is the host route the top bar's selectors read ("/new" on the incognito New chat page, "/chat/<id>" in an
-// incognito chat); `onExit` leaves incognito (Zw's setIncognitoModeEnabled(false)).
+// `pathname` is the host route the top bar's selectors read ("/new" on the incognito New chat/cowork page, "/chat/<id>" in
+// an incognito session); `onExit` leaves incognito (Zw's setIncognitoModeEnabled(false)).
 export function SourceIncognitoShell({ active, onExit, pathname, children }) {
   return (
     <div className={active ? "grid w-full overflow-hidden" : "contents"}

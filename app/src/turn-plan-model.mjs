@@ -83,14 +83,16 @@ const NON_COMPLETE_COMPACTION = new Set(["inProgress", "running", "failed", "int
  *   interruptedTurns state.interruptedTurns[id] (turnId → true): turns interrupted/disconnected without a streaming item
  *   agentLifecycle   state.agentLifecycle (agent thread → {status})
  */
-export function turnMessages(items, { activeTurnId = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
+export function turnMessages(items, { activeTurnId = null, activeTurnIds = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
   const list = Array.isArray(items) ? items : [];
+  const activeSet = activeTurnIds ? new Set(activeTurnIds) : null;
+  if (activeTurnId && activeSet) activeSet.add(activeTurnId);
   const messages = [], runningAgents = new Set();
   let turn, open = false, interrupted = false, turnFailed = false;
   const close = () => {
     if (!open) return;
     open = false;
-    if (!turn || turn === activeTurnId) return;
+    if (!turn || (activeSet ? activeSet.has(turn) : turn === activeTurnId)) return;
     if (interruptedTurns?.[turn] && !interrupted) markInterrupted(`turn:${turn}`);
     const error = !!turnErrors?.[turn] || interrupted || turnFailed;
     messages.push({ type: "result", uuid: `result:${turn}`, subtype: error ? "error_during_execution" : "success", is_error: error, num_turns: 1 });
@@ -180,10 +182,10 @@ export function taskTodosOf(items, { ignoreWrapUp = false } = {}) {
  * c4ea84cb3 Wr → Ur → Br over the host transcript: the update_plan branch, or the taskTodos branch when the session's
  * list is a core's own todo tool (taskTodosOf).
  */
-export function codeTurnTail({ items, latestPromptId, activeTurnId = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
+export function codeTurnTail({ items, latestPromptId, activeTurnId = null, activeTurnIds = null, turnErrors = null, interruptedTurns = null, agentLifecycle = null } = {}) {
   const list = Array.isArray(items) ? items : [];
   if (list.length === 0) return EMPTY_TURN_TAIL;
-  const { messages, runningAgents } = turnMessages(list, { activeTurnId, turnErrors, interruptedTurns, agentLifecycle });
+  const { messages, runningAgents } = turnMessages(list, { activeTurnId, activeTurnIds, turnErrors, interruptedTurns, agentLifecycle });
   if (messages.length === 0) return EMPTY_TURN_TAIL;
   const todos = taskTodosOf(list, { ignoreWrapUp: true });
   const tail = deriveTurnTail(messages, latestPromptId, todos ?? undefined, runningAgents, AT_REPLIES);
@@ -286,12 +288,12 @@ export function panePlanOf(state, sessionId) {
  * calls of turns a non-bubble user row opens (opensTurn / calls); every host prompt is a bubble, so Ir runs over the
  * prompts alone, as zr does when no other row opens a turn.
  */
-export function settledWrapUps(items, { activeTurnId = null, turnErrors = null, dismissed = null } = {}) {
+export function settledWrapUps(items, { activeTurnId = null, activeTurnIds = null, turnErrors = null, dismissed = null } = {}) {
   const list = Array.isArray(items) ? items : [];
   const prompts = new Set(list.filter((item) => item?.type === "userMessage" && item.id).map((item) => item.id));
   const out = new Map();
   if (prompts.size === 0) return out;
-  const { messages } = turnMessages(list, { activeTurnId, turnErrors });
+  const { messages } = turnMessages(list, { activeTurnId, activeTurnIds, turnErrors });
   for (const [prompt, found] of wrapUpsByPrompt(messages, (uuid) => prompts.has(uuid), false, AT_REPLIES)) {
     const receipt = wrapUpReceipt(found);
     if (prompt !== null && receipt !== null && !(found.callId !== null && dismissed?.has?.(found.callId))) out.set(prompt, receipt);

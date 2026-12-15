@@ -5,6 +5,17 @@
    net zero height and the end sentinel is absolute, so this never overflows. */
 .source-transcript-content:has(> .source-transcript-pending, > .source-empty-state) {
   height: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.source-transcript-content[data-transcript-spacing]:has(> .source-empty-state),
+.source-transcript-content:has(> .source-empty-state) {
+  padding-block: 0;
+}
+[data-testid="chat-column"]:has(> .source-transcript-content > .source-empty-state) {
+  height: 100%;
+  min-height: 100%;
 }
 /* The status wrapper of _d keeps the .loading-state hook the GUI suites wait on.
    With cached rows it is only the sr-only announcement: zero height. */
@@ -24,6 +35,7 @@
    utilities resolve to (design-system.css gap-md/px-lg/py-lg). */
 .source-empty-state {
   display: flex;
+  flex: 1 0 auto;
   height: 100%;
   flex-direction: column;
   align-items: center;

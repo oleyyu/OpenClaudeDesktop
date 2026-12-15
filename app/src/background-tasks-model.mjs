@@ -297,6 +297,45 @@ const TASK_TYPES={local_agent:'agent',in_process_teammate:'agent',remote_agent:'
 const TASK_KINDS=['agent','remote_agent','bash','workflow','monitor','dream','task'];
 export function taskKind(task){const raw=task?.taskType??task?.kind;return TASK_KINDS.includes(raw)?raw:TASK_TYPES[raw]??'task';}
 export function taskKindLabel(task){return ({agent:t('Agent'),remote_agent:t('Remote agent'),bash:t('Bash'),workflow:t('Workflow'),monitor:t('Monitor'),dream:t('Dream'),task:t('Task')})[taskKind(task)];}
+/** Finite background work still in progress (bash commands, sub-agents, workflows); persistent monitors stay excluded. */
+export function runningBackgroundWorkTasks(tasks){return (Array.isArray(tasks)?tasks:[]).filter(task=>task?.status==='running'&&taskKind(task)!=='monitor');}
+export function hasRunningBackgroundWork(tasks){return runningBackgroundWorkTasks(tasks).length>0;}
+/** Turn IDs that must not be treated as finished yet: the live turn plus any turn spanning active background work. */
+export function pendingBackgroundTurnIds(items,tasks,{activeTurnId=null}={}){
+ const pending=new Set();
+ if(typeof activeTurnId==='string'&&activeTurnId)pending.add(activeTurnId);
+ const running=runningBackgroundWorkTasks(tasks);
+ if(!running.length)return pending;
+ const turnOrder=[],turnIndex=new Map(),itemTurn=new Map();
+ for(const item of Array.isArray(items)?items:[]){
+  if(!item||typeof item!=='object')continue;
+  if(typeof item.turnId==='string'&&item.turnId){
+   if(!turnIndex.has(item.turnId)){turnIndex.set(item.turnId,turnOrder.length);turnOrder.push(item.turnId);}
+   if(typeof item.id==='string'&&item.id)itemTurn.set(item.id,item.turnId);
+  }
+ }
+ if(!turnOrder.length)return pending;
+ let earliest=Infinity;
+ for(const task of running){
+  const source=task.kind==='bash'?itemTurn.get(task.itemId)
+   :task.kind==='agent'?(task.sourceItem?.turnId??itemTurn.get(task.sourceItem?.id))
+   :task.kind==='workflow'?(task.run?.turnId??itemTurn.get(task.run?.itemId))
+   :itemTurn.get(task.itemId);
+  const idx=source?turnIndex.get(source):undefined;
+  if(idx!==undefined&&idx<earliest)earliest=idx;
+ }
+ const start=Number.isFinite(earliest)?earliest:turnOrder.length-1;
+ for(let i=start;i<turnOrder.length;i+=1)pending.add(turnOrder[i]);
+ return pending;
+}
+/** Authoritative active turn ID for transcript/tail rendering: live turn, else the latest turn while background work runs. */
+export function effectiveActiveTurnId(items,tasks,activeTurnId=null){
+ if(typeof activeTurnId==='string'&&activeTurnId)return activeTurnId;
+ if(!hasRunningBackgroundWork(tasks))return null;
+ let latest=null;
+ for(const item of Array.isArray(items)?items:[])if(typeof item?.turnId==='string'&&item.turnId)latest=item.turnId;
+ return latest;
+}
 /** qb (panes-tile-current.js:15192-15265): the session's preview servers that are up, starting or failed, for the
  * Running section. Stopped servers are not tasks. */
 export function previewServerTasks(state){return (state?.servers??[]).filter(server=>['running','starting','stopping','failed'].includes(server?.status)).map(server=>({id:'preview:'+server.name,name:server.name,port:server.port??null,status:server.status==='failed'?'error':server.status,startedAt:Number.isFinite(server.startedAt)?server.startedAt:null}));}

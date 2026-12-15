@@ -44,7 +44,7 @@ import { codeTurnTail } from "./turn-plan-model.mjs";
 import { useSessionsStore as proposalSessionsStore } from "./source-proposal-group-adapters.jsx";
 import { sessionPullRequest } from "./home-model.mjs";
 // W12c (#27): the background work and scheduled prompts of a session, as the Background tasks pane lists them.
-import { backgroundTasks, scheduledLoops } from "./background-tasks-model.mjs";
+import { backgroundTasks, effectiveActiveTurnId, hasRunningBackgroundWork, pendingBackgroundTurnIds, scheduledLoops } from "./background-tasks-model.mjs";
 import "./source-turn-box.css";
 
 // ---- the session scope store (cc43287c9 Zn: turnBoxSlotEl / turnCardShown / turnBoxRowExpected / turnQuestionWithheld)
@@ -234,7 +234,8 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
   // W12c (#27): the family sL walks, their loops / monitors, and whether the open session's background work runs.
   const family = useMemo(() => archiveFamily(currentId, sessions, metadata), [currentId, sessions, metadata]);
   const feeds = useArchiveActivityFeeds(family, desktop);
-  const openWorkRunning = (tasks ?? []).some((task) => task?.status === "running");
+  const openBgActivity = (tasks ?? []).some((task) => task?.status === "running");
+  const openWorkRunning = hasRunningBackgroundWork(tasks);
   // The callbacks change identity every render in the caller; the value only follows the data and which ones exist.
   const calls = useRef(null);
   calls.current = { requestOwner, onOpenSession, onNewSession, onArchiveSession, onOpenTasksPane, onSend };
@@ -256,7 +257,7 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
     // W12c (#27): the store rows of the family carry their ZI fields (archiveHoldFields); other rows are the card's.
     const members = new Set(family);
     const holdFields = (id) => archiveHoldFields({ running: !!state?.active?.[id],
-      backgroundRunning: id === currentId ? openWorkRunning : backgroundTasks(state ?? {}, id, { connected: isConnected }).some((task) => task.status === "running"),
+      backgroundRunning: id === currentId ? openBgActivity : backgroundTasks(state ?? {}, id, { connected: isConnected }).some((task) => task.status === "running"),
       monitors: feeds.monitors[id], loops: feeds.loops[id], meta: metadata?.[id],
       requests: liveApprovals.filter((request) => ownerOf(request) === id) });
     let withHold = null;
@@ -271,7 +272,12 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
         const id = sessionRef?.id;
         if (!id) return EMPTY_TURN_TAIL;
         const items = state?.items?.[id] ?? [];
-        const next = codeTurnTail({ items, latestPromptId: latestPromptId ?? undefined, activeTurnId: state?.active?.[id] ?? null,
+        const sessionTasks = id === currentId ? tasks : backgroundTasks(state ?? {}, id, { connected: isConnected });
+        const liveTurnId = state?.active?.[id] ?? null;
+        const nextActiveTurnId = effectiveActiveTurnId(items, sessionTasks, liveTurnId);
+        const nextPendingTurnIds = pendingBackgroundTurnIds(items, sessionTasks, { activeTurnId: liveTurnId });
+        const next = codeTurnTail({ items, latestPromptId: latestPromptId ?? undefined, activeTurnId: nextActiveTurnId,
+          activeTurnIds: nextPendingTurnIds.size ? nextPendingTurnIds : null,
           turnErrors: state?.turnErrors?.[id] ?? null, interruptedTurns: state?.interruptedTurns?.[id] ?? null, agentLifecycle: state?.agentLifecycle ?? {} });
         const previous = tails.current.get(id);
         // c1ebb1aa4 Wt keeps the previous tail while Bt holds.
@@ -282,7 +288,7 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
       bucket: (id) => ({ compactionStatus: state?.active?.[id] && compacting(state?.items?.[id]) ? "compacting" : null }),
       // R4i-transcript TR1 (TB-4), sm's inputs: a turn runs (Ly), and the PR the host recorded on the session row (va has
       // no host query: none recorded is "not known", not "no PR").
-      responding: (id) => !!state?.active?.[id],
+      responding: (id) => !!state?.active?.[id] || (id === currentId ? openWorkRunning : hasRunningBackgroundWork(backgroundTasks(state ?? {}, id, { connected: isConnected }))),
       pullRequest: (id) => { const entry = row(id); return (entry && sessionPullRequest(entry)) || undefined; },
       awaitsRequest: waiting,
       hasPendingRequest: waiting,
@@ -307,7 +313,7 @@ export function useCodeTurnBoxHost({ state, planMarks, requestOwner, currentId, 
       send: has.send && isConnected ? async ({ ref, text }) => (ref?.id === currentId && typeof text === "string" && text ? (await calls.current.onSend?.(text)) === true : false) : undefined,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, planMarks, currentId, sessions, metadata, family, feeds, openWorkRunning, connected, has.open, has.add, has.archive, has.tasks, has.send]);
+  }, [state, planMarks, currentId, sessions, metadata, family, feeds, openBgActivity, openWorkRunning, tasks, connected, has.open, has.add, has.archive, has.tasks, has.send]);
 }
 
 // The latest prompt id the transcript publishes (cf74bc599 `n.setState({latestPromptId:ai,…})`, ai = Kl(entries)).
@@ -355,8 +361,9 @@ export function SourceTurnBoxMount({ host, scope, placement, sessionRef, isRespo
   // workedWithoutWrapUp, agentRunning and proposalsPending (sj: the turn's proposed tasks still in the session's queue, not
   // being started, not cloud, not accepted).
   const pendingSuggestion = scope.getState().turnHasPendingSuggestion === true;
+  const effectiveResponding = !!isResponding || (sessionRef?.id != null && host?.responding?.(sessionRef.id) === true);
   const element = (
-    <TurnBox key={`${sessionRef.id}:turn-box`} sessionRef={sessionRef} isResponding={isResponding} latestPromptId={latestPromptId}
+    <TurnBox key={`${sessionRef.id}:turn-box`} sessionRef={sessionRef} isResponding={effectiveResponding} latestPromptId={latestPromptId}
       onCardShownChange={onCardShownChange}>
       {nextRowShown ? <TurnNextActionsRow key={`${sessionRef.id}:next-actions`} sessionRef={sessionRef} isSsh={false}
         composerRef={composerRef} eligible={composerVisible} hidden={false} overlayBusy={false} onSessionRemoved={onSessionRemoved}

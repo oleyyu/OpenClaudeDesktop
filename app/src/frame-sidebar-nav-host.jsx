@@ -244,6 +244,8 @@ export function officialLocalSession(session, meta = {}, live = {}) {
     // the core thread only knows the worktree folder, and the official nav groups and names rows by `originCwd || cwd`.
     sessionId: session.id, cwd: session.cwd, originCwd: meta.originCwd ?? session.originCwd ?? session.cwd,
     isRunning: !!live.running, turnRunning: !!live.running,
+    ...(live.hasBackgroundActivity ? { hasBackgroundActivity: true } : {}),
+    ...(live.hasBackgroundWork ? { hasBackgroundWork: true } : {}),
     pendingToolPermissions: live.pendingToolPermissions,
     createdAt: timestampMs(session.createdAt ?? session.updatedAt), lastActivityAt: timestampMs(session.updatedAt ?? session.createdAt),
     title: meta.title ?? session.title ?? (sessionName(session) || undefined), model: session.model, branch: session.branch,
@@ -256,14 +258,16 @@ export function officialLocalSession(session, meta = {}, live = {}) {
 // sub-agent's count for the session that owns it). The list keeps its identity while the same requests wait, so the bridge's
 // record comparison (sameSessionRecord) does not report an unchanged session.
 const pendingLists = new Map(); // sessionId -> { key, list }
-export function officialSessionLive(session, state = {}, { connected = true } = {}) {
+export function officialSessionLive(session, state = {}, { connected = true, hasBackgroundWork = false } = {}) {
   const running = isSessionRunning(session, state, { connected });
+  const bgWork = Boolean(hasBackgroundWork && connected && state?.connected !== false);
+  const bgFields = bgWork ? { hasBackgroundActivity: true, hasBackgroundWork: true } : null;
   const waiting = (state.approvals ?? []).filter((approval) => approval.params?.threadId && ownerThreadId(state, approval.params.threadId) === session.id);
-  if (!waiting.length) { pendingLists.delete(session.id); return { running, pendingToolPermissions: undefined }; }
+  if (!waiting.length) { pendingLists.delete(session.id); return bgFields ? { running, pendingToolPermissions: undefined, ...bgFields } : { running, pendingToolPermissions: undefined }; }
   const key = waiting.map((approval, index) => String(approval.id ?? index)).join("\n");
   let held = pendingLists.get(session.id);
   if (held?.key !== key) pendingLists.set(session.id, held = { key, list: Object.freeze(waiting.map((approval, index) => Object.freeze({ requestId: String(approval.id ?? index) }))) });
-  return { running, pendingToolPermissions: held.list };
+  return bgFields ? { running, pendingToolPermissions: held.list, ...bgFields } : { running, pendingToolPermissions: held.list };
 }
 // Unread (shared-8 Z_ / $_ / ev over cds-core shared-8 Y_, the official renderer unread store; shared-39 GT `s = e.isUnread ||
 // o.has(e.id)` → "ready", the accent dot): the host's truth is sessionMetadata[id].unread / explicitUnread (main.cjs
@@ -421,7 +425,7 @@ export function officialAgentSession(session, meta = {}, live = {}) {
     ...(meta?.surface === "chat" ? { sessionType: "chat" } : {}),
     title: meta.title ?? session.title ?? (sessionName(session) || undefined),
     createdAt: timestampMs(session.createdAt ?? session.updatedAt), lastActivityAt: timestampMs(session.updatedAt ?? session.createdAt),
-    isRunning: !!live.running, pendingToolPermissions: live.pendingToolPermissions,
+    isRunning: !!live.running || !!live.hasBackgroundWork, pendingToolPermissions: live.pendingToolPermissions,
     isArchived: !!(meta.archived ?? session.archived), isStarred: !!meta.pinned,
     // fix2: the record's own unread (shared-2 XH `e.unread === !1 && !r` → read), the host metadata's (coworkReadState above)
     unread: meta?.unread === true,

@@ -281,7 +281,7 @@ function sameWorkflowRows(a, b) {
   return true;
 }
 
-export function SourceCodeTranscript({ sessionId, entries: given = null, items = null, responding = false, activeTurnId = null,
+export function SourceCodeTranscript({ sessionId, entries: given = null, items = null, responding = false, activeTurnId = null, activeTurnIds = null,
   liveRunningToolIds = null, turnErrors = null, promptBlocks = null, hasEarlier = false, host = {}, hostRow = null, renderHostRow = null, renderAfter = null,
   subagents: givenSubagents = null, localSends = null, steers = null, taskEvents: givenTaskEvents = null, ownedSession = true,
   turnTimes = null, hookRuns = null, officialWorkflow = false, streamingItemId = null, isPanelActive = undefined }) {
@@ -338,7 +338,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const hookNotices = useMemo(() => codeHookNotices(hookRuns), [hookRuns]);
   const stableAllRef = useRef({ sessionId: null, entries: null });
   const all = useMemo(() => {
-    const raw = given ?? codeTranscriptEntries(items ?? [], { view: transcriptView, responding, activeTurnId,
+    const raw = given ?? codeTranscriptEntries(items ?? [], { view: transcriptView, responding, activeTurnId, activeTurnIds,
       liveRunningToolIds: liveRunningToolIds ?? new Set(), awaitingIds: pendingApprovalItemIds ?? new Set(), turnErrors: rendererTurnErrors ?? {}, hostRow, promptBlocks, subagents, taskEvents,
       // R3T-REG-05: a session the window does not own keeps its tools' own states (cccc2cf0a PP).
       ownStatus: !ownedSession, turnTimes, hookNotices, officialWorkflow });
@@ -347,7 +347,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     stableAllRef.current = { sessionId, entries: stabilized };
     return stabilized;
   },
-  [sessionId, given, items, transcriptView, responding, activeTurnId, liveRunningToolIds, pendingApprovalItemIds, rendererTurnErrors, hostRow, promptBlocks, subagents, taskEvents,
+  [sessionId, given, items, transcriptView, responding, activeTurnId, activeTurnIds, liveRunningToolIds, pendingApprovalItemIds, rendererTurnErrors, hostRow, promptBlocks, subagents, taskEvents,
     ownedSession, turnTimes, hookNotices, officialWorkflow]);
   // R2T-TM3: `subagents` (code-transcript-entries codeSubagents) as cea7057eb L's Map(toolId → status).
   const taskStatuses = useMemo(() => new Map([...(subagents ?? new Map())].map(([id, entry]) => [id, entry.status])), [subagents]);
@@ -422,7 +422,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   // `s` = dw's `rendererBaseEntries: ft`, ft = a) and splices the snapshot in itself (C4), so it is not applied twice.
   const streamingBase = liveSnapshot && rendererBase !== built ? rendererBase : null;
   const baseEntries = useMemo(() => share(entriesThroughProvisional(streamingBase ?? entries)), [share, streamingBase, entries]);
-  const actions = useCodeTranscriptActions(sessionId, all, baseEntries, activeTurnId, host.actions ?? null);
+  const actions = useCodeTranscriptActions(sessionId, all, baseEntries, activeTurnId, activeTurnIds, host.actions ?? null);
   // host.prefill(text) → false when refused; read through a ref so the renderer host stays stable across renders.
   const prefillRef = useRef(null);
   prefillRef.current = typeof host.prefill === "function" ? host.prefill : null;
@@ -666,7 +666,8 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
       const itemId = entry.rows?.[0]?.id ?? entry.id;
       // W14-code r7 R7T-02: i9's Fork after this turn (`Rt = j !== void 0 && Lt !== void 0 && !ot ? () => j(Lt) : void 0`,
       // ot the turn in flight), for M7 around a reply's rows.
-      const forkAfterTurn = rendererHost.onForkAfterAssistantTurn && !(responding && entry.turnId && entry.turnId === activeTurnId)
+      const isTurnPending = Boolean(entry.turnId && (activeTurnIds?.has?.(entry.turnId) || entry.turnId === activeTurnId));
+      const forkAfterTurn = rendererHost.onForkAfterAssistantTurn && !(responding && isTurnPending)
         ? () => rendererHost.onForkAfterAssistantTurn(position) : undefined;
       const user = entry.author === "user";
       // 6.28899.6 cac57de41#$$e / #y8 / #r1e: an assistant entry directly after another assistant (or host) row — e.g.
@@ -733,7 +734,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     if (orphanContextErrorsBefore.has(listed.length)) combined.push(...makeOrphanContextRows(listed.length));
     return combined;
   }, [listed, items, entries, index, baseEntries.length, sessionId, sessionRef, attachOffered, attach, hasRenderAfter,
-    forkMarkers, linked, rendererHost, responding, activeTurnId, userChaptersByAfterId, pinAnchorOf, contextLengthErrors, host.recovery?.readOnly, compactOffered, onCompactTurn]);
+    forkMarkers, linked, rendererHost, responding, activeTurnId, activeTurnIds, userChaptersByAfterId, pinAnchorOf, contextLengthErrors, host.recovery?.readOnly, compactOffered, onCompactTurn]);
   // The list's lead rows: i9 `case "truncated"` (the history is partial), then `case "forkedFrom"` (Cet), then the
   // caller's (W14-code r4 ct-lead-slot: host.leadRows — the session's start row, cf74bc599 `So = Vx({…occasion: "start"})`
   // → Mx at the list's lead).
@@ -1030,7 +1031,7 @@ function useDesktopSessions(sessions, metadata, mcp = null) {
  *       chapter store (session-chapters-model.mjs; jwe's seed title).
  *   onOpenRewindPicker()   the error card's Rewind (the composer's Esc Esc picker).
  */
-export function codeTranscriptActionHost(sessionId, all, baseEntries, activeTurnId, actions, read = () => ({ all, baseEntries, activeTurnId, actions })) {
+export function codeTranscriptActionHost(sessionId, all, baseEntries, activeTurnId, actions, read = () => ({ all, baseEntries, activeTurnId, activeTurnIds: null, actions })) {
   if (!actions) return {};
   // W14-code r8 R8T-REG-02: a user entry's id may be the UUID-shaped one derived from its engine id
   // (code-transcript-entries userEntryId); its sourceUuid stays the engine id, so either names the turn.
@@ -1039,7 +1040,13 @@ export function codeTranscriptActionHost(sessionId, all, baseEntries, activeTurn
       ?? read().all.find((one) => one.author === author && one.sourceUuid === entryId);
     return typeof entry?.turnId === "string" && entry.turnId ? entry.turnId : null;
   };
-  const finished = (turnId) => !!turnId && turnId !== read().activeTurnId;
+  const finished = (turnId) => {
+    if (!turnId) return false;
+    const current = read();
+    if (turnId === current.activeTurnId) return false;
+    if (current.activeTurnIds?.has?.(turnId)) return false;
+    return true;
+  };
   const replyOf = (turnId) => {
     let id = null;
     for (const entry of read().all) if (entry.author === "assistant" && entry.turnId === turnId)
@@ -1118,9 +1125,9 @@ export function mirrorChapterRenames(theirs, sessionId, store = chapterStore()) 
     if (typeof title === "string" && mine.renames[id] !== title) store.rename(sessionId, id, title);
 }
 
-function useCodeTranscriptActions(sessionId, all, baseEntries, activeTurnId, actions) {
+function useCodeTranscriptActions(sessionId, all, baseEntries, activeTurnId, activeTurnIds, actions) {
   const latest = useRef(null);
-  latest.current = { all, baseEntries, activeTurnId, actions };
+  latest.current = { all, baseEntries, activeTurnId, activeTurnIds, actions };
   const offered = actions ? [!!(actions.rewindServed || actions.onRewindTo), typeof actions.onForkFrom === "function",
     typeof actions.onRate === "function", typeof actions.onOpenRewindPicker === "function", !!actions.pins].join() : "";
   const host = useMemo(() => codeTranscriptActionHost(sessionId, null, null, null, actions, () => latest.current),
