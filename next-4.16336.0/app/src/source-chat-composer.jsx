@@ -163,18 +163,37 @@ function PlaceholderMotion({ resolved }) {
 // (compact || textSize === "footnote") && typeClass`, `kt = compact && "!px-1.5 !h-7"`, className m("max-w-full", Ot, kt,
 // triggerClassName), and DU's root `textSize === "inherit" ? "" : textSize === "footnote" ? "text-footnote" : compact ?
 // "text-xs" : "text-[14px] h-[14px]"`. The defaults keep the c6eb5f8cf dn call (compact, caret, !rounded-lg).
+const MODEL_QUALIFIER_TAIL = /^(?:\(|extended\b|fast\b|thinking\b|reasoning\b|preview\b|beta\b|legacy\b|\d+[km]\b)/i;
+
+/**
+ * Split a model's display name into its primary (text-primary) base and optional muted qualifier tail.
+ * Official Claude `splitModelName` splits right after the first numeric version token (e.g. "Opus 4.6 Extended" ->
+ * base "Opus 4.6", tail "Extended"), which misclassifies multi-word model names like "Gemini 4 Neon" as muted tails.
+ * Keep non-qualifier model tier words (Neon, Pro, Flash, Mini, etc.) in `base` and only mute true qualifier suffixes.
+ */
+export function splitDisplayModelName(name) {
+  if (typeof name !== 'string' || !name) return { base: '', tail: '' };
+  const parts = name.split(' ');
+  const versionIndex = parts.findIndex((part) => /^\d+(\.\d+)?$/.test(part));
+  if (versionIndex <= 0 || versionIndex === parts.length - 1) return { base: name, tail: '' };
+  const qualifierIndex = parts.findIndex((part, index) => index > versionIndex && MODEL_QUALIFIER_TAIL.test(part));
+  if (qualifierIndex === -1) return { base: name, tail: '' };
+  return { base: parts.slice(0, qualifierIndex).join(' '), tail: parts.slice(qualifierIndex).join(' ') };
+}
+
 export function ChatModelTrigger({ model, effortLabel, loading = false, disabled = false, busy = false, compact = true, showChevron, textSize,
   triggerClassName = modelSelector.trigger.callerClass, expanded, onClick, direction, menu, menuOpen = false, onMenuOpenChange, triggerRef }) {
   const { trigger, caret, label } = modelSelector;
   const chevron = showChevron === undefined || showChevron;
   const typeOn = textSize !== trigger.typeClassRule.inherit && (compact || textSize === trigger.typeClassRule.footnote);
-  const rootSize = textSize === trigger.typeClassRule.inherit ? '' : textSize === trigger.typeClassRule.footnote ? label.root.footnote : compact ? label.root.compact : label.root.regular;
+  const rootSize = textSize === trigger.typeClassRule.inherit ? '' : textSize === trigger.typeClassRule.footnote ? label.root.footnote : compact ? label.root.compact : label.root.regular.replace(/\bh-\[14px\]\b/, '').trim();
+  const rootSuffix = label.root.suffix.replace(/\bleading-none\b/, 'leading-normal');
   const name = model?.displayName || model?.model || '';
   const thinking = effortLabel || undefined;
   const ariaLabel = loading ? t(modelSelectorMessages.loadingModels.defaultMessage)
     : name ? t(modelSelectorMessages.modelName.defaultMessage, { name: [name, thinking].filter(Boolean).join(trigger.ariaNameJoin) })
       : t(modelSelectorMessages.defaultModel.defaultMessage);
-  const { base, tail } = splitModelName(name);
+  const { base, tail } = splitDisplayModelName(name);
   const tailParts = [tail, thinking].filter(Boolean);
   const tailText = tailParts.join(label.join);
   // 4.16336.0 NH (DU) under a right-to-left direction (`H() === "rtl"`, H = vendor-frame Xn): the base in a `dir="auto"`
@@ -191,7 +210,7 @@ export function ChatModelTrigger({ model, effortLabel, loading = false, disabled
     : <div className={label.name}>{base}{tailText && <span className={label.tail}>{` ${tailText}`}</span>}</div>;
   const children = loading
     ? <span className={modelSelector.loading.className}><CdsSpinner size={modelSelector.loading.spinnerSize} /><span className={modelSelector.loading.textClass}>{ariaLabel}</span></span>
-    : name ? <div className={`${label.root.prefix} ${rootSize} ${label.root.suffix}`}>
+    : name ? <div className={`${label.root.prefix} ${rootSize} ${rootSuffix}`}>
       {nameRow}
     </div>
       : <span className={trigger.emptyClass}>{ariaLabel}</span>;

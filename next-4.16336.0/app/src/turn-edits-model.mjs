@@ -7,10 +7,13 @@ import { t } from "../electron/i18n/index.mjs";
 // fileChange items (Codex FileUpdateChange {path, kind, diff}); a later add of a path restarts its counts, as a Write
 // does in Ipe (2.42304.0 c96d752d0 w2e). `calls` are the fileChange items that touched the file, in order (w2e's tool
 // calls; the card keys its See all state on the first file's first call). Pure.
-export function turnEdits(items, { activeTurnId = null } = {}) {
+export function turnEdits(items, { activeTurnId = null, activeTurnIds = null } = {}) {
+  const activeSet = activeTurnIds ? new Set(activeTurnIds) : null;
+  if (activeTurnId && activeSet) activeSet.add(activeTurnId);
   const turns = new Map();
   for (const item of items || []) {
-    if (!item?.turnId || item.turnId === activeTurnId || item.type !== "fileChange" || item.status !== "completed") continue;
+    const isActive = activeSet ? activeSet.has(item?.turnId) : item?.turnId === activeTurnId;
+    if (!item?.turnId || isActive || item.type !== "fileChange" || item.status !== "completed") continue;
     const files = turns.get(item.turnId) ?? new Map();
     for (const change of item.changes || []) {
       const path = changePath(change);

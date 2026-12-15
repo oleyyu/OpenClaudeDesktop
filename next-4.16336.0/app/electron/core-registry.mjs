@@ -293,6 +293,9 @@ export function sessionCore(meta) {
   const version = String(meta?.cliVersion ?? "");
   for (const core of allCores()) if (core.sessionPrefix && version.startsWith(core.sessionPrefix)) return core.id;
   if (/^\d/.test(version) || meta?.modelProvider === "openai") return "codex";
+  // Sessions from an uninstalled/unregistered bridge still carry "<coreId> <version>" (e.g. "gemini 0.64.0").
+  const prefixed = /^([a-z][a-z0-9._-]*)\s+\S/i.exec(version);
+  if (prefixed) return prefixed[1].toLowerCase();
   return null;
 }
 

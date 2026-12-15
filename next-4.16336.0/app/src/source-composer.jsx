@@ -930,7 +930,7 @@ export function SourceComposer({
   // /btw (c227f4d5e jF) composers register none, so an embedded zone carries no data-toast-safe-region.
   const toastSafeRegion = embedded ? undefined : mode === "code" ? "near-bottom" : "";
   return (
-    <div className="composer-zone sc-zone" data-embedded={embedded || undefined} data-code-layout={singleRowCard ? "presets" : undefined} data-epitaxy-chat-column data-toast-safe-region={toastSafeRegion}
+    <div className="composer-zone sc-zone" data-embedded={embedded || undefined} data-code-layout={singleRowCard ? "presets" : undefined} data-code-composer-column={mode === "code" && !embedded ? "" : undefined} data-epitaxy-chat-column data-toast-safe-region={toastSafeRegion}
       data-mention-open={mentionOpen || emojiOpen || undefined} data-composer-marlin={COMPOSER_MARLIN_DESIGN || undefined}>
       {/* W14-code r8 css8-classic-context-row-dead (E95): the classic layout's context row (Local environment chip, folder
           chip, the bL branch / worktree split pill, extra folders, the draft-group chip, Add another folder) is gone: the

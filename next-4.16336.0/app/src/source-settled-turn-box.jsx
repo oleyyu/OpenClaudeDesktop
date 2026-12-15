@@ -17,8 +17,8 @@ export function SourceSettledTurnBox({ wrapUp, promptRow, unanswered = false }) 
 
 // c4ea84cb3 Ir / Rr (2.42304.0 c1ebb1aa4 Kt / Lt) over the host transcript: prompt id → the settled receipt, without the
 // wrap-up calls the user dismissed in the box (wr: the turn box's own dismissal memory, generated/turn-box/turn-tail.mjs).
-export function useSettledWrapUps({ sessionId, items, activeTurnId = null, turnErrors = null, enabled = true }) {
+export function useSettledWrapUps({ sessionId, items, activeTurnId = null, activeTurnIds = null, turnErrors = null, enabled = true }) {
   const dismissed = useDismissedWrapUpCalls(enabled ? sessionId ?? null : null);
-  return useMemo(() => (enabled ? settledWrapUps(items, { activeTurnId, turnErrors, dismissed }) : EMPTY), [enabled, items, activeTurnId, turnErrors, dismissed]);
+  return useMemo(() => (enabled ? settledWrapUps(items, { activeTurnId, activeTurnIds, turnErrors, dismissed }) : EMPTY), [enabled, items, activeTurnId, activeTurnIds, turnErrors, dismissed]);
 }
 const EMPTY = new Map();

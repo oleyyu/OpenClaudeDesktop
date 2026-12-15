@@ -90,8 +90,12 @@ export function useChatRoute() { return { isLocalAgentRoute: false }; }
 // local feature, `dA().isAvailable` true → `pa.memory`). Only the inline disclaimer reads it.
 export function useIncognitoMemoryNotice() { return t('No history, memory, or Claude training.'); }
 // The conversation-end call's `incognitoString` (ca2ef848d `incognitoString: Hr`, Hr = py() = shared-182 OA): shared-78
-// gv.incognitoNotice for a personal account with memory available.
-export function incognitoNotice() { return t('Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude.'); }
+// gv.incognitoNotice for Chat, _v.incognitoNotice for Cowork / unified sessions (personal account with memory available).
+export function incognitoNotice(surface = 'chat') {
+  return surface === 'cowork'
+    ? t('Incognito sessions stay out of your history, memory, and search, and aren’t used to train Claude.')
+    : t('Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude.');
+}
 export function useCanGiveChatFeedback() { return false; }
 export function useOpenChatFeedback() { return () => {}; }
 export function useModelControlsInChin(position) { return position === 'bottom'; }

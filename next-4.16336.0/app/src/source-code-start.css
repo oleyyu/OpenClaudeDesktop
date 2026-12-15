@@ -11,6 +11,10 @@
 .sp-popup.oc-start-preview { max-width: revert-layer; max-height: revert-layer; }
 
 /* ─── Quiet Start (2026-12-14 Claude Desktop Code Home) ───────────────────────── */
+.source-chat-tile-content[data-surface="code"] {
+  position: relative;
+}
+
 .source-chat-tile-content[data-surface="code"][data-quiet-start] {
   --local-transcript-width: 41rem;
   --chat-column-measure: 41rem;
@@ -237,4 +241,26 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* Quiet Start first-message send transition (Claude Desktop 2026-12-15: shared-902 nn8 + inf) */
+[data-quiet-send-clone] .sc-input.ProseMirror {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+[data-quiet-send-clone] .sc-input.ProseMirror p {
+  margin: 0;
+  min-height: 20px;
+}
+
+[data-quiet-send-clone] .sc-input.ProseMirror s {
+  text-decoration: line-through;
+}
+
+[data-quiet-send-flight],
+[data-quiet-send-flight] .animate-code-user-bubble-enter,
+[data-quiet-send-flight] .cds-um-enter {
+  animation: none !important;
 }

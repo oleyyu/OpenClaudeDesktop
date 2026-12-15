@@ -347,7 +347,7 @@ test('LocalSessions: getSessionList waits for the loaded list; events follow mai
   const main = read('src/main.jsx');
   assert.match(main, /localSessions: navLocalSessions,/);
   assert.match(main, /localSessionsState: sessionsLoaded \? "loaded" : initSettled && !loading \? "failed" : "loading",/);
-  assert.match(main, /const navLocalSessions = useMemo\(\(\) => codeSessions\.map\(\(session\) => officialLocalSession\(session, sessionMetadata\[session\.id\], officialSessionLive\(session, \{ active: state\.active, threadStatus: state\.threadStatus, approvals: state\.approvals, threadParents: state\.threadParents \}, \{ connected: boot\?\.connected !== false \}\)\)\),\n    \[codeSessions, sessionMetadata, state\.active, state\.threadStatus, state\.approvals, state\.threadParents, boot\?\.connected\]\);/);
+  assert.match(main, /const navLocalSessions = useMemo\(\(\) => codeSessions\.map\(\(session\) => officialLocalSession\(session, sessionMetadata\[session\.id\], officialSessionLive\(session, \{ active: state\.active, threadStatus: state\.threadStatus, approvals: state\.approvals, threadParents: state\.threadParents \}, \{ connected: boot\?\.connected !== false, hasBackgroundWork: backgroundWorkIds\.has\(session\.id\) \}\)\)\),\n    \[codeSessions, sessionMetadata, state\.active, state\.threadStatus, state\.approvals, state\.threadParents, boot\?\.connected, backgroundWorkIds\]\);/);
 });
 
 // The row's status dot (shared-57 lC → shared-20 hN → SidebarStatusGlyph: .status-dot 6px, muted while running, warning while
@@ -372,6 +372,13 @@ test('session status: running, awaiting and unread reach the official record and
   assert.equal(idle.isRunning, false); assert.equal(idle.pendingToolPermissions, undefined);
   assert.equal(running.isRunning, true); assert.equal(running.turnRunning, true);
   assert.deepEqual(awaiting.pendingToolPermissions, [{ requestId: '7' }]);
+  // Active background tasks (e.g. compiling / running checks) keep the session running in the sidebar until all finish.
+  const bgLive = NavHost.officialSessionLive(session, {}, { connected: true, hasBackgroundWork: true });
+  assert.deepEqual(bgLive, { running: false, pendingToolPermissions: undefined, hasBackgroundActivity: true, hasBackgroundWork: true });
+  const bgRecord = NavHost.officialLocalSession(session, {}, bgLive);
+  assert.equal(bgRecord.hasBackgroundWork, true);
+  assert.equal(bgRecord.hasBackgroundActivity, true);
+  assert.deepEqual(NavHost.officialSessionLive(session, {}, { connected: false, hasBackgroundWork: true }), { running: false, pendingToolPermissions: undefined });
   assert.match(read('src/generated/frame-sidebar-nav/shared-39.mjs'), /function dp\(e\) \{\n  return mp\(e\)\n    \? "requires_action"\n    : e\.isRunning \|\| e\.starting \|\| e\.awaitingBrief\n      \? "running"\n      : "idle";/);
   // Unread: the host's metadata is mirrored into the official store; a change made in the store is written back.
   const { store_shared8_Y_: unread } = await server.ssrLoadModule('/src/cds-core.mjs'); // the instance the host module links

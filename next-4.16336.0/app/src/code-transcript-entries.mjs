@@ -392,9 +392,12 @@ export function taskEventItems(turnId, taskEvents) {
  * @returns entries; a host row is `{author: "host", id, row}` (not the renderer's: the caller draws it in place). Each
  *          entry's `rows` lists the displayed rows it came from (for what the host draws after them).
  */
-export function codeTranscriptEntries(items, { view = "normal", responding = false, activeTurnId = null, liveRunningToolIds = new Set(),
+export function codeTranscriptEntries(items, { view = "normal", responding = false, activeTurnId = null, activeTurnIds = null, liveRunningToolIds = new Set(),
   awaitingIds = new Set(), turnErrors = {}, hostRow = null, promptBlocks = null, subagents = null, taskEvents = null, ownStatus = false,
   turnTimes = null, hookNotices = null, officialWorkflow = false } = {}) {
+  const activeSet = activeTurnIds ? new Set(activeTurnIds) : null;
+  if (activeTurnId && activeSet) activeSet.add(activeTurnId);
+  const isTurnActive = (turnId) => Boolean(turnId && (activeSet ? activeSet.has(turnId) : turnId === activeTurnId));
   // W14-code transcript-rest TA-2: UserPromptSubmit hook blocks (state.js promptBlocks), each the desktop's
   // `{kind: "prompt_blocked", id, reason, originalPrompt}` item at the end of its turn (c06cf64bb), or at the end.
   const blocks = Object.values(promptBlocks && typeof promptBlocks === "object" ? promptBlocks : {}).filter((block) => block && typeof block.id === "string");
@@ -441,7 +444,7 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
     // R2T-11: the turn's settled background tasks, each a task_event item (fields left out when unknown: sXe reads
     // `t.durationMs !== void 0` for its "took {elapsed}" and `t.description ?? t.summary`).
     // Defer injecting task_event into an actively streaming turn so withStreamTail keeps trailing text at the tail.
-    if (!(responding && activeTurnId && turnId === activeTurnId)) {
+    if (!(responding && isTurnActive(turnId))) {
       for (const event of taskEventItems(turnId, taskEvents)) {
         open(turnId).items.push(event);
         tools = null;
@@ -660,7 +663,7 @@ export function codeTranscriptEntries(items, { view = "normal", responding = fal
       const times = entry.turnId ? turnTimes[entry.turnId] : null;
       if (!times) return;
       const at = entry.author === "user" ? isoSeconds(times.startedAt)
-        : entry.author === "assistant" && lastReply.get(entry.turnId) === index && !(responding && entry.turnId === activeTurnId) ? isoSeconds(times.completedAt) : null;
+        : entry.author === "assistant" && lastReply.get(entry.turnId) === index && !(responding && isTurnActive(entry.turnId)) ? isoSeconds(times.completedAt) : null;
       if (at) entries[index] = { ...entry, timestamp: at };
     });
   }

@@ -198,9 +198,9 @@ export function SourceChatMessageMenu({ point, container, onAttach, onClose }) {
 // (`n ? r : …`) in place of the support link, and Vee (useIncognitoChat) reads true.
 // marlin-chin (U-MARLIN): with the marlin design Zle renders no disclaimer here (`!zo && !Y && fe === null && u(H9, …)`);
 // the chin's GQ child is H9 `inline: !0` (src/source-chat-composer.jsx ChatMarlinChin), which takes `inline`.
-export function SourceChatDisclaimer({ conversationUuid, onOpenLink = null, incognito = false, inline = false }) {
+export function SourceChatDisclaimer({ conversationUuid, onOpenLink = null, incognito = false, inline = false, surface = 'chat' }) {
   return <ChatLinkContext.Provider value={onOpenLink}><ChatIncognitoContext.Provider value={!!incognito}>
-    <ChatDisclaimer conversationUuid={conversationUuid} isTemporary={!!incognito} incognitoString={incognito ? incognitoNotice() : undefined} hasWebSearchResponse={false} inline={inline || undefined} />
+    <ChatDisclaimer conversationUuid={conversationUuid} isTemporary={!!incognito} incognitoString={incognito ? incognitoNotice(surface) : undefined} hasWebSearchResponse={false} inline={inline || undefined} />
   </ChatIncognitoContext.Provider></ChatLinkContext.Provider>;
 }
 

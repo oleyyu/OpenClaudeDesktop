@@ -16,7 +16,8 @@
 //          renders nothing in Chat, as $w does officially outside local-session routes)
 import React, { createContext, useContext, useMemo } from "react";
 import { installChatHeaderHost } from "./chat-header-adapter.mjs";
-import { DesktopTopBar } from "./generated/chat-header/top-bar.mjs";
+import { DesktopTopBar, IncognitoToggle } from "./generated/chat-header/top-bar.mjs";
+import { CdsTooltipProvider } from "./cds-core.mjs";
 import { HOST_ANSWERS as FRAME_ANSWERS } from "./frame-sidebar-host.jsx";
 import { StartMessage, useStartIntl } from "./source-code-start-adapters.jsx";
 
@@ -83,4 +84,21 @@ export function ChatHeaderHost({ value, children }) {
 export function ChatDesktopTopBar({ incognito, onToggleIncognito, pathname }) {
   const value = useMemo(() => ({ incognito, onToggleIncognito, pathname }), [incognito, onToggleIncognito, pathname]);
   return <ChatHeaderHost value={value}><DesktopTopBar replacesFrameHeader /></ChatHeaderHost>;
+}
+
+// Official Claude IncognitoToggle (4.16336.0 shared-20 Ix / 19.9903.1 index lvc / web-live shared-960 header.end Ghost):
+// mounted at the trailing end of the Chat & Cowork New page titlebar so users can enter incognito via the animated Ghost
+// button ("Use incognito", ⇧⌘I) as well as exiting via X when enabled.
+export function ChatIncognitoToggle({ enabled = false, onToggle, pathname = "/new", tooltipSide, className = "draggable-none", size }) {
+  const value = useMemo(() => ({ incognito: enabled, onToggleIncognito: onToggle, pathname }), [enabled, onToggle, pathname]);
+  const side = tooltipSide ?? (enabled ? "left" : "bottom");
+  return (
+    <ChatHeaderHost value={value}>
+      <CdsTooltipProvider>
+        <span className="contents" data-incognito-ghost={enabled ? undefined : ""}>
+          <IncognitoToggle enabled={enabled} onToggle={onToggle} shortcut={INCOGNITO_SHORTCUT.shortcutString} tooltipSide={side} className={className} size={size} />
+        </span>
+      </CdsTooltipProvider>
+    </ChatHeaderHost>
+  );
 }
