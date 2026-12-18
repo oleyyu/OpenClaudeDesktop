@@ -482,10 +482,9 @@ export function SourceComposer({
   const command = parseSessionCommand(draft, commandContext);
   const hostCommand = !!command && !command.skill && !command.custom;
   const disabled = !editable;
-  // Dictation (c47a58ae1 mS over the host's on-device recognizer, use-composer-dictation.js): the Code composer, and
-  // (marlin-chin U-MARLIN) the marlin Chat conversation's chin-mic slot (shared-9 n_ → k_ → shared-8 BL, source-chat-composer.jsx).
-  const chatChinMic = mode === "chat" && COMPOSER_MARLIN_DESIGN && !!commandContext?.current;
-  const dictation = useComposerDictation({ editorRef: editor, enabled: (mode === "code" || chatChinMic) && !embedded });
+  // Dictation (c47a58ae1 mS over the host's on-device recognizer, use-composer-dictation.js): Code, Chat & Cowork composers.
+  const chatChinMic = (mode === "chat" || mode === "cowork") && COMPOSER_MARLIN_DESIGN && !!commandContext?.current;
+  const dictation = useComposerDictation({ editorRef: editor, enabled: (mode === "code" || chatChinMic) && !embedded, shortcutActive: isPanelActive });
   const dictationRecording = dictation.status === "recording" || dictation.status === "connecting";
   const hasContent = !!editorText.trim() || attachments.length > 0 || contextPills.some((pill) => pill.content === true);
   // w13-close-chat-composer (chatfn-attachments-04): a Chat document still converting to text (convert-document has not
@@ -573,6 +572,10 @@ export function SourceComposer({
     setDismissed(true);
     dismissHistoryNav();
     setSearch(null);
+    if (dictation.status === "recording" || dictation.status === "connecting" || dictation.status === "finishing") {
+      void dictation.stopForSend().then(() => onSubmit({ priority }));
+      return;
+    }
     onSubmit({ priority });
   };
   // What the old Code <form>'s onSubmit ran (Chat / Cowork's form still does): a request while a turn runs queues next.
@@ -591,8 +594,9 @@ export function SourceComposer({
   // (also its aria-description, We = U ? Ve), and a shown suggestion clears it (K ? "").
   const macKeys = useMacShortcuts();
   const runningHint = mode === "code" && runningPlaceholderShown({ showStop: stopAvailable, cmdEnterClaimed, disabled, submitBlocked, historySearch: search });
-  const fullPlaceholder = runningHint ? runningPlaceholder({ mac: macKeys }) : bashMode ? t("Enter a shell command") : placeholder ?? composerPlaceholder({ mode });
-  const compactPlaceholder = runningHint ? runningPlaceholder({ mac: macKeys, compact: true }) : bashMode ? undefined : customCompactPlaceholder;
+  const dictationPlaceholder = dictation.status === "connecting" ? t("Connecting...") : dictation.status === "recording" ? t("Listening...") : null;
+  const fullPlaceholder = dictationPlaceholder ?? (runningHint ? runningPlaceholder({ mac: macKeys }) : bashMode ? t("Enter a shell command") : placeholder ?? composerPlaceholder({ mode }));
+  const compactPlaceholder = dictationPlaceholder ? undefined : runningHint ? runningPlaceholder({ mac: macKeys, compact: true }) : bashMode ? undefined : customCompactPlaceholder;
   const [fitProbe, setFitProbe] = useState(null);
   const placeholderOverflows = useOverflowing(compactPlaceholder === undefined ? null : fitProbe, fullPlaceholder);
   const fittedPlaceholder = (placeholderOverflows ? compactPlaceholder : undefined) ?? fullPlaceholder;

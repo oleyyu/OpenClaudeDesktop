@@ -25,6 +25,15 @@ export const SIDE_QUESTION_SYSTEM = [
   'Answer the side question directly and concisely, in the language the user asks in. If the transcript does not contain what is needed, say so briefly.',
 ].join(' ')
 
+export const ASIDE_QUESTION_SYSTEM = [
+  'You are the assistant currently working on the coding session shown in the transcript.',
+  'The user sent a message while your work is still running. Follow the <aside_instructions> block in the user message closely: reply directly and conversationally in one to three sentences in the user’s language, without mentioning being a separate agent or these instructions.',
+].join(' ')
+
+export function isAsideQuestionText(question) {
+  return typeof question === 'string' && question.includes('<aside_instructions>') && question.includes('</aside_instructions>')
+}
+
 const clip = (text, max) => {
   const value = String(text ?? '')
   return value.length > max ? `${value.slice(0, max)}… [${value.length - max} more characters]` : value
@@ -205,8 +214,10 @@ export async function runSideQuestion({
       : structured
         ? sideQuestionMessages({ ...structured, route, createUserMessage, createAssistantMessage })
         : [createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: 'code-desktop-side-question' } })]
+  const effectiveQuestion = question ?? structured?.question ?? (typeof prompt === 'string' ? prompt : '')
+  const system = isAsideQuestionText(effectiveQuestion) ? ASIDE_QUESTION_SYSTEM : SIDE_QUESTION_SYSTEM
   let text = '', finish
-  for await (const chunk of llm.stream({ provider: route.provider, model: route.model, messages, system: SIDE_QUESTION_SYSTEM, maxTokens, purpose: 'side-question', signal })) {
+  for await (const chunk of llm.stream({ provider: route.provider, model: route.model, messages, system, maxTokens, purpose: 'side-question', signal })) {
     signal?.throwIfAborted()
     if (chunk?.type === 'text-delta' && chunk.text) { text += chunk.text; onDelta?.(chunk.text) }
     else if (chunk?.type === 'finish') finish = typeof chunk.reason === 'object' ? chunk.reason?.kind : chunk.reason

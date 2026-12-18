@@ -127,15 +127,17 @@ test('Startup bridge: reads wait for the desktop snapshot; writes go to the host
 
 test('AppFeatures / GlobalShortcut / AppPreferences / GrowthBook answers', async () => {
   const features = await adapter.hostAppFeatures.getSupportedFeatures();
-  assert.deepEqual(features.nativeQuickEntry, { status: 'unavailable' });
-  assert.deepEqual(features.quickEntryDictation, { status: 'unavailable' });
+  assert.deepEqual(features.nativeQuickEntry, { status: 'supported' });
+  assert.deepEqual(features.quickEntryDictation, { status: 'supported' });
+  assert.deepEqual(features.customQuickEntryDictationShortcut, { status: 'supported' });
   assert.deepEqual(features.quickEntryGlobalShortcut, { status: 'unsupported' });
   assert.deepEqual(features.trayIcon, { status: 'supported' });
   assert.equal(await adapter.hostGlobalShortcut.getGlobalShortcut(), '');
   await assert.rejects(adapter.hostGlobalShortcut.setGlobalShortcut('Alt+Space'), /no Quick Entry shortcut/);
   const prefs = await adapter.hostAppPreferences.getPreferences();
-  assert.deepEqual(Object.keys(prefs).filter(k => k !== 'keepAwakeEnabled'), []);
-  await assert.rejects(adapter.hostAppPreferences.setPreference('quickEntryShortcut', 'off'), /keeps no desktop preference quickEntryShortcut/);
+  assert.equal(prefs.dictationShortcut, 'default');
+  assert.equal(prefs.quickEntryShortcut, 'double-tap-option');
+  await assert.rejects(adapter.hostAppPreferences.setPreference('unknownDesktopPref', 'off'), /keeps no desktop preference unknownDesktopPref/);
   const unsubscribe = adapter.hostAppPreferences.onPreferencesChanged(() => {});
   assert.equal(typeof unsubscribe, 'function');
   unsubscribe();

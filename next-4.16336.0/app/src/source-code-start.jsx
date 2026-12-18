@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { StartCard, StartSlot, environmentLastUsed, startEnvironmentRows, useStableEnvironmentOrder } from './generated/code-start-v4/start.mjs';
 import { showStartSlot, startFace } from './generated/code-start-v4/face.mjs';
@@ -16,6 +16,7 @@ import { hostGrowthBookFlag } from './host-growthbook.mjs';
 import { environmentActivity, startEnvironmentItems, startEnvironmentRecords, startSetupRows, startWaitingSessions } from './code-start-host-model.mjs';
 import { useTaskBacklog } from './source-task-backlog.jsx';
 import { TAKE_GUARD_MS } from './task-backlog-model.mjs';
+import { applyQuietStartAnchor } from './home-switch-animation.mjs';
 import './source-code-start.css';
 
 // Quiet Start (Claude Desktop 2026-12-14 web frontend: cf6ca6d60 Cr + c93e87569 Sj + shared-902 aw / NJ / Chc / fMz).
@@ -50,12 +51,14 @@ function quietWaitingReason(ask, intl) {
  */
 export function SourceCodeQuietGreeting({ name = '' }) {
   const intl = useStartIntl();
+  const hostRef = useRef(null);
+  useLayoutEffect(() => applyQuietStartAnchor(hostRef.current), []);
   const firstName = quietDisplayFirstName(name);
   const text = firstName
     ? intl.formatMessage({ defaultMessage: 'What\u2019s up next, {name}?', id: 'flLEnD' }, { name: firstName })
     : intl.formatMessage({ defaultMessage: 'What\u2019s up next?', id: 'W8pMCd' });
   return (
-    <div data-quiet-greeting="" className="oc-quiet-greeting-host">
+    <div ref={hostRef} data-quiet-greeting="" className="oc-quiet-greeting-host">
       <div className="oc-quiet-greeting-inner">
         <div className="contents">
           <HomeGreetingV4 text={text} isAgentRoute={false} layout="compact" spark={false} />

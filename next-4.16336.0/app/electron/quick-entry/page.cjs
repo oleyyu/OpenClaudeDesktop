@@ -40,15 +40,28 @@ html, body { overflow: hidden; }
    sitting 2pt above the bar's centre line. */
 .input-box textarea { margin: 0 6px 4px -9px; }
 .input-box textarea::placeholder { color: #7b7b7b; }
-.qe-target, .qe-send { -webkit-app-region: no-drag; flex: none; appearance: none; border: 0; margin: 0; padding: 0; font-family: var(--font-anthropic-sans); cursor: default; }
-.qe-target { display: flex; align-items: center; gap: 7px; height: 32px; margin: 16px 12px 0 0; padding: 1px 8px 0; max-width: 220px;
+.qe-target, .qe-mic, .qe-send { -webkit-app-region: no-drag; flex: none; appearance: none; border: 0; margin: 0; padding: 0; font-family: var(--font-anthropic-sans); cursor: default; }
+.qe-target { display: flex; align-items: center; gap: 7px; height: 32px; margin: 16px 8px 0 0; padding: 1px 8px 0; max-width: 220px;
   border-radius: 8px; background: transparent; color: #7b7b7b; font-size: 13px; line-height: 20px; font-weight: 400; }
 .qe-target:hover, .qe-target[aria-expanded="true"] { background: rgba(0, 0, 0, 0.05); }
-.qe-target:focus-visible, .qe-send:focus-visible { outline: 2px solid rgba(217, 119, 87, 0.6); outline-offset: 2px; }
+.qe-target:focus-visible, .qe-mic:focus-visible, .qe-send:focus-visible { outline: 2px solid rgba(217, 119, 87, 0.6); outline-offset: 2px; }
 .qe-target-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qe-target svg { flex: none; width: 8px; height: 4.5px; }
 .darkTheme .qe-target { color: var(--claude-text-500); }
 .darkTheme .qe-target:hover, .darkTheme .qe-target[aria-expanded="true"] { background: rgba(255, 255, 255, 0.08); }
+.qe-mic { display: flex; align-items: center; justify-content: center; gap: 2px; width: 32px; height: 32px; margin: 16px 8px 0 0; border-radius: 8px;
+  background: transparent; color: #7b7b7b; transition: background 120ms ease, color 120ms ease; }
+.qe-mic:hover { background: rgba(0, 0, 0, 0.05); color: #3d3d3a; }
+.darkTheme .qe-mic { color: var(--claude-text-500); }
+.darkTheme .qe-mic:hover { background: rgba(255, 255, 255, 0.08); color: #f5f4f0; }
+.qe-mic[data-state="recording"], .qe-mic[data-state="connecting"], .qe-mic[data-state="finishing"] { background: rgba(217, 119, 87, 0.14); color: #d97757; }
+.qe-mic[data-state="error"] { background: rgba(220, 38, 38, 0.12); color: #dc2626; }
+.qe-mic svg { width: 17px; height: 17px; }
+.qe-mic-wave { display: none; align-items: center; justify-content: center; gap: 2px; height: 16px; }
+.qe-mic[data-state="recording"] .qe-mic-icon { display: none; }
+.qe-mic[data-state="recording"] .qe-mic-wave { display: flex; }
+.qe-mic-bar { width: 2.5px; height: 4px; border-radius: 999px; background: currentColor; transition: height 75ms ease-out; }
+.container[data-dictating="true"] { box-shadow: 0 0 0 1.5px rgba(217, 119, 87, 0.45), 0 18px 40px rgba(0, 0, 0, 0.22); }
 .qe-send { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: 16px 18px 0 0; border-radius: 6px;
   background: linear-gradient(#df8a65, #d97757 55%, #d56d50); color: #fff; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
 .qe-send:active { filter: brightness(0.94); }
@@ -65,12 +78,31 @@ const HOST_SCRIPT = String.raw`
   const label = document.createElement("span");
   label.className = "qe-target-label";
   target.append(label, svg('<svg viewBox="0 0 8 4.5" fill="none" aria-hidden="true"><path d="M0.75 0.75L4 3.75 7.25 0.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'));
+  const mic = document.createElement("button");
+  mic.type = "button"; mic.className = "qe-mic"; mic.id = "qe-mic"; mic.dataset.state = "idle";
+  mic.setAttribute("aria-pressed", "false");
+  const micIcon = svg('<svg class="qe-mic-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 5 0V5.5A2.5 2.5 0 0 0 10 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 9.75a4.5 4.5 0 0 0 9 0M10 14.25V17M7.5 17h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>');
+  const wave = document.createElement("span");
+  wave.className = "qe-mic-wave";
+  const bars = [0, 1, 2, 3].map(() => { const b = document.createElement("span"); b.className = "qe-mic-bar"; wave.append(b); return b; });
+  mic.append(micIcon, wave);
   const send = document.createElement("button");
   send.type = "button"; send.className = "qe-send"; send.id = "qe-send";
   send.append(svg('<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 21.7V11M11.6 15.3L16 10.9l4.4 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'));
-  container.append(target, send);
+  container.append(target, mic, send);
 
-  let state = null, placeholderForNewChat = null;
+  let state = null, placeholderForNewChat = null, dictationState = "idle", dictationAnchor = null;
+  const applyPlaceholder = () => {
+    if (!state) return;
+    if (dictationState === "recording" || dictationState === "connecting") {
+      if (placeholderForNewChat === null) placeholderForNewChat = input.placeholder;
+      input.placeholder = state.labels.listeningPlaceholder || "Listening… or type a message (Enter to send)";
+      return;
+    }
+    const chat = state.target;
+    if (chat) { if (placeholderForNewChat === null) placeholderForNewChat = input.placeholder; input.placeholder = state.labels.existingChatPlaceholder; }
+    else if (placeholderForNewChat !== null) { input.placeholder = placeholderForNewChat; placeholderForNewChat = null; }
+  };
   const render = (next) => {
     if (!next || typeof next !== "object") return;
     state = next;
@@ -78,14 +110,66 @@ const HOST_SCRIPT = String.raw`
     label.textContent = chat ? chat.chatName : next.labels.newChat;
     target.title = chat ? chat.chatName : "";
     send.setAttribute("aria-label", next.labels.send);
-    // The official load handler owns the new-chat placeholder (S3MXlbjkax); an existing chat shows the native bar's own.
-    if (chat) { if (placeholderForNewChat === null) placeholderForNewChat = input.placeholder; input.placeholder = next.labels.existingChatPlaceholder; }
-    else if (placeholderForNewChat !== null) { input.placeholder = placeholderForNewChat; placeholderForNewChat = null; }
+    mic.setAttribute("aria-label", dictationState === "recording" ? (next.labels.stopDictation || "Stop dictation") : (next.labels.dictate || "Dictate"));
+    mic.title = mic.getAttribute("aria-label");
+    applyPlaceholder();
   };
+  const weights = [0.65, 1.0, 0.85, 0.55];
+  host?.onDictation?.((ev) => {
+    if (!ev || typeof ev !== "object") return;
+    const prev = dictationState;
+    dictationState = ev.state || "idle";
+    mic.dataset.state = dictationState;
+    const active = dictationState === "recording" || dictationState === "connecting" || dictationState === "finishing";
+    mic.setAttribute("aria-pressed", active ? "true" : "false");
+    container.dataset.dictating = active ? "true" : "false";
+    if (state) {
+      mic.setAttribute("aria-label", dictationState === "recording" ? (state.labels.stopDictation || "Stop dictation") : (state.labels.dictate || "Dictate"));
+      mic.title = mic.getAttribute("aria-label");
+    }
+    applyPlaceholder();
+    if (ev.state === "recording" && prev !== "recording") {
+      dictationAnchor = input.value;
+    }
+    if (typeof ev.text === "string" && (ev.state === "recording" || ev.state === "finishing" || ev.state === "done")) {
+      const base = dictationAnchor ?? "";
+      const sep = base && ev.text && !/\s$/.test(base) && !/^[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(ev.text) ? " " : "";
+      input.value = ev.text ? (base + sep + ev.text) : base;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (ev.state === "recording") {
+      const lvl = Math.max(0, Math.min(1, Number(ev.level) || 0));
+      const t = performance.now() / 150;
+      bars.forEach((b, i) => {
+        const w = 0.25 + 0.75 * Math.abs(Math.sin(t + i * 0.95));
+        b.style.height = Math.round(4 + 12 * weights[i] * Math.max(0.2, lvl * 0.9 + w * 0.25)) + "px";
+      });
+    }
+    if (ev.state === "done") {
+      dictationAnchor = null;
+      if (ev.autoSubmit && input.value.trim().length >= 3) {
+        const text = input.value;
+        input.value = "";
+        zf?.requestDismiss?.(text);
+        return;
+      }
+      input.focus();
+    } else if (ev.state === "idle" || ev.state === "error") {
+      dictationAnchor = null;
+    }
+  });
   host?.getState?.().then(render, () => {});
   host?.onState?.(render);
   $u?.onLocaleChanged?.(() => { placeholderForNewChat = null; host?.getState?.().then(render, () => {}); });
 
+  mic.addEventListener("click", () => { void host?.toggleDictation?.(); input.focus(); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (dictationState === "recording" || dictationState === "connecting")) {
+      event.preventDefault();
+      event.stopPropagation();
+      void host?.cancelDictation?.();
+    }
+  }, true);
   target.addEventListener("click", () => {
     const box = target.getBoundingClientRect();
     target.setAttribute("aria-expanded", "true");

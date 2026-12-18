@@ -15,6 +15,111 @@ export const HOLD_TO_RECORD_MS = 500;
 // mS ke: an error state clears after this.
 export const ERROR_RESET_MS = 1500;
 export const POLL_MS = 120;
+// Official 19.39161.1 Gj3KdYf5lm: Dictation stops automatically after 1 minute with no words.
+export const SILENCE_TIMEOUT_MS = 60_000;
+
+const MOD_ALIASES = Object.freeze({
+  cmd: "cmd", command: "cmd", super: "cmd", meta: "cmd",
+  ctrl: "ctrl", control: "ctrl",
+  cmdorctrl: "cmdOrCtrl", commandorcontrol: "cmdOrCtrl",
+  alt: "alt", option: "alt", altgr: "alt",
+  shift: "shift",
+});
+
+const SPECIAL_KEYS = Object.freeze({
+  space: { key: " ", code: "Space", label: "Space" },
+  enter: { key: "enter", code: "Enter", label: "Enter" },
+  return: { key: "enter", code: "Enter", label: "Enter" },
+  tab: { key: "tab", code: "Tab", label: "Tab" },
+});
+
+/**
+ * Parse an Electron accelerator (or `"default"` / `"off"`) for the in-app dictation shortcut
+ * (official 19.39161.1 `shared-19` `dictationShortcut`: `"default"` = Cmd+D on macOS / Ctrl+D elsewhere).
+ */
+export function parseDictationShortcut(pref, isMac = true) {
+  if (pref === "off") return null;
+  const accel = pref === "default" || pref === undefined
+    ? (isMac ? "Command+D" : "Ctrl+D")
+    : (typeof pref === "object" && pref && typeof pref.accelerator === "string" ? pref.accelerator.trim() : "");
+  if (!accel) return null;
+  const mods = new Set();
+  let keySpec = null;
+  for (const rawPart of accel.split("+")) {
+    const part = rawPart.trim();
+    if (!part) return null;
+    const lower = part.toLowerCase();
+    if (Object.hasOwn(MOD_ALIASES, lower)) {
+      const m = MOD_ALIASES[lower];
+      mods.add(m === "cmdOrCtrl" ? (isMac ? "cmd" : "ctrl") : m);
+      continue;
+    }
+    if (keySpec) return null;
+    if (Object.hasOwn(SPECIAL_KEYS, lower)) keySpec = SPECIAL_KEYS[lower];
+    else if (/^[a-z]$/i.test(part)) keySpec = { key: lower, code: `Key${part.toUpperCase()}`, label: part.toUpperCase() };
+    else if (/^[0-9]$/.test(part)) keySpec = { key: part, code: `Digit${part}`, label: part };
+    else if (/^f([1-9]|1\d|2[0-4])$/i.test(part)) keySpec = { key: lower, code: part.toUpperCase(), label: part.toUpperCase() };
+    else if (part.length === 1) keySpec = { key: lower, code: "", label: part.toUpperCase() };
+    else return null;
+  }
+  if (!keySpec) return null;
+  return {
+    cmd: mods.has("cmd"),
+    ctrl: mods.has("ctrl"),
+    alt: mods.has("alt"),
+    shift: mods.has("shift"),
+    key: keySpec.key,
+    code: keySpec.code,
+    label: formatDictationShortcut(mods, keySpec.label, isMac),
+  };
+}
+
+function formatDictationShortcut(mods, keyLabel, isMac) {
+  if (isMac) {
+    return `${mods.has("ctrl") ? "⌃" : ""}${mods.has("alt") ? "⌥" : ""}${mods.has("shift") ? "⇧" : ""}${mods.has("cmd") ? "⌘" : ""}${keyLabel}`;
+  }
+  const parts = [];
+  if (mods.has("ctrl")) parts.push("Ctrl");
+  if (mods.has("alt")) parts.push("Alt");
+  if (mods.has("shift")) parts.push("Shift");
+  if (mods.has("cmd")) parts.push("Cmd");
+  parts.push(keyLabel);
+  return parts.join("+");
+}
+
+/** True when a KeyboardEvent matches a parsed dictation shortcut. */
+export function matchesDictationShortcut(event, parsed) {
+  if (!event || !parsed) return false;
+  if (Boolean(event.metaKey) !== parsed.cmd) return false;
+  if (Boolean(event.ctrlKey) !== parsed.ctrl) return false;
+  if (Boolean(event.altKey) !== parsed.alt) return false;
+  if (Boolean(event.shiftKey) !== parsed.shift) return false;
+  if (parsed.code && event.code === parsed.code) return true;
+  return String(event.key ?? "").toLowerCase() === parsed.key;
+}
+
+/** Lightweight client-side custom vocabulary & filler cleanup (mirrors electron/dictation-cleanup.cjs). */
+export function polishDictatedTranscript(text, { cleanUp = false, terms = [] } = {}) {
+  if (typeof text !== "string" || !text) return text;
+  let out = text;
+  if (cleanUp) {
+    out = out
+      .replace(/\b([\p{L}\p{N}'-]+)\s*[,，]\s*(?:no|wait|sorry|i mean|actually)\s*[,，]?\s*([\p{L}\p{N}'-]+)/giu, "$2")
+      .replace(/([\u4e00-\u9fff]{1,2})\s*[，,、]\s*(?:不对|不是|我是说|应该是)\s*[，,、]?\s*([\u4e00-\u9fff]{1,2})/g, "$2")
+      .replace(/\b(?:um+|uh+|er+|ah+|hmm+)\b[,\s]*/gi, " ")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+  }
+  if (Array.isArray(terms) && terms.length) {
+    const sorted = [...new Set(terms.map((v) => String(v ?? "").trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+    for (const term of sorted) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const ascii = /^[A-Za-z0-9]/.test(term) && /[A-Za-z0-9]$/.test(term);
+      out = out.replace(new RegExp(ascii ? `\\b${escaped}\\b` : escaped, "gi"), term);
+    }
+  }
+  return out;
+}
 
 // Native names, as the official list and macOS show them.
 export const DICTATION_LANGUAGES = Object.freeze([
@@ -106,6 +211,8 @@ export function guidanceFor(reason, { languageLabel } = {}) {
     case "no_on_device_recognition":
       return { title: t("{language} isn’t available for dictation", { language: languageLabel ?? t("This language") }),
         body: t("This Mac has no on-device speech model for it. Add the language in System Settings › Keyboard › Dictation, or pick another language."), settings: null };
+    case "silence_timeout":
+      return { title: t("Dictation stopped"), body: t("Dictation stopped because it heard no words for 1 minute."), settings: null };
     default:
       return { title: t("Dictation couldn’t start"), body: t("It failed several times in a row. Wait a moment, then try again."), settings: null };
   }

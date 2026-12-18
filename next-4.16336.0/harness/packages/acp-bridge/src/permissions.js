@@ -62,7 +62,9 @@ export function permissionOf(params, previous = {}) {
     : params?.sandboxPolicy?.type === 'readOnly' ? 'read-only'
       : params?.sandboxPolicy?.type === 'workspaceWrite' ? 'workspace-write'
         : params?.sandbox
-  const roots = Array.isArray(params?.sandboxPolicy?.writableRoots) ? params.sandboxPolicy.writableRoots.filter((root) => typeof root === 'string' && root) : undefined
+  const rawRoots = Array.isArray(params?.sandboxPolicy?.writableRoots) ? params.sandboxPolicy.writableRoots
+    : Array.isArray(hint?.writableRoots) ? hint.writableRoots : undefined
+  const roots = rawRoots ? rawRoots.filter((root) => typeof root === 'string' && root) : undefined
   let mode
   if (hint && typeof hint === 'object' && PERMISSION_MODES.includes(hint.permissionMode)) mode = hint.permissionMode
   else if (policy || sandbox) {

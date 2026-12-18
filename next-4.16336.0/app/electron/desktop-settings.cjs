@@ -3,12 +3,13 @@ const {execFile,execFileSync,spawn}=require('node:child_process');
 const {t,getAssistantName}=require('./i18n/index.mjs');
 const {sessionCore,coreForEngine}=require('./core-registry.mjs');
 const {createKeepAwakeNotice}=require('./keep-awake-notice.cjs');
-const {createSleepInterruptions}=require('./sleep-interruption.cjs');
+const { createSleepInterruptions } = require('./sleep-interruption.cjs');
+const { VALID_HOLD_KEYS, VALID_CLEANUP, validQuickEntryShortcut, validQuickEntryDictationShortcut, validDictationShortcut } = require('./voice-hotkeys.cjs');
 // Fidelity F14: the original's first-run defaults. index.chunk-ChZ67Jhw.js preferences start with
 // notificationLevels {} and rH reads an unset level as banner (c71860c77-yvGrrWO9.js:2270 `A?.[e] ?? "banner"`);
 // ccKeepAwakeWhileWorking defaults to true; ccKeepAwakeOnBattery defaults to false (plugged-in sessions always stay
 // awake while working; battery auto keep-awake is opt-in in Settings).
-const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,antigravityWakeUp:false,antigravityWakeUpSystemSleep:true,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project'};
+const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,antigravityWakeUp:false,antigravityWakeUpSystemSleep:true,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project',quickEntryShortcut:'double-tap-option',quickEntryDictationShortcut:'off',dictationShortcut:'default',sableOtterEnabled:false,sableOtterTalkHold:'right-command+right-option',sableOtterDictateHold:'right-command',sableOtterShowLiveWords:true,sableOtterMuteAudio:true,sableOtterCleanUpDictation:'default',sableOtterTerms:[]};
 // w13-close-cowork-ui (coworkui-scheduled-02): keepAwakeEnabled is the desktop's other keep-awake, the Scheduled page
 // banner's "Keep awake" switch (c6ad19bb9 / c1e3f823e: shared-78 MC _b("keepAwakeEnabled", !1)); asar
 // index.chunk-jPKPzV-P.js holds the computer awake while it is on (Yjr `Hy("keepAwakeEnabled")===!0?mU(Jjr):hU(Jjr)`, Kjr
@@ -19,7 +20,13 @@ const NOTIFICATION_LEVELS={permissionNotifications:['off','badge','banner'],ques
 // A Task complete level saved as 'badge' by an older build reads as Banners, the nearest level the original offers.
 function desktopPreferences(config){const result={...defaults,...config};if(result.completeNotifications==='badge')result.completeNotifications='banner';return result;}
 function desktopPatch(patch){const result={};for(const [key,levels] of Object.entries(NOTIFICATION_LEVELS))if(key in patch){if(!levels.includes(patch[key]))throw Error('Invalid notification level.');result[key]=patch[key];}
- for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','keepAwakeLidClosed','antigravityWakeUp','antigravityWakeUpSystemSleep','menuBarEnabled'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
+ for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','keepAwakeLidClosed','antigravityWakeUp','antigravityWakeUpSystemSleep','menuBarEnabled','sableOtterEnabled','sableOtterShowLiveWords','sableOtterMuteAudio'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
+ if('quickEntryShortcut' in patch){if(!validQuickEntryShortcut(patch.quickEntryShortcut))throw Error('Invalid Quick Entry shortcut.');result.quickEntryShortcut=patch.quickEntryShortcut;}
+ if('quickEntryDictationShortcut' in patch){if(!validQuickEntryDictationShortcut(patch.quickEntryDictationShortcut))throw Error('Invalid Quick Entry dictation shortcut.');result.quickEntryDictationShortcut=patch.quickEntryDictationShortcut;}
+ if('dictationShortcut' in patch){if(!validDictationShortcut(patch.dictationShortcut))throw Error('Invalid dictation shortcut.');result.dictationShortcut=patch.dictationShortcut;}
+ for(const key of ['sableOtterTalkHold','sableOtterDictateHold'])if(key in patch){if(!VALID_HOLD_KEYS.has(patch[key]))throw Error('Invalid hold-to-talk key.');result[key]=patch[key];}
+ if('sableOtterCleanUpDictation' in patch){if(!VALID_CLEANUP.has(patch.sableOtterCleanUpDictation))throw Error('Invalid dictation cleanup setting.');result.sableOtterCleanUpDictation=patch.sableOtterCleanUpDictation;}
+ if('sableOtterTerms' in patch){if(!Array.isArray(patch.sableOtterTerms)||patch.sableOtterTerms.length>200||!patch.sableOtterTerms.every(v=>typeof v==='string'&&v.length<=60))throw Error('Invalid dictation vocabulary.');result.sableOtterTerms=patch.sableOtterTerms.map(v=>v.trim()).filter(Boolean);}
  if('notificationSound' in patch){if(!['system','none'].includes(patch.notificationSound))throw Error('Invalid notification sound.');result.notificationSound=patch.notificationSound;}
  if('archiveInactiveDays' in patch){if(![0,1,2,7,14,30].includes(patch.archiveInactiveDays))throw Error('Invalid archive interval.');result.archiveInactiveDays=patch.archiveInactiveDays;}
  if('worktreeLocation' in patch){if(!['project','custom'].includes(patch.worktreeLocation))throw Error('Invalid worktree location.');result.worktreeLocation=patch.worktreeLocation;}

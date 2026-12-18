@@ -24,7 +24,10 @@ const DesktopIntl = {
 const quickEntryHost = {
   getState: () => ipcRenderer.invoke(CHANNEL + "getState"),
   onState: on("state", false),
+  onDictation: on("dictation", false),
   openTargetMenu: (anchor) => ipcRenderer.invoke(CHANNEL + "openTargetMenu", anchor),
+  toggleDictation: () => ipcRenderer.invoke(CHANNEL + "toggleDictation"),
+  cancelDictation: () => ipcRenderer.invoke(CHANNEL + "cancelDictation"),
 };
 if (topFrame()) {
   contextBridge.exposeInMainWorld("claude.internal.ui", { QuickWindow });

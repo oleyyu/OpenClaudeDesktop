@@ -46,8 +46,14 @@ You may perform non-mutating inspection, including reading or searching files an
 
 Do not modify files, source, git state, permissions, configuration, or any other workspace state unless the user explicitly requests that mutation in this side conversation. Do not request escalated permissions or broader sandbox access unless the user explicitly requests a mutation that requires it. If the user explicitly requests a mutation, keep it minimal, local to the request, and avoid disrupting the main thread.`;
 
+const ASIDE_BOUNDARY_PROMPT = `Mid-turn quick reply boundary.
+
+Everything before this boundary is the ongoing work you have already started. The user typed a new message while you are still working. Answer it immediately following the <aside_instructions> block in the next user message, without calling any tools or modifying any files.`;
+
+const isAsidePayload = (params) => params?.aside === true || (typeof params?.question === "string" && params.question.includes("<aside_instructions>") && params.question.includes("</aside_instructions>"));
+
 // side.rs side_boundary_prompt_item: a user message ResponseItem.
-const boundaryItem = () => ({ type: "message", role: "user", content: [{ type: "input_text", text: SIDE_BOUNDARY_PROMPT }] });
+const boundaryItem = (aside = false) => ({ type: "message", role: "user", content: [{ type: "input_text", text: aside ? ASIDE_BOUNDARY_PROMPT : SIDE_BOUNDARY_PROMPT }] });
 
 // Use reported structured actions only; never guess tool activity from shell text.
 function sideToolActivity(item) {
@@ -78,7 +84,10 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
   function forget(forkId) {
     const parentId = forkParents.get(forkId);
     forkParents.delete(forkId);
-    if (parentId && forks.get(parentId)?.forkId === forkId) forks.delete(parentId);
+    if (parentId) {
+      if (forks.get(parentId)?.forkId === forkId) forks.delete(parentId);
+      if (forks.get(`aside:${parentId}`)?.forkId === forkId) forks.delete(`aside:${parentId}`);
+    }
   }
   function drop(parentId) {
     const fork = forks.get(parentId);
@@ -120,10 +129,10 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
   }
   const requestFor = (forkId, turnId) => [...requests.values()].find((request) => request.forkId === forkId && (!request.turnId || !turnId || request.turnId === turnId));
 
-  async function fork(owner, parentId, request) {
-    const known = forks.get(parentId);
+  async function fork(owner, parentId, request, { forkKey = parentId, aside = false } = {}) {
+    const known = forks.get(forkKey);
     if (known && known.owner === owner) { request.forkId = known.forkId; return known.forkId; }
-    if (known) forks.delete(parentId);
+    if (known) forks.delete(forkKey);
     const { model = null, effort = null, serviceTier = null } = settings() || {};
     forking.set(parentId, (forking.get(parentId) ?? 0) + 1);
     let params = {
@@ -139,7 +148,7 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
     const response = await owner.request("thread/fork", params).finally(() => { const left = (forking.get(parentId) ?? 1) - 1; if (left > 0) forking.set(parentId, left); else forking.delete(parentId); });
     const forkId = response?.thread?.id;
     if (typeof forkId !== "string" || !forkId) throw new Error(i18n.t("The side conversation couldn’t start."));
-    forks.set(parentId, { forkId, owner });
+    forks.set(forkKey, { forkId, owner });
     forkParents.set(forkId, parentId);
     request.forkId = forkId;
     request.freshFork = true;
@@ -147,8 +156,8 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
     // The boundary goes into the fork's history before the first question (side.rs thread_inject_items); a core
     // without the method gets it at the start of the first question instead.
     let injected = true;
-    try { await owner.request("thread/inject_items", { threadId: forkId, items: [boundaryItem()] }); } catch { injected = false; }
-    const active = forks.get(parentId);
+    try { await owner.request("thread/inject_items", { threadId: forkId, items: [boundaryItem(aside)] }); } catch { injected = false; }
+    const active = forks.get(forkKey);
     if (active?.forkId === forkId) active.boundaryPending = !injected;
     return forkId;
   }
@@ -159,26 +168,28 @@ function createNativeSideChat({ getClient, emit, settings = () => ({}), decorate
     const parentId = params?.threadId, question = typeof params?.question === "string" ? params.question.trim() : "";
     const requestId = typeof params?.requestId === "string" && params.requestId ? params.requestId : null;
     if (typeof parentId !== "string" || !parentId || !question) throw new Error(i18n.t("Ask a question first."));
+    const aside = isAsidePayload(params);
+    const forkKey = aside ? `aside:${parentId}` : parentId;
     // A chat that starts over (no earlier answers) gets a fresh fork, so it sees the session as it is now.
-    if (!Array.isArray(params.history) || params.history.length === 0) drop(parentId);
+    if (!Array.isArray(params.history) || params.history.length === 0) drop(forkKey);
     // Register before forking: Stop can arrive while thread/fork or turn/start is still pending.
     return await new Promise((resolve, reject) => {
       const request = { parentId, requestId: requestId ?? `side-${Date.now()}-${Math.random()}`, forkId: null, freshFork: false, customPrompt: customPrompt() === true, owner, turnId: null, text: "", tools: new Map(), done: false, cancelled: false, resolve, reject };
       requests.set(request.requestId, request);
       void (async () => {
-        if (!forks.has(parentId) || forks.get(parentId).owner !== owner) progress(request, "forking");
-        const forkId = await fork(owner, parentId, request);
+        if (!forks.has(forkKey) || forks.get(forkKey).owner !== owner) progress(request, "forking");
+        const forkId = await fork(owner, parentId, request, { forkKey, aside });
         request.forkId = forkId;
         if (request.done) {
-          if (forks.get(parentId)?.forkId === forkId) drop(parentId);
+          if (forks.get(forkKey)?.forkId === forkId) drop(forkKey);
           return;
         }
         progress(request, "waiting");
-        const fresh = forks.get(parentId);
+        const fresh = forks.get(forkKey);
         // A healthy fork already owns these exchanges. Replaying only on a new
         // fork restores what the panel still shows after close/disconnect/error.
         const outgoing = request.freshFork ? sideChatRecoveryQuestion(params.history, question, { customPrompt: request.customPrompt }) : question;
-        const text = fresh?.boundaryPending ? `${SIDE_BOUNDARY_PROMPT}\n\n${outgoing}` : outgoing;
+        const text = fresh?.boundaryPending ? `${aside ? ASIDE_BOUNDARY_PROMPT : SIDE_BOUNDARY_PROMPT}\n\n${outgoing}` : outgoing;
         if (fresh) fresh.boundaryPending = false;
         const result = await owner.request("turn/start", {
           threadId: forkId, input: [{ type: "text", text, text_elements: [] }],

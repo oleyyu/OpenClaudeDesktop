@@ -368,6 +368,23 @@ func dispatch(_ method: String, _ params: Params) throws -> Any {
         return ["cancelled": true]
     case "dictationDrain":
         return Dictation.shared.drain()
+    // Global voice/quick-entry modifier hold & double-tap monitor (HotkeyMonitor.swift).
+    case "hotkeyMonitorConfigure":
+        let cfg = HotkeyMonitor.Config(
+            doubleTapOption: params.raw["doubleTapOption"] as? Bool ?? false,
+            quickEntryDictation: params.string("quickEntryDictation") ?? "off",
+            holdDictate: params.string("holdDictate") ?? "off",
+            holdTalk: params.string("holdTalk") ?? "off"
+        )
+        return try HotkeyMonitor.shared.configure(cfg)
+    case "hotkeyMonitorStop":
+        HotkeyMonitor.shared.stop()
+        return ["stopped": true]
+    case "hotkeyMonitorDrain":
+        return HotkeyMonitor.shared.drain()
+    case "insertTextAtCursor":
+        guard let text = params.string("text") else { throw CUError.invalidParams("text is required") }
+        return try HotkeyMonitor.insertTextAtCursor(text)
     // Watch-record's permissions dialog (official rj "Request" for Screen recording): the system's own prompt the first
     // time, then only the answer (granted or not) — System Settings is opened by the main process when it is not.
     case "requestScreenCapture":

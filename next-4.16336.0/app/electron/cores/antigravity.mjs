@@ -33,6 +33,8 @@ export default Object.freeze({
     modelWorkflows: true,
     // Antigravity CLI supports Google-managed cloud sessions via `agy --remote-agent` (personal Google AI Pro / Ultra).
     remoteAgents: true,
+    // Pre-warm a matching spare `agy acp` process for the Home composer's folder/mode via codeDesktop/prewarm.
+    prewarm: true,
     // Keep rarely used OpenClaude tool groups behind `load_tools` to trim per-session prompt tokens. agy sends every tool
     // definition with each model request; besides the usual groups, these wait too (about 10k characters): the Terminal
     // pane's tools, the user's other sessions, Reveal/Open in editor and PushNotification. agy (1.5.21) re-lists on

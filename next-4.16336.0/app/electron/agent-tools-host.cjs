@@ -55,6 +55,7 @@ function sessionTokenFor(secret, session) {
   return crypto.createHmac("sha256", String(secret)).update(SESSION_TOKEN_LABEL + String(session)).digest("hex");
 }
 const fs = require("node:fs");
+const http = require("node:http");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
@@ -74,6 +75,9 @@ const MAX_TEXT = 200000;
 const LIST_WAIT_MS = 2000, LIST_SETTLE_MS = 150;
 // Loaded groups remembered per server identity and folder (a restarted server keeps what the model was told).
 const MAX_REMEMBERED_LOADS = 200;
+const MAX_HTTP_CONNECTIONS = 256;
+const HTTP_PROTOCOL_VERSIONS = Object.freeze(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
+const HTTP_SERVER_INFO = Object.freeze({ name: "code-desktop", title: "OpenClaude Desktop", version: "1.0.0" });
 
 function safeEqual(a, b) {
   const left = Buffer.from(String(a)), right = Buffer.from(String(b));
@@ -172,6 +176,7 @@ function createAgentToolsHost({
   serverScript = path.join(__dirname, "agent-tools-server.mjs"),
   command = electronNodeBinary(),
   runAsNode = !!process.versions.electron,
+  enableHttp = true,
   modules = null,
   tmpRoot = os.tmpdir(),
   logger = console,
@@ -181,8 +186,9 @@ function createAgentToolsHost({
   const services = new Map();
   const startTokens = new Map(); // token → thread id (null until bound)
   const connections = new Set();
+  const httpConnections = new Map(); // mcpSessionId → HTTP connection entry
   const pendingCalls = new Set(); // { controller, session, caller }: the calls still running (caller: the calling thread, or null)
-  let dir = null, socketPath = null, server = null;
+  let dir = null, socketPath = null, server = null, httpServer = null, httpUrl = null, httpPort = null;
   let tools = new Map(); // name → { tool, group, native }
   let shared = new Map(); // name → [{ tool, group, native }]: sharesName tools another group's tool of that name stands in front of
   let loading = null;
@@ -395,27 +401,32 @@ function createAgentToolsHost({
    * (`deferred`). A session without a live server is answered as a fresh one (nothing loaded). */
   function sessionToolLists(threadId) {
     const named = (identity) => (typeof identity === "string" && START_TOKEN.test(identity) ? startTokens.get(identity) ?? null : identity);
-    const connection = [...connections].find((entry) => named(entry.identity) === threadId) ?? { identity: threadId, loaded: new Set() };
+    const connection = [...connections, ...[...httpConnections.values()].reverse()].find((entry) => named(entry.identity) === threadId) ?? { identity: threadId, loaded: new Set() };
     const listed = typeof isGroupListed === "function" ? isGroupListed : isGroupEnabled;
     const pending = new Set(pendingGroups(connection));
     const deferredTools = [...tools.values()].filter((entry) => pending.has(entry.group) && listed(entry.group) && offered(entry, connection.identity, connection.folder))
       .map(({ tool }) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} } }));
     return { tools: listTools(connection), deferred: deferredTools };
   }
-  /** load_tools on one connection: the groups join its list, and the core is told to read it again. */
-  function loadGroups(connection, args) {
+  /** Apply load_tools group additions to a connection; returns { changed, result }. */
+  function applyLoadGroups(connection, args) {
     const pending = pendingGroups(connection);
     const asked = [...new Set((Array.isArray(args?.groups) ? args.groups : []).filter((group) => typeof group === "string"))];
     const chosen = asked.filter((group) => pending.includes(group));
     const unknown = asked.filter((group) => !pending.includes(group) && !connection.loaded?.has(group));
     if (!chosen.length) {
-      if (asked.length && !unknown.length) return { content: [{ type: "text", text: `Already loaded: ${asked.join(", ")}.` }] };
-      return { content: [{ type: "text", text: `Nothing to load${unknown.length ? ` (unknown: ${unknown.join(", ")})` : ""}. Groups not loaded yet: ${pending.join(", ") || "none"}.` }], isError: !!unknown.length };
+      if (asked.length && !unknown.length) return { changed: false, result: { content: [{ type: "text", text: `Already loaded: ${asked.join(", ")}.` }] } };
+      return { changed: false, result: { content: [{ type: "text", text: `Nothing to load${unknown.length ? ` (unknown: ${unknown.join(", ")})` : ""}. Groups not loaded yet: ${pending.join(", ") || "none"}.` }], isError: !!unknown.length } };
     }
     connection.loaded ??= new Set();
     for (const group of chosen) connection.loaded.add(group);
     const names = [...tools.values()].filter((entry) => chosen.includes(entry.group) && offered(entry, connection.identity, connection.folder)).map(({ tool }) => tool.name);
-    const result = { content: [{ type: "text", text: `Loaded ${chosen.join(", ")}: ${names.join(", ")}. They are available from your next step.` }] };
+    return { changed: true, result: { content: [{ type: "text", text: `Loaded ${chosen.join(", ")}: ${names.join(", ")}. They are available from your next step.` }] } };
+  }
+  /** load_tools on one connection: the groups join its list, and the core is told to read it again. */
+  function loadGroups(connection, args) {
+    const { changed, result } = applyLoadGroups(connection, args);
+    if (!changed) return result;
     // The result waits for the core to read the list again: OpenCode re-lists in its tools/list_changed handler while
     // the next step's tools are already being resolved, so a result sent at once reaches a step without the tools
     // ("Model tried to call unavailable tool"). Held until this connection's next tools/list was answered (plus a
@@ -626,8 +637,230 @@ function createAgentToolsHost({
     socket.on("error", drop);
   }
 
+  // --- Loopback Streamable HTTP MCP transport: lets HTTP-capable cores (e.g. Antigravity `agy acp`, which advertises
+  // mcpCapabilities.http: true) connect straight to the main process in ~20 ms instead of spawning an Electron Helper
+  // subprocess (~445 ms) per session/new or session/resume. Strictly bound to 127.0.0.1 with timing-safe Bearer auth.
+  function dropHttpConnection(mcpSessionId) {
+    const entry = httpConnections.get(mcpSessionId);
+    if (!entry) return;
+    httpConnections.delete(mcpSessionId);
+    entry.controller.abort(new Error("The MCP session closed."));
+    for (const stream of entry.sseStreams) { try { stream.end(); } catch { /* closed */ } }
+    entry.sseStreams.clear();
+  }
+  function createHttpEntry(mcpSessionId, { identity, scoped, cwd }) {
+    const controller = new AbortController();
+    const sseStreams = new Set();
+    const entry = {
+      id: mcpSessionId,
+      http: true,
+      identity,
+      scoped,
+      loaded: rememberedLoads(identity, cwd),
+      folder: folderOf(cwd),
+      subAgent: false,
+      listWaiters: new Set(),
+      callControllers: new Map(),
+      sseStreams,
+      controller,
+      send(message) {
+        if (message?.type !== "list_changed") return;
+        const payload = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n\n`;
+        for (const stream of [...sseStreams]) {
+          try { if (!stream.destroyed && !stream.writableEnded) stream.write(payload); else sseStreams.delete(stream); }
+          catch { sseStreams.delete(stream); }
+        }
+      },
+    };
+    httpConnections.set(mcpSessionId, entry);
+    while (httpConnections.size > MAX_HTTP_CONNECTIONS) dropHttpConnection(httpConnections.keys().next().value);
+    return entry;
+  }
+  function decodeSafe(value) {
+    if (typeof value !== "string" || !value) return null;
+    try { return decodeURIComponent(value); } catch { return value; }
+  }
+  function authenticateHttp(req) {
+    // Reject cross-origin browser requests and DNS-rebinding Host headers.
+    if (req.headers.origin !== undefined) return { status: 403 };
+    const hostHeader = typeof req.headers.host === "string" ? req.headers.host.trim().toLowerCase() : "";
+    if (httpPort && hostHeader && hostHeader !== `127.0.0.1:${httpPort}` && hostHeader !== `localhost:${httpPort}`) return { status: 403 };
+    const rawUrl = typeof req.url === "string" ? req.url : "";
+    const pathname = rawUrl.split("?")[0];
+    let pathSession = null;
+    if (pathname === "/mcp") {
+      pathSession = null;
+    } else if (pathname.startsWith("/mcp/")) {
+      const rest = pathname.slice("/mcp/".length);
+      if (!rest || rest.includes("/")) return { status: 404 };
+      pathSession = decodeSafe(rest);
+    } else {
+      return { status: 404 };
+    }
+    const headerSession = typeof req.headers["x-code-desktop-session"] === "string" ? decodeSafe(req.headers["x-code-desktop-session"]) : null;
+    const namedRaw = pathSession ?? headerSession;
+    const named = typeof namedRaw === "string" && namedRaw && namedRaw.length <= 200 ? namedRaw : null;
+    const authHeader = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+    const bearer = /^Bearer\s+(.+)$/i.exec(authHeader)?.[1]?.trim() ?? "";
+    if (!bearer) return { status: 401 };
+    const master = safeEqual(bearer, token);
+    const scopedMatch = Boolean(named && safeEqual(bearer, sessionTokenFor(token, named)));
+    if (!master && !scopedMatch) return { status: 401 };
+    const rawCwd = typeof req.headers["x-code-desktop-cwd"] === "string" ? decodeSafe(req.headers["x-code-desktop-cwd"]) : null;
+    const cwd = typeof rawCwd === "string" && path.isAbsolute(rawCwd) && !rawCwd.includes("\0") ? rawCwd : null;
+    return { status: 200, identity: named, scoped: !master, cwd };
+  }
+  function serveHttp(req, res) {
+    const auth = authenticateHttp(req);
+    if (auth.status !== 200) { res.writeHead(auth.status); res.end(); return; }
+    const headerSessionId = typeof req.headers["mcp-session-id"] === "string" && req.headers["mcp-session-id"].trim() ? req.headers["mcp-session-id"].trim() : null;
+    const matchingEntry = (sid) => {
+      if (!sid) return null;
+      const existing = httpConnections.get(sid);
+      if (!existing || existing.identity !== auth.identity || existing.scoped !== auth.scoped) return null;
+      // Touch LRU order.
+      httpConnections.delete(sid);
+      httpConnections.set(sid, existing);
+      return existing;
+    };
+    if (req.method === "DELETE") {
+      const existing = matchingEntry(headerSessionId);
+      if (existing) dropHttpConnection(existing.id);
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (req.method === "GET") {
+      const entry = matchingEntry(headerSessionId) ?? createHttpEntry(headerSessionId || crypto.randomUUID(), auth);
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "Mcp-Session-Id": entry.id });
+      res.write(": connected\n\n");
+      entry.sseStreams.add(res);
+      res.on("close", () => entry.sseStreams.delete(res));
+      return;
+    }
+    if (req.method !== "POST") { res.writeHead(405, { Allow: "POST, GET, DELETE" }); res.end(); return; }
+    const chunks = [];
+    let total = 0;
+    let overflow = false;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > MAX_LINE) { overflow = true; res.writeHead(413); res.end(); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (overflow) return;
+      let message;
+      try { message = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+      catch { res.writeHead(400, { "Content-Type": "application/json" }); res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })); return; }
+      const { id, method, params } = message ?? {};
+      const isRequest = id !== undefined && id !== null;
+      if (!method) { res.writeHead(202); res.end(); return; }
+      const existing = matchingEntry(headerSessionId);
+      if (!isRequest) {
+        if (method === "notifications/cancelled" && existing && params && (typeof params.requestId === "number" || typeof params.requestId === "string")) {
+          existing.callControllers.get(`${typeof params.requestId}:${params.requestId}`)?.abort(new Error("The call was cancelled."));
+        }
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      const sendJson = (payload, sessionId) => {
+        if (res.writableEnded || res.destroyed) return;
+        res.writeHead(200, { "Content-Type": "application/json", ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}) });
+        res.end(JSON.stringify(payload));
+      };
+      const replyHttp = (result, sessionId) => sendJson({ jsonrpc: "2.0", id, result }, sessionId);
+      const failHttp = (code, msg, sessionId) => sendJson({ jsonrpc: "2.0", id, error: { code, message: msg } }, sessionId);
+      const ensureEntry = () => existing ?? createHttpEntry(crypto.randomUUID(), auth);
+      void (async () => {
+        switch (method) {
+          case "initialize": {
+            const entry = createHttpEntry(crypto.randomUUID(), auth);
+            const requested = typeof params?.protocolVersion === "string" ? params.protocolVersion : HTTP_PROTOCOL_VERSIONS[0];
+            const instructions = instructionsFor(surfaceOf(entry.identity, entry.folder));
+            return replyHttp({
+              protocolVersion: HTTP_PROTOCOL_VERSIONS.includes(requested) ? requested : HTTP_PROTOCOL_VERSIONS[0],
+              capabilities: { tools: { listChanged: true } },
+              serverInfo: HTTP_SERVER_INFO,
+              instructions,
+            }, entry.id);
+          }
+          case "ping": return replyHttp({}, existing?.id);
+          case "tools/list": {
+            const entry = ensureEntry();
+            const waiting = [...entry.listWaiters];
+            await ready();
+            const listed = listTools(entry, { record: true });
+            for (const wake of waiting) wake();
+            return replyHttp({ tools: listed }, entry.id);
+          }
+          case "tools/call": {
+            const entry = ensureEntry();
+            const name = typeof params?.name === "string" ? params.name : "";
+            const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? { ...params.arguments } : {};
+            const meta = params?._meta && typeof params._meta === "object" ? params._meta : {};
+            const id200 = (value) => (typeof value === "string" && value && value.length <= 200 ? value : null);
+            const forwardedMeta = {
+              threadId: id200(meta.threadId),
+              session: null,
+              callId: id200(meta.callId),
+              itemId: id200(meta.itemId),
+              ...(id200(meta.conversationId) ? { conversationId: id200(meta.conversationId) } : {}),
+              ...(id200(meta.conversation_id) ? { conversation_id: id200(meta.conversation_id) } : {}),
+              ...(id200(meta.agentId) ? { agentId: id200(meta.agentId) } : {}),
+              ...(id200(meta.agent_id) ? { agent_id: id200(meta.agent_id) } : {}),
+              ...(meta.subAgent === true || meta.subagent === true ? { subAgent: true } : {}),
+            };
+            if (name === LOAD_TOOL) {
+              await ready();
+              if (loadCallerIsSubAgent(entry.identity, forwardedMeta, entry.scoped, entry)) {
+                return replyHttp({ content: [{ type: "text", text: `${LOAD_TOOL} is for the main conversation only: a sub-agent can’t change the session’s tools. Work with the tools you have and report back; the main agent can load more if they are needed.` }], isError: true }, entry.id);
+              }
+              const { changed, result } = applyLoadGroups(entry, args);
+              if (changed) {
+                entry.send({ type: "list_changed" });
+                const accept = typeof req.headers.accept === "string" ? req.headers.accept : "";
+                if (accept.includes("text/event-stream") && !res.writableEnded && !res.destroyed) {
+                  // Streamable HTTP SSE response delivers notifications/tools/list_changed inline so HTTP MCP clients
+                  // (agy acp) immediately re-fetch tools/list without needing a persistent GET SSE channel.
+                  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Mcp-Session-Id": entry.id });
+                  res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n\n`);
+                  res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, result })}\n\n`);
+                  res.end();
+                  return;
+                }
+              }
+              return replyHttp(result, entry.id);
+            }
+            const own = new AbortController();
+            const forward = () => own.abort(entry.controller.signal.reason);
+            entry.controller.signal.addEventListener("abort", forward, { once: true });
+            const reqKey = `${typeof id}:${id}`;
+            entry.callControllers.set(reqKey, own);
+            const onResClose = () => { if (!res.writableEnded) own.abort(new Error("The client disconnected.")); };
+            res.on("close", onResClose);
+            try {
+              const result = await call(entry.identity, { name, arguments: args, meta: forwardedMeta }, own.signal, { scoped: entry.scoped, connection: entry });
+              return replyHttp(result && Array.isArray(result.content) ? result : { content: [{ type: "text", text: String(result ?? "") }] }, entry.id);
+            } catch (error) {
+              return replyHttp({ content: [{ type: "text", text: error?.message || String(error) }], isError: true }, entry.id);
+            } finally {
+              res.off("close", onResClose);
+              entry.controller.signal.removeEventListener("abort", forward);
+              if (entry.callControllers.get(reqKey) === own) entry.callControllers.delete(reqKey);
+            }
+          }
+          case "resources/list": return replyHttp({ resources: [] }, existing?.id);
+          case "resources/templates/list": return replyHttp({ resourceTemplates: [] }, existing?.id);
+          case "prompts/list": return replyHttp({ prompts: [] }, existing?.id);
+          default: return failHttp(-32601, `Method not found: ${method}`, existing?.id);
+        }
+      })().catch((error) => failHttp(-32603, error?.message || "Internal error", existing?.id));
+    });
+  }
+
   async function start() {
-    if (server) return { socketPath, token };
+    if (server) return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
     await ready();
     // A unix socket path is limited to ~104 bytes: a long temp root falls back to /tmp (still a private 0700 dir).
     const base = path.join(tmpRoot, "cd-tools-XXXXXX", "s").length <= 100 ? tmpRoot : (process.platform === "win32" ? os.tmpdir() : "/tmp");
@@ -637,11 +870,41 @@ function createAgentToolsHost({
     server = net.createServer(serve);
     await new Promise((resolve, reject) => { server.once("error", reject); server.listen(socketPath, () => { server.off("error", reject); resolve(); }); });
     try { fs.chmodSync(socketPath, 0o600); } catch { /* best effort: the directory is 0700 */ }
-    return { socketPath, token };
+    if (enableHttp) {
+      try {
+        const hs = http.createServer(serveHttp);
+        await new Promise((resolve, reject) => {
+          hs.once("error", reject);
+          hs.listen(0, "127.0.0.1", () => { hs.off("error", reject); resolve(); });
+        });
+        const addr = hs.address();
+        if (addr && typeof addr === "object" && addr.port > 0) {
+          httpServer = hs;
+          httpPort = addr.port;
+          httpUrl = `http://127.0.0.1:${addr.port}/mcp`;
+        } else {
+          try { hs.close(); } catch {}
+        }
+      } catch (error) {
+        // Restricted sandboxes (e.g. netjail without TCP listen) degrade cleanly to the unix socket + stdio relay.
+        logger.warn?.(`agent tools http: ${error?.message || error}`);
+        httpServer = null;
+        httpPort = null;
+        httpUrl = null;
+      }
+    }
+    return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
   }
   function stop() {
     for (const { socket } of connections) socket.destroy();
     connections.clear();
+    for (const id of [...httpConnections.keys()]) dropHttpConnection(id);
+    httpConnections.clear();
+    try { httpServer?.closeAllConnections?.(); } catch { /* closed */ }
+    try { httpServer?.close(); } catch { /* closed */ }
+    httpServer = null;
+    httpPort = null;
+    httpUrl = null;
     try { server?.close(); } catch { /* closed */ }
     server = null;
     if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
@@ -657,6 +920,7 @@ function createAgentToolsHost({
     return {
       CODE_DESKTOP_AGENT_TOOLS_SOCKET: socketPath,
       CODE_DESKTOP_AGENT_TOOLS_TOKEN: token,
+      ...(httpUrl ? { CODE_DESKTOP_AGENT_TOOLS_HTTP_URL: httpUrl } : {}),
       // instructions: for bridges whose agent never shows the model an MCP server's initialize instructions (ZCode).
       CODE_DESKTOP_AGENT_TOOLS_SERVER: JSON.stringify({ name: SERVER_NAME, ...serverCommand(), instructions: INSTRUCTIONS }),
     };
@@ -684,7 +948,7 @@ function createAgentToolsHost({
     // The channel's secret is for the server only: Codex's shells inherit its environment (shell_environment_policy
     // keeps *TOKEN* names by default), so a command the agent runs would otherwise be able to drive any session's
     // terminal and preview tools. Blank them for every command, as the Codex endpoint key is (prefs/codex-provider.mjs).
-    for (const key of ["CODE_DESKTOP_AGENT_TOOLS_TOKEN", "CODE_DESKTOP_AGENT_TOOLS_SOCKET", "CODE_DESKTOP_AGENT_TOOLS_SERVER"]) out.push("-c", `shell_environment_policy.set.${key}=""`);
+    for (const key of ["CODE_DESKTOP_AGENT_TOOLS_TOKEN", "CODE_DESKTOP_AGENT_TOOLS_SOCKET", "CODE_DESKTOP_AGENT_TOOLS_SERVER", "CODE_DESKTOP_AGENT_TOOLS_HTTP_URL"]) out.push("-c", `shell_environment_policy.set.${key}=""`);
     // A tool that takes the place of one Codex has built in (codexBuiltin: agent-tools/turn-plan.mjs update_plan) turns
     // Codex's own off, so its model sees one tool of that name (config [tools] <name>.enabled).
     for (const { tool } of tools.values()) if (typeof tool.codexBuiltin === "string" && /^[a-z_]{1,64}$/.test(tool.codexBuiltin)) out.push("-c", `tools.${tool.codexBuiltin}.enabled=false`);
@@ -721,10 +985,11 @@ function createAgentToolsHost({
   function notifyListChanged() {
     revision += 1;
     for (const { send } of connections) send({ type: "list_changed" });
+    for (const entry of httpConnections.values()) entry.send({ type: "list_changed" });
   }
   return {
     start, stop, ready, provide, call, cancelSession, cancelThread, recentImages, listTools, sessionToolLists, launchEnv, codexArgs, sessionIdentity, bindThread, sessionConfig, sessionToken, notifyListChanged,
-    serverCommand, get socketPath() { return socketPath; }, get connectionCount() { return connections.size; }, get revision() { return revision; }, SERVER_NAME,
+    serverCommand, get socketPath() { return socketPath; }, get httpUrl() { return httpUrl; }, get connectionCount() { return connections.size + httpConnections.size; }, get revision() { return revision; }, SERVER_NAME,
   };
 }
 

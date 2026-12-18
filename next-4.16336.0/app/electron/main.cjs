@@ -1,6 +1,8 @@
 const {
   app,
+  BaseWindow,
   BrowserWindow,
+  webContents,
   ipcMain,
   dialog,
   shell,
@@ -411,6 +413,8 @@ async function ensureLidSleepSudoPermission() {
 const { createCodeCleanup } = require("./code-cleanup.cjs");
 const {createMenuBar,showWindow} = require("./menu-bar.cjs");
 const { createQuickEntry, fontBaseFor: quickEntryFontBase } = require("./quick-entry/window.cjs");
+const { createDictationHud } = require("./dictation-hud.cjs");
+const { createVoiceHotkeys } = require("./voice-hotkeys.cjs");
 // R4f-popout F3 (layout-04): WindowState.getOnScreen / WindowControl show + focus for the asking main window.
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,sidebarMenuState,sidebarMenuOpen,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState,isOtherWindowFocused,watchOtherWindowFocus} = require("./app-menu.cjs");
@@ -465,8 +469,8 @@ function requestDedupUsage(requester, method, params, timeout, expected) {
   return promise;
 }
 let menuBar;
-// Quick Entry (quick-entry/window.cjs): the floating prompt bar behind the menu bar icon and the global shortcut.
-let quickEntry = null, quickEntryAccelerator = null;
+// Quick Entry (quick-entry/window.cjs) & global voice hotkeys (voice-hotkeys.cjs).
+let quickEntry = null, quickEntryAccelerator = null, voiceHotkeys = null;
 // Set by the app "before-quit" listener (index.chunk-ChZ67Jhw.js kk()): only a
 // quit lets the main window's "close" through; otherwise it hides.
 let quitting = false;
@@ -1933,11 +1937,11 @@ function quickEntryAcceleratorPreference() {
   return saved && typeof saved === "object" && typeof saved.accelerator === "string" && saved.accelerator ? saved.accelerator : QUICK_ENTRY_DEFAULT_ACCELERATOR;
 }
 function registerQuickEntryShortcut() {
+  if (voiceHotkeys) { void voiceHotkeys.sync(); return; }
   const next = quickEntryAcceleratorPreference();
   if (next === quickEntryAccelerator) return;
   if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
   if (!next) return;
-  // rTo / _5r: Quick Entry, else the main window.
   const activate = () => { Promise.resolve(quickEntry?.toggle()).then((shown) => { if (!shown) showWindow(win); }, (error) => console.warn("Quick Entry:", error?.message ?? error)); };
   try {
     if (globalShortcut.register(next, activate)) quickEntryAccelerator = next;
@@ -2260,6 +2264,40 @@ function autoReviewFeature(owner) {
 function connectionEvent(owner, status) {
   return { kind: "connection", ...status, ...(status.connected ? { core: coreInfo(owner), assistant: chosenAssistant() } : {}) };
 }
+let lastPrewarmHint = null;
+function normalizePrewarmHint(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawCwd = typeof raw.cwd === "string" && path.isAbsolute(raw.cwd) && !raw.cwd.includes("\0") ? raw.cwd : null;
+  const cwd = rawCwd && fs.existsSync(rawCwd) ? rawCwd : null;
+  if (!cwd) return null;
+  const mode = ["code", "chat", "cowork"].includes(raw.mode) ? raw.mode : "code";
+  const rawPerm = ["auto", "ask", "acceptEdits", "plan", "bypass"].includes(raw.permission) ? raw.permission : "auto";
+  const permission = rawPerm === "bypass" && config?.allowBypassPermissions !== true ? "auto" : rawPerm;
+  const additionalFolders = Array.isArray(raw.additionalFolders)
+    ? [...new Set(raw.additionalFolders.filter((dir) => typeof dir === "string" && path.isAbsolute(dir) && !dir.includes("\0") && dir !== cwd && fs.existsSync(dir)))].slice(0, 64)
+    : [];
+  return { cwd, mode, permission, additionalFolders };
+}
+function prewarmClient(owner, rawHint = null) {
+  if (!owner || owner.disposed || owner.stopping || !owner.connection || owner.connection.closed) return;
+  if (!coreSupports(owner.serverInfo, "prewarm")) return;
+  const hint = normalizePrewarmHint(rawHint) ?? lastPrewarmHint ?? normalizePrewarmHint({ cwd: config?.cwd, permission: config?.permission, mode: config?.mode });
+  if (!hint) return;
+  const connection = owner.connection;
+  void import("./permission-policy.mjs").then(({ threadPermissionParams }) => {
+    if (owner.disposed || owner.stopping || owner.connection !== connection || connection.closed) return;
+    const perm = threadPermissionParams({ permission: hint.permission, mode: hint.mode, hints: true });
+    const params = {
+      cwd: hint.cwd,
+      ...perm,
+      codeDesktop: {
+        ...perm.codeDesktop,
+        ...(hint.additionalFolders.length ? { writableRoots: [hint.cwd, ...hint.additionalFolders] } : {}),
+      },
+    };
+    return owner.request("codeDesktop/prewarm", params, 5000, connection);
+  }).catch(() => {});
+}
 async function bootstrapBackgroundClient(owner) {
   const coreModel = await import("./prefs/core-model.mjs");
   const notices = [];
@@ -2277,6 +2315,7 @@ async function bootstrapBackgroundClient(owner) {
     const connection = owner.connection;
     const isAlive = () => !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
     if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    prewarmClient(owner);
     const coreId = coreForEngine(owner.serverInfo?.engine).id;
     const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
     const [account, models, _autoReview, codexConfigRead] = await Promise.allSettled([
@@ -2359,6 +2398,7 @@ async function activatePooledSlot(slot) {
   accountOperations.restore(slot.accountSnapshot ?? null);
   initial = { ...initial, core: coreInfo(owner), account: accountOperations.accountSnapshot() };
   await finalizeActiveConnection(owner, initial, { catalogReady: Array.isArray(initial.models) && initial.models.length > 0 });
+  prewarmClient(owner);
   if (slot.accountStale) void accountOperations.refresh(owner).catch(() => {});
   receive({ ...connectionEvent(owner, { connected: true }), switched: true, approvalSnapshot: owner.approvalSnapshot() });
   return initial;
@@ -2377,6 +2417,8 @@ async function connect() {
     const connection = owner.connection;
     const isAlive = () => owner === client && !!connection && owner.connection === connection && !connection.closed && !owner.approvalSnapshot().closed;
     if (!isAlive()) throw coreError(owner, "{core} disconnected. Reconnect to continue.");
+    // Start warming a matching spare agent process (e.g. Antigravity `agy acp`) in parallel with account/model bootstrap.
+    prewarmClient(owner);
     const coreId = coreForEngine(owner.serverInfo?.engine).id;
     const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;
     // Run account/read, model/list, autoReviewFeature, and (for Codex without custom models) config/read in parallel.
@@ -4763,6 +4805,20 @@ app.whenReady().then(async () => {
       case "auto-open-files-read": return { launchAutoOpenFiles: config?.launchAutoOpenFiles !== false };
       // w13-close-cowork-ui (scheduled-02): the desktop preference keepAwakeEnabled as getPreferences() hands it over (main default `keepAwakeEnabled: !1`, always present); written through "settings".
       case "keep-awake-read": return { keepAwakeEnabled: config?.keepAwakeEnabled === true };
+      case "desktop-voice-prefs-read": return {
+        keepAwakeEnabled: config?.keepAwakeEnabled === true,
+        quickEntryShortcut: config?.quickEntryShortcut ?? "double-tap-option",
+        quickEntryDictationShortcut: config?.quickEntryDictationShortcut ?? "off",
+        dictationShortcut: config?.dictationShortcut ?? "default",
+        sableOtterEnabled: config?.sableOtterEnabled === true,
+        sableOtterTalkHold: config?.sableOtterTalkHold ?? "right-command+right-option",
+        sableOtterDictateHold: config?.sableOtterDictateHold ?? "right-command",
+        sableOtterShowLiveWords: config?.sableOtterShowLiveWords !== false,
+        sableOtterMuteAudio: config?.sableOtterMuteAudio !== false,
+        sableOtterCleanUpDictation: config?.sableOtterCleanUpDictation ?? "default",
+        sableOtterTerms: Array.isArray(config?.sableOtterTerms) ? config.sableOtterTerms : [],
+      };
+      case "voice-hotkeys-status": return voiceHotkeys?.status?.() ?? { tapRunning: false, quickEntryAccelerator: null, voiceAccelerator: null, dictatingAtCursor: false };
       case "settings": {
         if (p.keepAwakeLidClosed === true && process.platform === "darwin") {
           await ensureLidSleepSudoPermission();
@@ -4836,6 +4892,9 @@ app.whenReady().then(async () => {
         if ("theme" in p) nativeTheme.themeSource = themePreference(config.theme);
         desktopSettings.power();
         if ("antigravityWakeUp" in p || "antigravityWakeUpSystemSleep" in p) void antigravityWakeUp?.sync();
+        if (["quickEntryShortcut", "quickEntryDictationShortcut", "dictationShortcut", "sableOtterEnabled", "sableOtterTalkHold", "sableOtterDictateHold", "sableOtterShowLiveWords", "sableOtterMuteAudio", "sableOtterCleanUpDictation", "sableOtterTerms"].some((key) => key in p)) {
+          void voiceHotkeys?.sync();
+        }
         menuBar?.update();
         if (typeof p.sidebarCollapsed === "boolean") installAppMenu();
         emitConfig();
@@ -5357,9 +5416,18 @@ app.whenReady().then(async () => {
       }
       case "cores": {
         if (p.op === "warm") {
+          const hint = normalizePrewarmHint(p);
+          if (hint) lastPrewarmHint = hint;
           const id = typeof p.id === "string" ? p.id.trim() : "";
-          if (id && corePoolEnabled() && id !== activeCoreId(client)) void corePool.warm(id).catch(() => {});
+          if (id && id === activeCoreId(client)) prewarmClient(client, hint);
+          else if (id && corePoolEnabled() && id !== activeCoreId(client)) void corePool.warm(id).catch(() => {});
           return { warming: true };
+        }
+        if (p.op === "prewarm") {
+          const hint = normalizePrewarmHint(p);
+          if (hint) lastPrewarmHint = hint;
+          prewarmClient(client, hint);
+          return { warming: !!hint && coreSupports(client?.serverInfo, "prewarm") };
         }
         if (p.op === "forget-sessions") {
           const id = typeof p.id === "string" ? p.id.trim() : "";
@@ -6074,6 +6142,11 @@ app.whenReady().then(async () => {
   quickEntry = createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app, fs, tmpdir: () => os.tmpdir(), fontBase: quickEntryFontBase(APP_DIST),
     t: (source, values) => i18n.t(source, values), locale: () => i18n.getLocale(),
     canOpen: () => desktopReady && !quitting && !!win && !win.isDestroyed(),
+    getDictation: () => composerDictation(),
+    getDictationOptions: () => ({
+      cleanUp: config?.sableOtterCleanUpDictation !== "off",
+      terms: Array.isArray(config?.sableOtterTerms) ? config.sableOtterTerms : [],
+    }),
     getRecentChats: () => { const running = liveWork.sessions(); return (config.threadIds || []).filter((id) => !config.sessionMetadata?.[id]?.incognito)
       .map((id) => agentToolSessionView(id, running)).filter(Boolean).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).map((row) => ({ chatId: row.id, chatName: row.title })); },
     getSavedPosition: () => config.quickWindowPosition ?? null,
@@ -6083,6 +6156,17 @@ app.whenReady().then(async () => {
       showWindow(win); win.focus();
       windowRegistry.send(win, { kind: "quick-entry-submit", text, ...(chatId ? { sessionId: chatId } : {}) });
     } });
+  voiceHotkeys = createVoiceHotkeys({
+    globalShortcut, BaseWindow, webContents,
+    getConfig: () => config,
+    getNative: () => computerUseNative,
+    getDictation: () => composerDictation(),
+    getQuickEntry: () => quickEntry,
+    hud: createDictationHud({ BrowserWindow, screen }),
+    onToggleQuickEntry: () => Promise.resolve(quickEntry?.toggle()).then((shown) => { if (!shown) showWindow(win); }, (error) => console.warn("Quick Entry:", error?.message ?? error)),
+    t: (source, values) => i18n.t(source, values),
+  });
+  powerMonitor.on("lock-screen", () => { void voiceHotkeys?.cancelActiveVoice(); });
   registerQuickEntryShortcut();
   menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
     getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,quickEntry:()=>quickEntry.toggle()});
@@ -6136,6 +6220,7 @@ installShutdownHandler(app, {
     desktopSettings?.dispose();
     antigravityWakeUp?.dispose();
     menuBar?.dispose();
+    voiceHotkeys?.dispose();
     if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
     quickEntry?.dispose();
     // Dev servers get TERM, a moment to exit, then KILL for what is left of their process group (preview-service.cjs).

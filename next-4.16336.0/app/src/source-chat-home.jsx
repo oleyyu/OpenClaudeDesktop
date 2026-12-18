@@ -13,6 +13,8 @@ import { hostGrowthBookFlag } from './host-growthbook.mjs';
 import { cdsClassNames } from './cds-core.mjs';
 import { newPageCardSlot } from './generated/home-chat-cowork/new-page-card-slot.mjs';
 import { COMPOSER_MARLIN_DESIGN } from './composer-marlin.mjs';
+import { getLocale } from '../electron/i18n/index.mjs';
+import { buildOfficialChatGreetings, nextChatGreetingSeed } from './chat-greetings-model.mjs';
 
 // 4.16336.0 shared-23 fx (the one new-page greeting call site, `d(fx, { incognitoModeEnabled: o, planBadge: null, layout:
 // t.greetingLockup })` with t = shared-19 ya(variant)): `o = ix({ incognito: t })`, then `div { className: hu }` (shared-19
@@ -23,15 +25,23 @@ import { COMPOSER_MARLIN_DESIGN } from './composer-marlin.mjs';
 // draws the home arm; host-growthbook.mjs), else "classic" (D29/D31). The slot is the composer's greeting slot:
 // shared-19 `h(pS(variant).greetingSlotClass, ee)` with ee = shared-33 Zo(greetingPhoneSeat) (shared-23 De).
 export const newPageLayoutVariant = hostGrowthBookFlag('local_new_page_home') ? 'home' : 'classic';
-const noGreetings = [];
 const homeVariantV4 = homeLayoutV4(newPageLayoutVariant);
 export function ChatGreetingText({ incognito }) {
   const text = useChatGreetingV4(useMemo(() => ({ incognito }), [incognito]));
   return <div className={greetingFrameClassV4}><HomeGreetingV4 text={text} isAgentRoute={false} layout={homeVariantV4.greetingLockup} spark /></div>;
 }
 
-export function SourceChatGreeting({ greetings = noGreetings, incognito }) {
-  const host = useMemo(() => ({ surface: 'chat', greetings }), [greetings]);
+export function SourceChatGreeting({ greetings, name = '', core = null, incognito }) {
+  const seedRef = useRef(null);
+  if (seedRef.current === null) seedRef.current = nextChatGreetingSeed();
+  const locale = getLocale();
+  const resolvedGreetings = useMemo(
+    () => (Array.isArray(greetings) && greetings.length > 0
+      ? greetings
+      : buildOfficialChatGreetings({ name, core, locale, seed: seedRef.current })),
+    [greetings, name, core, locale],
+  );
+  const host = useMemo(() => ({ surface: 'chat', greetings: resolvedGreetings }), [resolvedGreetings]);
   // chat-home r1-07: shared-19 SD (ED's greeting slot) is `div { className: h(greetingSlotClass + seat, aC, held &&
   // "opacity-0"), inert: held }`; the hold is ED's lift-for-notices wait, never on for this host (no composer lift), so the
   // slot is the plain div with aC. data-surface-greeting keeps the host's hook (no class of its own).
