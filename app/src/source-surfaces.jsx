@@ -74,8 +74,8 @@ export function SourceSurfaceHome({ active, children }) {
 // `dy(…,"chat",l)` (no "cowork" lookup anywhere in ion-dist), so the Cowork greeting is the Chat one: "You’re here!"
 // unless the local greeting table has a chat slot (source-chat-home.jsx, the same HomeGreeting in the same classic seat).
 // 3.6556.2 has no `{name} returns!` (en-US 0 hits); a caller's `name` is not shown.
-export function SourceSurfaceGreeting({ incognito } = {}) {
-  return <SourceChatGreeting incognito={incognito} />;
+export function SourceSurfaceGreeting({ name, core = null, incognito } = {}) {
+  return <SourceChatGreeting name={name} core={core} incognito={incognito} />;
 }
 
 // --- The session activity panel (w13-coworkui-panel; cwui-10 / cwui-12) --------------------------------------------

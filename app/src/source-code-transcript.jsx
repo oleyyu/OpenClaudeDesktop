@@ -78,6 +78,7 @@ import { TranscriptToolScope } from "./transcript-tool-scope.mjs";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { showsThinking } from "./transcript-view-model.mjs";
 import { codeTranscriptEntries, localUserEntries, scheduledPromptEvent } from "./code-transcript-entries.mjs";
+import { injectAsideEntries } from "./code-asides-model.mjs";
 import { stabilizeTranscriptEntries } from "./code-transcript-entry-cache.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { TranscriptLiveScopeContext } from "./generated/transcript-rows/turn-mark.mjs";
@@ -283,7 +284,7 @@ function sameWorkflowRows(a, b) {
 
 export function SourceCodeTranscript({ sessionId, entries: given = null, items = null, responding = false, activeTurnId = null, activeTurnIds = null,
   liveRunningToolIds = null, turnErrors = null, promptBlocks = null, hasEarlier = false, host = {}, hostRow = null, renderHostRow = null, renderAfter = null,
-  subagents: givenSubagents = null, localSends = null, steers = null, taskEvents: givenTaskEvents = null, ownedSession = true,
+  subagents: givenSubagents = null, localSends = null, steers = null, asides = null, taskEvents: givenTaskEvents = null, ownedSession = true,
   turnTimes = null, hookRuns = null, officialWorkflow = false, streamingItemId = null, isPanelActive = undefined }) {
   // R2T-TM3: the caller derives the sub-agents every render; kept while their content is the same, so the entries stay.
   const nextSubagents = givenSubagents?.size ? givenSubagents : null;
@@ -369,7 +370,10 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   }
   const local = localRef.current.value;
   for (const row of normSends) if (row?.id) localRef.current.handlers.set(row.id, row.localDelivery ?? {});
-  const listed = useMemo(() => (local.entries.length ? [...all, ...local.entries] : all), [all, local]);
+  const listed = useMemo(() => {
+    const base = local.entries.length ? [...all, ...local.entries] : all;
+    return Array.isArray(asides) && asides.length ? injectAsideEntries(base, asides) : base;
+  }, [all, local, asides]);
   // The renderer's entries are the non-host ones; the host's own rows are drawn in place between them.
   const built = useMemo(() => listed.filter((entry) => entry.author !== "host"), [listed]);
   // W14-code r7 复核 R7T-06 = gates-r7-02 (E95, GUI acceptance; rollback local_code_stream_snapshot): dw's stream.

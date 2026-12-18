@@ -15,6 +15,7 @@ import { useHostIntl, HostFormattedMessage } from './cds-core-adapter.mjs';
 import { t, tId } from '../electron/i18n/index.mjs';
 import { HOST_APP_FEATURES } from './host-app-features.mjs';
 import { keepAwakeStore } from './keep-awake-model.mjs';
+import { desktopVoicePrefsStore, VOICE_PREF_KEYS, pickVoicePrefs } from './desktop-voice-prefs-model.mjs';
 import { HOST_GROWTHBOOK, growthBookFlagKey } from './host-growthbook.mjs';
 export { loadHostReact, hostJsxRuntime, hostReactDom } from './cds-core-adapter.mjs';
 
@@ -117,41 +118,54 @@ export const hostGlobalShortcut = Object.freeze({
 });
 
 // ---- shared-25 Bi (export M_) = globalThis["claude.settings"]?.AppPreferences ---------------------------------------
-// xs: getPreferences() → p, onPreferencesChanged(m) (its unsubscribe is the effect's cleanup), setPreference(key, value)
-// for quickEntryShortcut / dictationShortcut / allowAllBrowserActions / chicago*. The host keeps one of the desktopPref
-// keys this page reads: keepAwakeEnabled (src/keep-awake-model.mjs keepAwakeStore over main "keep-awake-read" /
-// "settings"); the rest are absent (official `?.` / `?? default` / `!== void 0` branches). Writes of other keys are
-// refused: the host has no store for them.
-const prefsOf = state => (state.hasKey ? Object.freeze({ keepAwakeEnabled: state.enabled }) : Object.freeze({}));
+// Combines keepAwakeStore + desktopVoicePrefsStore so the official desktop-page.mjs rows
+// (quickEntryShortcut, quickEntryDictationShortcut, dictationShortcut, keepAwakeEnabled) read and save directly.
+const combinedPrefs = () => {
+  const ka = keepAwakeStore.getState();
+  const vp = pickVoicePrefs(desktopVoicePrefsStore.getState());
+  return Object.freeze({ ...vp, ...(ka.hasKey ? { keepAwakeEnabled: ka.enabled } : {}) });
+};
 export const hostAppPreferences = Object.freeze({
-  getPreferences: async () => prefsOf(keepAwakeStore.getState()),
+  getPreferences: async () => {
+    await desktopVoicePrefsStore.refresh();
+    return combinedPrefs();
+  },
   onPreferencesChanged: listener => {
-    let last = keepAwakeStore.getState();
-    return keepAwakeStore.subscribe(() => {
-      const next = keepAwakeStore.getState();
-      if (next.enabled === last.enabled && next.hasKey === last.hasKey) return;
-      last = next;
-      listener(prefsOf(next));
-    });
+    let last = JSON.stringify(combinedPrefs());
+    const emitIfChanged = () => {
+      const next = combinedPrefs();
+      const sig = JSON.stringify(next);
+      if (sig === last) return;
+      last = sig;
+      listener(next);
+    };
+    const offKa = keepAwakeStore.subscribe(emitIfChanged);
+    const offVp = desktopVoicePrefsStore.subscribe(emitIfChanged);
+    return () => { offKa?.(); offVp?.(); };
   },
   setPreference: async (key, value) => {
-    if (key !== 'keepAwakeEnabled') throw Error(`settings-desktop: the host keeps no desktop preference ${key}`);
-    keepAwakeStore.set(value === true);
+    if (key === 'keepAwakeEnabled') {
+      keepAwakeStore.set(value === true);
+      return;
+    }
+    if (VOICE_PREF_KEYS.includes(key)) {
+      await desktopVoicePrefsStore.update({ [key]: value });
+      return;
+    }
+    throw Error(`settings-desktop: the host keeps no desktop preference ${key}`);
   },
 });
 
 // ---- shared-25 Vi (export j_) = globalThis["claude.settings"]?.AppFeatures ------------------------------------------
-// xs: getSupportedFeatures() → d (until it settles the page shows its skeleton), read with shared-92 U_ (`e[t] ||
-// { status: "unavailable" }`). Host: its appFeatures table (host-app-features.mjs) and the desktop-page entries it has a
-// fact for — no Quick Entry window (nativeQuickEntry / quickEntryDictation unavailable, quickEntryGlobalShortcut
-// unsupported: the legacy shortcut row is hidden), no sableOtter; the tray exists on every platform (electron/menu-bar.cjs).
-const unavailable = Object.freeze({ status: 'unavailable' });
+// Unlocks the official desktop-page.mjs rows for Quick Entry shortcut and Quick Entry voice dictation shortcut.
+const supported = Object.freeze({ status: 'supported' });
 const DESKTOP_PAGE_FEATURES = Object.freeze({
   ...HOST_APP_FEATURES,
-  nativeQuickEntry: unavailable,
-  quickEntryDictation: unavailable,
+  nativeQuickEntry: supported,
+  quickEntryDictation: supported,
+  customQuickEntryDictationShortcut: supported,
   quickEntryGlobalShortcut: Object.freeze({ status: 'unsupported' }),
-  trayIcon: Object.freeze({ status: 'supported' }),
+  trayIcon: supported,
 });
 export const hostAppFeatures = Object.freeze({ getSupportedFeatures: async () => DESKTOP_PAGE_FEATURES });
 

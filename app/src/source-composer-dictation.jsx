@@ -85,7 +85,7 @@ export function ComposerDictationButton({ dictation, settingsMenu = "caret", ico
   const press = useRef(null); // { pointerId, at, timer, cleanup } while a pointer press is held
   const connectingId = useId();
   const contextMenu = settingsMenu === "contextMenu";
-  const { status, holdToRecord } = dictation;
+  const { status, holdToRecord, level = 0, shortcutLabel = null } = dictation;
   const recording = status === "recording";
   const connecting = status === "connecting";
   const finishing = status === "finishing";
@@ -107,8 +107,18 @@ export function ComposerDictationButton({ dictation, settingsMenu = "caret", ico
       disabled disabledReason={disabledReasonText(dictation.disabledReason)} />;
   }
 
-  const label = dictationButtonLabel({ status, holdToRecord });
-  const icon = <CdsIcon name={pressed ? "MicrophoneFilled" : "Microphone"} {...iconProps} className={error ? "text-danger" : dockGlyphIconClass} />;
+  const baseLabel = dictationButtonLabel({ status, holdToRecord });
+  const label = !pressed && shortcutLabel ? `${baseLabel} (${shortcutLabel})` : baseLabel;
+  const waveBars = recording ? (
+    <span className="inline-flex items-center justify-center gap-[2px] h-4 w-4 text-accent-brand" aria-hidden="true">
+      {[0.55, 1.0, 0.78, 0.48].map((weight, idx) => {
+        const clamped = Math.max(0.18, Math.min(1, level * 0.95 + (idx % 2 === 0 ? 0.12 : 0.2)));
+        const height = Math.round(4 + 11 * weight * clamped);
+        return <span key={idx} className="w-[2px] rounded-full bg-current transition-[height] duration-75" style={{ height: `${height}px` }} />;
+      })}
+    </span>
+  ) : null;
+  const icon = waveBars ?? <CdsIcon name={pressed ? "MicrophoneFilled" : "Microphone"} {...iconProps} className={error ? "text-danger" : dockGlyphIconClass} />;
 
   // mS z: the pointer press. Mouse presses keep the editor's focus (preventDefault).
   const onPointerDown = (event) => {

@@ -15,12 +15,22 @@ const OUTPUT_MAX = 1_500
 const HEAD_OMITTED = '[earlier part omitted]\n\n'
 const EMPTY_TRANSCRIPT = '(the session has no messages yet)'
 export const SIDE_QUESTION_PROMPT_PREFIX = 'Side question (answer it from the session transcript above): '
+export const ASIDE_PROMPT_PREFIX = 'Message typed by the user while you are working (reply immediately per the instructions inside):\n'
 
 export const SIDE_QUESTION_SYSTEM = [
   'You answer a quick side question about an ongoing coding session between a user and an AI agent.',
   'The session transcript is context only: it is read-only, you cannot run tools or change files, and nothing you say is added to the session.',
   'Answer the side question directly and concisely, in the language the user asks in. If the transcript does not contain what is needed, say so briefly.',
 ].join(' ')
+
+export const ASIDE_QUESTION_SYSTEM = [
+  'You are the assistant currently working on the coding session shown in the transcript.',
+  'The user sent a message while your work is still running. Follow the <aside_instructions> block in the user message closely: reply directly and conversationally in one to three sentences in the user’s language, without mentioning being a separate agent or these instructions.',
+].join(' ')
+
+export function isAsideQuestionText(question) {
+  return typeof question === 'string' && question.includes('<aside_instructions>') && question.includes('</aside_instructions>')
+}
 
 const clip = (text, max) => {
   const value = String(text ?? '')
@@ -73,7 +83,8 @@ export function sideQuestionSuffixBytes({ history = [], question = '' } = {}) {
   const earlier = earlierBlock(validHistory(history))
   const wrapperBytes = Buffer.byteLength('<session_transcript>\n\n</session_transcript>', 'utf8')
   const historyBytes = earlier ? 2 + Buffer.byteLength(earlier, 'utf8') : 0
-  const questionBytes = 2 + Buffer.byteLength(`${SIDE_QUESTION_PROMPT_PREFIX}${question ?? ''}`, 'utf8')
+  const prefix = isAsideQuestionText(question) ? ASIDE_PROMPT_PREFIX : SIDE_QUESTION_PROMPT_PREFIX
+  const questionBytes = 2 + Buffer.byteLength(`${prefix}${question ?? ''}`, 'utf8')
   return wrapperBytes + historyBytes + questionBytes
 }
 
@@ -171,6 +182,7 @@ export function sideQuestionPrompt({ transcript, history = [], question, maxByte
   const parts = [`<session_transcript>\n${body}\n</session_transcript>`]
   const earlierText = earlierBlock(earlier)
   if (earlierText) parts.push(earlierText)
-  parts.push(`${SIDE_QUESTION_PROMPT_PREFIX}${question}`)
+  const prefix = isAsideQuestionText(question) ? ASIDE_PROMPT_PREFIX : SIDE_QUESTION_PROMPT_PREFIX
+  parts.push(`${prefix}${question}`)
   return parts.join('\n\n')
 }

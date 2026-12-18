@@ -33,6 +33,7 @@ import { SourceCoworkSessionStates } from './source-cowork-session-states.jsx';
 import { useProposalCards, proposalCardsActive, withoutProposalCardTools, ProposalTurnCard, ProposalFeedEnd, ProposalTranscriptScope } from "./source-proposal-host.jsx";
 import { SourceCodeQuietGreeting, SourceCodeQuietRows, SourceCodeStart } from "./source-code-start.jsx";
 import { startQuietSendAnimation } from "./quiet-send-animation.mjs";
+import { startHomeSwitch, clearHomeSwitchAnchor, cancelHomeSwitch, homeSurfaceKind } from "./home-switch-animation.mjs";
 import { startSessions } from "./code-start-host-model.mjs";
 import { SourceTaskBacklog } from "./source-task-backlog.jsx";
 import { insertTakenPrompt } from "./task-backlog-model.mjs";
@@ -147,6 +148,7 @@ import { agentMentionText, mentionInputs, sessionMentionMatches, agentMentionMat
 import { githubIssueUnavailableMessage, issueSelection, withIssueBody, githubIssueContext, withIssueContext } from "./github-issue-model.mjs";
 import { SourceGithubIssuePicker } from "./source-github-issue-picker.jsx";
 import { emptyQueue, queueFromList, previewText, steerInputText, steerTextCount, submitLane, optimisticRemove, optimisticReorder, lockEntry, unlockEntry, editableDraft, isNotSteerable, lastDequeueable, canSendNow, canSteerCore, restoredOrder, queuedEntryLanded, FOLDER_NOTE_PREFIX } from "./queued-messages-model.mjs";
+import { ASIDE_TIMEOUT_MS, ASIDE_READ_GRACE_MS, ASIDE_PAUSE_BACKOFF_MS, buildAsideQuestion, canTriggerAside, normalizeAsideText, upsertAsideRecord, removeAsideRecord, sanitizeAsideHistory, readStoredAsides, writeStoredAsides } from "./code-asides-model.mjs";
 import { rpcResult } from "./rpc-error.mjs";
 import { SourceModelMenu } from "./source-model-menu";
 import { SourceChatModelMenu } from "./source-chat-model-menu.jsx"; // w13-close-chat-composer
@@ -758,6 +760,8 @@ function App({ side = 0, initialSession = null }) {
     // them above its composer until the model takes them (tui pending_input_preview.rs), and an interrupted turn hands
     // them back (input_restore.rs: the server discards pending input on interrupt).
     [pendingSteers, setPendingSteers] = useState({}),
+    // Claude Code mid-turn quick replies ("asides" — 19.39161.1): immediate conversational answers while work runs.
+    [sessionAsides, setSessionAsides] = useState(() => readStoredAsides(typeof window !== "undefined" ? window.localStorage : null)),
     [promptSuggestions, setPromptSuggestions] = useState({}),
     // Plan → implement handoff (planHandoff below): threadId → the plan turn the user answered, and whether
     // "Implement" is starting its turn.
@@ -937,14 +941,14 @@ function App({ side = 0, initialSession = null }) {
   // sidebar-1: the official Code nav's custom sections (frame store), for the session menu its rows open (menu.nav).
   const navSectionGroups = useNavSections();
   void liveAssistantName;
-  const pendingSwitchRef = useRef(null), warmedCoresRef = useRef(new Map()), deferredSessionsTimer = useRef(null);
+  const pendingSwitchRef = useRef(null), warmedCoresRef = useRef(new Map()), deferredSessionsTimer = useRef(null), prewarmContextRef = useRef(null);
   useEffect(() => () => { if (deferredSessionsTimer.current) clearTimeout(deferredSessionsTimer.current); }, []);
   const warmCore = useCallback((id) => {
     if (typeof id !== "string" || !id || id === sessionsCoreRef.current) return;
     const last = warmedCoresRef.current.get(id) ?? 0;
     if (Date.now() - last < 10000) return;
     warmedCoresRef.current.set(id, Date.now());
-    void call("cores", { op: "warm", id }).catch(() => {});
+    void call("cores", { op: "warm", id, ...(prewarmContextRef.current ?? {}) }).catch(() => {});
   }, []);
   const carriedBypass = useRef(null), coreSwitchReload = useRef(false); // see switchCore
   const [coreSwitch, setCoreSwitch] = useState(() => (side === 0 && INITIAL_CORE_SWITCH ? { ...INITIAL_CORE_SWITCH, phase: "settling" } : null));
@@ -1863,11 +1867,134 @@ function App({ side = 0, initialSession = null }) {
     if (!pending?.length) return;
     const delivered = new Set((items || []).filter((item) => item?.type === "userMessage" && item.clientId).map((item) => item.clientId));
     const done = new Set(pending.filter((entry) => delivered.has(entry.id) || (entry.inputText && steerTextCount(items, entry.inputText) > (entry.baseline ?? 0))).map((entry) => entry.id));
-    if (done.size)
+    if (done.size) {
+      for (const messageUuid of done) scheduleAsideReadCancel(current, messageUuid);
       setPendingSteers((all) => ({ ...all, [current]: (all[current] ?? []).filter((entry) => !done.has(entry.id)) }));
+    }
   }, [items, current, pendingSteers]);
   const pendingSteersRef = useRef(pendingSteers);
   pendingSteersRef.current = pendingSteers;
+  const sessionAsidesRef = useRef(sessionAsides);
+  sessionAsidesRef.current = sessionAsides;
+  const asideInFlight = useRef(new Map()); // `${threadId}\0${messageUuid}` → { threadId, messageUuid, requestId, cancelled, streamed, timer, readTimer }
+  const asidePausedUntil = useRef(new Map()); // threadId → epoch ms
+  useEffect(() => {
+    writeStoredAsides(typeof window !== "undefined" ? window.localStorage : null, sessionAsides);
+  }, [sessionAsides]);
+  const cancelAside = useCallback((threadId, messageUuid, { remove = false } = {}) => {
+    const key = `${threadId}\0${messageUuid}`;
+    const active = asideInFlight.current.get(key);
+    if (active) {
+      clearTimeout(active.timer);
+      clearTimeout(active.readTimer);
+      active.cancelled = true;
+      asideInFlight.current.delete(key);
+      if (active.requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId: active.requestId }).catch(() => {});
+    }
+    if (remove) {
+      setSessionAsides((all) => {
+        const next = removeAsideRecord(all[threadId], messageUuid);
+        return next === all[threadId] ? all : { ...all, [threadId]: next };
+      });
+    }
+  }, []);
+  const cancelSessionAsides = useCallback((threadId) => {
+    if (!threadId) return;
+    const prefix = `${threadId}\0`;
+    for (const [key, active] of [...asideInFlight.current.entries()]) {
+      if (!key.startsWith(prefix)) continue;
+      clearTimeout(active.timer);
+      clearTimeout(active.readTimer);
+      active.cancelled = true;
+      asideInFlight.current.delete(key);
+      if (active.requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId: active.requestId }).catch(() => {});
+    }
+  }, []);
+  function scheduleAsideReadCancel(threadId, messageUuid) {
+    const key = `${threadId}\0${messageUuid}`;
+    const active = asideInFlight.current.get(key);
+    if (!active || active.readTimer) return;
+    active.readTimer = setTimeout(() => { cancelAside(threadId, messageUuid); }, ASIDE_READ_GRACE_MS);
+  }
+  const triggerAside = useCallback(({ threadId, messageUuid, text, input = null, lane = "next" }) => {
+    if (!threadId || !messageUuid) return;
+    const inFlightCount = [...asideInFlight.current.values()].filter((entry) => entry.threadId === threadId).length;
+    if (!canTriggerAside({
+      mode: modeRef.current,
+      running: Boolean(latestState.current.active?.[threadId]),
+      interrupting: false,
+      sideQuestionsSupported: sideQuestionsRef.current === true,
+      lane,
+      text,
+      inFlightCount,
+      pausedUntil: asidePausedUntil.current.get(threadId) ?? 0,
+    })) return;
+    const key = `${threadId}\0${messageUuid}`;
+    if (asideInFlight.current.has(key)) return;
+    const parts = Array.isArray(input) ? input : [];
+    const imageCount = parts.filter((part) => typeof part?.type === "string" && part.type.toLowerCase().includes("image")).length;
+    const fileCount = parts.filter((part) => part?.type === "mention").length;
+    const question = buildAsideQuestion(text, imageCount, fileCount);
+    const history = sanitizeAsideHistory(sessionAsidesRef.current[threadId]);
+    const requestId = globalThis.crypto?.randomUUID?.() ?? `aside-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const sentAt = Date.now();
+    const trimmed = String(text ?? "").trim();
+    const record = { threadId, messageUuid, requestId, cancelled: false, streamed: "", timer: null, readTimer: null };
+    record.timer = setTimeout(() => { cancelAside(threadId, messageUuid); }, ASIDE_TIMEOUT_MS);
+    asideInFlight.current.set(key, record);
+    setSessionAsides((all) => ({
+      ...all,
+      [threadId]: upsertAsideRecord(all[threadId], { messageUuid, status: "pending", text: "", at: sentAt, question: trimmed, matchText: trimmed }),
+    }));
+    void rpc("codeDesktop/sideQuestion", { threadId, question, history, requestId, aside: true }).then((result) => {
+      if (asideInFlight.current.get(key) === record) {
+        clearTimeout(record.timer);
+        clearTimeout(record.readTimer);
+        asideInFlight.current.delete(key);
+      }
+      if (record.cancelled) return;
+      const reply = normalizeAsideText(result?.text ?? record.streamed ?? "");
+      if (result?.finish === "cancelled" || result?.status === "cancelled") {
+        setSessionAsides((all) => ({ ...all, [threadId]: removeAsideRecord(all[threadId], messageUuid) }));
+        return;
+      }
+      if (result?.status === "not_connected" || result?.status === "rate_limited") {
+        asidePausedUntil.current.set(threadId, Date.now() + ASIDE_PAUSE_BACKOFF_MS);
+        setSessionAsides((all) => ({ ...all, [threadId]: removeAsideRecord(all[threadId], messageUuid) }));
+        return;
+      }
+      if (!reply) {
+        setSessionAsides((all) => ({ ...all, [threadId]: removeAsideRecord(all[threadId], messageUuid) }));
+        return;
+      }
+      setSessionAsides((all) => ({
+        ...all,
+        [threadId]: upsertAsideRecord(all[threadId], { messageUuid, status: "done", text: reply, at: sentAt, question: trimmed, matchText: trimmed }),
+      }));
+    }, () => {
+      if (asideInFlight.current.get(key) === record) {
+        clearTimeout(record.timer);
+        clearTimeout(record.readTimer);
+        asideInFlight.current.delete(key);
+      }
+      if (record.cancelled) return;
+      const fallback = normalizeAsideText(record.streamed);
+      setSessionAsides((all) => ({
+        ...all,
+        [threadId]: fallback
+          ? upsertAsideRecord(all[threadId], { messageUuid, status: "done", text: fallback, at: sentAt, question: trimmed, matchText: trimmed })
+          : removeAsideRecord(all[threadId], messageUuid),
+      }));
+    });
+  }, [cancelAside]);
+  useEffect(() => () => {
+    for (const active of asideInFlight.current.values()) {
+      clearTimeout(active.timer);
+      clearTimeout(active.readTimer);
+      if (active.requestId) void rpc("codeDesktop/sideQuestion/cancel", { requestId: active.requestId }).catch(() => {});
+    }
+    asideInFlight.current.clear();
+  }, []);
   const retryingNow = state.retrying?.[current];
   // {short error, attempt, maxRetries}: "Rate limited · Retrying (1/5)".
   const retryStatus = retryingNow && running && (!retryingNow.turnId || retryingNow.turnId === state.active[current])
@@ -2834,6 +2961,19 @@ function App({ side = 0, initialSession = null }) {
     globalThis.addEventListener?.("focus", onFocus);
     return () => globalThis.removeEventListener?.("focus", onFocus);
   }, [refreshRepoIdentity]);
+  prewarmContextRef.current = { cwd: workdir || cwd, permission: effectivePermission, mode, additionalFolders };
+  // Proactively pre-warm a matching spare agent process (e.g. Antigravity `agy acp`) whenever Home's folder,
+  // surface, permission mode or added folders change so the first message skips the multi-second cold boot.
+  const additionalFoldersKey = additionalFolders.join("\0");
+  useEffect(() => {
+    if (side !== 0 || current || !boot?.connected || !coreSupports(boot?.core, "prewarm")) return;
+    const targetCwd = workdir || cwd;
+    if (!targetCwd) return;
+    const timer = setTimeout(() => {
+      void call("cores", { op: "prewarm", cwd: targetCwd, permission: effectivePermission, mode, additionalFolders }).catch(() => {});
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [side, current, boot?.connected, boot?.core?.id, boot?.core?.capabilities?.prewarm, workdir, cwd, effectivePermission, mode, additionalFoldersKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
     setWorkspaceInfo(null);
@@ -3401,11 +3541,12 @@ function App({ side = 0, initialSession = null }) {
   // Queue bar actions over the real Codex queue with optimistic removal and
   // rollback; edit = delete + restore into the draft (official onEdit).
   async function queueCancel(id) {
-    const threadId = queue.threadId;
+    const threadId = queue.threadId, entry = queue.entries.find((item) => item.id === id);
     if (!threadId || queue.lockedIds.includes(id)) return;
     setQueue((current) => lockEntry(current, id));
     try {
       await rpc("thread/queue/delete", { threadId, queuedSubmissionId: id });
+      if (entry?.clientUserMessageId) cancelAside(threadId, entry.clientUserMessageId, { remove: true });
       setQueue((current) => (current.threadId === threadId ? optimisticRemove(current, id).queue : current));
     } catch (reason) {
       setQueue((current) => unlockEntry(current, id));
@@ -3471,7 +3612,9 @@ function App({ side = 0, initialSession = null }) {
       const outcome = await call("steer", { threadId, expectedTurnId: turnId, input: entry.input, clientUserMessageId }).catch((reason) => ({ ok: false, message: reason?.message || "" }));
       if (outcome.ok) {
         const inputText = steerInputText(entry.input);
-        setPendingSteers((all) => ({ ...all, [threadId]: [...(all[threadId] ?? []), { id: clientUserMessageId, input: entry.input, text: editableDraft(entry).text, turnId, preview: entry.preview, inputText, baseline: steerTextCount(latestState.current.items?.[threadId], inputText) }] }));
+        const text = editableDraft(entry).text;
+        setPendingSteers((all) => ({ ...all, [threadId]: [...(all[threadId] ?? []), { id: clientUserMessageId, input: entry.input, text, turnId, preview: entry.preview, inputText, baseline: steerTextCount(latestState.current.items?.[threadId], inputText) }] }));
+        triggerAside({ threadId, messageUuid: clientUserMessageId, text, input: entry.input, lane: "next" });
         return;
       }
       const added = await rpc("thread/queue/add", { threadId, input: entry.input, clientUserMessageId });
@@ -3842,7 +3985,22 @@ function App({ side = 0, initialSession = null }) {
           ? rows.map((row) => row.id === e.params.threadId ? { ...row, status: e.params.status } : row)
           : rows);
       if ((e.method === "thread/started" || e.method === "codeDesktop/thread/updated") && e.params?.thread?.id && isSubAgentThread(e.params.thread)) childThreads.current.add(e.params.thread.id);
-      if (e.method === "turn/completed") { if (typeof e.params?.threadId === "string") startingSessionsRef.current.delete(e.params.threadId); refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); refreshBackgroundRef.current?.(); } }
+      if (e.method === "codeDesktop/sideQuestion/delta" && typeof e.params?.requestId === "string" && typeof e.params?.text === "string") {
+        for (const active of asideInFlight.current.values()) {
+          if (active.requestId !== e.params.requestId || active.cancelled) continue;
+          active.streamed += e.params.text;
+          const partial = normalizeAsideText(active.streamed);
+          if (partial) {
+            const { threadId, messageUuid } = active;
+            setSessionAsides((all) => {
+              const prev = all[threadId]?.find((item) => item.messageUuid === messageUuid);
+              return { ...all, [threadId]: upsertAsideRecord(all[threadId], { messageUuid, status: "streaming", text: partial, at: prev?.at ?? Date.now(), question: prev?.question ?? "", matchText: prev?.matchText ?? "" }) };
+            });
+          }
+          break;
+        }
+      }
+      if (e.method === "turn/completed") { if (typeof e.params?.threadId === "string") { startingSessionsRef.current.delete(e.params.threadId); cancelSessionAsides(e.params.threadId); } refreshSession(e.params.threadId); if (e.params.threadId === currentRef.current) { loadQueue(e.params.threadId); refreshRepoIdentity(workdirRef.current); refreshBackgroundRef.current?.(); } }
       if (e.method === "item/completed" && e.params?.threadId === currentRef.current && e.params?.item?.type === "commandExecution" && e.params?.item?.processId && e.params?.item?.exitCode == null) refreshBackgroundRef.current?.();
       // Steers the model never took: an interrupted turn discards them on the server, so they come back to the
       // composer (Codex input_restore.rs); after a normal end they are dropped once the transcript is reloaded.
@@ -4452,6 +4610,15 @@ function App({ side = 0, initialSession = null }) {
     transcriptRef.current?.capture();
     const seq = ++loadSeq.current;
     const leaving = currentRef.current;
+    // Code <-> Chat/Cowork HomeSwitch morph animation (Claude Desktop 2026-12-15 ce8e4326e):
+    // capture the outgoing home DOM synchronously right before React commits the new surface.
+    const fromHome = !leaving && section === "new" && !incognitoDraft && !cloudViewActive ? homeSurfaceKind(previousSurface) : undefined;
+    const toHome = !id && !incognitoDraft && !cloudViewActive ? homeSurfaceKind(targetSurface) : undefined;
+    if (!NO_SIDEBAR && !PANE_WINDOW && side === 0 && !splitStore.getState().open && fromHome && toHome && fromHome !== toHome) {
+      startHomeSwitch(fromHome, toHome);
+    } else if (!NO_SIDEBAR && !PANE_WINDOW && side === 0 && (id || leaving || section !== "new" || incognitoDraft || cloudViewActive)) {
+      clearHomeSwitchAnchor();
+    }
     releaseSession(currentRef.current, id);
     setActionDialog(null);
     setLoadError(null);
@@ -4737,6 +4904,7 @@ function App({ side = 0, initialSession = null }) {
     const model = splitTipModel.current;
     if (model && model.pairKeys !== null && (splitView.open || settings || actionDialog)) updateSplitTip(retractSplitSuggestion(model));
   }, [splitView.open, !!settings, !!actionDialog]);
+  useEffect(() => () => { if (!NO_SIDEBAR && !PANE_WINDOW && side === 0) cancelHomeSwitch(); }, []);
   function closeSplitTip(outcome) {
     const model = splitTipModel.current ?? readSplitSuggestion();
     updateSplitTip(outcome === "accepted" ? acceptSplitSuggestion(model) : dismissSplitSuggestion(model, Date.now()));
@@ -5353,8 +5521,10 @@ function App({ side = 0, initialSession = null }) {
           const inputText = steerInputText(input);
           setPendingSteers((all) => ({ ...all, [id]: [...(all[id] ?? []), { id: clientUserMessageId, input, text, turnId, preview: previewText(input), inputText, baseline: steerTextCount(latestState.current.items?.[id], inputText) }] }));
         }
+        triggerAside({ threadId: id, messageUuid: clientUserMessageId, text, input, lane });
       } else {
         await rpc("thread/queue/add", { threadId: id, input, clientUserMessageId, ...queueHint });
+        if (lane === "next") triggerAside({ threadId: id, messageUuid: clientUserMessageId, text, input, lane });
       }
       clearComposerDraft(sequence, text, entries, id);
       loadQueue(id);
@@ -5622,10 +5792,10 @@ function App({ side = 0, initialSession = null }) {
     // The optimistic bubble (approval-current.js:39548): the message leaves the composer at once and shows dimmed with
     // 'Sending…' until the core echoes it. Its previews stay alive for the bubble (revoked when it hands over).
     let pendingEntry = null;
-    const showPending = (threadId) => {
+    const showPending = (threadId, { knownItems = null, inputOverride = null } = {}) => {
       if (stay || shellCommand || !threadId) return;
-      pendingEntry = { ...withKnownItems(pendingSend({ threadId, text: withIssueContext(text, issueContext), attachments: entries, ...(demonstration ? { content: demonstration.input } : {}) }), latestState.current.items?.[threadId] || []),
-        input: turnInput(), mentions: mentionList, turnCwd };
+      pendingEntry = { ...withKnownItems(pendingSend({ threadId, text: withIssueContext(text, issueContext), attachments: entries, ...(demonstration ? { content: demonstration.input } : {}) }), knownItems ?? (latestState.current.items?.[threadId] || [])),
+        input: inputOverride ?? turnInput(), mentions: mentionList, turnCwd };
       const shown = pendingEntry;
       // A refused send stays above the new one until its own Retry or Discard.
       setPendingSends((all) => ({ ...all, [threadId]: [...(all[threadId] || []).filter((entry) => entry.status === "failed"), shown] }));
@@ -5685,31 +5855,68 @@ function App({ side = 0, initialSession = null }) {
         }
         setWorkspaceInfo((info) => (info && info.branch === checkout ? { ...info, checkedOut: checkout } : info));
       }
+      let earlyTurnPromise = null;
+      let earlyNamePromise = null;
+      let earlyMetadataPromise = null;
       if (!id) {
         if (!stay && !beside && !demonstration && !resend && mode === "code" && section === "new") {
           quietSendAnim = startQuietSendAnimation(window, { scope: scope() });
         }
-        const permParams = threadPermissionParams({permission: effectivePermission, mode, ...permissionHints()});
+        const hints = permissionHints();
+        const permParams = threadPermissionParams({permission: effectivePermission, mode, ...hints});
+        const listedStartModel = models.find((entry) => entry.model === model || entry.id === model);
+        const startEffortless = !!listedStartModel && !(Array.isArray(listedStartModel.supportedReasoningEfforts) && listedStartModel.supportedReasoningEfforts.length);
+        const startEffort = hints.hints === true ? (startEffortless ? null : coreEffort(effort) || null) : undefined;
         const startParams = {
           cwd: turnCwd,
           model: model || null,
+          ...(startEffort !== undefined ? { effort: startEffort } : {}),
           serviceTier,
           ...permParams,
           // Codex only: the DeepSeek core honors developerInstructions (structured.js, for workflow agents), and its
           // persona and custom instructions come from the profile and codeDesktop.customization instead.
-          codeDesktop: { ...permParams.codeDesktop, ...withIncognito({ surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(selectedEnvironment ? { environmentId: selectedEnvironment.id } : {}) }, { surface: mode, incognito: incognitoDraft }) }, // w13-chatfn-history
+          codeDesktop: {
+            ...permParams.codeDesktop,
+            // Pass added folders on thread/start for hinted cores so Seatbelt sandbox matches turn/start immediately
+            // without killing and cold-restarting the brand-new agent process on Turn 1.
+            ...(hints.hints === true && additionalFolders.length ? { writableRoots: [turnCwd, ...additionalFolders] } : {}),
+            ...withIncognito({ surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(selectedEnvironment ? { environmentId: selectedEnvironment.id } : {}) }, { surface: mode, incognito: incognitoDraft }), // w13-chatfn-history
+          },
           ...(mode !== 'code' ? { developerInstructions: surfaceInstructions(mode) } : coreSupports(boot?.core, "customization") ? {} : { developerInstructions:
             "You are the assistant in OpenClaude Desktop, a local desktop client. Follow the user language. When asked for a plan, use the plan tool. For Dynamic Workflow requests, look up and call mcp__code_desktop__Workflow when available. Do not claim to be Claude." }),
         };
         // The draft's turned-off tools (Add › Tools); main saves them as the new session's.
         if (toolSelection) startParams.codeDesktop = { ...startParams.codeDesktop, tools: sessionTools };
-        const [r] = await Promise.all([
-          rpc("thread/start", withAgentChoice(startParams, "")),
-          quietSendAnim?.phase1Ready,
-        ]);
+        const r = await rpc("thread/start", withAgentChoice(startParams, ""));
         id = r.thread.id;
         createdHere = true;
         startingSessionsRef.current.add(id);
+        resumed.current.add(id);
+        // :35161-35168 vi(a, t.split('\n')[0].slice(0, 80)): a background launch is titled from its first line.
+        // A message that is only attachments is named after its files (a core refuses an empty name).
+        const name = demonstration ? demonstration.title : startTitle || firstMessageName(text, entries, stay ? { max: 80, firstLine: true } : { max: 64 });
+        // Dispatch the first turn immediately once thread/start answers instead of blocking behind the visual Quiet
+        // Send Phase 1 fade-out (~120-200ms) or sidebar metadata persistence.
+        let earlyInput = null;
+        if (!shellCommand) {
+          earlyInput = turnInput();
+          earlyTurnPromise = rpc("turn/start", { threadId: id, input: earlyInput, ...turnOptions(turnCwd, effectivePermission, { keyword: keywordRequested }) });
+          earlyTurnPromise.catch(() => {});
+        }
+        if (name.trim() && (startTitle || !coreSupports(boot?.core, "generatesTitles"))) {
+          earlyNamePromise = rpc("thread/name/set", { threadId: id, name });
+          earlyNamePromise.catch(() => {});
+        }
+        if (additionalFolders.length || (startedGroup && !origin)) {
+          earlyMetadataPromise = updateSessionMetadata(id, { additionalFolders, ...(startedGroup && !origin ? { customGroupId: startedGroup } : {}) });
+          earlyMetadataPromise.catch(() => {});
+        }
+        // Keep Quiet Send Phase 1 purely visual (skip waiting if the early turn already failed).
+        if (quietSendAnim?.phase1Ready) {
+          await (earlyTurnPromise
+            ? Promise.race([quietSendAnim.phase1Ready, earlyTurnPromise.then(() => new Promise(() => {}), () => null)])
+            : quietSendAnim.phase1Ready);
+        }
         // W14-code r5-composer-03 / fr5-06 (cc43287c9 Aue, `e && n && u !== null && r && r.setState({startedSetup: {…,
         // fromEnvironment: {id, name, changes, update}}})`): a start that opens its session from a picked saved environment
         // with branch / worktree changes (saved-environment-model environmentStartChanges, $oe + jue) gets Mx's "Started from
@@ -5743,9 +5950,6 @@ function App({ side = 0, initialSession = null }) {
         const startedTools = toolSelection ? normalizeSelection(sessionTools) : null;
         if (startedTools) setBoot(value => value?.config ? { ...value, config: { ...value.config, threadTools: { ...value.config.threadTools, [r.thread.id]: startedTools } } } : value);
         bypassMode.adoptSession(id);
-        // :35161-35168 vi(a, t.split('\n')[0].slice(0, 80)): a background launch is titled from its first line.
-        // A message that is only attachments is named after its files (a core refuses an empty name).
-        const name = demonstration ? demonstration.title : startTitle || firstMessageName(text, entries, stay ? { max: 80, firstLine: true } : { max: 64 });
         setSessionMetadata(value => ({ ...value, [id]: { ...value[id], surface: mode, ...(projectDraftId ? { projectId: projectDraftId } : {}), ...(startParams.codeDesktop?.incognito ? { incognito: true } : {}) } })); // w13-chatfn-history: incognito
         setSessions((s) => [{ ...r.thread, name }, ...s.filter((t) => t.id !== r.thread.id)]);
         if (!stay && sendSequence === loadSeq.current) {
@@ -5765,7 +5969,9 @@ function App({ side = 0, initialSession = null }) {
           setHistory((h) => [...(isHomeHistoryEntry(h[at]) ? h.map((entry, index) => index === at ? homeHistoryEntry(mode, projectDraftId) : entry) : h).slice(0, at + 1), id]);
           setHistoryAt(at + 1);
           historyPushed = true;
-          showPending(id);
+          // Brand-new thread had 0 prior items, so passing knownItems: [] guarantees no duplicate bubble even if the
+          // early turn/start already echoed the core's userMessage during Phase 1.
+          showPending(id, { knownItems: [], inputOverride: earlyInput });
           // R2-composer cc43287c9 :47145: the session this window just created opens with scheduleFocus({yieldsToUser})
           // and ignoreStrayEnter(): for 500ms an Enter (a repeat of the one that sent) is not taken as the next send.
           createdSessionFocus({ composer: () => textarea.current, stillCurrent: () => currentRef.current === id });
@@ -5773,19 +5979,19 @@ function App({ side = 0, initialSession = null }) {
           quietSendAnim?.cancel();
           quietSendAnim = null;
         }
-        resumed.current.add(id);
-        // A core that names its sessions (generatesTitles) keeps its own title; the first message stays the local name meanwhile.
-        if (name.trim() && (startTitle || !coreSupports(boot?.core, "generatesTitles"))) await rpc("thread/name/set", { threadId: id, name });
         // Codex names a new session from its first message (titleRequest): the first-message name stays until it does.
         if (name.trim() && text.trim() && !startTitle && coreSupports(boot?.core, "titleRequest")) void requestThreadTitle(id, name, text, turnCwd);
       }
       if (startedGroup && newSessionGroup.current === startedGroup) setDraftGroup(null);
-      await updateSessionMetadata(id, { additionalFolders, ...(startedGroup && !origin ? { customGroupId: startedGroup } : {}) });
+      if (earlyMetadataPromise) await earlyMetadataPromise;
+      else if (!createdHere) await updateSessionMetadata(id, { additionalFolders, ...(startedGroup && !origin ? { customGroupId: startedGroup } : {}) });
+      if (earlyNamePromise) await earlyNamePromise;
       if (id) startingSessionsRef.current.add(id);
       await ensureResumed(id);
       if (!stay) setTurnRequested(id);
       // Shell mode: Codex runs the command as its own turn (a commandExecution with source userShell).
       if (shellCommand) await rpc("thread/shellCommand", { threadId: id, command: shellCommand });
+      else if (earlyTurnPromise) await earlyTurnPromise;
       else await rpc("turn/start", { threadId: id, input: pendingEntry?.input ?? turnInput(), ...turnOptions(turnCwd, effectivePermission, { keyword: keywordRequested }) });
       turnStarted = true;
       // R4i-mcp MC1: an accepted send carries the widgets' model context (c6b8adeaf toolStates → noteAcceptedSend).
@@ -6031,11 +6237,18 @@ function App({ side = 0, initialSession = null }) {
     clearingRef.current = origin;
     let started = false;
     try {
+      const clearHints = permissionHints();
+      const clearPermParams = threadPermissionParams({ permission: effectivePermission, mode, ...clearHints });
+      const listedClearModel = models.find((entry) => entry.model === model || entry.id === model);
+      const clearEffortless = !!listedClearModel && !(Array.isArray(listedClearModel.supportedReasoningEfforts) && listedClearModel.supportedReasoningEfforts.length);
+      const clearEffort = clearHints.hints === true ? (clearEffortless ? null : coreEffort(effort) || null) : undefined;
       const startParams = {
         cwd: old.cwd || workdir,
         model: model || null,
+        ...(clearEffort !== undefined ? { effort: clearEffort } : {}),
         serviceTier,
-        ...threadPermissionParams({ permission: effectivePermission, mode, ...permissionHints() }),
+        ...clearPermParams,
+        ...(clearHints.hints === true && additionalFolders.length ? { codeDesktop: { ...clearPermParams.codeDesktop, writableRoots: [old.cwd || workdir, ...additionalFolders] } } : {}),
         ...(coreSupports(boot?.core, "customization") ? {} : { developerInstructions:
           "You are the assistant in OpenClaude Desktop, a local desktop client. Follow the user language. When asked for a plan, use the plan tool. For Dynamic Workflow requests, look up and call mcp__code_desktop__Workflow when available. Do not claim to be Claude." }),
       };
@@ -7357,6 +7570,7 @@ function App({ side = 0, initialSession = null }) {
     const request = stopRequests.current.begin({ threadId, turnId: live.active[threadId],
       connectionId: live.connectionId, connectionEpoch: live.connectionEpoch });
     if (!request) return;
+    cancelSessionAsides(request.threadId);
     try {
       await call("interrupt", {
         threadId: request.threadId,
@@ -9656,6 +9870,13 @@ function App({ side = 0, initialSession = null }) {
   const [incognitoArm, setIncognitoArm] = useState(null);
   useEffect(() => { if (incognitoArm && (historyAt !== incognitoArm.at || !isIncognitoSurface(mode) || section !== "new")) setIncognitoArm(null); }, [historyAt, mode, section, incognitoArm]);
   const incognitoDraft = isIncognitoSurface(mode) && !current && section === "new" && incognitoArm?.at === historyAt;
+  // HomeSwitch: leaving the home (another section, incognito, the cloud view, split) drops the captured anchor. Declared
+  // after incognitoDraft: its dependency list is read during render, before a later const would be initialised.
+  useEffect(() => {
+    if (!NO_SIDEBAR && !PANE_WINDOW && side === 0 && (section !== "new" || incognitoDraft || cloudViewActive || splitView.open)) {
+      clearHomeSwitchAnchor();
+    }
+  }, [section, incognitoDraft, cloudViewActive, splitView.open]);
   // w13-close-chat-surface (E77): the incognito page / session (Chat & Cowork); in the main window (side 0, not a popout
   // or pane window) it gets the official incognito shell (source-incognito-shell.jsx: shared-78 vK unmounts the frame shell
   // and its sidebar, shared-23 VA's 48px Fy row, LA's vA() padding, shared-20 Jy / 19.9903.1 AGC's frame).
@@ -9892,6 +10113,7 @@ function App({ side = 0, initialSession = null }) {
         // and the steers not picked up yet are the renderer's user entries / DI rows (c96d752d0 bat), not host rows below.
         localSends={(pendingSends[current] || []).map((entry) => pendingUserRow(entry, { onRetry: () => { void retryPendingSend(current, entry.id); }, onDiscard: () => discardPendingSend(current, entry.id) }))}
         steers={pendingSteers[current] || null}
+        asides={sessionAsides[current] || null}
         hostRow={codeHostRow} renderHostRow={draw} renderAfter={draw}
         officialWorkflow={hostGrowthBookFlag("local_official_workflow_row") /* W14-code r4 R4T-08b */}
         host={{ cwd: workdir, transcriptView, pendingApprovalItemIds: pendingApprovalItems, openFilePath: (path, { line, endLine } = {}) => openFileRef({ path, line, endLine }),
@@ -11103,8 +11325,8 @@ function App({ side = 0, initialSession = null }) {
                     transcript, so a session switch keeps the bar and its query and
                     recounts against the new transcript (scope and reveal are read
                     through transcriptRef at call time). */}
-                {!current && mode === 'chat' && <SourceChatGreeting incognito={incognitoDraft || undefined} />}{/* w13-chatfn-history: shared-23 Dy "You’re incognito" */}
-                {!current && mode === 'cowork' && <SourceSurfaceGreeting name={boot?.config?.displayName} incognito={incognitoDraft || undefined} />}
+                {!current && mode === 'chat' && <SourceChatGreeting name={displayName || accountButton.name} core={boot?.core || boot?.config?.core} incognito={incognitoDraft || undefined} />}{/* w13-chatfn-history: shared-23 Dy "You’re incognito" */}
+                {!current && mode === 'cowork' && <SourceSurfaceGreeting name={displayName || accountButton.name} core={boot?.core || boot?.config?.core} incognito={incognitoDraft || undefined} />}
                 <SourceFindBar ref={findBarRef} shortcuts={splitActive} sessionKey={current ?? "draft"}
                   getScope={() => { if (findBarOpen()) transcriptRef.current?.holdAllRows?.(); else transcriptRef.current?.releaseRows?.(); /* W14-code r4 ct-feed R4T-09: the find bar searches every row; r5 R5T-REG-03: closed, the hold ends */ return transcriptRef.current?.getContent?.(); }}
                   scroll={{ reveal: (rect) => transcriptRef.current?.reveal?.(rect) ?? false }} />

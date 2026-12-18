@@ -51,7 +51,7 @@ import { commandSkills, mcpTable, coreSettingsView, coreSettingValue, withSettin
 import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parsePromptArgs, promptText, abortAllMcpProbes } from './mcp-probe.js'
 import { RateLimitWatch } from './rate-limit-watch.js'
 import { agentProgram, commandLine, agentVersion } from './agents/index.js'
-import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM } from './side-question.js'
+import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM, ASIDE_QUESTION_SYSTEM, isAsideQuestionText } from './side-question.js'
 import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentityOf, devtoolsServer, acpDevtoolsServer } from './app-tools.js'
 
 export const BRIDGE_VERSION = '0.1.0'
@@ -350,10 +350,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   // OpenClaude Desktop's own tools (app-tools.js): one code_desktop server per app session, never in throwaway sessions.
   const appTools = appToolsServer(env)
   const devtoolsMcp = devtoolsServer(env)
-  const sessionMcpServers = (thread, session) => {
+  const sessionMcpServers = (thread, session, host = null) => {
     // An agent that got the server in its launch config (adapter.appToolsInLaunch: MiniMax's mcp.json) gets none here.
     if (thread?.appToolsInLaunch) return []
-    const entry = (thread?.tools?.disabledServers ?? []).includes(appTools?.name) ? null : acpAppToolsServer(appTools, session, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true })
+    const useHttp = host?.init?.agentCapabilities?.mcpCapabilities?.http === true && adapter?.httpAppTools !== false
+    const entry = (thread?.tools?.disabledServers ?? []).includes(appTools?.name) ? null : acpAppToolsServer(appTools, session, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true, http: useHttp, cwd: thread?.cwd ?? null })
     // The chrome-devtools server (app-tools.js devtoolsServer) beside it, on the app's preview tabs.
     // adapter.devtoolsServer false (Antigravity): none; the app's preview tools (load_tools) cover the Preview pane.
     const devtools = entry && adapter?.devtoolsServer !== false && !(thread?.tools?.disabledServers ?? []).includes(devtoolsMcp?.name) ? acpDevtoolsServer(devtoolsMcp, { runAsNodeInCommand: adapter?.mcpDropsRunAsNode === true }) : null
@@ -1226,6 +1227,40 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const launch = adapter.launch(ctx, config)
     thread.appToolsInLaunch = launch.appToolsInLaunch === true
     if (launch.agentHome && !thread.agentHome) { thread.agentHome = launch.agentHome; thread.remember() }
+    // Reuse a matching warm spare (adapter.spareHost: Antigravity) when reopening a session on thread/resume or after
+    // idle reaping, avoiding a multi-second cold backend boot. Never remove the thread's own folder.
+    const prevLaunchDir = thread.launchDir
+    const warm = !restarted && !create && adapter?.spareHost && spares.size > 0 ? await takeSpare(thread, config, launch, { discardDraftDir: false }) : null
+    if (warm) {
+      if (closed || thread.closing || threads.get(thread.id) !== thread) {
+        thread.launchDir = prevLaunchDir
+        void stopSpareEntry(warm)
+        throw new RpcError(SERVER_ERROR, 'Session closed.')
+      }
+      thread.appToolsInLaunch = warm.launch.appToolsInLaunch === true
+      thread.host = warm.host
+      thread.hostKey = key
+      thread.hostConfig = config
+      thread.deferredKey = null
+      thread.staleAfterTurn = false
+      thread.sandboxed = warm.sandboxed
+      thread.sessionReady = false
+      warm.host.on('exit', (info) => onHostExit(thread, warm.host, info))
+      warm.host.on('notification', (method, params) => onAgentNotification(thread, method, params))
+      try {
+        await openSession(thread, warm.host)
+        if (closed || thread.closing || threads.get(thread.id) !== thread) throw new RpcError(SERVER_ERROR, 'Session closed.')
+        thread.remember()
+        return warm.host
+      } catch (error) {
+        if (thread.host === warm.host) { thread.host = null; thread.hostKey = null; thread.sessionReady = false }
+        thread.launchDir = prevLaunchDir
+        await stopSpareEntry(warm)
+        if (closed || thread.closing || threads.get(thread.id) !== thread) throw error
+        log(`spare openSession failed, falling back to fresh host: ${error?.message ?? error}`)
+        return startHost(thread, { create, keepRunning, restarted: true })
+      }
+    }
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
     const host = new AgentHost({ stopSignal: adapter?.stopSignal,
@@ -1256,7 +1291,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return startHost(thread, { create, keepRunning, restarted: true })
       }
       if (create) {
-        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 120000)
+        const result = await host.call('session/new', { cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id, host), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 120000)
         return { host, created: result }
       }
       await openSession(thread, host)
@@ -1360,13 +1395,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     let result
     const storedIn = thread.agentCwd ?? thread.cwd
     if (host.can('resume')) {
-      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 120000)
+      result = await host.call('session/resume', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id, host), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 120000)
     } else {
       thread.suppress = true
       // The agent's own copy may be gone (Gemini's session retention): the adapter can write it back from the history.
       const restored = adapter.beforeLoad?.(ctx, thread.id, { cwd: thread.cwd, turns: thread.projector.turns }) === true
       if (restored) thread.pendingNote = `${adapter.name} had deleted its copy of this conversation (its session retention period ended). OpenClaude Desktop restored the messages from its own history; earlier tool results are not included.`
-      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 180000)
+      result = await host.call('session/load', { sessionId: thread.id, cwd: storedIn, mcpServers: sessionMcpServers(thread, thread.id, host), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(thread.hostConfig) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
       // An agent that replays the conversation after session/load answers (adapter.replaysAfterLoad: Gemini): the
       // replay stays suppressed until the stream has gone quiet, so it never lands in the next turn.
@@ -5168,8 +5203,18 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.remember()
     thread.save()
     setImmediate(() => { warnPermission(thread); warnFolder(thread, folderMessages) })
-    // The next /clear or New session in this folder starts on a warm process.
-    warmSpare(thread)
+    // Defer warming the next spare briefly so an immediate first-message turn/start isn't racing a brand-new cold
+    // `agy acp` boot (CPU + Google API calls). If no turn arrives (/clear, New session), warm it after the short delay;
+    // if turn/start arrives first, it cancels this timer and finishTurn() warms the next spare once Turn 1 finishes.
+    if (adapter?.spareHost && !closed && !runnerRole) {
+      const timer = setTimeout(() => {
+        if (thread.postCreateSpareTimer === timer) thread.postCreateSpareTimer = null
+        if (!isThreadActive(thread) || thread.running) return
+        warmSpare(thread)
+      }, POST_CREATE_SPARE_DELAY_MS)
+      timer.unref?.()
+      thread.postCreateSpareTimer = timer
+    }
     if (!thread.running) scheduleHostIdle(thread)
     return thread
   }
@@ -5222,81 +5267,134 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   // An idle spare costs memory only (agy acp sits at ~0% CPU), so it waits 30 minutes: a New session after a coffee
   // break still skips the cold start (each turn's end and each thread/start restart the wait).
   const SPARE_IDLE_MS = 30 * 60 * 1000
-  let spare = null
-  let spareTarget = null
+  const MAX_SPARES = 2
+  const POST_CREATE_SPARE_DELAY_MS = 250
+  // LRU pool: fingerprint → entry (oldest first, most recently added/touched last).
+  const spares = new Map()
   let spareGen = 0
   const takingSpares = new Set()
   const spareFingerprint = (config, launch) => JSON.stringify([commandLine(program, launch.args), launch.env, config.sandbox, config.sandbox === 'workspace-write' ? config.writable : [], adapter?.spareAnyFolder && config.sandbox !== 'workspace-write' ? null : config.cwd])
 
+  function clearPostCreateSpareTimer(thread) {
+    if (!thread?.postCreateSpareTimer) return
+    clearTimeout(thread.postCreateSpareTimer)
+    thread.postCreateSpareTimer = null
+  }
+
+  function stopSpareEntry(entry) {
+    if (!entry) return Promise.resolve()
+    clearTimeout(entry.timer)
+    entry.timer = null
+    return entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+  }
+
   function dropSpare() {
     spareGen += 1
-    spareTarget = null
-    const entries = []
-    if (spare) { entries.push(spare); spare = null }
-    for (const entry of takingSpares) entries.push(entry)
+    const entries = [...spares.values(), ...takingSpares]
+    spares.clear()
     takingSpares.clear()
     if (!entries.length) return Promise.resolve()
-    return Promise.allSettled(entries.map((entry) => {
+    return Promise.allSettled(entries.map(stopSpareEntry))
+  }
+
+  function touchSpares() {
+    for (const entry of spares.values()) if (hostAlive(entry.host)) entry.touch()
+  }
+
+  function spawnSpareSync(source, gen) {
+    if (closed || gen !== spareGen) return
+    const draft = new Thread('pending', { cwd: source.cwd })
+    draft.draftId = randomUUID()
+    draft.id = `pending-${draft.draftId}`
+    if (source.permission) draft.permission = { ...source.permission, writableRoots: [...(source.permission.writableRoots ?? [])] }
+    const config = launchConfig(draft)
+    const launch = adapter.launch(ctx, config)
+    const fingerprint = spareFingerprint(config, launch)
+    const existing = spares.get(fingerprint)
+    if (existing && hostAlive(existing.host)) {
+      if (config.threadDir !== existing.threadDir) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} }
+      spares.delete(fingerprint)
+      spares.set(fingerprint, existing)
+      existing.touch()
+      return
+    }
+    if (existing) {
+      spares.delete(fingerprint)
+      void stopSpareEntry(existing)
+    }
+    while (spares.size >= MAX_SPARES) {
+      const oldestKey = spares.keys().next().value
+      const oldest = spares.get(oldestKey)
+      spares.delete(oldestKey)
+      // Evict asynchronously so starting the new spare is never blocked on the old process's shutdown grace period.
+      void stopSpareEntry(oldest)
+    }
+    const wrapped = wrapLaunch(commandLine(program, launch.args), { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:spare` })
+    settleOnExit(host, launch)
+    const entry = { fingerprint, host, launch, threadDir: config.threadDir, sandboxed: wrapped.sandboxed, timer: null, claimed: false, started: null, ready: null }
+    entry.touch = () => {
       clearTimeout(entry.timer)
-      return entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
-    }))
+      entry.timer = setTimeout(() => {
+        if (spares.get(fingerprint) === entry) {
+          spares.delete(fingerprint)
+          void stopSpareEntry(entry)
+        }
+      }, SPARE_IDLE_MS)
+      entry.timer.unref?.()
+    }
+    host.on('exit', () => {
+      if (spares.get(fingerprint) === entry) {
+        clearTimeout(entry.timer)
+        spares.delete(fingerprint)
+        try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {}
+      }
+    })
+    entry.started = host.start()
+    entry.ready = (async () => {
+      await entry.started
+      if (entry.claimed || closed || !hostAlive(host)) return
+      // Boot the agent backend using the guaranteed-empty threadDir so session/list never scans hundreds of old sessions.
+      await host.call('session/list', { cwd: config.threadDir }, 60000)
+    })()
+    entry.ready.catch((error) => {
+      if (entry.claimed) return
+      log(`spare: ${error?.message ?? error}`)
+      if (spares.get(fingerprint) === entry) {
+        spares.delete(fingerprint)
+        void stopSpareEntry(entry)
+      }
+    })
+    spares.set(fingerprint, entry)
+    entry.touch()
   }
 
   function warmSpare(source) {
     if (!adapter?.spareHost || closed || runnerRole || !source?.cwd) return
+    try { if (!fs.existsSync(source.cwd)) return } catch { return }
+    const gen = spareGen
+    // Fast synchronous path when no async native-dep prep is needed (Antigravity): registers in `spares` immediately
+    // with zero microtask race window before a concurrent thread/start calls takeSpare().
+    if (!adapter.ensureNativeDeps) {
+      try {
+        requireAgent()
+        spawnSpareSync(source, gen)
+      } catch (error) {
+        log(`spare: ${error?.message ?? error}`)
+      }
+      return
+    }
     void (async () => {
       await prepare()
-      if (closed) return
-      const draft = new Thread('pending', { cwd: source.cwd })
-      draft.draftId = randomUUID()
-      draft.id = `pending-${draft.draftId}`
-      if (source.permission) draft.permission = { ...source.permission, writableRoots: [...(source.permission.writableRoots ?? [])] }
-      const config = launchConfig(draft)
-      const launch = adapter.launch(ctx, config)
-      const fingerprint = spareFingerprint(config, launch)
-      if (spare && spare.fingerprint === fingerprint && hostAlive(spare.host)) {
-        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
-        spare.touch()
-        return
-      }
-      if (spareTarget === fingerprint) {
-        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
-        spare?.touch()
-        return
-      }
-      const gen = ++spareGen
-      spareTarget = fingerprint
-      const old = spare
-      spare = null
-      if (old) {
-        clearTimeout(old.timer)
-        await old.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(old.threadDir, { recursive: true, force: true }) } catch {} })
-      }
-      if (gen !== spareGen || closed) {
-        if (spareTarget === fingerprint) spareTarget = null
-        try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
-        return
-      }
-      const wrapped = wrapLaunch(commandLine(program, launch.args), { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:spare` })
-      settleOnExit(host, launch)
-      const entry = { fingerprint, host, launch, threadDir: config.threadDir, sandboxed: wrapped.sandboxed, timer: null }
-      entry.touch = () => {
-        clearTimeout(entry.timer)
-        entry.timer = setTimeout(() => { if (spare === entry) void dropSpare() }, SPARE_IDLE_MS)
-        entry.timer.unref?.()
-      }
-      host.on('exit', () => { if (spare === entry) { clearTimeout(entry.timer); spare = null; if (spareTarget === fingerprint) spareTarget = null; try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} } })
-      entry.ready = (async () => { await host.start(); await host.call('session/list', { cwd: draft.cwd }, 60000) })()
-      entry.ready.catch((error) => { log(`spare: ${error?.message ?? error}`); if (spare === entry) void dropSpare() })
-      spare = entry
-      entry.touch()
+      if (closed || gen !== spareGen) return
+      spawnSpareSync(source, gen)
     })().catch((error) => log(`spare: ${error?.message ?? error}`))
   }
 
-  /** Pre-warm a spare on startup using the most recent active folder and permission mode in the store. */
-  function warmRecentSpare() {
+  /** Pre-warm a spare on startup using an explicit hint or the most recent active folder and permission mode in the store. */
+  function warmRecentSpare(hint = null) {
     if (!adapter?.spareHost || closed || runnerRole || !program.binary) return
+    if (hint?.cwd && fs.existsSync(hint.cwd)) { warmSpare(hint); return }
     let best = null
     for (const id of store.ids()) {
       const meta = store.get(id)
@@ -5307,30 +5405,38 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (best && fs.existsSync(best.cwd)) warmSpare(best)
   }
 
-  /** The warm spare when it fits this new session's launch (it then belongs to the draft), else null. */
-  async function takeSpare(draft, config, launch) {
-    if (closed) return null
-    const entry = spare
-    if (!entry || !hostAlive(entry.host) || entry.fingerprint !== spareFingerprint(config, launch)) return null
-    spare = null
-    spareTarget = null
-    spareGen += 1
+  /** The warm spare when it fits this session's launch (it then belongs to target), else null. */
+  async function takeSpare(target, config, launch, { discardDraftDir = true } = {}) {
+    if (closed || !adapter?.spareHost) return null
+    const fingerprint = spareFingerprint(config, launch)
+    const entry = spares.get(fingerprint)
+    if (!entry || !hostAlive(entry.host)) {
+      if (entry) { spares.delete(fingerprint); void stopSpareEntry(entry) }
+      return null
+    }
+    spares.delete(fingerprint)
+    entry.claimed = true
     clearTimeout(entry.timer)
+    entry.timer = null
     takingSpares.add(entry)
-    try { await entry.ready } catch {
+    try {
+      // Wait only for ACP initialize (~60ms): if the warm-up's session/list already started booting the backend,
+      // pipelining session/new|resume behind it shares that boot and answers sooner; if not sent yet, entry.claimed skips it.
+      await entry.started
+    } catch {
       takingSpares.delete(entry)
-      void entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+      void stopSpareEntry(entry)
       return null
     }
     const dropped = !takingSpares.delete(entry)
     if (closed || dropped || !hostAlive(entry.host)) {
-      await entry.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(entry.threadDir, { recursive: true, force: true }) } catch {} })
+      await stopSpareEntry(entry)
       return null
     }
     // The process reads its launch files from the spare's folder: the session keeps it as its launch folder.
-    if (config.threadDir !== entry.threadDir) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} }
-    draft.launchDir = entry.threadDir
-    entry.host.handlers = hostHandlers(draft)
+    if (discardDraftDir && config.threadDir !== entry.threadDir) { try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {} }
+    target.launchDir = entry.threadDir
+    entry.host.handlers = hostHandlers(target)
     entry.host.removeAllListeners('exit')
     return entry
   }
@@ -5340,9 +5446,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
     const config = launchConfig(draft)
     const launch = adapter.launch(ctx, config)
-    const warm = restarted ? null : await takeSpare(draft, config, launch)
+    const warm = !restarted && adapter?.spareHost && spares.size > 0 ? await takeSpare(draft, config, launch, { discardDraftDir: true }) : null
     if (closed) {
-      if (warm) await warm.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(warm.threadDir, { recursive: true, force: true }) } catch {} })
+      if (warm) await stopSpareEntry(warm)
       try { fs.rmSync(config.threadDir, { recursive: true, force: true }) } catch {}
       throw new RpcError(SERVER_ERROR, 'Session closed.')
     }
@@ -5352,13 +5458,13 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       draft.hostKey = keyOf(config)
       draft.sandboxed = warm.sandboxed
       try {
-        const created = await warm.host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(warm.host, draft), ...sessionMetaFor(launchConfig(draft)) }, 120000)
+        const created = await warm.host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession, warm.host), ...additionalDirectoriesFor(warm.host, draft), ...sessionMetaFor(launchConfig(draft)) }, 120000)
         if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
         if (!created?.sessionId) throw new Error('The agent did not return a session id.')
         return { host: warm.host, created }
       } catch (error) {
         log(`spare session/new failed, falling back to fresh host: ${error?.message ?? error}`)
-        await warm.host.stop().catch(() => {}).finally(() => { try { fs.rmSync(warm.threadDir, { recursive: true, force: true }) } catch {} })
+        await stopSpareEntry(warm)
         draft.launchDir = null
         if (closed) throw error instanceof RpcError ? error : new RpcError(SERVER_ERROR, 'Session closed.')
         return ensureHostForNew(draft, true)
@@ -5382,7 +5488,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         await host.stop()
         return ensureHostForNew(draft, true)
       }
-      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession), ...additionalDirectoriesFor(host, draft), ...sessionMetaFor(config) }, 120000)
+      const created = await host.call('session/new', { cwd: draft.cwd, mcpServers: sessionMcpServers(draft, draft.appToolsSession, host), ...additionalDirectoriesFor(host, draft), ...sessionMetaFor(config) }, 120000)
       if (closed) throw new RpcError(SERVER_ERROR, 'Session closed.')
       if (!created?.sessionId) throw new Error('The agent did not return a session id.')
       return { host, created }
@@ -5427,6 +5533,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   function evictThread(id, live, reason = 'Session closed.') {
     bumpCloseGen(id)
     clearHostIdleTimer(live)
+    clearPostCreateSpareTimer(live)
     if (live?.agentLogTimer) {
       clearInterval(live.agentLogTimer)
       live.agentLogTimer = null
@@ -5619,7 +5726,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       await host.start()
       if (aborted()) { await host.stop(); return }
       adapter.beforeLoad?.(ctx, thread.id)
-      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 180000)
+      const result = await host.call('session/load', { sessionId: thread.id, cwd: thread.cwd, mcpServers: sessionMcpServers(thread, thread.id, host), ...additionalDirectoriesFor(host, thread), ...sessionMetaFor(config) }, 180000)
       try { adapter.afterLoad?.(ctx, thread.id) } catch {}
       if (aborted()) { await host.stop(); return }
       // Gemini replays asynchronously after session/load answers: reset the quiet window after load returns.
@@ -5793,6 +5900,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.compactPending = null
     cancelReleaseWhenSettled(thread)
     clearHostIdleTimer(thread)
+    clearPostCreateSpareTimer(thread)
     clearInterval(thread.agentLogTimer)
     thread.agentLogTimer = null
     clearInterval(thread.subagentTimer)
@@ -5837,6 +5945,19 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     agentSessionsCache = null
   }
 
+  async function listSessionsOn(host) {
+    if (!host.can('list')) return []
+    const listed = []
+    let cursor
+    for (let page = 0; page < 20; page++) {
+      const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
+      for (const session of result?.sessions ?? []) listed.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
+      cursor = result?.nextCursor
+      if (!cursor) break
+    }
+    return listed
+  }
+
   /** The agent's own sessions: ACP session/list when offered, else the adapter's reader. */
   async function listAgentSessions({ fresh = false } = {}) {
     requireAgent()
@@ -5845,20 +5966,29 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     if (agentSessionsInFlight) return agentSessionsInFlight
     const pending = (async () => {
-      const rows = adapter.listSessions
-        ? await adapter.listSessions(ctx)
-        : await withUtility(async (host) => {
-          if (!host.can('list')) return []
-          const listed = []
-          let cursor
-          for (let page = 0; page < 20; page++) {
-            const result = await host.call('session/list', cursor ? { cursor } : {}, 30000)
-            for (const session of result?.sessions ?? []) listed.push({ sessionId: session.sessionId, cwd: session.cwd, title: session.title ?? null, preview: session._meta?.preview ?? null, createdAt: Date.parse(session._meta?.createdAt) || null, updatedAt: Date.parse(session.updatedAt) || null })
-            cursor = result?.nextCursor
-            if (!cursor) break
+      let rows = null
+      if (adapter.listSessions) {
+        rows = await adapter.listSessions(ctx)
+      } else {
+        // When an adapter uses spareHost (Antigravity) and no utility host is already warm, reuse a live thread host
+        // or warming spare instead of spawning a second cold `agy acp` process that competes for startup CPU/network.
+        if (adapter.spareHost && !hostAlive(utilityInstance)) {
+          const liveHost = [...threads.values()].find((thread) => !thread.closing && hostAlive(thread.host) && thread.sessionReady && thread.host.can('list'))?.host ?? null
+          if (liveHost) {
+            try { rows = await listSessionsOn(liveHost) } catch {}
           }
-          return listed
-        })
+          if (rows === null && spares.size > 0) {
+            const candidate = [...spares.values()].reverse().find((entry) => hostAlive(entry.host))
+            if (candidate) {
+              try {
+                await candidate.started
+                if (hostAlive(candidate.host) && candidate.host.can('list')) rows = await listSessionsOn(candidate.host)
+              } catch {}
+            }
+          }
+        }
+        if (rows === null) rows = await withUtility(listSessionsOn)
+      }
       if (!closed) agentSessionsCache = { at: Date.now(), rows }
       return rows
     })()
@@ -6646,7 +6776,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       fs.mkdirSync(dir, { recursive: true })
       // The user's own system prompt, when set, replaces ours here too.
       const custom = live?.custom?.systemPrompt ? interpolate(live.custom.systemPrompt, { model: model ?? '', cwd: live.cwd, provider: adapter.name }) : null
-      const config = { threadDir: dir, systemPrompt: custom ?? SIDE_QUESTION_SYSTEM, appendPrompt: null, disabledTools: (adapter.builtinTools?.() ?? []).map((tool) => tool.name), disabledServers: mcpServersFor(null).map((server) => server.name), modelParams: null, model, sandbox: 'read-only', writable: [], cwd: dir, sideQuestion: true, ephemeral: true }
+      const isAside = params.aside === true || isAsideQuestionText(question)
+      const config = { threadDir: dir, systemPrompt: custom ?? (isAside ? ASIDE_QUESTION_SYSTEM : SIDE_QUESTION_SYSTEM), appendPrompt: null, disabledTools: (adapter.builtinTools?.() ?? []).map((tool) => tool.name), disabledServers: mcpServersFor(null).map((server) => server.name), modelParams: null, model, sandbox: 'read-only', writable: [], cwd: dir, sideQuestion: true, ephemeral: true }
       const launch = adapter.launch(ctx, config)
       const line = commandLine(program, launch.args)
       const wrapped = wrapLaunch(line, { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(dir, 'agent.sb'), ...sandboxExtras() })
@@ -6741,6 +6872,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       modelWorkflows: Boolean(adapter?.workflowRun),
       // codeDesktop/promptSuggestion: an adapter whose agent suggests a next prompt (Qwen's follow-up suggestions).
       ...(adapter?.promptSuggestions ? { promptSuggestion: true } : {}),
+      // codeDesktop/prewarm: proactive spare-host warming for the Home composer's current folder and permission mode.
+      ...(adapter?.spareHost ? { prewarm: true } : {}),
       skillToggle: Boolean(adapter?.setSkillEnabled),
       mcpConfigWrite: Boolean(adapter?.writeMcpServer),
       pluginManage: Boolean(adapter?.pluginCommand),
@@ -6870,6 +7003,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       case 'account/usage/read':
         mergeAgentUsage()
         return ledger.accountUsage(localDayKey())
+      case 'codeDesktop/prewarm': {
+        if (!adapter?.spareHost || closed || runnerRole || !program.binary) return { warming: false }
+        const rawCwd = typeof params?.cwd === 'string' && path.isAbsolute(params.cwd) && !params.cwd.includes('\0') ? params.cwd : null
+        if (!rawCwd || !fs.existsSync(rawCwd)) return { warming: false }
+        const cwd = await normalizeCwd(rawCwd)
+        const permission = permissionOf(params) ?? { mode: 'auto', afterPlan: 'auto', approvalPolicy: 'on-request', sandbox: 'workspace-write', writableRoots: [] }
+        warmSpare({ cwd, permission })
+        return { warming: true }
+      }
       case 'codeDesktop/appTools/changed': {
         if (appTools) {
           appToolsRevision += 1
@@ -7190,15 +7332,21 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
             publishDelegateUsage(thread, delegate.id)
           }
         })
-        // The agent process starts in the background, so the first turn is quick; a spare warms beside it for /clear.
-        // While a turn or background work (workflows, delegates, background shells, scheduled tasks) is actively running
-        // on the live host, never restart or tighten permissions on a UI re-attach (thread/resume); mark stale if launch
-        // settings changed so they take effect cleanly once idle.
-        warmSpare(thread)
+        // The agent process starts in the background (reusing a warm spare when available), so the first turn is quick;
+        // once opened, replenish a spare beside it for /clear or New session. While a turn or background work is active
+        // on the live host, never restart or tighten permissions on a UI re-attach (thread/resume); mark stale instead.
         if (!thread.running && !liveBackground) {
-          void ensureHost(thread).then(async () => { if (!isThreadActive(thread) || thread.running) return; await applyAgentMode(thread); await applyModel(thread) }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
-        } else if (hostAlive(thread.host) && thread.sessionReady && keyOf(launchConfig(thread)) !== thread.hostKey) {
-          thread.staleAfterTurn = true
+          void ensureHost(thread).then(async () => {
+            if (!isThreadActive(thread) || thread.running) return
+            await applyAgentMode(thread)
+            await applyModel(thread)
+            if (isThreadActive(thread) && !thread.running) warmSpare(thread)
+          }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
+        } else {
+          warmSpare(thread)
+          if (hostAlive(thread.host) && thread.sessionReady && keyOf(launchConfig(thread)) !== thread.hostKey) {
+            thread.staleAfterTurn = true
+          }
         }
         return response
       }
@@ -7306,8 +7454,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         if (params.outputSchema) throw new RpcError(INVALID_PARAMS, `${adapter?.name ?? 'This core'} cannot enforce an output schema.`)
         const thread = assertOpenThread(await openThread(requireId(params.threadId)))
         clearHostIdleTimer(thread)
+        clearPostCreateSpareTimer(thread)
         applySettings(thread, params)
-        if (spare && hostAlive(spare.host)) spare.touch()
+        touchSpares()
         const turnId = `turn-${randomUUID()}`
         const input = Array.isArray(params.input) ? params.input : []
         // A turn the agent just began on its own (adapter.agentTurnLog) makes this message wait for it.

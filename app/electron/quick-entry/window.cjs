@@ -16,8 +16,10 @@
 const nodePath = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { quickEntryPage, WIDTH, HEIGHT } = require("./page.cjs");
+const { cleanDictationText } = require("../dictation-cleanup.cjs");
 
 const CHANNEL = "quick-entry:";
+const DICTATION_POLL_MS = 100;
 const SKOOCH_MARGIN = 30;
 const RECENT_CHATS = 5;
 const MIN_PROMPT = 3;
@@ -64,12 +66,15 @@ function targetMenuTemplate({ chats, target, labels }) {
  *   preload?: string, platform?: string, log?: object, now?: () => number}} options
  */
 function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs, tmpdir, fontBase, t, locale, canOpen = () => true,
-  getRecentChats, getSavedPosition, savePosition, submit, preload = PRELOAD, platform = process.platform, log = console, now = Date.now }) {
+  getRecentChats, getSavedPosition, savePosition, submit, getDictation = null, getDictationOptions = null, preload = PRELOAD, platform = process.platform, log = console, now = Date.now }) {
   let window = null, ready = null, isReady = false, pagePath = null, target = null, menuOpen = false, disposed = false;
+  let qeDictation = null; // { session, pollTimer, lastText, finishing, autoSubmit }
   const live = () => !!window && !window.isDestroyed();
   const mine = (event) => live() && event.sender === window.webContents;
 
   const labels = () => ({ newChat: t("New Chat"), sendToNewChat: t("Send to new chat"), recent: t("Recent"), send: t("Send"),
+    dictate: t("Dictate"), stopDictation: t("Stop dictation"),
+    listeningPlaceholder: t("Listening… or type a message (Enter to send)"),
     // The native bar says "Keep chatting with Claude about..."; this app talks to other cores, so the name is left out.
     existingChatPlaceholder: t("Keep chatting about..."), untitled: t("Untitled") });
   const chats = () => {
@@ -84,9 +89,81 @@ function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs
   };
   const state = () => ({ target, labels: labels() });
   const pushState = () => { if (live() && isReady) window.webContents.send(CHANNEL + "state", state()); };
+  const pushDictation = (payload) => { if (live() && isReady) window.webContents.send(CHANNEL + "dictation", payload); };
   const intl = () => ({ locale: locale(), messages: { S3MXlbjkax: t("What can I help you with today?") } });
 
-  function hide() { if (live()) window.hide(); }
+  async function cancelDictation() {
+    const active = qeDictation;
+    if (!active) return;
+    qeDictation = null;
+    clearInterval(active.pollTimer);
+    pushDictation({ state: "idle" });
+    const svc = getDictation?.();
+    if (svc) await svc.call({ op: "cancel" }).catch(() => {});
+  }
+
+  async function pollQuickDictation(active) {
+    if (qeDictation !== active) return;
+    const svc = getDictation?.();
+    if (!svc) return;
+    let st;
+    try { st = await svc.call({ op: "state" }); } catch { return; }
+    if (!st || (active.session !== null && st.session !== active.session)) return;
+    if (typeof st.text === "string" && st.text.trim()) active.lastText = st.text;
+    if (st.state === "recording" || st.state === "finishing") {
+      pushDictation({ state: st.state, text: active.lastText, level: st.level ?? 0 });
+      return;
+    }
+    clearInterval(active.pollTimer);
+    if (qeDictation === active) qeDictation = null;
+    if (st.state === "error") {
+      pushDictation({ state: "error" });
+      return;
+    }
+    const opts = getDictationOptions?.() || {};
+    const finalText = cleanDictationText(active.lastText, { cleanUp: opts.cleanUp !== false, terms: opts.terms ?? [] });
+    pushDictation({ state: "done", text: finalText, autoSubmit: active.autoSubmit === true });
+  }
+
+  async function startDictation({ autoSubmitOnStop = false } = {}) {
+    const svc = getDictation?.();
+    if (!svc) return false;
+    if (qeDictation) return true;
+    const active = { session: null, pollTimer: null, lastText: "", finishing: false, autoSubmit: autoSubmitOnStop };
+    qeDictation = active;
+    pushDictation({ state: "connecting" });
+    try {
+      const opts = getDictationOptions?.() || {};
+      const started = await svc.call({ op: "start", ...(opts.locale ? { locale: opts.locale } : {}) }, live() ? window.webContents : null);
+      if (qeDictation !== active) { await svc.call({ op: "cancel" }).catch(() => {}); return false; }
+      active.session = started?.session ?? null;
+      pushDictation({ state: "recording", text: "", level: 0 });
+      active.pollTimer = setInterval(() => { void pollQuickDictation(active); }, DICTATION_POLL_MS);
+      if (active.finishing) await svc.call({ op: "stop" }).catch(() => {});
+      return true;
+    } catch (err) {
+      if (qeDictation === active) qeDictation = null;
+      pushDictation({ state: "error", message: err?.message ?? "" });
+      return false;
+    }
+  }
+
+  async function stopDictation({ autoSubmit = null } = {}) {
+    const active = qeDictation;
+    if (!active || active.finishing) return;
+    active.finishing = true;
+    if (typeof autoSubmit === "boolean") active.autoSubmit = autoSubmit;
+    pushDictation({ state: "finishing", text: active.lastText, level: 0 });
+    const svc = getDictation?.();
+    if (svc && active.session !== null) await svc.call({ op: "stop" }).catch(() => {});
+  }
+
+  async function toggleDictation() {
+    if (qeDictation) { await stopDictation({ autoSubmit: false }); return false; }
+    return startDictation({ autoSubmitOnStop: false });
+  }
+
+  function hide() { if (qeDictation) void cancelDictation(); if (live()) window.hide(); }
   // egi / ngi.
   async function dismiss(text) {
     const chatId = target?.chatId;
@@ -123,6 +200,8 @@ function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs
   handle("getInitialLocale", () => intl());
   handle("getState", () => state());
   handle("openTargetMenu", (anchor) => openTargetMenu(anchor));
+  handle("toggleDictation", () => toggleDictation());
+  handle("cancelDictation", () => cancelDictation());
 
   function create(position) {
     const file = nodePath.join(tmpdir(), `quick-entry-${process.pid}-${now()}.html`);
@@ -183,6 +262,23 @@ function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs
     return true;
   }
 
+  async function openForDictation({ autoSubmitOnStop = false } = {}) {
+    if (disposed || !canOpen()) return false;
+    const position = openPosition(getSavedPosition(), screen.getAllDisplays(), screen.getPrimaryDisplay());
+    if (!live()) create(position);
+    if (!isReady) await ready;
+    if (!live() || !canOpen()) return false;
+    pushState();
+    window.setPosition(Math.round(position.x), Math.round(position.y));
+    if (!window.isVisible()) {
+      window.show();
+      window.focus();
+      window.webContents.focus();
+      window.invalidateShadow?.();
+    }
+    return startDictation({ autoSubmitOnStop });
+  }
+
   // The app's language changed: the official handler re-reads its placeholder, the host its labels.
   function localeChanged() {
     if (!live() || !isReady) return;
@@ -192,12 +288,13 @@ function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs
 
   function dispose() {
     disposed = true;
-    for (const name of ["requestDismiss", "requestSkooch", "getInitialLocale", "getState", "openTargetMenu"]) { try { ipcMain.removeHandler(CHANNEL + name); } catch {} }
+    void cancelDictation();
+    for (const name of ["requestDismiss", "requestSkooch", "getInitialLocale", "getState", "openTargetMenu", "toggleDictation", "cancelDictation"]) { try { ipcMain.removeHandler(CHANNEL + name); } catch {} }
     if (live()) { try { window.closable = true; } catch {} window.destroy(); }
     window = null;
   }
 
-  return { toggle, hide, dismiss, localeChanged, dispose, openTargetMenu, visible: () => live() && window.isVisible(), window: () => (live() ? window : null) };
+  return { toggle, openForDictation, stopDictation, cancelDictation, hide, dismiss, localeChanged, dispose, openTargetMenu, visible: () => live() && window.isVisible(), window: () => (live() ? window : null) };
 }
 
 const fontBaseFor = (distDir) => pathToFileURL(nodePath.join(distDir, "assets/v1")).href + "/";

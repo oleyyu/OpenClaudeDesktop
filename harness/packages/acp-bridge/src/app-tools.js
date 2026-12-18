@@ -55,7 +55,9 @@ export const APP_TOOL_NAMES = Object.freeze([
   'conversation_search', 'recent_chats',
 ])
 
-/** {name, command, args, env, instructions} (env holds the socket and token; instructions text or null) or null. */
+const HTTP_URL_RE = /^http:\/\/127\.0\.0\.1:\d+\/mcp$/
+
+/** {name, command, args, env, instructions, httpUrl} (env holds the socket and token; instructions text or null; httpUrl optional loopback Streamable HTTP endpoint) or null. */
 export function appToolsServer(env = process.env) {
   const raw = env?.CODE_DESKTOP_AGENT_TOOLS_SERVER
   const socket = env?.CODE_DESKTOP_AGENT_TOOLS_SOCKET
@@ -66,6 +68,8 @@ export function appToolsServer(env = process.env) {
   if (!value || typeof value !== 'object' || typeof value.command !== 'string' || !value.command) return null
   if (value.args !== undefined && (!Array.isArray(value.args) || value.args.some((arg) => typeof arg !== 'string'))) return null
   const own = value.env && typeof value.env === 'object' && !Array.isArray(value.env) ? Object.entries(value.env).filter(([, item]) => typeof item === 'string') : []
+  const rawHttp = typeof env?.CODE_DESKTOP_AGENT_TOOLS_HTTP_URL === 'string' ? env.CODE_DESKTOP_AGENT_TOOLS_HTTP_URL.trim() : ''
+  const httpUrl = HTTP_URL_RE.test(rawHttp) ? rawHttp : null
   return {
     name: typeof value.name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value.name) ? value.name : 'code_desktop',
     command: value.command,
@@ -74,6 +78,7 @@ export function appToolsServer(env = process.env) {
     // The server's own instructions (its initialize reply). Kimi and MiniMax never show those to the model, so for an
     // adapter with appToolsInstructions the bridge adds them to the prompt it already appends (server.js launchConfig).
     instructions: typeof value.instructions === 'string' && value.instructions.trim() ? value.instructions.trim().slice(0, 20000) : null,
+    httpUrl,
   }
 }
 
@@ -114,8 +119,28 @@ export function sessionToken(secret, session) {
   return createHmac('sha256', String(secret)).update(`code-desktop-agent-session\n${session}`).digest('hex')
 }
 
-/** The ACP stdio mcpServers entry for one session (null without a server or a session to name). */
-export function acpAppToolsServer(server, session, { runAsNodeInCommand = false } = {}) {
+/**
+ * The ACP mcpServers entry for one session (null without a server or a session to name).
+ * When `http` is true and the host exposed a loopback Streamable HTTP MCP endpoint (`server.httpUrl`), returns the
+ * zero-spawn HTTP entry (`{ type: 'http', name, url, headers }`) authenticated with the session's scoped HMAC token;
+ * otherwise returns the stdio entry.
+ */
+export function acpAppToolsServer(server, session, { runAsNodeInCommand = false, http = false, cwd = null } = {}) {
+  if (!server || typeof session !== 'string' || !session) return null
+  if (http === true && server.httpUrl) {
+    const headers = [
+      { name: 'Authorization', value: `Bearer ${sessionToken(server.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN, session)}` },
+    ]
+    if (typeof cwd === 'string' && cwd && !cwd.includes('\0')) {
+      headers.push({ name: 'X-Code-Desktop-Cwd', value: encodeURIComponent(cwd) })
+    }
+    return {
+      type: 'http',
+      name: server.name,
+      url: `${server.httpUrl}/${encodeURIComponent(session)}`,
+      headers,
+    }
+  }
   let entry = appToolsLaunchEntry(server, session)
   if (entry && runAsNodeInCommand) entry = withRunAsNodeInCommand(entry)
   return entry ? { ...entry, env: Object.entries(entry.env).map(([name, value]) => ({ name, value })) } : null
