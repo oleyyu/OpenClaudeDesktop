@@ -79,14 +79,31 @@ test('parseAntigravityUsageOutput parses agy -p /usage TSV into plan limit bucke
 test('antigravityModelRows puts orchestrator models in overflow and others in main', () => {
   const rows = antigravityModelRows([
     { id: 'gemini-4-neon', isDefault: true },
+    { id: 'gemini-helium', isDefault: false },
     { id: 'claude-sonnet-5-5', isDefault: false },
     { id: 'gemini-pro-orchestrator-neon', isDefault: false },
   ])
   assert.deepEqual(rows.map((r) => [r.id, r.section]), [
     ['gemini-4-neon', 'main'],
+    ['gemini-helium', 'main'],
     ['claude-sonnet-5-5', 'main'],
     ['gemini-pro-orchestrator-neon', 'overflow'],
   ])
+})
+
+test('antigravity fallbackModels and modelEfforts cover Gemini Helium reasoning levels', () => {
+  assert.ok(antigravity.fallbackModels().some((model) => model.id === 'gemini-helium' && model.name === 'Gemini Helium'))
+  assert.deepEqual(antigravity.modelEfforts('gemini-helium'), {
+    efforts: [
+      { id: 'low', name: 'Low' },
+      { id: 'medium', name: 'Medium' },
+      { id: 'high', name: 'High' },
+      { id: 'xhigh', name: 'Extra' },
+    ],
+    defaultEffort: 'high',
+  })
+  assert.deepEqual(antigravity.modelEfforts('gemini-4-carbon')?.efforts.map((e) => e.id), ['low', 'medium', 'high'])
+  assert.deepEqual(antigravity.modelEfforts('gemini-pro-orchestrator-neon'), { efforts: [], defaultEffort: null })
 })
 
 test('antigravity tool classification, update_steps plan projection, and run_workflow card projection', () => {

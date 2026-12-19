@@ -17,7 +17,8 @@ const FAMILIES = Object.freeze([
     efforts: (id) => /^claude-(?:\w+-)?(?:5|[6-9])(?:[-.]|$)|^claude-opus-4-[7-9]/.test(id) ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high', 'max'] },
   { family: 'gpt', brand: 'openai', match: /^gpt-/, name: 'GPT', strip: /^gpt-/, joiner: '-', reasoning: true, older: /^gpt-(?:3|4)/, image: true, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   { family: 'openai-o', brand: 'openai', match: /^o\d(?:-|$)/, name: '', strip: /^/, reasoning: true, image: true },
-  { family: 'gemini', brand: 'gemini', match: /^gemini-/, name: 'Gemini', strip: /^gemini-/, reasoning: true, older: /^gemini-(?:1|2\.0)/, image: true },
+  { family: 'gemini', brand: 'gemini', match: /^gemini-/, name: 'Gemini', strip: /^gemini-/, reasoning: true, older: /^gemini-(?:1|2\.0)/, image: true,
+    efforts: (id) => /^gemini-(?:helium|4-(?:neon|hydrogen))(?:[-.]|$)/.test(id) ? ['low', 'medium', 'high', 'xhigh'] : DEFAULT_EFFORTS },
   { family: 'deepseek', brand: 'deepseek', match: /^deepseek-/, name: 'DeepSeek', strip: /^deepseek-/, reasoning: true, older: /^deepseek-(?:chat|coder|v2|v3(?![.\d]))/, efforts: ['low', 'high', 'max'], image: /flash/ },
   // GLM's vision models (glm-4.5v, …-vision), and GLM-5.3-Flash/FlashX: natively multimodal, the first of GLM-5 (Z.ai docs).
   { family: 'glm', brand: 'zhipu', match: /^glm-/, name: 'GLM', strip: /^glm-/, reasoning: true, image: /^glm-[\d.]+v|(?:^|-)v(?:-|$)|vision|^glm-5\.3-flash/ },

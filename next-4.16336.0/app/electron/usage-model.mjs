@@ -125,24 +125,51 @@ export function limitEntries(limits) {
 // reset_credit_options): the available credits soonest-expiring first, at most availableCount of them, each with the
 // backend's title and description or Codex's defaults; one generic 'Full reset' (the backend picks) when the count is
 // known without details. null when the core reports no reset summary.
-// ZCode's reset titles and descriptions (zcode-bridge accounts.js RESET_TYPES), sent in English and translated here.
-const BRIDGE_RESET_TEXT = new Set(['5-hour reset', 'Weekly reset', 'Resets your 5-hour usage window now.', 'Resets your weekly usage window now.']);
+// ZCode & Antigravity reset titles and descriptions, sent in English and translated here.
+const BRIDGE_RESET_TEXT = new Set([
+ '5-hour reset', 'Weekly reset', 'Resets your 5-hour usage window now.', 'Resets your weekly usage window now.',
+ 'Banked quota reset', 'Gemini Models', 'Claude and GPT models', 'Gemini Models reset', 'Claude and GPT models reset',
+ 'Refills this group; weekly schedule unchanged.',
+]);
+export function resetIneligibleText(reason) {
+ switch (reason) {
+  case 'usage_below_threshold': return t('You still have at least 20% quota remaining. Unused quota won’t carry over.');
+  case 'plan_manager_only': return t('Only your Google One family plan manager can redeem banked resets.');
+  default: return t('This reset isn’t available to use right now.');
+ }
+}
 export function resetCreditsPresentation(summary, locale) {
  if (!summary || typeof summary !== 'object' || !finite(Number(summary.availableCount))) return null;
  const available = Math.max(0, Math.trunc(Number(summary.availableCount)));
  const listed = Array.isArray(summary.credits) ? summary.credits.filter(credit => credit && credit.status === 'available' && text(credit.id)) : [];
  listed.sort((a, b) => (finite(a.expiresAt) ? a.expiresAt : Infinity) - (finite(b.expiresAt) ? b.expiresAt : Infinity));
- const options = listed.slice(0, available).map(credit => {
+ const options = [];
+ let remaining = available;
+ for (const credit of listed) {
+  if (remaining <= 0) break;
+  const rawCount = finite(Number(credit.count)) && Number(credit.count) > 0 ? Math.trunc(Number(credit.count)) : 1;
+  const count = Math.min(rawCount, remaining);
+  remaining -= count;
   let detail = t('Does not expire');
   if (finite(credit.expiresAt)) {
    // Same date form as the group's 'First expires {date}' line, so the expanded list and the confirm read alike.
    const date = resetDate(credit.expiresAt, locale);
    detail = date ? t('Expires {date}', {date}) : t('Expiration unavailable');
   }
-  // A bridge's English title and description (ZCode's '5-hour reset') go through t(); Codex's backend text shows as sent.
+  // A bridge's English title and description (ZCode's '5-hour reset', Antigravity's banked resets) go through t(); Codex's backend text shows as sent.
   const own = (value) => (BRIDGE_RESET_TEXT.has(text(value)) ? t(text(value)) : text(value));
-  return {creditId: credit.id, title: own(credit.title) || t('Full reset'), detail, description: own(credit.description) || t('Reset your current usage limits.'), expiresAt: finite(credit.expiresAt) ? credit.expiresAt : null};
- });
+  const ineligible = credit.claimable === false;
+  const ineligibleReason = ineligible ? (text(credit.ineligibleReason) || 'ineligible') : null;
+  options.push({
+   creditId: credit.id,
+   title: own(credit.title) || t('Full reset'),
+   detail,
+   description: own(credit.description) || t('Reset your current usage limits.'),
+   expiresAt: finite(credit.expiresAt) ? credit.expiresAt : null,
+   ...(count > 1 ? { count } : {}),
+   ...(ineligible ? { claimable: false, ...(ineligibleReason ? { ineligibleReason } : {}) } : {}),
+  });
+ }
  if (available > 0 && !options.length) options.push({creditId: null, title: t('Full reset'), detail: null, description: t('Reset your current usage limits.'), expiresAt: null});
  return {available, options, groups: resetGroups(options, available, locale)};
 }
@@ -168,13 +195,20 @@ function resetGroups(options, available, locale) {
   group.options.push(option);
  }
  for (const group of groups) {
-  group.count = group.options.length === 1 && group.options[0].creditId === null ? available : group.options.length;
+  group.options.sort((a, b) => (a.claimable === false ? 1 : 0) - (b.claimable === false ? 1 : 0));
+  group.count = group.options.length === 1 && group.options[0].creditId === null
+   ? available
+   : group.options.reduce((sum, option) => sum + (finite(option.count) && option.count > 0 ? option.count : 1), 0);
   const dates = group.options.map(option => option.expiresAt), first = dates.find(finite);
   const date = finite(first) ? resetDate(first, locale) : null;
   group.expiry = !date ? (dates.every(value => value === null) ? t('Does not expire') : t('Expiration unavailable'))
    : group.count === 1 ? t('Expires {date}', {date})
    : dates.every(value => value === first) ? t('All expire {date}', {date}) : t('First expires {date}', {date});
   group.expiries = group.options.length > 1 ? group.options.map(option => option.detail).filter(Boolean) : [];
+  if (group.options.length > 0 && group.options.every(option => option.claimable === false)) {
+   group.claimable = false;
+   group.ineligibleReason = group.options.find(option => option.ineligibleReason)?.ineligibleReason ?? 'ineligible';
+  }
  }
  return groups;
 }
@@ -184,7 +218,8 @@ function resetGroups(options, available, locale) {
 // account/sendAddCreditsNudgeEmail creditType a workspace member can send to the owner. reset: an earned reset helps.
 export function usageLimitNotice(limits, core = 'Codex') {
  const {base} = limitEntries(limits), snapshot = base?.[1] ?? null, type = snapshot?.rateLimitReachedType;
- const resets = resetCreditsPresentation(limits?.rateLimitResetCredits)?.available ?? 0;
+ const resetInfo = resetCreditsPresentation(limits?.rateLimitResetCredits);
+ const resets = resetInfo && resetInfo.available > 0 && resetInfo.groups.some(group => group.claimable !== false) ? resetInfo.available : 0;
  switch (type) {
   case 'workspace_owner_credits_depleted': return {kind: type, tone: 'danger', title: t('You’re out of credits'), body: t('Your workspace is out of credits. Add credits to continue using {core}.', {core}), nudge: null, reset: false};
   case 'workspace_member_credits_depleted': return {kind: type, tone: 'danger', title: t('You’ve reached your workspace credit limit'), body: t('Your workspace is out of credits. Ask your workspace owner to add more.'), nudge: 'credits', reset: false};

@@ -142,8 +142,8 @@ export default {
   'Small': '小',
   'Medium': '中',
   'Large': '大',
-  // The composer's effort chip on its own beside the model (source-composer.jsx; English shows the bare level).
-  '{name} effort chip': '推理：{name}',
+  // The composer's effort chip on its own beside the model (source-composer.jsx; shows the bare level, matching English).
+  '{name} effort chip': '{name}',
   'Transcript width': '对话记录宽度',
   'Maximum width of the transcript and composer columns.': '对话记录和输入框栏的最大宽度。',
   'Narrow': '窄',

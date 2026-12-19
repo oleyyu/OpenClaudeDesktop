@@ -39,13 +39,13 @@
     }
   ],
   "output": "assets/official-4.16-restated.css",
-  "outputSha256": "940f6d5afc585846addfed8fd29ea4392d7de944dbcf655d83857ce2916bf0e9",
+  "outputSha256": "b189f2ff69b6710174d0e5110c24ca38f51f5952ec23359a8d36fab3da35bf17",
   "counts": {
     "glyphs": 1,
     "tokens": 40,
     "keyframes": 0,
     "dataStep": 10,
-    "classRules": 464,
+    "classRules": 463,
     "chatTextSize": 7
   },
   "restatedClasses": [
@@ -314,7 +314,6 @@
     "hover:border-border-300",
     "hover:text-git-opened",
     "hover:text-git-queued",
-    "inset-[50px_8px_8px_8px]",
     "left-px",
     "line-clamp-[6]",
     "line-clamp-[7]",
@@ -1422,9 +1421,6 @@
     "host:src/source-file-editor.jsx": [
       "left-px"
     ],
-    "host:src/source-incognito-shell.jsx": [
-      "inset-[50px_8px_8px_8px]"
-    ],
     "host:src/source-model-menu.jsx": [
       "comfortable:!ps-2.5"
     ],
@@ -1955,20 +1951,6 @@
         "densityStripped": true,
         "start": 71265,
         "sha256": "5d622b7ba4bdfe193affd6b6bfdbb0f8d7a040fe7c968dc7bf4c0beadc870477"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".inset-\\[50px_8px_8px_8px\\]",
-        "context": "@layer utilities",
-        "classes": [
-          "inset-[50px_8px_8px_8px]"
-        ],
-        "owners": [
-          "host:src/source-incognito-shell.jsx"
-        ],
-        "densityStripped": false,
-        "start": 73682,
-        "sha256": "99c4707a9c01d4991b876e8105e9970c8b9ff785bdfd80ea9b15d981efa0b1a8"
       },
       {
         "source": "c6a992d55-_JRfOmTh.css",

@@ -1635,8 +1635,174 @@ export function antigravitySessionMeta(config) {
   return { antigravity: { systemPrompt: { append } } }
 }
 
+const BANKED_RESET_DESCRIPTION = 'Refills this group; weekly schedule unchanged.'
+
 /**
- * Parse `agy -p /usage` TSV output into OpenClaude Desktop's rateLimits snapshot:
+ * Normalize Antigravity's BankedQuotaResetIneligibleReason (proto enum name or number)
+ * into a canonical lowercase slug used by OpenClaude Desktop's Usage UI.
+ */
+export function normalizeBankedResetIneligibleReason(raw) {
+  if (raw === null || raw === undefined || raw === '' || raw === 0) return null
+  if (raw === 1) return 'usage_below_threshold'
+  if (raw === 2) return 'plan_manager_only'
+  const text = String(raw).trim().toUpperCase()
+  if (!text || text.endsWith('UNSPECIFIED')) return null
+  if (text.includes('USAGE_BELOW_THRESHOLD')) return 'usage_below_threshold'
+  if (text.includes('PLAN_MANAGER_ONLY')) return 'plan_manager_only'
+  return text.toLowerCase()
+}
+
+function parseTimestampSec(value) {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const sec = value > 1e12 ? Math.floor(value / 1000) : Math.floor(value)
+    return sec > 86400 ? sec : null
+  }
+  if (typeof value === 'object') {
+    const sec = Number(value.seconds ?? value.sec)
+    return Number.isFinite(sec) && sec > 86400 ? Math.floor(sec) : null
+  }
+  const parsed = Date.parse(String(value))
+  return Number.isFinite(parsed) && parsed > 86400000 ? Math.floor(parsed / 1000) : null
+}
+
+/**
+ * Parse Antigravity's `bankedResets` (`QuotaSummaryBankedReset[]`) into OpenClaude Desktop's
+ * `rateLimitResetCredits` summary shape.
+ */
+export function parseAntigravityBankedResets(rawResets, { includeEmpty = false } = {}) {
+  const list = Array.isArray(rawResets) ? rawResets : []
+  const credits = []
+  let availableCount = 0
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const id = typeof (item.resetId ?? item.reset_id) === 'string' ? (item.resetId ?? item.reset_id).trim() : ''
+    if (!id) continue
+    const rawCount = item.remainingCount ?? item.remaining_count
+    const count = rawCount === undefined || rawCount === null
+      ? 1
+      : (Number.isFinite(Number(rawCount)) ? Math.max(0, Math.trunc(Number(rawCount))) : 0)
+    if (count <= 0) continue
+    availableCount += count
+    const label = typeof (item.displayLabel ?? item.display_label) === 'string'
+      ? (item.displayLabel ?? item.display_label).trim()
+      : ''
+    const expiresAt = parseTimestampSec(item.expireTime ?? item.expire_time)
+    const claimable = item.claimable !== false
+    const ineligibleReason = claimable
+      ? null
+      : (normalizeBankedResetIneligibleReason(item.ineligibleReason ?? item.ineligible_reason) ?? 'ineligible')
+    const rawBuckets = item.bucketIds ?? item.bucket_ids
+    const bucketIds = Array.isArray(rawBuckets)
+      ? rawBuckets.filter((b) => typeof b === 'string' && b.trim()).map((b) => b.trim())
+      : []
+    credits.push({
+      id,
+      resetType: 'antigravityBankedReset',
+      status: 'available',
+      expiresAt,
+      title: label || 'Banked quota reset',
+      description: BANKED_RESET_DESCRIPTION,
+      ...(count > 1 ? { count } : {}),
+      ...(!claimable ? { claimable: false, ...(ineligibleReason ? { ineligibleReason } : {}) } : {}),
+      ...(bucketIds.length ? { bucketIds } : {}),
+    })
+  }
+  if (credits.length === 0 && !includeEmpty) return null
+  return { availableCount, credits }
+}
+
+function finalizeAntigravityRateLimitGroups(list, { bankedResets = null, hasBankedResetInfo = false } = {}) {
+  if (!list.length && !bankedResets) return null
+  const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'other'
+  const reachedOf = (entry) => (
+    (Number.isFinite(entry?.primary?.usedPercent) && entry.primary.usedPercent >= 100) ||
+    (Number.isFinite(entry?.secondary?.usedPercent) && entry.secondary.usedPercent >= 100)
+      ? 'rate_limit_reached'
+      : null
+  )
+  const primaryGroup = list.find((g) => /gemini/i.test(g.name)) ?? list[0] ?? { name: 'Gemini Models', primary: null, secondary: null }
+  const others = list.filter((g) => g !== primaryGroup)
+  const primaryReached = reachedOf(primaryGroup)
+  return {
+    limitId: 'antigravity',
+    limitName: primaryGroup.name,
+    primary: primaryGroup.primary,
+    secondary: primaryGroup.secondary,
+    planType: null,
+    credits: null,
+    ...(primaryReached ? { rateLimitReachedType: primaryReached } : {}),
+    ...(others.length
+      ? {
+          extra: others.map((g) => {
+            const reached = reachedOf(g)
+            return {
+              limitId: `antigravity-${slug(g.name)}`,
+              limitName: g.name,
+              primary: g.primary,
+              secondary: g.secondary,
+              ...(reached ? { rateLimitReachedType: reached } : {}),
+            }
+          }),
+        }
+      : {}),
+    ...(bankedResets !== null ? { rateLimitResetCredits: bankedResets } : {}),
+    ...(hasBankedResetInfo ? { hasBankedResetInfo: true } : {}),
+  }
+}
+
+/**
+ * Parse Antigravity's `RetrieveUserQuotaSummaryResponse` (LanguageServerService ConnectRPC,
+ * `ClaimBankedQuotaResetResponse.response.quotaSummary`, or `agy usage --json` `command.data`)
+ * into OpenClaude Desktop's rateLimits snapshot (including `rateLimitResetCredits`).
+ */
+export function parseAntigravityQuotaSummary(payload, { includeEmptyBankedResets = false } = {}) {
+  if (!payload || typeof payload !== 'object') return null
+  let summary = payload
+  if (summary.command?.data && typeof summary.command.data === 'object') summary = summary.command.data
+  if (summary.response && typeof summary.response === 'object') summary = summary.response
+  if (summary.quotaSummary && typeof summary.quotaSummary === 'object') summary = summary.quotaSummary
+  if (summary.quota_summary && typeof summary.quota_summary === 'object') summary = summary.quota_summary
+  if (!summary || typeof summary !== 'object') return null
+
+  const rawGroups = Array.isArray(summary.groups) ? summary.groups : []
+  const list = []
+  for (const group of rawGroups) {
+    if (!group || typeof group !== 'object') continue
+    const name = String(group.displayName ?? group.display_name ?? group.name ?? '').trim()
+    const buckets = Array.isArray(group.buckets) ? group.buckets : []
+    const entry = { name: name || 'Antigravity', primary: null, secondary: null }
+    for (const bucket of buckets) {
+      if (!bucket || typeof bucket !== 'object') continue
+      const fracRaw = bucket.remainingFraction ?? bucket.remaining_fraction
+      const frac = typeof fracRaw === 'number' ? fracRaw : Number(fracRaw)
+      if (!Number.isFinite(frac)) continue
+      const clampedFrac = Math.max(0, Math.min(1, frac))
+      const usedPercent = Math.max(0, Math.min(100, Math.round((1 - clampedFrac) * 1000) / 10))
+      const resetsAt = parseTimestampSec(bucket.resetTime ?? bucket.reset_time)
+      const win = String(bucket.window ?? bucket.displayName ?? bucket.display_name ?? bucket.name ?? bucket.bucketId ?? bucket.bucket_id ?? '').toLowerCase()
+      const isFiveHour = /5[\s-]?h|five[\s-]?hour/.test(win)
+      const isWeekly = /week|7[\s-]?day/.test(win)
+      if (isFiveHour) entry.primary = { usedPercent, windowDurationMins: 300, resetsAt }
+      else if (isWeekly) entry.secondary = { usedPercent, windowDurationMins: 10080, resetsAt }
+      else if (!entry.primary) entry.primary = { usedPercent, windowDurationMins: null, resetsAt }
+      else if (!entry.secondary) entry.secondary = { usedPercent, windowDurationMins: null, resetsAt }
+    }
+    if (entry.primary || entry.secondary) list.push(entry)
+  }
+
+  const rawBanked = summary.bankedResets ?? summary.banked_resets
+  const hasBankedKey = Object.prototype.hasOwnProperty.call(summary, 'bankedResets')
+    || Object.prototype.hasOwnProperty.call(summary, 'banked_resets')
+  const bankedResets = parseAntigravityBankedResets(rawBanked, { includeEmpty: includeEmptyBankedResets })
+  return finalizeAntigravityRateLimitGroups(list, {
+    bankedResets,
+    hasBankedResetInfo: hasBankedKey || includeEmptyBankedResets || Boolean(payload.response || payload.quotaSummary || payload.quota_summary),
+  })
+}
+
+/**
+ * Parse `agy -p /usage` TSV (or JSON) output into OpenClaude Desktop's rateLimits snapshot:
  *   Gemini Models\tWeekly Limit Remaining\t98%\t2026-12-08T13:01:14Z
  *   Gemini Models\tFive Hour Limit Remaining\t91%\t2026-12-01T18:01:14Z
  *   Claude and GPT models\tWeekly Limit Remaining\t100%\t1970-01-01T00:00:00Z
@@ -1644,6 +1810,13 @@ export function antigravitySessionMeta(config) {
  */
 export function parseAntigravityUsageOutput(text) {
   if (typeof text !== 'string' || !text.trim()) return null
+  const trimmed = text.trim()
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const jsonParsed = parseAntigravityQuotaSummary(JSON.parse(trimmed))
+      if (jsonParsed) return jsonParsed
+    } catch {}
+  }
   const groups = new Map()
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -1669,28 +1842,7 @@ export function parseAntigravityUsageOutput(text) {
     groups.set(groupName, entry)
   }
   if (!groups.size) return null
-  const list = [...groups.values()]
-  const primaryGroup = list.find((g) => /gemini/i.test(g.name)) ?? list[0]
-  const others = list.filter((g) => g !== primaryGroup)
-  const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'other'
-  return {
-    limitId: 'antigravity',
-    limitName: primaryGroup.name,
-    primary: primaryGroup.primary,
-    secondary: primaryGroup.secondary,
-    planType: null,
-    credits: null,
-    ...(others.length
-      ? {
-          extra: others.map((g) => ({
-            limitId: `antigravity-${slug(g.name)}`,
-            limitName: g.name,
-            primary: g.primary,
-            secondary: g.secondary,
-          })),
-        }
-      : {}),
-  }
+  return finalizeAntigravityRateLimitGroups([...groups.values()])
 }
 
 const RATE_LIMIT_CACHE_MS = 60_000
@@ -1698,18 +1850,341 @@ const RATE_LIMIT_STALE_MS = 30 * 60_000
 const RATE_LIMIT_SETTLE_MS = 50
 const RATE_LIMIT_TIMEOUT_MS = 15_000
 const RATE_LIMIT_KILL_GRACE_MS = 250
+const LS_RPC_TIMEOUT_MS = 12_000
+const EPHEMERAL_SERVER_BOOT_TIMEOUT_MS = 10_000
+const EPHEMERAL_SERVER_IDLE_MS = 20_000
 const rateLimitCache = new Map()
 const rateLimitPending = new Map()
 const rateLimitEpochs = new Map()
+const sawBankedResetsHomes = new Set()
+const ephemeralServers = new Map()
 const activeRateLimitChildren = new Set()
 let rateLimitGlobalEpoch = 0
 let rateLimitExitHooksInstalled = false
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code === 'EPERM'
+  }
+}
+
+function parseServerDiscovery(file) {
+  const info = readJsonFile(file, null)
+  if (!info || typeof info !== 'object') return null
+  const pid = Number(info.pid)
+  if (Number.isInteger(pid) && pid > 0 && !isPidAlive(pid)) return null
+  const rawAddr = typeof info.address === 'string' && info.address.trim() ? info.address.trim() : null
+  const rawPort = Number(info.port ?? info.httpPort ?? info.http_port)
+  const address = rawAddr || (Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? `127.0.0.1:${rawPort}` : null)
+  const csrfToken = typeof (info.csrfToken ?? info.csrf_token) === 'string' ? (info.csrfToken ?? info.csrf_token) : ''
+  if (!address || !csrfToken) return null
+  return { address, csrfToken, pid: Number.isInteger(pid) ? pid : null, file }
+}
+
+/**
+ * Discover live local Antigravity LanguageServer ConnectRPC endpoints from
+ * `~/.gemini/antigravity-cli/daemon/` (`cli-server.json` first, then newest live `cli_*.json`).
+ */
+export function findAntigravityServerEndpoints(env) {
+  const daemonDir = path.join(homeOf(env ?? {}), 'daemon')
+  const out = []
+  const seen = new Set()
+  const add = (file) => {
+    const parsed = parseServerDiscovery(file)
+    if (!parsed || seen.has(parsed.address)) return
+    seen.add(parsed.address)
+    out.push(parsed)
+  }
+  add(path.join(daemonDir, 'cli-server.json'))
+  let entries = []
+  try { entries = fs.readdirSync(daemonDir) } catch { return out }
+  const cliFiles = entries
+    .filter((name) => /^cli_\d+\.json$/.test(name))
+    .map((name) => {
+      const full = path.join(daemonDir, name)
+      let mtimeMs = 0
+      try { mtimeMs = fs.statSync(full).mtimeMs } catch {}
+      return { full, mtimeMs }
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  for (const item of cliFiles) add(item.full)
+  return out
+}
+
+function stopEphemeralServer(home) {
+  const rec = ephemeralServers.get(home)
+  if (!rec) return
+  ephemeralServers.delete(home)
+  clearTimeout(rec.idleTimer)
+  rec.idleTimer = null
+  try { rec.stop() } catch {}
+}
+
+function stopAllEphemeralServers() {
+  for (const home of [...ephemeralServers.keys()]) stopEphemeralServer(home)
+}
+
+function touchEphemeralServerIdle(home, rec) {
+  clearTimeout(rec.idleTimer)
+  rec.idleTimer = setTimeout(() => {
+    if (ephemeralServers.get(home) === rec) stopEphemeralServer(home)
+  }, EPHEMERAL_SERVER_IDLE_MS)
+  rec.idleTimer.unref?.()
+}
+
+/**
+ * Boot a short-lived `agy server run` owned by this bridge when no local Antigravity server is running.
+ * Resolves to the ConnectRPC endpoint or null if the binary exits before publishing `cli-server.json`
+ * (e.g. older agy or test doubles without `server run`). Always cleaned up on idle / shutdown / exit.
+ */
+function ensureEphemeralAntigravityServer(ctx) {
+  const home = homeOf(ctx.env ?? {})
+  const existing = ephemeralServers.get(home)
+  if (existing && !existing.stopped) {
+    if (existing.endpoint) {
+      touchEphemeralServerIdle(home, existing)
+      return { promise: Promise.resolve(existing.endpoint), cancel: () => {} }
+    }
+    if (existing.bootPromise) {
+      return { promise: existing.bootPromise, cancel: () => {} }
+    }
+  }
+
+  const { command, args } = ctx.commandLine(['server', 'run'])
+  const env = { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
+  const detached = process.platform !== 'win32'
+  const infoFile = path.join(home, 'daemon', 'cli-server.json')
+
+  let child = null
+  let exited = false
+  let killTimer = null
+  let childEntry = null
+
+  const isAlive = () => Boolean(child && child.pid && !exited && child.exitCode === null && child.signalCode === null)
+  const signalChild = (sig) => {
+    if (!isAlive()) return false
+    if (detached && child.pid) {
+      try { process.kill(-child.pid, sig); return true } catch {}
+    }
+    try { return child.kill(sig) } catch { return false }
+  }
+  const cleanupTracking = () => {
+    exited = true
+    clearTimeout(killTimer)
+    killTimer = null
+    if (childEntry) {
+      activeRateLimitChildren.delete(childEntry)
+      childEntry = null
+    }
+  }
+  const stopChild = () => {
+    if (!isAlive()) return
+    signalChild('SIGTERM')
+    if (isAlive() && !killTimer) {
+      killTimer = setTimeout(() => {
+        killTimer = null
+        signalChild('SIGKILL')
+      }, RATE_LIMIT_KILL_GRACE_MS)
+      killTimer.unref?.()
+    }
+  }
+
+  const rec = {
+    endpoint: null,
+    bootPromise: null,
+    idleTimer: null,
+    stopped: false,
+    stop: () => {
+      rec.stopped = true
+      clearTimeout(rec.idleTimer)
+      rec.idleTimer = null
+      stopChild()
+    },
+  }
+
+  let abortBoot = () => {}
+  rec.bootPromise = new Promise((resolve) => {
+    let settled = false
+    let pollTimer = null
+    let timeoutTimer = null
+    const finish = (endpoint, shouldStop = false) => {
+      if (settled) return
+      settled = true
+      clearInterval(pollTimer)
+      clearTimeout(timeoutTimer)
+      pollTimer = null
+      timeoutTimer = null
+      if (endpoint && !rec.stopped) {
+        rec.endpoint = endpoint
+        touchEphemeralServerIdle(home, rec)
+        resolve(endpoint)
+      } else {
+        if (shouldStop) rec.stop()
+        if (ephemeralServers.get(home) === rec) ephemeralServers.delete(home)
+        resolve(null)
+      }
+    }
+    abortBoot = () => finish(null, true)
+
+    try {
+      child = spawn(command, args, {
+        cwd: os.tmpdir(),
+        env,
+        stdio: ['ignore', 'ignore', 'ignore'],
+        detached,
+      })
+    } catch {
+      finish(null, false)
+      return
+    }
+    ensureRateLimitExitHooks()
+    childEntry = {
+      forceKill: () => {
+        clearTimeout(killTimer)
+        killTimer = null
+        signalChild('SIGKILL')
+      },
+    }
+    activeRateLimitChildren.add(childEntry)
+    child.unref?.()
+
+    const checkDiscovery = () => {
+      if (settled || rec.stopped) return
+      const own = parseServerDiscovery(infoFile)
+      if (own && (own.pid === child.pid || own.pid === null || isPidAlive(own.pid))) {
+        finish(own, false)
+      }
+    }
+
+    child.once('exit', () => {
+      cleanupTracking()
+      // Another agy process may have won cli-server.lock and published cli-server.json.
+      const winner = parseServerDiscovery(infoFile)
+      if (winner) finish(winner, false)
+      else finish(null, false)
+    })
+    child.on('error', () => {
+      cleanupTracking()
+      finish(null, false)
+    })
+
+    pollTimer = setInterval(checkDiscovery, 80)
+    pollTimer.unref?.()
+    timeoutTimer = setTimeout(() => finish(null, true), EPHEMERAL_SERVER_BOOT_TIMEOUT_MS)
+    timeoutTimer.unref?.()
+    checkDiscovery()
+  })
+
+  ephemeralServers.set(home, rec)
+  return { promise: rec.bootPromise, cancel: abortBoot }
+}
+
+async function callAntigravityLanguageServer(endpoint, method, body, { fetchImpl = fetch, timeoutMs = LS_RPC_TIMEOUT_MS, signal = null } = {}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  timer.unref?.()
+  const onAbort = () => controller.abort()
+  signal?.addEventListener?.('abort', onAbort, { once: true })
+  try {
+    const res = await fetchImpl(`http://${endpoint.address}/exa.language_server_pb.LanguageServerService/${method}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+        'x-codeium-csrf-token': endpoint.csrfToken,
+        'x-antigravity-csrf-token': endpoint.csrfToken,
+      },
+      body: JSON.stringify(body ?? {}),
+      signal: controller.signal,
+    })
+    const text = await res.text()
+    let data = null
+    try { data = text ? JSON.parse(text) : {} } catch {}
+    if (!res.ok) {
+      const code = typeof data?.code === 'string' ? data.code : `http_${res.status}`
+      const message = typeof data?.message === 'string' && data.message.trim()
+        ? data.message.trim()
+        : (text.trim() || `HTTP ${res.status}`)
+      const err = new Error(message)
+      err.connectCode = code
+      err.httpStatus = res.status
+      throw err
+    }
+    return data ?? {}
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener?.('abort', onAbort)
+  }
+}
+
+async function fetchQuotaSummaryViaServer(ctx, { force = false, allowSpawn = false, signal = null } = {}) {
+  const fetchImpl = ctx.fetch ?? fetch
+  const home = homeOf(ctx.env ?? {})
+  const includeEmptyBankedResets = sawBankedResetsHomes.has(home)
+  const existing = findAntigravityServerEndpoints(ctx.env)
+  for (const endpoint of existing) {
+    if (signal?.aborted) return null
+    try {
+      const data = await callAntigravityLanguageServer(endpoint, 'RetrieveUserQuotaSummary', { forceRefresh: Boolean(force) }, { fetchImpl, signal })
+      const parsed = parseAntigravityQuotaSummary(data, { includeEmptyBankedResets })
+      if (parsed) {
+        if ((parsed.rateLimitResetCredits?.availableCount ?? 0) > 0) sawBankedResetsHomes.add(home)
+        const owned = ephemeralServers.get(home)
+        if (owned && owned.endpoint?.address === endpoint.address) touchEphemeralServerIdle(home, owned)
+        return parsed
+      }
+    } catch (error) {
+      if (signal?.aborted) return null
+      ctx.log?.(`antigravity quota summary (${endpoint.address}): ${error?.message ?? error}`)
+    }
+  }
+  if (!allowSpawn || !ctx?.commandLine || signal?.aborted) return null
+  const boot = ensureEphemeralAntigravityServer(ctx)
+  const onAbort = () => boot.cancel()
+  signal?.addEventListener?.('abort', onAbort, { once: true })
+  try {
+    const endpoint = await boot.promise
+    if (!endpoint || signal?.aborted) return null
+    const data = await callAntigravityLanguageServer(endpoint, 'RetrieveUserQuotaSummary', { forceRefresh: Boolean(force) }, { fetchImpl, signal })
+    const parsed = parseAntigravityQuotaSummary(data, { includeEmptyBankedResets })
+    if (parsed && (parsed.rateLimitResetCredits?.availableCount ?? 0) > 0) sawBankedResetsHomes.add(home)
+    return parsed
+  } catch (error) {
+    if (!signal?.aborted) ctx.log?.(`antigravity quota summary (ephemeral): ${error?.message ?? error}`)
+    return null
+  } finally {
+    signal?.removeEventListener?.('abort', onAbort)
+  }
+}
+
+function classifyClaimBankedResetError(error) {
+  const code = String(error?.connectCode ?? '').toLowerCase()
+  const message = String(error?.message ?? '').trim()
+  if (code === 'not_found' || /banked reset not found/i.test(message)) {
+    return { outcome: 'noCredit' }
+  }
+  if (/family plan manager|plan_manager_only/i.test(message)) {
+    throw new Error('Only your Google One family plan manager can redeem banked resets.')
+  }
+  if (code === 'failed_precondition' || /not claimable|below threshold|at least 20%/i.test(message)) {
+    return { outcome: 'nothingToReset' }
+  }
+  if (code === 'unimplemented' || /not enabled|not supported/i.test(message)) {
+    throw new Error('Banked quota resets are not available for this account.')
+  }
+  throw new Error(message || 'Couldn’t reset usage. Try again.')
+}
 
 function ensureRateLimitExitHooks() {
   if (rateLimitExitHooksInstalled) return
   rateLimitExitHooksInstalled = true
   process.on('exit', () => {
     if (rateLimitPending.size > 0) cancelAntigravityRateLimits()
+    stopAllEphemeralServers()
     for (const entry of [...activeRateLimitChildren]) {
       activeRateLimitChildren.delete(entry)
       try { entry.forceKill() } catch {}
@@ -1747,6 +2222,7 @@ export function cancelAntigravityRateLimits(ctx) {
     const pending = rateLimitPending.get(home)
     rateLimitPending.delete(home)
     try { pending?.cancel?.() } catch {}
+    stopEphemeralServer(home)
   } else {
     rateLimitGlobalEpoch++
     const entries = [...rateLimitPending.values()]
@@ -1754,15 +2230,19 @@ export function cancelAntigravityRateLimits(ctx) {
     for (const pending of entries) {
       try { pending?.cancel?.() } catch {}
     }
+    stopAllEphemeralServers()
   }
 }
 
 export function clearAntigravityRateLimitCache(ctx) {
   cancelAntigravityRateLimits(ctx)
   if (ctx?.env) {
-    rateLimitCache.delete(homeOf(ctx.env))
+    const home = homeOf(ctx.env)
+    rateLimitCache.delete(home)
+    sawBankedResetsHomes.delete(home)
   } else {
     rateLimitCache.clear()
+    sawBankedResetsHomes.clear()
   }
   const file = rateLimitCacheFile(ctx)
   if (file) try { fs.rmSync(file, { force: true }) } catch {}
@@ -3102,9 +3582,9 @@ export default {
     return { cursor: nextCursor, records }
   },
 
-  /** Plan quota windows via `agy -p /usage` (deduplicated, disk-cached, stale-while-revalidate). */
-  async rateLimits(ctx, { force = false } = {}) {
-    if (!ctx?.commandLine) return null
+  /** Plan quota windows + banked resets via LanguageServerService (with `agy -p /usage` fallback). */
+  async rateLimits(ctx, { force = false, includeResetCredits = false } = {}) {
+    if (!ctx?.commandLine && !findAntigravityServerEndpoints(ctx?.env).length) return null
     const acct = this.account(ctx)
     if (acct?.kind !== 'oauth') return null
     const home = homeOf(ctx.env)
@@ -3116,14 +3596,42 @@ export default {
       if (cached) rateLimitCache.set(home, cached)
     }
     const age = cached ? now - cached.at : Infinity
-    if (!force && cached && age < RATE_LIMIT_CACHE_MS) return cached.value
+    const needsBankedRefresh = includeResetCredits && cached?.value?.hasBankedResetInfo !== true
+    if (!force && !needsBankedRefresh && cached && age < RATE_LIMIT_CACHE_MS) return cached.value
 
     const refresh = () => {
       let pending = rateLimitPending.get(home)
+      if (pending && includeResetCredits && !pending.includeResetCredits) {
+        pending = null
+      }
       if (!pending) {
         const epoch = rateLimitEpochOf(home)
-        const task = fetchAntigravityUsage(ctx)
-        const promise = task.promise.then((parsed) => {
+        const controller = new AbortController()
+        let fallbackCancel = null
+        let cancelled = false
+        const cancel = () => {
+          cancelled = true
+          controller.abort()
+          try { fallbackCancel?.() } catch {}
+        }
+        const run = (async () => {
+          const viaServer = await fetchQuotaSummaryViaServer(ctx, {
+            force,
+            allowSpawn: includeResetCredits,
+            signal: controller.signal,
+          })
+          if (cancelled || rateLimitEpochOf(home) !== epoch) return null
+          if (viaServer) return viaServer
+          if (!ctx?.commandLine) return null
+          const task = fetchAntigravityUsage(ctx)
+          fallbackCancel = task.cancel
+          if (cancelled) {
+            task.cancel()
+            return null
+          }
+          return await task.promise
+        })()
+        const promise = run.then((parsed) => {
           if (rateLimitEpochOf(home) !== epoch) return null
           if (parsed) {
             const entry = { at: Date.now(), value: parsed }
@@ -3135,19 +3643,81 @@ export default {
         }).finally(() => {
           if (rateLimitPending.get(home)?.promise === promise) rateLimitPending.delete(home)
         })
-        pending = { promise, cancel: task.cancel }
+        pending = { promise, cancel, includeResetCredits }
         rateLimitPending.set(home, pending)
       }
       return pending.promise
     }
 
-    if (!force && cached && age < RATE_LIMIT_STALE_MS) {
+    if (!force && !needsBankedRefresh && cached && age < RATE_LIMIT_STALE_MS) {
       void refresh()
       return cached.value
     }
     const fresh = await refresh()
     if (rateLimitEpochOf(home) !== callEpoch) return null
     return fresh ?? cached?.value ?? null
+  },
+
+  /** Redeem an Antigravity Banked Quota Reset via LanguageServerService/ClaimBankedQuotaReset. */
+  async consumeResetCredit(ctx, { idempotencyKey, creditId = null } = {}) {
+    const acct = this.account(ctx)
+    if (acct?.kind !== 'oauth') throw new Error('Sign in with Google to use a reset.')
+    const fetchImpl = ctx.fetch ?? fetch
+    const home = homeOf(ctx.env ?? {})
+
+    let endpoint = null
+    const existing = findAntigravityServerEndpoints(ctx.env)
+    if (existing.length > 0) {
+      endpoint = existing[0]
+    } else if (ctx?.commandLine) {
+      const boot = ensureEphemeralAntigravityServer(ctx)
+      endpoint = await boot.promise
+    }
+    if (!endpoint) {
+      throw new Error('Antigravity local server is unavailable. Update Antigravity CLI (agy) and try again.')
+    }
+
+    let targetResetId = typeof creditId === 'string' && creditId.trim() ? creditId.trim() : null
+    if (!targetResetId) {
+      const summaryResp = await callAntigravityLanguageServer(endpoint, 'RetrieveUserQuotaSummary', { forceRefresh: true }, { fetchImpl })
+      const parsed = parseAntigravityQuotaSummary(summaryResp, { includeEmptyBankedResets: true })
+      const credits = parsed?.rateLimitResetCredits?.credits ?? []
+      if (!credits.length) return { outcome: 'noCredit', snapshot: parsed }
+      const claimable = credits.find((c) => c.claimable !== false)
+      if (!claimable) {
+        const managerOnly = credits.every((c) => c.ineligibleReason === 'plan_manager_only')
+        if (managerOnly) throw new Error('Only your Google One family plan manager can redeem banked resets.')
+        return { outcome: 'nothingToReset', snapshot: parsed }
+      }
+      targetResetId = claimable.id
+    }
+
+    let claimResp
+    try {
+      claimResp = await callAntigravityLanguageServer(
+        endpoint,
+        'ClaimBankedQuotaReset',
+        { resetId: targetResetId, requestId: idempotencyKey },
+        { fetchImpl },
+      )
+    } catch (error) {
+      return classifyClaimBankedResetError(error)
+    }
+
+    sawBankedResetsHomes.add(home)
+    const owned = ephemeralServers.get(home)
+    if (owned && owned.endpoint?.address === endpoint.address) touchEphemeralServerIdle(home, owned)
+
+    const snapshot = parseAntigravityQuotaSummary(claimResp, { includeEmptyBankedResets: true })
+    if (snapshot) {
+      const entry = { at: Date.now(), value: snapshot }
+      rateLimitCache.set(home, entry)
+      writeDiskRateLimitCache(ctx, home, entry)
+      try { ctx.onRateLimitsRefreshed?.(snapshot) } catch {}
+    } else {
+      rateLimitCache.delete(home)
+    }
+    return { outcome: 'reset', snapshot }
   },
 
   shutdown(ctx) {
@@ -3319,9 +3889,49 @@ export default {
 
   builtinTools: () => BUILTIN_TOOLS.map(([name, description]) => ({ name, description })),
 
+  modelEfforts(id) {
+    const bare = String(id ?? '').trim().toLowerCase()
+    if (/^gemini-(?:helium|4-(?:neon|hydrogen))$/.test(bare)) {
+      return {
+        efforts: [
+          { id: 'low', name: 'Low' },
+          { id: 'medium', name: 'Medium' },
+          { id: 'high', name: 'High' },
+          { id: 'xhigh', name: 'Extra' },
+        ],
+        defaultEffort: 'high',
+      }
+    }
+    if (bare === 'gemini-4-carbon') {
+      return {
+        efforts: [
+          { id: 'low', name: 'Low' },
+          { id: 'medium', name: 'Medium' },
+          { id: 'high', name: 'High' },
+        ],
+        defaultEffort: 'high',
+      }
+    }
+    if (bare === 'claude-opus-5-5' || bare === 'claude-sonnet-5-5') {
+      return {
+        efforts: [
+          { id: 'low', name: 'Low' },
+          { id: 'medium', name: 'Medium' },
+          { id: 'high', name: 'High' },
+        ],
+        defaultEffort: 'medium',
+      }
+    }
+    if (bare.includes('orchestrator')) {
+      return { efforts: [], defaultEffort: null }
+    }
+    return null
+  },
+
   fallbackModels: () => [
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
     { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+    { id: 'gemini-helium', name: 'Gemini Helium' },
     { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
     { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
     { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },

@@ -174,6 +174,15 @@ test('model families: a relay id is named and described like the vendor model', 
   assert.deepEqual(Object.keys(providerModelEntry(relay, 'claude-opus-5-5').reasoningEfforts), ['off', 'low', 'medium', 'high', 'xhigh', 'max']);
   assert.deepEqual(Object.keys(providerModelEntry(relay, 'claude-sonnet-4-5').reasoningEfforts), ['off', 'low', 'medium', 'high', 'max']);
   assert.deepEqual(Object.keys(providerModelEntry(relay, 'deepseek-v4-pro').reasoningEfforts), ['off', 'low', 'high', 'max']);
+  assert.deepEqual(providerModelEntry(relay, 'gemini-helium'), {
+    id: 'gemini-helium',
+    name: 'Gemini Helium',
+    input: ['text', 'image'],
+    reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' },
+  });
+  assert.deepEqual(modelFamily('gemini-4-neon').efforts, ['low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(modelFamily('gemini-4-hydrogen').efforts, ['low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(modelFamily('gemini-4-carbon').efforts, ['low', 'medium', 'high']);
 });
 
 test('a model’s context window is stored, validated against max output tokens and sent to the core', () => {

@@ -1284,6 +1284,10 @@ function UsagePlanSection({ plan, windows = visiblePlanWindows(plan?.windows), o
       <div className="flex flex-col gap-sm px-lg pb-xs">
         {windows.map((row) => <UsagePlanWindow key={row.key} row={row} />)}
         {(plan.credit || plan.spend) && <UsagePlanCredits credit={plan.credit} spend={plan.spend} />}
+        {plan.resetCredits?.available > 0 && <div className="flex items-center justify-between gap-2 text-footnote text-muted-as-secondary" data-plan-resets="">
+          <span>{t("Limit resets")}</span>
+          <span className="tabular-nums">{t("{count} available", { count: plan.resetCredits.available.toLocaleString(getLocale()) })}</span>
+        </div>}
       </div>
     </div>
   );
