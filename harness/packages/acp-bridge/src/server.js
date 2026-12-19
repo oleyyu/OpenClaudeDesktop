@@ -1531,8 +1531,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const live = thoughtEfforts(thread.acp.configOptions)
       return { ...listed, efforts: live.efforts, defaultEffort: listed.defaultEffort ?? known?.defaultEffort ?? live.defaultEffort }
     }
-    if (Array.isArray(listed.efforts)) return listed
+    if (Array.isArray(catalog.get(id)?.efforts)) return listed
     if (known) return { ...listed, efforts: known.efforts, defaultEffort: known.defaultEffort }
+    if (Array.isArray(listed.efforts)) return listed
     return { ...listed, efforts: [], defaultEffort: null }
   }
 
@@ -6589,24 +6590,39 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const empty = { limitId: null, limitName: null, normalModelSlug: null, primary: null, secondary: null, credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null }
     // The plan the account's profile names (Kimi's membership) when the limits carry none.
     if (snapshot && !snapshot.planType && accountProfile?.value?.plan) snapshot = { ...snapshot, planType: accountProfile.value.plan }
-    // snapshot.extra: further buckets of the same account (Kimi's monthly limit), keyed by their own limitId.
+    // snapshot.extra: further buckets of the same account (Kimi's monthly limit, Antigravity's Claude/GPT group), keyed by their own limitId.
     const extra = Array.isArray(snapshot?.extra) ? snapshot.extra.filter((entry) => entry && typeof entry.limitId === 'string') : []
-    if (snapshot) { snapshot = { ...snapshot }; delete snapshot.extra }
+    const resetCredits = snapshot?.rateLimitResetCredits ?? null
+    const ordinaryUsageAllowed = typeof snapshot?.ordinaryUsageAllowed === 'boolean' ? snapshot.ordinaryUsageAllowed : null
+    if (snapshot) {
+      snapshot = { ...snapshot }
+      delete snapshot.extra
+      delete snapshot.rateLimitResetCredits
+      delete snapshot.ordinaryUsageAllowed
+      delete snapshot.hasBankedResetInfo
+    }
     const rateLimits = snapshot ? { ...empty, ...snapshot } : empty
     const byId = snapshot ? { [snapshot.limitId ?? adapter.id]: rateLimits, ...Object.fromEntries(extra.map((entry) => [entry.limitId, { ...empty, ...entry }])) } : null
-    return { ordinaryUsageAllowed: null, rateLimits, rateLimitsByLimitId: byId, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null }
+    return { ordinaryUsageAllowed, rateLimits, rateLimitsByLimitId: byId, rateLimitResetCredits: resetCredits, accountId: null, rateLimitUpsell: null }
   }
 
-  async function rateLimits({ force = false } = {}) {
-    if (!force && rateLimitsPending) return rateLimitsPending
+  let rateLimitsPendingIncludesResets = false
+  async function rateLimits({ force = false, includeResetCredits = false } = {}) {
+    if (!force && rateLimitsPending && (!includeResetCredits || rateLimitsPendingIncludesResets)) return rateLimitsPending
     const run = (async () => {
       let snapshot = null
-      try { snapshot = (await adapter?.rateLimits?.(ctx, { force })) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
+      try { snapshot = (await adapter?.rateLimits?.(ctx, { force, includeResetCredits })) ?? null } catch (error) { log(`rate limits: ${error?.message ?? error}`) }
       return formatRateLimits(snapshot)
     })()
     if (!force) {
       rateLimitsPending = run
-      run.finally(() => { if (rateLimitsPending === run) rateLimitsPending = null })
+      rateLimitsPendingIncludesResets = Boolean(includeResetCredits)
+      run.finally(() => {
+        if (rateLimitsPending === run) {
+          rateLimitsPending = null
+          rateLimitsPendingIncludesResets = false
+        }
+      })
     }
     return run
   }
@@ -6997,8 +7013,28 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return await accountRead()
       case 'account/rateLimits/read': {
         const epoch = rateLimitsEpoch
-        const result = await rateLimits({ force: params?.codeDesktop?.force === true })
+        const result = await rateLimits({
+          force: params?.codeDesktop?.force === true,
+          includeResetCredits: params?.excludeResetCreditDetails !== true,
+        })
         return rateLimitsEpoch === epoch ? quotaWatch.observe(result) : result
+      }
+      case 'account/rateLimitResetCredit/consume': {
+        requireAgent()
+        if (typeof adapter.consumeResetCredit !== 'function') {
+          throw new RpcError(METHOD_NOT_FOUND, `${adapter.name} does not support usage limit resets.`)
+        }
+        const idempotencyKey = typeof params?.idempotencyKey === 'string' ? params.idempotencyKey.trim() : ''
+        if (!idempotencyKey) throw invalidParams('idempotencyKey is required.')
+        const creditId = typeof params?.creditId === 'string' && params.creditId.trim() ? params.creditId.trim() : null
+        let result
+        try {
+          result = await adapter.consumeResetCredit(ctx, { idempotencyKey, creditId })
+        } catch (error) {
+          throw new RpcError(SERVER_ERROR, error?.message ?? String(error))
+        }
+        if (result?.snapshot) quotaWatch.push(formatRateLimits(result.snapshot))
+        return { outcome: result?.outcome ?? 'reset' }
       }
       case 'account/usage/read':
         mergeAgentUsage()

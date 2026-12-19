@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {SourceSettingsButton} from './source-settings-button.jsx';
-import {localUsagePresentation,usageEmptyText,usageHeadsUp,usagePresentation,usageResetCountdown} from './usage-model.mjs';
+import {localUsagePresentation,resetIneligibleText,usageEmptyText,usageHeadsUp,usagePresentation,usageResetCountdown} from './usage-model.mjs';
 import {CdsIcon} from './cds-core.mjs';
 // W12b: the minute clock the desktop's usage meters read (shared-156 fK, exported Rr; session-rail-sections slices it).
 import {useMinuteNow} from './generated/session-rail-sections/minute-clock.mjs';
@@ -8,7 +8,7 @@ import {SourceTimestamp} from './source-timestamp.jsx';
 import {formatDayKey,localDayKey} from './home-model.mjs';
 import {COST_FOOTNOTE,CUSTOM_COST_FOOTNOTE,USAGE_RANGE_DAYS,compactTokens,formatMoney,formatTokenCount,usageCostPresentation,usageSpendPresentation} from './usage-cost-model.mjs';
 import {SourceSegments} from './source-segments.jsx';
-import {coreName} from '../electron/core-registry.mjs';
+import {coreForEngine,coreName} from '../electron/core-registry.mjs';
 import './source-usage.css';
 import {t,tn,getLocale} from '../electron/i18n/index.mjs';
 
@@ -176,10 +176,10 @@ const newKey=()=>globalThis.crypto?.randomUUID?.()??`${Date.now().toString(16)}-
 // then one settings row per kind of reset — 'Weekly reset · 2' (font-medium, a caret listing each expiry when there are
 // several), its expiry in text-primary over the description in text-muted-as-secondary, and a 'Reset for free' button
 // that uses that kind's soonest-expiring reset — closed by the text-caption note. openKey: the kind being confirmed.
-export function ResetCreditsSection({summary,eligible,openKey=null,onOpen,onClose,onConsume,onConsumed,refreshing}) {
+export function ResetCreditsSection({summary,eligible,engine,openKey=null,onOpen,onClose,onConsume,onConsumed,refreshing}) {
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[expanded,setExpanded]=useState(()=>new Set());
  const attempt=useRef(null),cancelRef=useRef(null),startRefs=useRef(new Map()),headingId=useId(),lastOpen=useRef(null);
- const groups=summary.groups??[],group=groups.find(entry=>entry.key===openKey)??null,picked=group?.options[0]??null;
+ const groups=summary.groups??[],group=groups.find(entry=>entry.key===openKey)??null,picked=group?(group.options.find(option=>option.claimable!==false)??group.options[0]??null):null;
  useEffect(()=>{if(openKey){setError('');attempt.current=null;cancelRef.current?.focus();}else if(lastOpen.current)startRefs.current.get(lastOpen.current)?.focus();lastOpen.current=openKey;},[openKey]);
  const toggle=key=>setExpanded(previous=>{const next=new Set(previous);if(next.has(key))next.delete(key);else next.add(key);return next;});
  const confirm=async()=>{
@@ -189,29 +189,37 @@ export function ResetCreditsSection({summary,eligible,openKey=null,onOpen,onClos
    const value=await onConsume({idempotencyKey:attempt.current.key,...(attempt.current.creditId?{creditId:attempt.current.creditId}:{})});
    const outcome=value?.outcome,named=!!attempt.current.creditId;attempt.current=null;
    if(outcome==='reset'||outcome==='alreadyRedeemed'){setResult('reset');onClose();onConsumed();}
-   else if(outcome==='nothingToReset'){setResult('nothing');onClose();}
+   else if(outcome==='nothingToReset'){setResult('nothing');onClose();onConsumed();}
    else if(outcome==='noCredit'){setResult(named?'gone':'none');onClose();onConsumed();}
    else throw Error('unexpected outcome');
-  }catch{setError(t('Couldn’t reset usage. Try again.'));}
+  }catch(caught){
+   const raw=caught instanceof Error?usageErrorText(caught.message).trim():'';
+   if(/family plan manager/i.test(raw))setError(t('Only your Google One family plan manager can redeem banked resets.'));
+   else if(/Sign in with Google/i.test(raw))setError(t('Sign in with Google to use a reset.'));
+   else setError(t('Couldn’t reset usage. Try again.'));
+  }
   finally{setBusy(false);}
  };
  const message=result==='reset'?(refreshing?t('Usage reset. Checking your remaining resets…'):tn(summary.available,'Usage reset. You have {count} usage limit reset left.','Usage reset. You have {count} usage limit resets left.'))
   :result==='nothing'?t('Your usage doesn’t need a reset right now.'):result==='gone'?t('That reset is no longer available. Your current resets are shown above.'):result==='none'?t('No usage limit resets are available.'):'';
  const count=value=>value.toLocaleString(getLocale());
+ const signInHint=coreForEngine(engine).id==='antigravity'?t('Sign in with Google to use a reset.'):t('Sign in with ChatGPT to use a reset.');
  return <section className="su-block su-resets" aria-label={t('Limit resets')}>
   <div className="su-block-heading"><h3 className="text-heading-semibold">{t('Limit resets')}</h3><span>{t('{count} available',{count:count(summary.available)})}</span></div>
   <div className="su-group">
    {summary.available>0&&groups.length?groups.map(entry=>{
     const open=entry.key===openKey,more=entry.expiries.length>1,shown=more&&expanded.has(entry.key);
-    return <div className="su-reset-row" key={entry.key} data-open={open||undefined}>
+    const groupClaimable=entry.claimable!==false,canUse=eligible&&groupClaimable;
+    return <div className="su-reset-row" key={entry.key} data-open={open||undefined} data-ineligible={!groupClaimable||undefined}>
      <div className="su-reset-main">
       <div className="su-reset-copy">
        <div className="su-reset-title"><span className="su-reset-name">{`${entry.title} · ${count(entry.count)}`}</span>
         {more&&<button type="button" className="su-reset-toggle" aria-expanded={shown} aria-label={shown?t('Hide expiry dates'):t('Show expiry dates')} onClick={()=>toggle(entry.key)}><CdsIcon name="CaretDown" size="sm"/></button>}</div>
        <div className="su-reset-detail"><span className="su-reset-expiry">{entry.expiry}</span>{entry.description&&<span className="su-reset-description">{entry.description}</span>}
+        {!groupClaimable&&<span className="su-reset-ineligible">{resetIneligibleText(entry.ineligibleReason)}</span>}
         {shown&&<ul className="su-reset-dates">{entry.expiries.map((detail,index)=><li key={index}>{detail}</li>)}</ul>}</div>
       </div>
-      {!open&&<SourceSettingsButton ref={node=>{if(node)startRefs.current.set(entry.key,node);else startRefs.current.delete(entry.key);}} disabled={!eligible} onClick={()=>{setResult(null);onOpen(entry.key);}}>{t('Reset for free')}</SourceSettingsButton>}
+      {!open&&<SourceSettingsButton ref={node=>{if(node)startRefs.current.set(entry.key,node);else startRefs.current.delete(entry.key);}} disabled={!canUse} onClick={()=>{setResult(null);onOpen(entry.key);}}>{t('Reset for free')}</SourceSettingsButton>}
      </div>
      {open&&picked&&<div className="su-reset-confirm" role="group" aria-labelledby={headingId} onKeyDown={event=>{if(event.key==='Escape'&&!busy){event.preventDefault();event.stopPropagation();onClose();}}}>
       <h4 id={headingId} className="text-body-semibold">{t('Use this reset?')}</h4>
@@ -222,7 +230,7 @@ export function ResetCreditsSection({summary,eligible,openKey=null,onOpen,onClos
      </div>}
     </div>;
    }):<p className="su-reset-empty">{t('No usage limit resets available.')}</p>}
-   {summary.available>0&&groups.length>0&&<p className="su-reset-footnote">{t('Each button uses the reset that expires first.')}{!eligible&&<span className="su-reset-hint"> {t('Sign in with ChatGPT to use a reset.')}</span>}</p>}
+   {summary.available>0&&groups.length>0&&<p className="su-reset-footnote">{t('Each button uses the reset that expires first.')}{!eligible&&<span className="su-reset-hint"> {signInHint}</span>}</p>}
   </div>
   {message&&<p className="su-reset-result" role="status">{message}</p>}
  </section>;
@@ -302,7 +310,8 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
  const resetEligible=data?.account?.account?.type==='chatgpt'&&typeof consumeResetCredit==='function';
  // claude.ai's 'Heads up. At this pace…' line when no limit notice speaks first (usage-model usageHeadsUp).
  const headsUp=!notice&&data?usageHeadsUp(data.limits,{now,locale:getLocale()}):null;
- const lead=notice&&data?<UsageNotice notice={notice} canReset={resetEligible&&(resetCredits?.available??0)>0} onReset={()=>setResetOpen(resetCredits?.groups?.[0]?.key??null)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>
+ const firstClaimableReset=resetCredits?.groups?.find(entry=>entry.claimable!==false)??null;
+ const lead=notice&&data?<UsageNotice notice={notice} canReset={resetEligible&&!!firstClaimableReset} onReset={()=>setResetOpen(firstClaimableReset?.key??null)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>
   :headsUp?<div className="su-lead" role="status"><h3 className="text-heading-semibold">{headsUp.text}</h3></div>:null;
  const limitRows=<div className="su-limits">{rows.filter(row=>!row.parent).map(row=><UsageRow key={row.key} row={row} subRows={rows.filter(sub=>sub.parent===row.key)}/>)}{!cost&&!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>;
  // claude.ai Settings › Usage order: the plan group (lead line, then the meters), Limit resets, then credits.
@@ -312,7 +321,7 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
    {(lead||!cost||rows.length>0)&&<section className="su-block su-plan" aria-label={t('Plan usage limits')}><div className="su-group">{lead}{(!cost||rows.length>0)&&limitRows}</div></section>}
    {cost&&<CostUsage cost={cost} onOpenLink={onOpenLink} onRange={setRange} metric={metric} onMetric={setMetric}/>}
    {spend&&<SpendSection spend={spend} engine={engine}/>}
-   {resetCredits&&<ResetCreditsSection summary={resetCredits} eligible={resetEligible} openKey={resetOpen} onOpen={key=>setResetOpen(key)} onClose={()=>setResetOpen(null)}
+   {resetCredits&&<ResetCreditsSection summary={resetCredits} eligible={resetEligible} engine={engine} openKey={resetOpen} onOpen={key=>setResetOpen(key)} onClose={()=>setResetOpen(null)}
     onConsume={consumeResetCredit} refreshing={busy} onConsumed={()=>{setBusy(true);setFailure('');setRevision(r=>r+1);}}/>}
    {creditGroups.map(entry=><CreditsSection key={entry.key} entry={entry}/>)}
    {/* The bridge's daily buckets, newest first over the last 30 days (catalog Rfvi9/BMNS), with the all-time total. */}

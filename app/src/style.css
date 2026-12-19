@@ -396,6 +396,44 @@ html[data-motion-rest] [data-cds="Pulse"]::after {
   --cds-font-wght-header: "wght" 500;
   --cds-font-wght-badge: "wght" 480;
 }
+/* Official Claude Desktop (19.9903.1 c6a992d55) dropped the fizzy-lake type
+   discrete --cds-font-weight-* overrides on macOS (e.g. control: 435), because
+   PingFang SC snaps any weight > 400 straight up to Medium (500). Keeping them
+   initial restores Regular (400) for CJK controls on both the root and nested
+   .cds-root scopes while preserving the variable --cds-font-wght-* axes above. */
+html.cds-root:not([data-cds-windows], [data-cds-windows] *),
+html:not([data-cds-windows]) .cds-root:not([data-cds-windows], [data-cds-windows] *) {
+  --cds-font-weight-body: initial;
+  --cds-font-weight-control: initial;
+  --cds-font-weight-header: initial;
+  --cds-font-weight-badge: initial;
+}
+html.cds-root:not([data-cds-windows], [data-cds-windows] *)[data-font="system"],
+html:not([data-cds-windows]) .cds-root:not([data-cds-windows], [data-cds-windows] *)[data-font="system"] {
+  --cds-font-weight-body: initial;
+  --cds-font-weight-control: initial;
+  --cds-font-weight-header: initial;
+  --cds-font-weight-badge: initial;
+}
+/* 19.9903.1 also removed the arbitrary font-[430] utility used by the 4.16
+   folder-picker and model-selector triggers; fall back to 400 on macOS. */
+html:not([data-cds-windows]) .font-\[430\] {
+  --tw-font-weight: var(--cds-font-weight-regular, 400);
+  font-weight: var(--cds-font-weight-regular, 400);
+}
+/* Greeting CJK serif parity: Songti SC only ships Light (300) / Regular (400) /
+   Bold (700) / Black (900), so weights 330 / 360 snap down to Light (300).
+   Use font-weight: 400 so Songti SC renders Regular (400) like official Claude
+   Desktop while keeping anthropic-serif's variable wght axis in light mode. */
+[data-new-page-greeting-text] {
+  font-weight: 400;
+}
+[data-mode="light"] .font-\[360\]:has(> [data-new-page-greeting-text]) {
+  font-variation-settings: "wght" 360;
+}
+[data-mode="light"] .font-display:has(> [data-new-page-greeting-text]) {
+  font-variation-settings: "opsz" 48, "wght" 330;
+}
 .cds-root:lang(zh),
 .cds-root:lang(ja),
 .cds-root:lang(ko),

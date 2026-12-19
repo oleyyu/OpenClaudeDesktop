@@ -53,11 +53,11 @@
     },
     {
       "file": "public/assets/official-4.16-restated.css (host restatement)",
-      "sha256": "940f6d5afc585846addfed8fd29ea4392d7de944dbcf655d83857ce2916bf0e9"
+      "sha256": "b189f2ff69b6710174d0e5110c24ca38f51f5952ec23359a8d36fab3da35bf17"
     }
   ],
   "output": "assets/legacy-utilities.css",
-  "outputSha256": "68600730c539859de5ddb0be4581778e7fe09bbd7aac69d27554387559284ed6",
+  "outputSha256": "752649ff22905c3f586bae20a1dd74b69e06f18701147679108a611aab026f27",
   "note": "Only absent utilities whose exact class token is still named by a src string literal, template fragment or CSS selector, plus their missing theme tokens. Hits list the owning file/binding, its generator and source version; reachable is informational (rules are never dropped for it). Remove as owning modules migrate.",
   "scanner": {
     "mode": "class-token",
@@ -1228,30 +1228,6 @@
       "sha256": "bafa470a35eadbf1cffdc79bab0117b8cabbfb8ba10fc63902473fa59ee0cbc4",
       "contexts": [],
       "fragmentSha256": "bafa470a35eadbf1cffdc79bab0117b8cabbfb8ba10fc63902473fa59ee0cbc4"
-    },
-    {
-      "selector": ".shadow-\\[0_0_0_100px_var\\(--cds-text-primary\\)\\]",
-      "references": [
-        {
-          "className": "shadow-[0_0_0_100px_var(--cds-text-primary)]",
-          "hits": [
-            {
-              "file": "src/source-incognito-shell.jsx",
-              "binding": "INCOGNITO_FRAME_CLASS",
-              "generator": "host",
-              "sourceVersion": null,
-              "reachable": true
-            }
-          ]
-        }
-      ],
-      "baseline": "snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/c6a992d55-Che1orl5.css",
-      "baselineVersion": "3.6556.2",
-      "start": 432866,
-      "end": 433121,
-      "sha256": "c5b5c9b508b3fdc04dfe1b9185ad7cf7abb725d3443d9c3c3bb56fac4b32cb90",
-      "contexts": [],
-      "fragmentSha256": "c5b5c9b508b3fdc04dfe1b9185ad7cf7abb725d3443d9c3c3bb56fac4b32cb90"
     },
     {
       "selector": ".\\[--cds-radius-composer\\:calc\\(1\\.125rem\\*var\\(--cds-rem-scale\\,1\\)\\)\\]",
@@ -3675,7 +3651,7 @@
   ],
   "tokens": [],
   "legacyDebt": {
-    "rules": 113,
+    "rules": 112,
     "regionRules": 104,
     "tokens": [],
     "owners": [
@@ -4162,25 +4138,6 @@
         ]
       },
       {
-        "owner": "host:src/source-incognito-shell.jsx",
-        "kind": "host",
-        "generator": "host",
-        "area": null,
-        "sourceVersions": [
-          "host"
-        ],
-        "files": [
-          "src/source-incognito-shell.jsx"
-        ],
-        "classes": [
-          "shadow-[0_0_0_100px_var(--cds-text-primary)]"
-        ],
-        "rules": 1,
-        "baselines": [
-          "3.6556.2"
-        ]
-      },
-      {
         "owner": "host:src/source-preview-pane.jsx",
         "kind": "host",
         "generator": "host",
@@ -4298,10 +4255,9 @@
       }
     ],
     "hostDebt": {
-      "rules": 9,
+      "rules": 8,
       "owners": [
         "host:src/source-background-tasks.jsx",
-        "host:src/source-incognito-shell.jsx",
         "host:src/source-preview-pane.jsx",
         "host:src/source-sidebar-drag.jsx",
         "host:src/source-task-backlog.jsx",
@@ -4380,18 +4336,6 @@
           ],
           "files": [
             "src/source-background-tasks.jsx"
-          ]
-        },
-        {
-          "selector": ".shadow-\\[0_0_0_100px_var\\(--cds-text-primary\\)\\]",
-          "baselineVersion": "3.6556.2",
-          "start": 432866,
-          "sha256": "c5b5c9b508b3fdc04dfe1b9185ad7cf7abb725d3443d9c3c3bb56fac4b32cb90",
-          "classes": [
-            "shadow-[0_0_0_100px_var(--cds-text-primary)]"
-          ],
-          "files": [
-            "src/source-incognito-shell.jsx"
           ]
         },
         {

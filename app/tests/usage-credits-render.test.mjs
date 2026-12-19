@@ -132,3 +132,91 @@ test('composer usage popover: hides 0% separate-model rows while keeping base wi
   assert.deepEqual(rowLabels, ['Current session', 'This week', 'Claude and GPT models · This week']);
   assert.match(shown, /<span class="truncate">Claude and GPT models<\/span><span class="shrink-0 whitespace-nowrap">\u00A0· This week<\/span>/);
 });
+
+test('antigravity banked resets: per-group eligibility, ineligible reasons, and Google sign-in hint', () => {
+  const agyLimits = {
+    rateLimitsByLimitId: {
+      antigravity: {
+        limitId: 'antigravity',
+        limitName: 'Gemini Models',
+        primary: window(92),
+        secondary: window(60, 10080),
+        rateLimitReachedType: 'rate_limit_reached',
+      },
+      'antigravity-claude-and-gpt-models': {
+        limitId: 'antigravity-claude-and-gpt-models',
+        limitName: 'Claude and GPT models',
+        primary: window(10),
+        secondary: window(15, 10080),
+      },
+    },
+    rateLimitResetCredits: {
+      availableCount: 3,
+      credits: [
+        {
+          id: 'reset-gemini',
+          resetType: 'antigravityBankedReset',
+          status: 'available',
+          expiresAt: 1790035200,
+          title: 'Gemini Models',
+          description: 'Refills this group; weekly schedule unchanged.',
+          count: 2,
+        },
+        {
+          id: 'reset-3p',
+          resetType: 'antigravityBankedReset',
+          status: 'available',
+          expiresAt: null,
+          title: 'Claude and GPT models',
+          description: 'Refills this group; weekly schedule unchanged.',
+          claimable: false,
+          ineligibleReason: 'usage_below_threshold',
+        },
+      ],
+    },
+  };
+  const p = usagePresentation({ limits: agyLimits }, { locale: 'en-US' });
+  assert.equal(p.resetCredits.available, 3);
+  assert.equal(p.resetCredits.groups.length, 2);
+  assert.equal(p.resetCredits.groups[0].count, 2);
+  assert.equal(p.resetCredits.groups[0].claimable, undefined);
+  assert.equal(p.resetCredits.groups[1].claimable, false);
+  assert.equal(p.resetCredits.groups[1].ineligibleReason, 'usage_below_threshold');
+  assert.equal(p.notice.reset, true);
+
+  const props = { summary: p.resetCredits, eligible: true, engine: 'antigravity', openKey: null, onOpen() {}, onClose() {}, onConsume: async () => ({}), onConsumed() {} };
+  const html = el(Usage.ResetCreditsSection, props);
+  assert.match(html, /su-reset-name">Gemini Models · 2</);
+  assert.match(html, /su-reset-name">Claude and GPT models · 1</);
+  assert.match(html, /You still have at least 20% quota remaining\. Unused quota won’t carry over\./);
+  assert.equal((html.match(/<button[^>]*disabled=""/g) || []).length, 1, 'only the ineligible group button is disabled');
+
+  const signedOut = el(Usage.ResetCreditsSection, { ...props, eligible: false });
+  assert.match(signedOut, /Sign in with Google to use a reset\./);
+  assert.doesNotMatch(signedOut, /Sign in with ChatGPT/);
+
+  // When every banked reset is ineligible (e.g. family plan manager only), UsageNotice does not advertise a usable reset.
+  const managerOnly = usagePresentation({
+    limits: {
+      rateLimitsByLimitId: { antigravity: { primary: window(100), rateLimitReachedType: 'rate_limit_reached' } },
+      rateLimitResetCredits: {
+        availableCount: 1,
+        credits: [{ id: 'r-mgr', status: 'available', title: 'Gemini Models', claimable: false, ineligibleReason: 'plan_manager_only' }],
+      },
+    },
+  }, { locale: 'en-US' });
+  assert.equal(managerOnly.notice.reset, false);
+  const mgrHtml = el(Usage.ResetCreditsSection, { ...props, summary: managerOnly.resetCredits });
+  assert.match(mgrHtml, /Only your Google One family plan manager can redeem banked resets\./);
+
+  // Composer usage popover displays Limit resets count when banked resets are available.
+  const pop = el(Composer.SourceUsagePanel, {
+    usage: { last: { totalTokens: 64000 }, modelContextWindow: 128000 },
+    plan: planUsageSummary(agyLimits, { locale: 'en-US' }),
+    onViewUsage() {},
+    onSeeDetails() {},
+  });
+  assert.match(pop, /data-plan-resets=""/);
+  assert.match(pop, /Limit resets/);
+  assert.match(pop, /3 available/);
+});
