@@ -31,6 +31,7 @@ import { holdModalInert } from './modal-inert.mjs';
 import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors, windowCore } from './settings-model.mjs';
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
+import { sudoSettingsRows } from './source-settings-sudo.jsx';
 import { computerUseSettingsGroup, computerUseBackendValue, useAgentDesktopStatus, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
 import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 import { ListBadge } from './source-customize-list.jsx';
@@ -436,6 +437,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       ...(coreForEngine(typeof engine==='string'?engine:engine?.engine).sandbox===false||coreCapabilities(engine).sandbox===false?[]
         :coreCapabilities(engine).sandboxNetwork==='always'?[row('sandboxNetworkAccess',t('Sandbox network access'),t('{core}’s sandbox limits file writes only, so commands it runs can always use the network.',{core:coreName(engine)}),<span>{t('Always on')}</span>)]
         :[booleanRow('sandboxNetworkAccess',t('Sandbox network access'),t('Let {core}’s sandboxed commands use the network, including a local proxy. Plan stays offline.',{core:coreName(engine)}))]),
+      ...sudoSettingsRows({config,shownValue,booleanRow,row,desktopCall}),
     ]},
     // c71860c77-DzP8HoeV Kr (:2218-2300) section "preview", titled 'Browser': Browser tools (the app's preview tools for
     // every core; unset reads as on), then, while it is on, Open links in built-in browser (cdc95db1a f, the Preview

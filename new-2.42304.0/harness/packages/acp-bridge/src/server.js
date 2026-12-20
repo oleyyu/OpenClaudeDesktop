@@ -53,6 +53,7 @@ import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parseProm
 import { RateLimitWatch } from './rate-limit-watch.js'
 import { agentProgram, commandLine, agentVersion } from './agents/index.js'
 import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM } from './side-question.js'
+import { isSudoCommand, SUDO_REVIEW_SYSTEM, buildSudoReviewPrompt, parseSudoReviewDecision, SUDO_EXPLAIN_SYSTEM, buildSudoExplainPrompt, parseSudoExplainResponse, latestUserText } from './sudo-policy.js'
 import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentityOf, devtoolsServer, acpDevtoolsServer } from './app-tools.js'
 
 export const BRIDGE_VERSION = '0.1.0'
@@ -357,6 +358,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   const delegateLoading = new Map()
   const delegateBackfillTried = new Set()
   const sideQuestions = new Map()
+  const sudoReviews = new Map()
   const logins = new Map()
   const activePreviews = new Set()
   const mcpProbeAbort = new AbortController()
@@ -3828,6 +3830,33 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!mustAsk && ephemeral?.askOutsideRoots && thread.permission.mode !== 'bypass' && (!paths.length || !insideRoots(paths, roots))) {
       mustAsk = { reason: ephemeral.reason || 'Access to read a file outside the workspace.', ...(ephemeral.always ? { always: true } : {}) }
     }
+    const execCommand = kind === 'execute'
+      ? String(call.rawInput?.CommandLine ?? call.rawInput?.command ?? call.rawInput?.cmd ?? call.args?.CommandLine ?? call.args?.command ?? item?.command ?? call.title ?? '').trim()
+      : ''
+    const sudoExec = kind === 'execute' && isSudoCommand(execCommand)
+    if (sudoExec) {
+      if (thread.permission.mode !== 'bypass') {
+        mustAsk = {
+          reason: 'Running a sudo command requires your confirmation in Auto and other non-Bypass modes. For commands needing your saved password, use run_sudo.',
+          always: true,
+        }
+      } else if (adapter?.id === 'antigravity') {
+        const review = await reviewSudoCommand({
+          threadId: thread.id,
+          command: execCommand,
+          cwd: item?.cwd ?? thread.cwd,
+          reason: shownTitle ?? '',
+          thread,
+        })
+        if (review.cancelled || closed || thread.closing || thread.deleted) return { outcome: { outcome: 'cancelled' } }
+        if (!review.approved) {
+          mustAsk = {
+            reason: `Double check did not approve this sudo command: ${review.reason}`,
+            always: true,
+          }
+        }
+      }
+    }
     const offer = isReadOnlyMode(thread.permission.mode) || noGrants || mustAsk?.always ? { key: null, grantable: false } : thread.grants.offer(call, { cwd: thread.cwd, roots })
     const granted = offer.key !== null && thread.grants.keys.has(offer.key)
     let verdict = decide({ mode: thread.permission.mode, kind, paths, roots, sandboxed: thread.sandboxed, granted })
@@ -6456,6 +6485,190 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
   }
 
+  // ------------------------------------------------------------ sudo double check & explain
+
+  async function runEphemeralSudoModel({ threadId = null, requestId, systemPrompt, buildPrompt, thread = null, userRequest: givenUserRequest = '', timeoutMs, label = 'sudo-review' }) {
+    const id = typeof requestId === 'string' && requestId ? requestId : randomUUID()
+    const limitMs = Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(2_000, Math.round(timeoutMs))) : 45_000
+    const controller = { cancelled: false, timedOut: false, host: null, dir: null, cleanup: null }
+    const entry = {
+      cancel: () => {
+        controller.cancelled = true
+        return controller.host?.stop().catch(() => {}) ?? Promise.resolve()
+      },
+      stopAndClean: async () => {
+        controller.cancelled = true
+        await controller.host?.stop().catch(() => {})
+        if (controller.cleanup) await controller.cleanup.catch(() => {})
+        else if (controller.dir) { try { fs.rmSync(controller.dir, { recursive: true, force: true }) } catch {} }
+      },
+    }
+    sudoReviews.get(id)?.cancel?.()
+    sudoReviews.set(id, entry)
+    const live = thread ?? (threadId ? threads.get(threadId) : null)
+    const model = live?.model ?? (threadId ? store.get(threadId)?.model : null) ?? null
+    let timer = null
+    try {
+      await prepare()
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      let userRequest = typeof givenUserRequest === 'string' ? givenUserRequest.trim() : ''
+      if (!userRequest) {
+        try {
+          userRequest = latestUserText(live?.projector?.turns ?? (threadId ? await turnsOf(threadId) : []))
+        } catch {
+          userRequest = ''
+        }
+      }
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      const dir = path.join(stateDir, label, randomUUID())
+      controller.dir = dir
+      fs.mkdirSync(dir, { recursive: true })
+      const config = {
+        threadDir: dir,
+        systemPrompt,
+        appendPrompt: null,
+        disabledTools: (adapter.builtinTools?.() ?? []).map((tool) => tool.name),
+        disabledServers: mcpServersFor(null).map((server) => server.name),
+        modelParams: null,
+        model,
+        sandbox: 'read-only',
+        writable: [],
+        cwd: dir,
+        sideQuestion: true,
+        ephemeral: true,
+      }
+      const launch = adapter.launch(ctx, config)
+      const line = commandLine(program, launch.args)
+      const wrapped = wrapLaunch(line, { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(dir, 'agent.sb'), ...sandboxExtras() })
+      let text = ''
+      const host = newHost({
+        stopSignal: adapter?.stopSignal,
+        command: wrapped.command,
+        args: wrapped.args,
+        env: { ...agentEnv, ...launch.env, ...(launch.sideEnv ?? {}) },
+        cwd: dir,
+        clientCapabilities: {},
+        handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) },
+        log: serverLog,
+        label: `${adapter.id}-${label}`,
+      })
+      controller.host = host
+      timer = setTimeout(() => {
+        controller.timedOut = true
+        void host.stop().catch(() => {})
+      }, limitMs)
+      timer.unref?.()
+      let sessionId = null
+      try {
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        await host.start()
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        const created = await host.call('session/new', { cwd: dir, mcpServers: [], ...sessionMetaFor(config) }, 30000)
+        sessionId = created.sessionId
+        if (sessionId) store.update(sessionId, { deleted: true, hidden: true })
+        try { adapter.hiddenSession?.(ctx, { launch, sessionId }) } catch (error) { log(`${label} session: ${error?.message ?? error}`) }
+        if (model) {
+          try {
+            const option = modelOption({ acp: { configOptions: created.configOptions ?? null } })
+            if (option) { if (option.currentValue !== model) await host.call('session/set_config_option', { sessionId, configId: option.id, value: model }, 20000) }
+            else if (created.models && created.models.currentModelId !== model) await host.call('session/set_model', { sessionId, modelId: model }, 20000)
+          } catch {}
+        }
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        host.attach(sessionId, (update) => {
+          const filtered = adapter.filterUpdate ? adapter.filterUpdate(update) : { update }
+          if (filtered.drop || filtered.update?.sessionUpdate !== 'agent_message_chunk') return
+          const delta = blockText(filtered.update.content)
+          if (delta) text += delta
+        })
+        const prompt = buildPrompt({ userRequest, live })
+        const promptResult = await host.call('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] }, limitMs)
+        if (controller.timedOut) return { ok: false, timedOut: true, error: 'Timed out.', model }
+        if (controller.cancelled || closed || promptResult?.stopReason === 'cancelled') {
+          return { ok: false, cancelled: true, error: 'Cancelled.', model }
+        }
+        if (promptResult?.stopReason === 'refusal') {
+          return { ok: false, refused: true, error: `${adapter.name} refused this request.`, model }
+        }
+        return { ok: true, text, model }
+      } finally {
+        controller.cleanup = (async () => {
+          await host.stop().catch(() => {})
+          if (sessionId && adapter.sessionFeatures?.deleteHistory !== false && !closed) await removeAgentSession(sessionId, dir).catch(() => {})
+          try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+        })()
+        void controller.cleanup
+      }
+    } catch (error) {
+      if (controller.timedOut) return { ok: false, timedOut: true, error: 'Timed out.', model }
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      return { ok: false, error: error?.message || String(error), model }
+    } finally {
+      if (timer) clearTimeout(timer)
+      if (sudoReviews.get(id) === entry) sudoReviews.delete(id)
+    }
+  }
+
+  async function reviewSudoCommand(params = {}) {
+    const command = typeof params.command === 'string' ? params.command.trim() : ''
+    if (!command) return { approved: false, reason: 'command is required.', model: null }
+    const result = await runEphemeralSudoModel({
+      threadId: typeof params.threadId === 'string' && params.threadId ? params.threadId : null,
+      requestId: params.requestId,
+      systemPrompt: SUDO_REVIEW_SYSTEM,
+      thread: params.thread ?? null,
+      userRequest: params.userRequest,
+      timeoutMs: params.timeoutMs,
+      label: 'sudo-review',
+      buildPrompt: ({ userRequest, live }) => buildSudoReviewPrompt({
+        command,
+        cwd: params.cwd ?? live?.cwd ?? '',
+        reason: params.reason ?? '',
+        userRequest,
+      }),
+    })
+    if (!result.ok) {
+      if (result.timedOut) return { approved: false, reason: 'Model double check timed out.', model: result.model }
+      if (result.cancelled) return { approved: false, reason: 'Model double check was cancelled.', cancelled: true, model: result.model }
+      if (result.refused) return { approved: false, reason: `${adapter.name} refused to approve this command.`, model: result.model }
+      return { approved: false, reason: `Model double check failed: ${result.error}`, model: result.model }
+    }
+    return { ...parseSudoReviewDecision(result.text), model: result.model }
+  }
+
+  async function explainSudoCommand(params = {}) {
+    const command = typeof params.command === 'string' ? params.command.trim() : ''
+    if (!command) return { ok: false, error: 'command is required.', summary: '', effects: [], risk: 'unknown', model: null }
+    const result = await runEphemeralSudoModel({
+      threadId: typeof params.threadId === 'string' && params.threadId ? params.threadId : null,
+      requestId: params.requestId,
+      systemPrompt: SUDO_EXPLAIN_SYSTEM,
+      thread: params.thread ?? null,
+      userRequest: params.userRequest,
+      timeoutMs: params.timeoutMs,
+      label: 'sudo-explain',
+      buildPrompt: ({ userRequest, live }) => buildSudoExplainPrompt({
+        command,
+        cwd: params.cwd ?? live?.cwd ?? '',
+        reason: params.reason ?? '',
+        userRequest,
+        locale: params.locale ?? 'en-US',
+      }),
+    })
+    if (!result.ok) {
+      return { ok: false, error: result.timedOut ? 'Explanation timed out.' : result.cancelled ? 'Explanation cancelled.' : result.error, summary: '', effects: [], risk: 'unknown', model: result.model }
+    }
+    const parsed = parseSudoExplainResponse(result.text)
+    if (!parsed.summary) return { ok: false, error: 'Model returned an empty explanation.', ...parsed, model: result.model }
+    return { ok: true, ...parsed, model: result.model }
+  }
+
   // ------------------------------------------------------------ dispatcher
 
   function capabilities() {
@@ -6521,6 +6734,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       providerSettings: false,
       harnessProfile: false,
       sideQuestion: true,
+      sudoReview: adapter?.id === 'antigravity',
       // Rewind can also put the agent's file edits back (adapter.revertFiles: Gemini's /rewind 'revert file changes').
       // sessionFeatures.revertFiles 'live': the agent's own rewind restores its checkpoints too (Qwen's file history).
       rewindFiles: (Boolean(adapter?.revertFiles) || can.revertFiles === 'live') && Boolean(can.revert),
@@ -6888,6 +7102,20 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         return sideQuestion(params)
       case 'codeDesktop/sideQuestion/cancel': {
         const entry = sideQuestions.get(params?.requestId)
+        entry?.cancel?.()
+        return { cancelled: Boolean(entry) }
+      }
+      case 'codeDesktop/sudo/review':
+        return reviewSudoCommand(params)
+      case 'codeDesktop/sudo/review/cancel': {
+        const entry = sudoReviews.get(params?.requestId)
+        entry?.cancel?.()
+        return { cancelled: Boolean(entry) }
+      }
+      case 'codeDesktop/sudo/explain':
+        return explainSudoCommand(params)
+      case 'codeDesktop/sudo/explain/cancel': {
+        const entry = sudoReviews.get(params?.requestId)
         entry?.cancel?.()
         return { cancelled: Boolean(entry) }
       }
@@ -7797,6 +8025,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       opening.clear()
       const activeSide = [...sideQuestions.values()]
       sideQuestions.clear()
+      const activeSudoReviews = [...sudoReviews.values()]
+      sudoReviews.clear()
       const activeLogins = [...logins.values()]
       logins.clear()
       const previews = [...activePreviews]
@@ -7821,6 +8051,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         dropUtility(),
         dropSpare(),
         ...activeSide.map((entry) => entry.stopAndClean?.()),
+        ...activeSudoReviews.map((entry) => entry.stopAndClean?.()),
         ...activeLogins.map((entry) => Promise.resolve().then(() => entry?.cancel?.())),
         ...previews.map((entry) => entry.stop?.()),
         abortAllMcpProbes(mcpProbeAbort.signal),

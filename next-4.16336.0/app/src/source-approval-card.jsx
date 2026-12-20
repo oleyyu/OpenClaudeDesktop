@@ -519,6 +519,50 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   const clickArmKey = useMemo(() => readGate.held ? { identity, look: "held" } : identity, [identity, readGate.held]);
   const hotkeyArmed = useHotkeyArming(root, identity, isActive);
   const overflow = useOverflowFocus(body, `${model.detail?.text ?? ""}:${model.reason ?? ""}:${JSON.stringify(model.context)}:${JSON.stringify([model.servedText, model.changeTarget, model.changeGroups, model.footnote, model.detailWarning])}`);
+  const isSudoCard = model.agentTool === "sudo-command" && typeof request?.params?.command === "string" && request.params.command.trim().length > 0;
+  const [sudoExplain, setSudoExplain] = useState({ open: false, loading: false, data: null, error: "" });
+  const explainMounted = useRef(true);
+  useEffect(() => {
+    explainMounted.current = true;
+    return () => { explainMounted.current = false; };
+  }, []);
+  const runSudoExplain = useCallback(async (force = false) => {
+    if (!isSudoCard || sudoExplain.loading) return;
+    if (!force && sudoExplain.data) {
+      setSudoExplain(prev => ({ ...prev, open: !prev.open }));
+      return;
+    }
+    if (!force && sudoExplain.open && !sudoExplain.error) {
+      setSudoExplain(prev => ({ ...prev, open: false }));
+      return;
+    }
+    setSudoExplain({ open: true, loading: true, data: force ? null : sudoExplain.data, error: "" });
+    try {
+      const result = await window.desktop?.call?.("sudo-explain", {
+        threadId: request?.params?.threadId,
+        command: request.params.command,
+        cwd: request?.params?.cwd ?? "",
+        reason: request?.params?.codeDesktop?.agentTool?.reason ?? "",
+      });
+      if (!explainMounted.current) return;
+      if (!result || typeof result.summary !== "string" || !result.summary.trim()) {
+        throw new Error(t("Couldn’t explain this command."));
+      }
+      setSudoExplain({
+        open: true,
+        loading: false,
+        data: {
+          summary: result.summary.trim(),
+          effects: Array.isArray(result.effects) ? result.effects.filter(item => typeof item === "string" && item.trim()) : [],
+          risk: ["low", "medium", "high"].includes(result.risk) ? result.risk : "unknown",
+        },
+        error: "",
+      });
+    } catch (err) {
+      if (!explainMounted.current) return;
+      setSudoExplain({ open: true, loading: false, data: null, error: err?.message || t("Couldn’t explain this command.") });
+    }
+  }, [isSudoCard, request, sudoExplain.data, sudoExplain.error, sudoExplain.loading, sudoExplain.open]);
   const reasonOverflow = useOverflowFocus(reason, model.reason ?? "");
   // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD :703-706, :1772-1775): (max-height: 420px) moves
   // the title inside the scrollable body unless reasonLeads is set; on taller viewports in card mode the title stays pinned above the body.
@@ -697,6 +741,17 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   // Deny with feedback (OpenCode's declineFeedback, no official counterpart): the toggle leads the row (FS endDecisions).
   const feedbackToggle = model.declineFeedback && !feedbackOpen
     ? <button type="button" className="sac-feedback-toggle" disabled={!actionable || busy} onClick={() => setFeedbackOpen(true)}>{t("Add feedback")}</button> : null;
+  const explainButton = isSudoCard
+    ? <CdsButton type="button" variant="secondary" className="sac-explain-btn" data-sudo-explain-btn=""
+        disabled={busy || sudoExplain.loading} aria-expanded={sudoExplain.open}
+        onClick={() => void runSudoExplain(false)}>
+        <Icon name="Info" size={14} className={sudoExplain.loading ? "sac-explain-spin" : undefined} />
+        <span>{sudoExplain.loading ? t("Explaining…") : sudoExplain.open && sudoExplain.data ? t("Hide explanation") : t("Explain")}</span>
+      </CdsButton>
+    : null;
+  const leadControl = feedbackToggle && explainButton
+    ? <span className="sac-lead-group">{feedbackToggle}{explainButton}</span>
+    : explainButton ?? feedbackToggle;
   // claude-6.28899.6-1to1-20261130 code-27 (cc32965c2-BtwUANAc.js#WD :1677-1685): epitaxy-approval-footer(-inline) + tight-lg/md/sm.
   const longWords = !String(intl?.locale ?? "en").toLowerCase().startsWith("en");
   const hasSessionOrSiteAllow = allowDecisions.some(d => d.key === "acceptForSession" || d.key === "session" || d.key === "site-keep" || d.key === "served-lasting" || d.persistent);
@@ -708,7 +763,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   const footerClass = cdsClassNames(model.actionsInline ? "epitaxy-approval-footer-inline" : "epitaxy-approval-footer", tightClass);
   const footer = model.supported ? <ApprovalActions actionsRef={actions} className={footerClass} armKey={clickArmKey}
       deny={denyDecision} allows={allowDecisions} hideHintsAfterFrameFocus
-      endDecisions={feedbackToggle ? { lead: feedbackToggle } : undefined} /> : null;
+      endDecisions={leadControl ? { lead: leadControl } : undefined} /> : null;
   const shell = (props, children) => <section ref={root} data-approval-presentation="card" data-approval-card-root=""
     data-approval-instance={request?.bridgeApproval?.instanceId} data-approval-method={request?.method} data-approval-kind={model.kind}
     role="group" aria-label={t("Permission request: {action}", { action: approvalAriaAction(model) })} aria-busy={busy || undefined}
@@ -832,7 +887,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
     ...model.context.map(part => part.key === "env"
       ? <div key={part.key} data-context={part.key} className={`${DETAIL_VALUE} overflow-y-auto`} style={ENV_STYLE}>{part.text}</div>
       // Z_ ke: the too-large sentence is `p.text-body.text-secondary.select-text.break-words`.
-      : <p key={part.key} data-context={part.key} className={part.key === "env-warning" ? "text-body text-danger select-text break-words [unicode-bidi:plaintext]"
+      : <p key={part.key} data-context={part.key} className={part.key === "env-warning" || part.key === "warning" ? "text-body text-danger select-text break-words [unicode-bidi:plaintext]"
           : part.key === "too-large" ? "text-body text-secondary select-text break-words" : BODY_WHOLE}>{contextText(part)}</p>),
     !footnoteAfterDetails && model.footnote?.length && looseFootnote ? <React.Fragment key="footnote">{looseFootnote}</React.Fragment> : null,
     // Z_ I (readable :11989-12010): a workflow's token warning box; its "tasks pane" link opens the Tasks pane where the
@@ -842,6 +897,39 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
         { link: (chunks, key) => onOpenTasks ? <CdsTextLink key={key} onClick={onOpenTasks}>{chunks}</CdsTextLink> : <React.Fragment key={key}>{chunks}</React.Fragment> })}
     </div> : null,
     !model.detailFirst && details ? <React.Fragment key="details">{details}</React.Fragment> : null,
+    isSudoCard && sudoExplain.open ? (() => {
+      const risk = sudoExplain.data?.risk;
+      const riskLabel = risk === "low" ? t("Low risk") : risk === "medium" ? t("Caution") : risk === "high" ? t("High risk") : null;
+      return <div key="sudo-explain" className="sac-sudo-explain" data-sudo-explain-panel="" role="region" aria-label={t("Command explanation")}>
+        <div className="sac-sudo-explain-head">
+          <span className="sac-sudo-explain-title"><Icon name="Info" size={13} />{t("Command explanation")}</span>
+          {!sudoExplain.loading && riskLabel && (
+            <span className="sac-sudo-risk" data-risk={risk}><span className="sac-sudo-risk-dot" aria-hidden="true" />{riskLabel}</span>
+          )}
+        </div>
+        {sudoExplain.loading ? (
+          <div className="sac-sudo-explain-loading" role="status">
+            <span className="sac-sudo-skeleton sac-sudo-skeleton-lg" />
+            <span className="sac-sudo-skeleton sac-sudo-skeleton-sm" />
+            <span className="sr-only">{t("Analyzing command…")}</span>
+          </div>
+        ) : sudoExplain.error ? (
+          <div className="sac-sudo-explain-error" role="alert">
+            <span>{sudoExplain.error}</span>
+            <button type="button" className="sac-sudo-retry" onClick={() => void runSudoExplain(true)}>{t("Retry")}</button>
+          </div>
+        ) : sudoExplain.data ? (
+          <>
+            <p className="sac-sudo-explain-summary">{sudoExplain.data.summary}</p>
+            {sudoExplain.data.effects.length > 0 && (
+              <ul className="sac-sudo-explain-list">
+                {sudoExplain.data.effects.map((effect, idx) => <li key={idx}>{effect}</li>)}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </div>;
+    })() : null,
     footnoteAfterDetails && model.footnote?.length && looseFootnote ? <React.Fragment key="footnote">{looseFootnote}</React.Fragment> : null,
     elicitationMode === "toolSuggestion" && model.elicitation.openable ? <div key="link" className="flex flex-wrap gap-sm">
       <ActionButton action={{ key: "open-link", label: t("Open install page"), primary: false }} enabled={actionable && !busy} onAction={openLink} />

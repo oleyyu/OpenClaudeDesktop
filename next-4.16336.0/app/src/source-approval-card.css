@@ -33,3 +33,119 @@ html[data-reduce-motion="true"] .epitaxy-root .epitaxy-approval-card[data-approv
 /* W14-code r7 r7pa-01/02: the detail bodies source-session.jsx draws (a file request's path, a workflow's phases and
    script) are cc32965c2 N_ / $_ / D_ in their utility classes (source-approval-card.jsx ApprovalDetailValue /
    ApprovalFold), so the host .sac-code / .sac-path / .sac-context / .sac-script rules are gone. */
+
+/* Sudo approval card: Explain button and inline model explanation panel */
+.sac-lead-group { display: inline-flex; align-items: center; gap: 8px; }
+.sac-explain-btn { display: inline-flex; align-items: center; gap: 5px; }
+.sac-explain-btn .sac-explain-spin { opacity: 0.7; animation: sac-explain-pulse 1.1s ease-in-out infinite; }
+@keyframes sac-explain-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes sac-explain-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sac-skeleton-shimmer { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
+.sac-sudo-explain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--cds-border);
+  border-radius: 10px;
+  background: var(--cds-alpha-1, rgba(127, 127, 127, 0.06));
+  animation: sac-explain-in 160ms ease-out;
+}
+html[data-reduce-motion="true"] .sac-sudo-explain,
+html[data-reduce-motion="true"] .sac-explain-btn .sac-explain-spin,
+html[data-reduce-motion="true"] .sac-sudo-skeleton { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sac-sudo-explain,
+  .sac-explain-btn .sac-explain-spin,
+  .sac-sudo-skeleton { animation: none; }
+}
+.sac-sudo-explain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sac-sudo-explain-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--cds-font-size-footnote, 12px);
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--cds-text-secondary);
+}
+.sac-sudo-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sac-sudo-risk-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; opacity: 0.9; }
+.sac-sudo-risk[data-risk="low"] { background: rgba(34, 197, 94, 0.14); color: #15803d; }
+.sac-sudo-risk[data-risk="medium"] { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.sac-sudo-risk[data-risk="high"] { background: rgba(239, 68, 68, 0.15); color: #dc2626; }
+:is([data-mode="dark"], .dark, [data-theme="dark"], [data-color-mode="dark"], [data-appearance="dark"]) .sac-sudo-risk[data-risk="low"] { background: rgba(74, 222, 128, 0.16); color: #4ade80; }
+:is([data-mode="dark"], .dark, [data-theme="dark"], [data-color-mode="dark"], [data-appearance="dark"]) .sac-sudo-risk[data-risk="medium"] { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+:is([data-mode="dark"], .dark, [data-theme="dark"], [data-color-mode="dark"], [data-appearance="dark"]) .sac-sudo-risk[data-risk="high"] { background: rgba(248, 113, 113, 0.18); color: #f87171; }
+@media (prefers-color-scheme: dark) {
+  [data-mode="system"]:not([data-mode="light"]) .sac-sudo-risk[data-risk="low"] { background: rgba(74, 222, 128, 0.16); color: #4ade80; }
+  [data-mode="system"]:not([data-mode="light"]) .sac-sudo-risk[data-risk="medium"] { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+  [data-mode="system"]:not([data-mode="light"]) .sac-sudo-risk[data-risk="high"] { background: rgba(248, 113, 113, 0.18); color: #f87171; }
+}
+.sac-sudo-explain-summary {
+  margin: 0;
+  font-size: var(--cds-font-size-body, 13px);
+  line-height: 1.5;
+  color: var(--cds-text-primary);
+  overflow-wrap: anywhere;
+}
+.sac-sudo-explain-list {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--cds-text-secondary);
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.sac-sudo-explain-loading { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
+.sac-sudo-skeleton {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--cds-alpha-2, rgba(127, 127, 127, 0.18));
+  animation: sac-skeleton-shimmer 1.1s ease-in-out infinite;
+}
+.sac-sudo-skeleton-lg { width: 88%; }
+.sac-sudo-skeleton-sm { width: 58%; }
+.sac-sudo-explain-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--cds-text-danger);
+  overflow-wrap: anywhere;
+}
+.sac-sudo-retry {
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cds-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sac-sudo-retry:hover { background: var(--cds-alpha-2, rgba(127, 127, 127, 0.14)); }

@@ -522,7 +522,7 @@ const agentToolApproval = createAgentToolApproval({ dialog, t: (source, values) 
 // R4g-mcp MA-2: the built-in visualize tools (agent-tools/visualize.mjs, official GrowthBook 3444158716) are on by D35 (unset reads as on).
 // computer-use: Settings › System › Computer use (config.agentComputerUse; W14-code r4 shell r4-shared-11, E95: unset reads
 // as off, as c71860c77 Zt `v = g && (t.chicagoEnabled ?? !1)`; a saved true / false is kept).
-const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ?config?.agentComputerUse === true : group === "browser" ? config?.agentBrowser !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
+const agentToolGroupEnabled = (group) => group === "sudo" ? config?.allowModelSudo === true : group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ?config?.agentComputerUse === true : group === "browser" ? config?.agentBrowser !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
 // R4g-mcp MA-4: the MCP App bridge (desktop:call mcp-app:*): the built-in visualize server directly, the core's servers
 // through Codex's mcpServerStatus/list and mcpServer/resource/read (or a core reporting "mcpApps"); other cores: core_unsupported.
 const mcpAppsHost = require("./mcp-apps-host.cjs").createMcpAppsHost({ client: () => client, session: agentToolSession,
@@ -838,11 +838,12 @@ const cardText = (value, max = 4000) => typeof value === "string" ? (value.lengt
 async function agentToolCard(session, request = {}, { signal, call } = {}) {
   const owner = client;
   if (!owner || typeof owner.localApproval !== "function" || typeof session?.id !== "string" || !config?.threadIds?.includes(session.id)) return undefined;
-  const kind = ["terminal-command", "preview-site", "chrome-site", "chrome-script", "preview-server", "workflow", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"].includes(request.kind) ? request.kind : "other";
+  const kind = ["terminal-command", "sudo-command", "preview-site", "chrome-site", "chrome-script", "preview-server", "workflow", "monitor", "schedule", "web-fetch", "notebook-edit", "open-path"].includes(request.kind) ? request.kind : "other";
   const { shellLine, launchEnvSummary } = require("./agent-tool-approval.cjs");
-  const command = kind === "terminal-command" || kind === "monitor" ? cardText(String(request.command ?? "")) : kind === "preview-server" ? cardText(shellLine(request.command, request.args)) : undefined;
+  const command = kind === "terminal-command" || kind === "sudo-command" || kind === "monitor" ? cardText(String(request.command ?? "")) : kind === "preview-server" ? cardText(shellLine(request.command, request.args)) : undefined;
   const tool = { kind };
   if (kind === "terminal-command") Object.assign(tool, { title: cardText(request.title, 200), tabTitle: cardText(request.tabTitle ?? request.tab, 200), detail: cardText(request.detail) });
+  if (kind === "sudo-command") Object.assign(tool, { reason: cardText(request.reason, 1000), reviewRejected: request.reviewRejected === true, reviewReason: cardText(request.reviewReason, 1000) });
   if (kind === "preview-site" || kind === "chrome-site") Object.assign(tool, { host: cardText(request.host, 300), url: cardText(request.url, 2000) });
   // A write script for a Chrome page (agent-tools/browser.mjs chrome_javascript_tool write: true): the site and the code.
   if (kind === "chrome-script") Object.assign(tool, { host: cardText(request.host, 300), url: cardText(request.url, 2000), code: cardText(request.code, 20000) });
@@ -966,6 +967,7 @@ const agentTools = createAgentToolsHost({
   // listed only while OpenClaude Desktop's engine runs its workflows (always, for Codex). The bridges whose agents ignore
   // the notice reopen their sessions instead (codeDesktop/appTools/changed, sent below).
   isGroupListed: (group) => {
+    if (group === "sudo") return agentToolGroupEnabled("sudo");
     let native = false;
     try { native = coreForEngine(client?.serverInfo?.engine).kind === "native"; } catch { native = false; }
     if (!native) return agentToolGroupEnabled(group);
@@ -1126,6 +1128,39 @@ agentTools.provide("host", () => ({
 }));
 // NotebookEdit (agent-tools/notebook.mjs) follows the session's Mode: its access and permission as its last turn ran.
 agentTools.provide("access", (session) => ({ get: async () => ({ access: await workflowToolService?.sessionAccess(session.id) ?? "read-only", permission: workflowToolService?.permissionOf(session.id) ?? null }) }));
+// run_sudo (agent-tools/sudo.mjs): encrypted password store + privileged runner (sudo-service.cjs). Bypass mode
+// double-checks with the active core's current model (codeDesktop/sudo/review) before running without asking.
+agentTools.provide("sudo", (session) => ({
+  isEnabled: () => config?.allowModelSudo === true,
+  hasPassword: () => sudoService.hasPassword(),
+  isBypass: async () => {
+    if (config?.allowBypassPermissions !== true) return false;
+    if (workflowToolService?.permissionOf(session.id) !== "bypass") return false;
+    try { return (await workflowToolService?.sessionAccess(session.id)) === "danger-full-access"; } catch { return false; }
+  },
+  review: async ({ command, cwd, reason, signal } = {}) => {
+    const owner = client;
+    if (!owner || !coreSupports(owner?.serverInfo, "sudoReview")) {
+      return { approved: false, reason: i18n ? i18n.t("Current core does not support model double check for sudo.") : "Current core does not support model double check for sudo." };
+    }
+    const requestId = require("node:crypto").randomUUID();
+    const onAbort = () => { void owner.request("codeDesktop/sudo/review/cancel", { requestId }, 5000).catch(() => {}); };
+    if (signal?.aborted) return { approved: false, reason: "The turn was stopped." };
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    try {
+      const result = await owner.request("codeDesktop/sudo/review", { threadId: session.id, requestId, command, cwd: cwd ?? session.cwd, reason }, 55_000);
+      if (result && typeof result === "object" && result.approved === true) {
+        return { approved: true, reason: typeof result.reason === "string" ? result.reason : "Approved by model compliance check." };
+      }
+      return { approved: false, reason: typeof result?.reason === "string" && result.reason.trim() ? result.reason.trim() : "Rejected by model compliance check." };
+    } catch (error) {
+      return { approved: false, reason: error?.message || "Model double check failed." };
+    } finally {
+      signal?.removeEventListener?.("abort", onAbort);
+    }
+  },
+  run: (options) => sudoService.run(options),
+}));
 // WebFetch (agent-tools/web.mjs): Electron's network stack (the system proxy and certificates), outside the core,
 // without the app's cookies. One hop per call: a redirect answers as a 3xx Response carrying its Location, so the tool
 // checks every host it is sent to (net.fetch's redirect: "manual" fails instead of answering).
@@ -1409,6 +1444,11 @@ const modelSettings = createModelSettings({ getConfig: () => config, getClient: 
 const localEnvironment = require("./local-environment.cjs").createLocalEnvironment({ app,
   managedKeys: () => { let tools = {}; try { tools = agentTools.launchEnv() ?? {}; } catch { tools = {}; } return [...coreSecretEnvKeys(), ...Object.keys(tools)]; } });
 require("./codex.cjs").setLocalEnvironment(() => localEnvironment.launchEnv());
+const sudoService = require("./sudo-service.cjs").createSudoService({
+  app,
+  isEnabled: () => config?.allowModelSudo === true,
+  stripEnvKeys: () => { let tools = {}; try { tools = agentTools.launchEnv() ?? {}; } catch { tools = {}; } return [...coreSecretEnvKeys(), ...Object.keys(tools)]; },
+});
 // Settings › Cores: which agent core runs, and the official releases this app downloads (core-manager.cjs).
 const coreManager = createCoreManager({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(), emit, setCoreChoice, deepseekScript: deepseekCoreScript, bridgeScript, nodeBinary });
 const corePoolEnabled = () => !process.env.CODEX_BINARY && !process.env.CODE_DESKTOP_CORE && process.env.CODE_DESKTOP_DISABLE_CORE_POOL !== "1";
@@ -4865,7 +4905,8 @@ app.whenReady().then(async () => {
         if (typeof p.previewLinksChooserSeen === "boolean") config.previewLinksChooserSeen = p.previewLinksChooserSeen;
         // V3-w10-shell-auto-open-pref: Auto-open files Claude writes (src/auto-open-files-model.mjs; unset reads as on).
         if (typeof p.launchAutoOpenFiles === "boolean") config.launchAutoOpenFiles = p.launchAutoOpenFiles;
-        if (["dynamicWorkflows","workflowEngines","workflowSizeGuideline"].some((key) => key in p) || typeof p.agentComputerUse === "boolean" || typeof p.agentBrowser === "boolean" || typeof p.agentPreview === "boolean" || typeof p.agentVisualize === "boolean") {
+        if (typeof p.allowModelSudo === "boolean") config.allowModelSudo = p.allowModelSudo;
+        if (["dynamicWorkflows","workflowEngines","workflowSizeGuideline"].some((key) => key in p) || typeof p.agentComputerUse === "boolean" || typeof p.agentBrowser === "boolean" || typeof p.agentPreview === "boolean" || typeof p.agentVisualize === "boolean" || typeof p.allowModelSudo === "boolean") {
           agentTools.notifyListChanged();
           // A bridge whose agent keeps the tool list it read when the session opened (ZCode, the ACP agents) reopens
           // its sessions with the new list: an idle one before its next turn, a busy one once its turn ends.
@@ -5508,6 +5549,33 @@ app.whenReady().then(async () => {
       // W14-code fr6-02: official c3f9f1667 Ne/Pe only closes the dialog; the variables apply from the next new session,
       // so a changed save marks the core for the restart before the next thread/start, when idle (core-restart.cjs).
       case "local-environment": { const owner = client, result = await localEnvironment.run(p); if (p.op === "save" && result?.changed) { corePool.invalidateAll(); coreRestart.mark(owner); } return result; }
+      case "sudo-status": return sudoService.status();
+      case "sudo-password-save": return sudoService.savePassword(p.password, { verify: p.verify !== false });
+      case "sudo-password-clear": return sudoService.clearPassword();
+      case "sudo-explain": {
+        const policy = await import("./sudo-policy.mjs");
+        const checked = policy.validateSudoCommand(p.command);
+        if (!checked.ok) throw new Error(checked.error);
+        const owner = client;
+        if (!owner) throw new Error(i18n ? i18n.t("No active model connection.") : "No active model connection.");
+        const threadId = typeof p.threadId === "string" && [...(config?.threadIds ?? []), ...(config?.archivedThreadIds ?? [])].includes(p.threadId) ? p.threadId : null;
+        const locale = i18n ? i18n.getLocale() : "en-US";
+        const cwd = typeof p.cwd === "string" ? p.cwd : "";
+        const reason = typeof p.reason === "string" ? p.reason.slice(0, 1000) : "";
+        if (coreSupports(owner?.serverInfo, "sudoReview")) {
+          const result = await owner.request("codeDesktop/sudo/explain", { threadId, command: checked.command, cwd, reason, locale }, 55_000);
+          if (!result || result.ok !== true) throw new Error(result?.error || (i18n ? i18n.t("Couldn’t explain this command.") : "Couldn’t explain this command."));
+          return { summary: result.summary, effects: Array.isArray(result.effects) ? result.effects : [], risk: result.risk || "unknown", model: result.model ?? null };
+        }
+        if (threadId && coreSupports(owner?.serverInfo, "sideQuestion")) {
+          const question = `${policy.SUDO_EXPLAIN_SYSTEM}\n\n${policy.buildSudoExplainPrompt({ command: checked.command, cwd, reason, locale })}`;
+          const res = await owner.request("codeDesktop/sideQuestion", { threadId, question, history: [], requestId: require("node:crypto").randomUUID() }, 55_000);
+          const parsed = policy.parseSudoExplainResponse(res?.text ?? "");
+          if (!parsed.summary) throw new Error(i18n ? i18n.t("Couldn’t explain this command.") : "Couldn’t explain this command.");
+          return { ...parsed, model: res?.model ?? null };
+        }
+        throw new Error(i18n ? i18n.t("Current core does not support command explanations.") : "Current core does not support command explanations.");
+      }
       case "saved-environments": return savedEnvironments.run(p);
       // Diff overview ("Explain changes", 18.57950.2 createDiffOverviewApi): hidden tool-less turns on the session's own core
       // (diff-overview-service.mjs); diff-overview-explain {runId, threadId, files, withoutSession} → {status, text?, met?}.

@@ -225,3 +225,9 @@ html[data-reduce-motion="true"] .ss-settings-dialog, html[data-reduce-motion="tr
 @media (min-width:768px) {
   .ss-settings-dialog:not([data-usage]) { max-width:max(1024px,min(1280px,calc(100vw - 6rem))); max-height:max(50rem,min(60rem,calc(100dvh - 6rem))); }
 }
+/* Settings › Code › Sessions › Sudo password */
+.ss-sudo-control { display:flex; flex-direction:column; align-items:flex-end; gap:5px; max-width:360px; width:100%; }
+.ss-sudo-row { display:flex; align-items:center; gap:6px; width:100%; justify-content:flex-end; }
+.ss-sudo-input { flex:0 1 196px; min-width:150px; }
+.ss-sudo-hint { color:var(--cds-text-secondary); font-size:var(--cds-font-size-footnote,12px); line-height:1.35; text-align:right; white-space:nowrap; }
+.ss-sudo-error { color:var(--cds-text-danger); white-space:normal; }

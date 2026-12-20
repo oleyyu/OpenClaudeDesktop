@@ -571,6 +571,22 @@ function agentToolCard(params) {
     add("note", tool.detail);
     return card({ action: t("run a command in your terminal"), meta: null }, { detail: exactCommandDetail(params.command), reason: t("It runs in your own shell, outside the sandbox, and keeps running after this turn. You can watch it and stop it in the Terminal pane.") });
   }
+  if (tool.kind === "sudo-command") {
+    add("note", nonempty(tool.reason));
+    if (tool.reviewRejected === true) {
+      add("warning", nonempty(tool.reviewReason)
+        ? t("Model double check did not approve this command: {reason}", { reason: tool.reviewReason })
+        : t("Model double check did not approve this command. Confirm manually before running."));
+    }
+    return card(
+      { action: t("run a command with sudo"), meta: null },
+      {
+        detail: exactCommandDetail(params.command),
+        reason: t("This command runs with administrator (root) privileges outside the sandbox using your saved sudo password. Only allow commands you trust."),
+        allows: [{ key: "accept", label: t("Run with sudo"), primary: true }],
+      },
+    );
+  }
   // An approved site or dev server stays approved for the rest of the session (preview-service.cjs approvedHosts /
   // approvedServers), so the one allow button says so.
   const forSession = [{ key: "accept", label: t("Allow for this session"), primary: true }];

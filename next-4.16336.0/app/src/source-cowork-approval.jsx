@@ -34,7 +34,7 @@ const text = (value) => (typeof value === "string" && value.trim() ? value : nul
 // The agent tools whose card is one plain allow (+ a session allow): the official card words them. Preview sites, dev
 // servers and workflows answer with their own words ("Allow for this session" as the only allow, "Yes, run it") and keep
 // the local card.
-const COWORK_AGENT_TOOLS = new Set(["other", "web-fetch", "schedule", "terminal-command", "monitor", "open-path", "notebook-edit"]);
+const COWORK_AGENT_TOOLS = new Set(["other", "web-fetch", "schedule", "terminal-command", "sudo-command", "monitor", "open-path", "notebook-edit"]);
 
 /** The decisions a request offers, as the card's rungs: { once, session, persistent: {key, label} | null, deny } (action keys
  * of the approval runtime, approval-draft-model responsePayload), or null when the official card can't word it. */
@@ -48,6 +48,7 @@ export function coworkApprovalDecisions(request, item) {
   const agentTool = plain(params.codeDesktop?.agentTool);
   if (agentTool) {
     if (!COWORK_AGENT_TOOLS.has(agentTool.kind)) return null;
+    if (agentTool.kind === "sudo-command") return { once: "accept", session: null, persistent: null, deny: "decline" };
     return { once: "accept", session: agentTool.kind === "web-fetch" || params.sessionGrantable === true ? "acceptForSession" : null, persistent: null, deny: "decline" };
   }
   const offered = offeredDecisions(params.availableDecisions);
@@ -69,7 +70,7 @@ export function coworkApprovalApplies(request, item) {
 // The app's own tools by the name the model calls them (electron/agent-tools: web.mjs WebFetch, notebook.mjs NotebookEdit,
 // schedule.mjs CronCreate, monitor.mjs Monitor, terminal.mjs run_in_terminal, host.mjs reveal_path / open_in_editor by
 // the request's action). A tool main asks for as "other" (folder access, deletes, skills, launches) has no one name.
-const AGENT_TOOL_NAMES = { "web-fetch": "WebFetch", "notebook-edit": "NotebookEdit", schedule: "CronCreate", monitor: "Monitor", "terminal-command": "run_in_terminal" };
+const AGENT_TOOL_NAMES = { "web-fetch": "WebFetch", "notebook-edit": "NotebookEdit", schedule: "CronCreate", monitor: "Monitor", "terminal-command": "run_in_terminal", "sudo-command": "run_sudo" };
 const agentToolName = (tool) => text(tool.tool) ?? (tool.kind === "open-path" ? (tool.action === "editor" ? "open_in_editor" : "reveal_path") : AGENT_TOOL_NAMES[tool.kind] ?? null);
 
 // What the card names and expands: Claude's tool names for the core's own requests (Bash for a command, Edit / Write for

@@ -10,7 +10,7 @@
 //   workflowPrefixStaggerMs          sibling agents with the same prompt prefix wait this long for the first (unset: 5000).
 //   workflowPromptProvenance         frame computed agent prompts as script output (unset: on).
 //   workflowSizeWarningAgents        "Large workflow" above this many agents (unset: 25).
-//   workflowSizeWarningTokens        … or this many tokens (unset: 1,500,000).
+//   workflowSizeWarningTokens        … or this many tokens (unset: 50,000,000).
 //   workflowSubagentModels           per core id: workflow agents' default model (unset: the session's model). A model
 //                                    id belongs to one core's catalog, so each core keeps its own; the older single
 //                                    workflowSubagentModel still applies to a core whose catalog lists it.
@@ -27,7 +27,7 @@ export const SIZE_LIMITS = Object.freeze({ small: 5, medium: 10, large: 50 });
 export const WORKFLOW_ENGINES = Object.freeze(["codeDesktop", "native"]);
 export const WORKFLOW_DEFAULTS = Object.freeze({
   keywordTrigger: true, sizeGuideline: "medium", structuredOutputRetries: 5, prefixStaggerMs: 5000, promptProvenance: true,
-  sizeWarningAgents: 25, sizeWarningTokens: 1_500_000,
+  sizeWarningAgents: 25, sizeWarningTokens: 50_000_000,
 });
 // [min, max] of each numeric setting (and of its environment variable).
 export const WORKFLOW_RANGES = Object.freeze({

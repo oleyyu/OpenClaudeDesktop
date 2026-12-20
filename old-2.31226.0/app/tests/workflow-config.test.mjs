@@ -45,7 +45,7 @@ test('settings: concurrency default min(16, max(2, cores-2)); setting 1–256; C
 test('settings: retries, stagger, provenance, size warning, subagent model, NAME_ONLY and the runner environment', () => {
   const resolved = resolveWorkflowSettings({ config: { workflowStructuredOutputRetries: 9, workflowPrefixStaggerMs: 0, workflowPromptProvenance: false, workflowSizeWarningAgents: 40, workflowSubagentModel: 'm-small' } });
   assert.equal(resolved.structuredOutputRetries.value, 9); assert.equal(resolved.prefixStaggerMs.value, 0);
-  assert.equal(resolved.promptProvenance.value, false); assert.equal(resolved.sizeWarningAgents.value, 40); assert.equal(resolved.sizeWarningTokens.value, 1_500_000);
+  assert.equal(resolved.promptProvenance.value, false); assert.equal(resolved.sizeWarningAgents.value, 40); assert.equal(resolved.sizeWarningTokens.value, 50_000_000);
   assert.deepEqual(workflowRunnerEnv(resolved), { CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: String(resolved.maxConcurrentAgents.value), MAX_STRUCTURED_OUTPUT_RETRIES: '9', CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS: '0', CLAUDE_CODE_WORKFLOW_PROMPT_PROVENANCE: '0', CLAUDE_CODE_SUBAGENT_MODEL: 'm-small' });
   const env = resolveWorkflowSettings({ config: { workflowStructuredOutputRetries: 9 }, env: { MAX_STRUCTURED_OUTPUT_RETRIES: '2', CLAUDE_CODE_WORKFLOW_PROMPT_PROVENANCE: '0', CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS: '9000', CLAUDE_CODE_SUBAGENT_MODEL: 'env-model', CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1', CLAUDE_WORKFLOW_NAME_ONLY: '1' } });
   assert.equal(env.structuredOutputRetries.value, 2); assert.equal(env.promptProvenance.source, 'env'); assert.equal(env.sizeWarningTokens.value, 9000);

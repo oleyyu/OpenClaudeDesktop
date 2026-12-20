@@ -28,7 +28,7 @@ export default Object.freeze({
     // Overlapping tools handled natively by Antigravity (ask_question, schedule/manage_task); OpenClaude's WebFetch stays available since agy only has search_web.
     nativeTools: Object.freeze(["AskUserQuestion", "CronCreate"]),
     generatesTitles: true, customization: true, systemPromptReplace: false, modelParams: false, permissionHints: true, systemPromptPreview: true, deleteHistory: false, unloadOnNavigate: true,
-    structuredOutput: false, sideQuestion: true, sandboxNetwork: "always",
+    structuredOutput: false, sideQuestion: true, sudoReview: true, sandboxNetwork: "always",
     // Antigravity runs dynamic workflows natively (`run_workflow`); the bridge projects them into OpenClaude's Workflow UI.
     modelWorkflows: true,
     // Antigravity CLI supports Google-managed cloud sessions via `agy --remote-agent` (personal Google AI Pro / Ultra).

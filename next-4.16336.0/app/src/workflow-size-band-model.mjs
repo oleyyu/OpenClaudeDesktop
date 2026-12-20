@@ -1,12 +1,12 @@
 // The large-workflow composer band (cc43287c9 Oq/kq/Aq/jq/Vq/Hq, Nq/Rq/zq): the first running workflow task whose
 // scheduled agents or projected tokens pass the caps gets a warning band above the composer with Stop workflow.
 // The caps are this side's large-workflow limits (source-workflow.jsx DEFAULT_WORKFLOW_WARNING_LIMITS: Settings or
-// the size guideline, 25 agents / 1.5M tokens by default, none in ultracode); the per-agent projection before any
+// the size guideline, 25 agents / 50M tokens by default, none in ultracode); the per-agent projection before any
 // agent started is Dq's 70k. A drawn warning only grows (Aq) until the run settles; dismissing it is per task.
 import {t,tn,getLocale} from '../electron/i18n/index.mjs';
 
 export const WORKFLOW_SIZE_PROJECTION_PER_AGENT=70000;
-const DEFAULT_LIMITS=Object.freeze({agents:25,tokens:1500000,suppressed:false});
+const DEFAULT_LIMITS=Object.freeze({agents:25,tokens:50000000,suppressed:false});
 
 /** kq: which cap a count and a projection pass ('agents', 'tokens', 'both'), or undefined. */
 export function workflowSizeAxis(scheduledAgents,projectedTokens,limits=DEFAULT_LIMITS){

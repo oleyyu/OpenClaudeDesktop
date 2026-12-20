@@ -1,5 +1,5 @@
 // The shared runtime owns submission, identity and draft lifetime.
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useApprovalDraft } from "./use-approval-draft.js";
 import { approvalActionIndex, approvalAnnouncement, approvalCardModel, approvalHasVisibleIntersection, approvalKeyIntent, createApprovalHotkeyArming, detailsOverflow, elicitationFormContent, elicitationInitialValues, scrollRegionProps } from "./approval-card-model.mjs";
 import { SourceShortcut } from "./source-shortcut.jsx";
@@ -254,6 +254,53 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   const clickArmed = useAllowArming(root, identity, isActive);
   const hotkeyArmed = useHotkeyArming(root, identity, isActive);
   const overflow = useOverflowFocus(body, `${expanded}:${model.detail?.text ?? ""}:${model.reason ?? ""}:${JSON.stringify(model.context)}`);
+  const isSudoCard = model.agentTool === "sudo-command" && typeof request?.params?.command === "string" && request.params.command.trim().length > 0;
+  const [sudoExplain, setSudoExplain] = useState({ open: false, loading: false, data: null, error: "" });
+  const explainMounted = useRef(true);
+  useEffect(() => {
+    explainMounted.current = true;
+    return () => { explainMounted.current = false; };
+  }, []);
+  useLayoutEffect(() => {
+    setSudoExplain({ open: false, loading: false, data: null, error: "" });
+  }, [identity]);
+  const runSudoExplain = useCallback(async (force = false) => {
+    if (!isSudoCard || sudoExplain.loading) return;
+    if (!force && sudoExplain.data) {
+      setSudoExplain(prev => ({ ...prev, open: !prev.open }));
+      return;
+    }
+    if (!force && sudoExplain.open && !sudoExplain.error) {
+      setSudoExplain(prev => ({ ...prev, open: false }));
+      return;
+    }
+    setSudoExplain({ open: true, loading: true, data: force ? null : sudoExplain.data, error: "" });
+    try {
+      const result = await window.desktop?.call?.("sudo-explain", {
+        threadId: request?.params?.threadId,
+        command: request.params.command,
+        cwd: request?.params?.cwd ?? "",
+        reason: request?.params?.codeDesktop?.agentTool?.reason ?? "",
+      });
+      if (!explainMounted.current) return;
+      if (!result || typeof result.summary !== "string" || !result.summary.trim()) {
+        throw new Error(t("Couldn’t explain this command."));
+      }
+      setSudoExplain({
+        open: true,
+        loading: false,
+        data: {
+          summary: result.summary.trim(),
+          effects: Array.isArray(result.effects) ? result.effects.filter(entry => typeof entry === "string" && entry.trim()) : [],
+          risk: ["low", "medium", "high"].includes(result.risk) ? result.risk : "unknown",
+        },
+        error: "",
+      });
+    } catch (err) {
+      if (!explainMounted.current) return;
+      setSudoExplain({ open: true, loading: false, data: null, error: err?.message || t("Couldn’t explain this command.") });
+    }
+  }, [isSudoCard, request, sudoExplain.data, sudoExplain.error, sudoExplain.loading, sudoExplain.open]);
   const reasonOverflow = useOverflowFocus(reason, model.reason ?? "");
   const fields = model.elicitation?.mode === "form" ? model.elicitation.fields : null;
   const [formValues, setFormValues] = useState(() => elicitationInitialValues(fields));
@@ -405,6 +452,39 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
           {model.detail && <div id={detailsId} className="sac-details" hidden={!expanded}>
             {renderDetails ? renderDetails(model.detail, model) : <pre className="sac-code" title={model.detail.raw}>{model.detail.text}</pre>}
           </div>}
+          {isSudoCard && sudoExplain.open && (() => {
+            const risk = sudoExplain.data?.risk;
+            const riskLabel = risk === "low" ? t("Low risk") : risk === "medium" ? t("Caution") : risk === "high" ? t("High risk") : null;
+            return <div className="sac-sudo-explain" data-sudo-explain-panel="" role="region" aria-label={t("Command explanation")}>
+              <div className="sac-sudo-explain-head">
+                <span className="sac-sudo-explain-title"><Icon name="Info" size={13} />{t("Command explanation")}</span>
+                {!sudoExplain.loading && riskLabel && (
+                  <span className="sac-sudo-risk" data-risk={risk}><span className="sac-sudo-risk-dot" aria-hidden="true" />{riskLabel}</span>
+                )}
+              </div>
+              {sudoExplain.loading ? (
+                <div className="sac-sudo-explain-loading" role="status">
+                  <span className="sac-sudo-skeleton sac-sudo-skeleton-lg" />
+                  <span className="sac-sudo-skeleton sac-sudo-skeleton-sm" />
+                  <span className="sac-visually-hidden">{t("Analyzing command…")}</span>
+                </div>
+              ) : sudoExplain.error ? (
+                <div className="sac-sudo-explain-error" role="alert">
+                  <span>{sudoExplain.error}</span>
+                  <button type="button" className="sac-sudo-retry" onClick={() => void runSudoExplain(true)}>{t("Retry")}</button>
+                </div>
+              ) : sudoExplain.data ? (
+                <>
+                  <p className="sac-sudo-explain-summary">{sudoExplain.data.summary}</p>
+                  {sudoExplain.data.effects.length > 0 && (
+                    <ul className="sac-sudo-explain-list">
+                      {sudoExplain.data.effects.map((effect, idx) => <li key={idx}>{effect}</li>)}
+                    </ul>
+                  )}
+                </>
+              ) : null}
+            </div>;
+          })()}
           {(model.elicitation?.mode === "url" || model.elicitation?.mode === "toolSuggestion") && model.elicitation.openable && <div className="sac-link">
             <ActionButton action={{ key: "open-link", label: model.elicitation.mode === "toolSuggestion" ? t("Open install page") : t("Open link"), primary: false }} busy={false}
               enabled={actionable && !busy} onAction={openLink} />
@@ -430,6 +510,15 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
           shortcut={shortcutEnabled ? "Escape" : undefined} onAction={submit} />
         {model.declineFeedback && !feedbackOpen && <button type="button" className="sac-feedback-toggle" disabled={!actionable || busy}
           onClick={() => setFeedbackOpen(true)}>{t("Add feedback")}</button>}
+        {isSudoCard && <button type="button" className="sac-button sac-explain-btn" data-cds="Button" data-variant="secondary"
+          data-sudo-explain-btn="" disabled={busy || sudoExplain.loading} aria-expanded={sudoExplain.open}
+          onClick={() => void runSudoExplain(false)}>
+          <span className="sac-button-backdrop" aria-hidden="true"><span data-cds-part="paint" /></span>
+          <span className="sac-button-label sac-explain-label">
+            <Icon name="Info" size={14} className={sudoExplain.loading ? "sac-explain-spin" : undefined} />
+            <span>{sudoExplain.loading ? t("Explaining…") : sudoExplain.open && sudoExplain.data ? t("Hide explanation") : t("Explain")}</span>
+          </span>
+        </button>}
       </span>
       <div className="sac-allows" onClickCapture={event => {
         if (!clickArmed()) { event.preventDefault(); event.stopPropagation(); }

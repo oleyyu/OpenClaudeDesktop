@@ -17,9 +17,9 @@ const accessCopy={'read-only':t('Agents run with read-only access in this mode.'
 const duration=ms=>{const seconds=Math.max(0,Math.round(ms/1000));return seconds>=3600?t('{hours}h {minutes}m {seconds}s',{hours:Math.floor(seconds/3600),minutes:Math.floor(seconds/60)%60,seconds:seconds%60}):seconds>=60?t('{minutes}m {seconds}s',{minutes:Math.floor(seconds/60),seconds:seconds%60}):t('{seconds}s',{seconds:seconds%60});};
 // Claude Code 2.1.280's large-workflow warning: more scheduled agents than the cap (Settings or
 // CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS, else an explicit size guideline's count, else 25), or tokens (actual or
-// projected from the per-agent average, 70k before any started) above 1.5M; never in ultracode. Each App side passes
+// projected from the per-agent average, 70k before any started) above 50M; never in ultracode. Each App side passes
 // its own session's limits (warningLimits prop): split view renders two sides, one may be in ultracode and one not.
-export const DEFAULT_WORKFLOW_WARNING_LIMITS=Object.freeze({agents:25,tokens:1500000,suppressed:false});
+export const DEFAULT_WORKFLOW_WARNING_LIMITS=Object.freeze({agents:25,tokens:50000000,suppressed:false});
 export function largeWorkflow(run,limits){
  limits={...DEFAULT_WORKFLOW_WARNING_LIMITS,...limits};
  if(!run||run.status!=='running'||limits.suppressed)return false;

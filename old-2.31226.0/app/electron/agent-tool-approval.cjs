@@ -8,6 +8,7 @@
 //                                   one longer than a sheet shows in full answers {approved: false, tooLong} unasked
 //   request.kind "preview-server"   { name, command, args, cwd, env } a .claude/launch.json dev server the agent starts
 //   request.kind "terminal-command" { title?, detail?, command, cwd } a command typed into a terminal tab
+//   request.kind "sudo-command"     { command, cwd, reason?, reviewRejected?, reviewReason? } a privileged sudo command
 //   request.kind "workflow"         { name, description, phases, args?, always? } a dynamic workflow the model starts
 //                                   (Claude Code's "Run a dynamic workflow?"); answers {approved, always}
 //   request.kind "monitor"          { command, cwd, description }   a command Monitor watches in the background
@@ -118,6 +119,24 @@ function approvalCopy(request = {}, { t, assistant, session = null }) {
       message: typeof request.title === "string" && request.title ? request.title : t("Let {assistant} run this command in the terminal?", values),
       detail: withSession([String(request.command ?? ""), request.cwd ? t("In {cwd}", values) : "", typeof request.detail === "string" ? request.detail : ""].filter(Boolean).join("\n\n"), session, t),
       allow: t("Run"),
+    };
+  }
+  if (request.kind === "sudo-command") {
+    const reviewWarning = request.reviewRejected === true && typeof request.reviewReason === "string" && request.reviewReason.trim()
+      ? t("Model double check did not approve this command: {reason}", { reason: request.reviewReason.trim() })
+      : request.reviewRejected === true
+        ? t("Model double check did not approve this command. Confirm manually before running.")
+        : "";
+    return {
+      message: t("Let {assistant} run this command with sudo?", values),
+      detail: withSession([
+        String(request.command ?? ""),
+        typeof request.reason === "string" && request.reason.trim() ? t("Reason: {reason}", { reason: request.reason.trim() }) : "",
+        reviewWarning,
+        t("This command runs with administrator (root) privileges outside the sandbox using your saved sudo password. Only allow commands you trust."),
+      ].filter(Boolean).join("\n\n"), session, t),
+      allow: t("Run with sudo"),
+      deny: t("Deny"),
     };
   }
   if (request.kind === "monitor") {

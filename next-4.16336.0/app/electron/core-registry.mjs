@@ -33,6 +33,7 @@
 //                       it a core with modelWorkflows starts the run through its model.
 //   workflowsNeedBypass (retired) ZCode once ran its workflows only in Bypass; its bridge now asks once per run instead.
 //   sideQuestion      codeDesktop/sideQuestion serves /btw (an OpenClaude Desktop extension: Codex itself rejects it).
+//   sudoReview        codeDesktop/sudo/review double-checks a sudo command with the session's current model in Bypass.
 //   fileMentions        a {type: "mention"} input item with a local file path reaches the model; undeclared,
 //                       builtin and bridge cores have it and native ones don't (composer-attachments-model.mjs).
 //   systemPromptPreview codeDesktop/systemPrompt/preview.
