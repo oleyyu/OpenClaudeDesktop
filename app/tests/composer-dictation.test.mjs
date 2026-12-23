@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { dictationLocale, unspacedLocale, readDictationPrefs, writeDictationPrefs, guidanceFor, disablesDictation, stableDictationAvailable, dictationButtonLabel, microphoneRows, DICTATION_PREFS_KEY } from '../src/composer-dictation-model.mjs';
+import { dictationLocale, unspacedLocale, needsDictationSpace, joinDictationText, readDictationPrefs, writeDictationPrefs, guidanceFor, disablesDictation, stableDictationAvailable, dictationButtonLabel, microphoneRows, DICTATION_PREFS_KEY, DICTATION_LANGUAGES } from '../src/composer-dictation-model.mjs';
 
 const require = createRequire(import.meta.url);
 const { createDictation } = require('../electron/dictation.cjs');
@@ -15,7 +15,8 @@ test('dictation locale: a pick wins, Auto follows the app language', () => {
   assert.equal(dictationLocale(null, 'en-US'), 'en-US');
   assert.equal(dictationLocale(null, 'ja'), 'ja-JP');
   assert.equal(dictationLocale('xx-YY', 'zh-CN'), 'zh-CN');
-  assert.equal(dictationLocale(null, 'pt-BR'), 'en-US');
+  assert.equal(dictationLocale(null, 'pt-BR'), 'pt-BR');
+  assert.equal(dictationLocale(null, 'nl-NL'), 'en-US');
   assert.equal(unspacedLocale('zh-CN'), true);
   assert.equal(unspacedLocale('en-US'), false);
 });
@@ -133,4 +134,78 @@ test('stableDictationAvailable: shown and not refused by the build / Mac', () =>
   assert.equal(stableDictationAvailable({ shown: true, disabledReason: 'no_speech_usage_description' }), false);
   assert.equal(stableDictationAvailable({ shown: false, disabledReason: null }), false);
   assert.equal(stableDictationAvailable(null), false);
+});
+
+test('joinDictationText: official script-aware spacing for mixed CJK and English', () => {
+  assert.equal(joinDictationText('帮我查一下', 'Deepgram'), '帮我查一下Deepgram');
+  assert.equal(joinDictationText('Deepgram', '的接口'), 'Deepgram的接口');
+  assert.equal(joinDictationText('hello', 'world'), 'hello world');
+  assert.equal(joinDictationText('hello', ','), 'hello,');
+  assert.equal(joinDictationText('3', '.14'), '3.14');
+  assert.equal(joinDictationText('hello ', 'world'), 'hello world');
+  assert.equal(needsDictationSpace('中文', 'English'), false);
+  assert.equal(needsDictationSpace('foo', 'bar'), true);
+  assert.ok(DICTATION_LANGUAGES.some((entry) => entry.value === 'yue-CN'));
+  assert.ok(DICTATION_LANGUAGES.some((entry) => entry.value === 'en-SG'));
+});
+
+test('dictation service: dictationWait push pump emits events and forwards sanitized terms', async () => {
+  let startParams = null;
+  let waitCount = 0;
+  const native = {
+    async call(method, params) {
+      if (method === 'dictationAvailability') {
+        return { available: true, reason: null, authorization: 'authorized', locale: 'zh-CN', engine: 'speech_analyzer', installedLocales: ['en-US', 'zh-CN'] };
+      }
+      if (method === 'dictationDevices') return { devices: [{ uid: 'mic-1', name: 'Built-in' }] };
+      if (method === 'dictationStart') {
+        startParams = params;
+        return { session: 7, locale: 'zh-CN', engine: 'speech_analyzer', rev: 1 };
+      }
+      if (method === 'dictationWait') {
+        waitCount += 1;
+        if (waitCount === 1) {
+          return { state: 'recording', session: 7, rev: 2, engine: 'speech_analyzer', committed: '你好', partial: 'Deep', text: '你好Deep', level: 0.42 };
+        }
+        return { state: 'idle', session: 7, rev: 3, engine: 'speech_analyzer', committed: '你好Deepgram', partial: '', text: '你好Deepgram', level: 0 };
+      }
+      if (method === 'dictationCancel') return { cancelled: true };
+      return {};
+    },
+  };
+  const ownerEvents = [];
+  const subEvents = [];
+  const owner = { ...sender(), send: (channel, payload) => ownerEvents.push({ channel, payload }), isDestroyed: () => false };
+  const service = createDictation({
+    native,
+    systemPreferences: prefs({ value: 'granted' }),
+    platform: 'darwin',
+    getDefaultTerms: () => ['  Deepgram  ', 'deepgram', '', 'x'.repeat(65), 'OpenClaude'],
+  });
+  const unsub = service.subscribe((ev) => subEvents.push(ev));
+
+  const avail = await service.call({ op: 'availability', locale: 'zh-CN' });
+  assert.equal(avail.engine, 'speech_analyzer');
+  assert.deepEqual(avail.installedLocales, ['en-US', 'zh-CN']);
+
+  await service.call({ op: 'start', locale: 'zh-CN' }, owner);
+  assert.deepEqual(startParams.terms, ['Deepgram', 'OpenClaude']);
+
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  unsub();
+
+  assert.equal(ownerEvents.length, 2);
+  assert.equal(ownerEvents[0].channel, 'desktop:event');
+  assert.equal(ownerEvents[0].payload.kind, 'dictation-state');
+  assert.equal(ownerEvents[0].payload.committed, '你好');
+  assert.equal(ownerEvents[0].payload.partial, 'Deep');
+  assert.equal(ownerEvents[1].payload.state, 'idle');
+  assert.equal(subEvents.length, 2);
+});
+
+test('dictation service: preserves auto locale for dual-locale detection', async () => {
+  const native = createFixture({ reason: null });
+  const service = createDictation({ native, systemPreferences: prefs({ value: 'granted' }), platform: 'darwin' });
+  await service.call({ op: 'start', locale: 'AUTO' }, sender());
+  assert.equal(native.calls.find((c) => c.method === 'dictationStart').params.locale, 'auto');
 });

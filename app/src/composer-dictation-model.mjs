@@ -15,6 +15,8 @@ export const HOLD_TO_RECORD_MS = 500;
 // mS ke: an error state clears after this.
 export const ERROR_RESET_MS = 1500;
 export const POLL_MS = 120;
+// Safety fallback poll when native push events (`dictation-state`) are flowing.
+export const FALLBACK_POLL_MS = 450;
 // Official 19.39161.1 Gj3KdYf5lm: Dictation stops automatically after 1 minute with no words.
 export const SILENCE_TIMEOUT_MS = 60_000;
 
@@ -121,18 +123,31 @@ export function polishDictatedTranscript(text, { cleanUp = false, terms = [] } =
   return out;
 }
 
-// Native names, as the official list and macOS show them.
+// Native names, as the official list and macOS SpeechTranscriber show them.
 export const DICTATION_LANGUAGES = Object.freeze([
   { value: "zh-CN", label: "中文（普通话）" },
   { value: "zh-TW", label: "中文（台灣）" },
   { value: "zh-HK", label: "粵語（香港）" },
+  { value: "yue-CN", label: "粤语（中国大陆）" },
   { value: "en-US", label: "English (United States)" },
   { value: "en-GB", label: "English (United Kingdom)" },
+  { value: "en-AU", label: "English (Australia)" },
+  { value: "en-CA", label: "English (Canada)" },
+  { value: "en-IN", label: "English (India)" },
+  { value: "en-SG", label: "English (Singapore)" },
   { value: "ja-JP", label: "日本語" },
   { value: "ko-KR", label: "한국어" },
   { value: "fr-FR", label: "Français" },
   { value: "de-DE", label: "Deutsch" },
   { value: "es-ES", label: "Español" },
+  { value: "es-419", label: "Español (Latinoamérica)" },
+  { value: "pt-BR", label: "Português (Brasil)" },
+  { value: "it-IT", label: "Italiano" },
+  { value: "ru-RU", label: "Русский" },
+  { value: "vi-VN", label: "Tiếng Việt" },
+  { value: "th-TH", label: "ไทย" },
+  { value: "id-ID", label: "Bahasa Indonesia" },
+  { value: "hi-IN", label: "हिन्दी" },
 ]);
 
 /** The recognizer locale for a pick: the pick itself, else (Auto) the app's UI language's closest entry. */
@@ -142,6 +157,7 @@ export function dictationLocale(pick, appLocale = "en-US") {
   if (/^zh(-Hans|-CN|$)/i.test(app)) return "zh-CN";
   if (/^zh-(Hant|TW)/i.test(app)) return "zh-TW";
   if (/^zh-HK/i.test(app)) return "zh-HK";
+  if (/^yue/i.test(app)) return "yue-CN";
   const exact = DICTATION_LANGUAGES.find((entry) => entry.value.toLowerCase() === app.toLowerCase());
   if (exact) return exact.value;
   const language = app.split(/[-_]/)[0].toLowerCase();
@@ -150,6 +166,43 @@ export function dictationLocale(pick, appLocale = "en-US") {
 
 /** Languages written without spaces between words: a dictated run joins the text before it with no space. */
 export const unspacedLocale = (locale) => /^(zh|ja|ko|yue|th)\b/i.test(String(locale ?? ""));
+
+// Official Claude Desktop c6cf8f08a `g2()` script-aware boundary spacing for mixed CJK + Latin dictation.
+const UNSPACED_SCRIPT_RE = /[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u312f\u3190-\u9fff\uf900-\ufaff\u{20000}-\u{3ffff}\u3000-\u303f\uff00-\uffef]/u;
+const WS_BOUNDARY_RE = /[\t-\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const LEADING_PUNCT_RE = /^[.,!?;:\u060c\u061b\u061f\u06d4]+/;
+
+function lastCodeChar(str) {
+  return str.slice((str.codePointAt(str.length - 2) ?? 0) > 65535 ? -2 : -1);
+}
+
+function firstCodeChar(str) {
+  return str.slice(0, (str.codePointAt(0) ?? 0) > 65535 ? 2 : 1);
+}
+
+function startsWithStandalonePunct(right) {
+  const len = LEADING_PUNCT_RE.exec(right)?.[0].length ?? 0;
+  return len > 0 && (len === right.length || WS_BOUNDARY_RE.test(right.charAt(len)));
+}
+
+/** True when `left` and `right` should be joined with a space (official `g2` rule). */
+export function needsDictationSpace(left, right) {
+  if (!left || !right) return false;
+  const last = lastCodeChar(left);
+  const first = firstCodeChar(right);
+  if (WS_BOUNDARY_RE.test(last) || WS_BOUNDARY_RE.test(first)) return false;
+  if (UNSPACED_SCRIPT_RE.test(last) || UNSPACED_SCRIPT_RE.test(first)) return false;
+  if (startsWithStandalonePunct(right)) return false;
+  if (/[0-9]$/.test(left) && /^[.,;:][0-9]/.test(right)) return false;
+  return true;
+}
+
+/** Join two dictated segments with script-aware spacing (mixed Chinese + English works naturally). */
+export function joinDictationText(left, right) {
+  if (!left) return right || "";
+  if (!right) return left;
+  return needsDictationSpace(left, right) ? `${left} ${right}` : left + right;
+}
 
 /** Saved preferences: { language: locale | null (Auto), deviceUid: string | null (system default), holdToRecord }. */
 export function readDictationPrefs(storage) {

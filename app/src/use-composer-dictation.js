@@ -1,17 +1,19 @@
 // Composer dictation, React side: the state the Dictate button (source-composer-dictation.jsx) renders and the actions
-// it takes, over the main process's desktop:call "dictation" (electron/dictation.cjs → on-device SFSpeechRecognizer).
-// Upgraded to 19.39161.1 parity:
-//   - Live audio input `level` (0..1) for reactive waveform bars
-//   - In-app `dictationShortcut` (default Cmd+D / Ctrl+D): tap to toggle OR hold >= 500ms for push-to-talk
-//   - Escape during recording stops & keeps words (escapeKeepsWords)
-//   - 60-second silence auto-stop with official notice (Gj3KdYf5lm)
-//   - `stopForSend()` cleanly flushes final recognized words before sending a message
-//   - Optional cleanup & custom vocabulary (`sableOtterCleanUpDictation` + `sableOtterTerms`)
+// it takes, over the main process's desktop:call "dictation" (electron/dictation.cjs → macOS 26+ SpeechAnalyzer with
+// SFSpeechRecognizer fallback).
+//   - Receives event-driven `dictation-state` push updates over `window.desktop.onEvent` (falls back to polling when
+//     no push event arrives, e.g. in unit tests or older native builds).
+//   - Streams incremental `{ committed, partial, text }` to the editor so only the volatile tail updates.
+//   - Passes `sableOtterTerms` directly into the native recognizer's `contextualStrings` during decoding.
+//   - Live audio input `level` (0..1) smoothed via RAF in the button component.
+//   - In-app `dictationShortcut` (default Cmd+D / Ctrl+D): tap to toggle OR hold >= 500ms for push-to-talk.
+//   - Escape during recording stops & keeps words; 60-second silence auto-stop; `stopForSend()` flushes before sending.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getLocale } from "../electron/i18n/index.mjs";
 import {
   DICTATION_LANGUAGES,
   ERROR_RESET_MS,
+  FALLBACK_POLL_MS,
   HOLD_TO_RECORD_MS,
   POLL_MS,
   SILENCE_TIMEOUT_MS,
@@ -52,12 +54,18 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
   const run = useRef(null); // the editor's dictation run
   const session = useRef(null);
   const poll = useRef(null);
+  const pollSeq = useRef(0);
+  const appliedSeq = useRef(0);
+  const appliedRev = useRef(-1);
+  const lastPushAt = useRef(0);
   const statusRef = useRef("idle");
   const lastWordAt = useRef(0);
   const lastRawText = useRef("");
+  const lastCommitted = useRef("");
   const finishWaiters = useRef([]);
   const mounted = useRef(true);
   const locale = dictationLocale(prefs.language, getLocale());
+  const requestLocale = prefs.language ?? "auto";
 
   const resolveFinishWaiters = useCallback(() => {
     const waiters = finishWaiters.current.splice(0);
@@ -71,8 +79,8 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
 
   const refresh = useCallback(() => {
     if (!enabled) return;
-    call({ op: "availability", locale }).then((next) => { if (mounted.current) setAvailability(next ?? null); }, () => {});
-  }, [call, enabled, locale]);
+    call({ op: "availability", locale: requestLocale }).then((next) => { if (mounted.current) setAvailability(next ?? null); }, () => {});
+  }, [call, enabled, requestLocale]);
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
@@ -84,6 +92,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
 
   const finish = useCallback((next, reason = null) => {
     clearInterval(poll.current); poll.current = null;
+    pollSeq.current = 0; appliedSeq.current = 0; appliedRev.current = -1; lastPushAt.current = 0;
     if (run.current && lastRawText.current) {
       const vp = voicePrefsRef.current;
       const cleanUp = vp.sableOtterCleanUpDictation === "on";
@@ -96,16 +105,21 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     run.current?.end(); run.current = null;
     session.current = null;
     lastRawText.current = "";
+    lastCommitted.current = "";
     if (mounted.current) setLevel(0);
     setBoth(next);
     resolveFinishWaiters();
     if (reason && mounted.current) setGuidance({ reason });
   }, [resolveFinishWaiters, setBoth]);
 
-  const tick = useCallback(async () => {
-    let state;
-    try { state = await call({ op: "state" }); } catch { finish("error"); return; }
-    if (!state || (session.current !== null && state.session !== session.current)) return;
+  const applyState = useCallback((state, { fromPush = false } = {}) => {
+    const activeSession = session.current;
+    if (activeSession === null || !state || state.session !== activeSession) return;
+    if (typeof state.rev === "number") {
+      if (state.rev < appliedRev.current) return;
+      appliedRev.current = state.rev;
+    }
+    if (fromPush) lastPushAt.current = Date.now();
     if (mounted.current && typeof state.level === "number") {
       setLevel(state.state === "recording" ? Math.max(0, Math.min(1, state.level)) : 0);
     }
@@ -114,10 +128,17 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
         lastRawText.current = state.text;
         lastWordAt.current = Date.now();
       }
+      const nextCommitted = typeof state.committed === "string" ? state.committed : "";
+      lastCommitted.current = nextCommitted;
       if (!run.current) run.current = editorRef.current?.beginDictation?.({ unspaced: unspacedLocale(locale) }) ?? null;
       const terms = voicePrefsRef.current.sableOtterTerms ?? [];
-      const shown = terms.length > 0 ? polishDictatedTranscript(state.text, { cleanUp: false, terms }) : state.text;
-      run.current?.update(shown);
+      if (terms.length > 0) {
+        const shown = polishDictatedTranscript(state.text, { cleanUp: false, terms });
+        const committedShown = nextCommitted ? polishDictatedTranscript(nextCommitted, { cleanUp: false, terms }) : "";
+        run.current?.update({ committed: committedShown, partial: state.partial ?? "", text: shown });
+      } else {
+        run.current?.update({ committed: nextCommitted, partial: state.partial ?? "", text: state.text });
+      }
     }
     if (state.state === "recording" && statusRef.current === "connecting") setBoth("recording");
     if (state.state === "recording" && lastWordAt.current > 0 && Date.now() - lastWordAt.current >= SILENCE_TIMEOUT_MS) {
@@ -130,15 +151,46 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     else if (state.state === "error") finish("error", state.error === "recognition_failed" ? "start_failed" : state.error ?? null);
   }, [call, editorRef, finish, locale, setBoth]);
 
+  // Subscribe to event-driven push updates from main process (`dictation-state`).
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return undefined;
+    const onEvent = window.desktop?.onEvent;
+    if (typeof onEvent !== "function") return undefined;
+    return onEvent((event) => {
+      if (event?.kind === "dictation-state") applyState(event, { fromPush: true });
+    });
+  }, [applyState, enabled]);
+
+  const tick = useCallback(async () => {
+    const activeSession = session.current;
+    if (activeSession === null || statusRef.current === "idle" || statusRef.current === "error") return;
+    // Skip redundant IPC polls while event-driven push updates are arriving steadily.
+    if (lastPushAt.current > 0 && Date.now() - lastPushAt.current < FALLBACK_POLL_MS) return;
+    const seq = ++pollSeq.current;
+    let state;
+    try { state = await call({ op: "state" }); } catch { if (session.current === activeSession) finish("error"); return; }
+    if (session.current !== activeSession || !state || state.session !== activeSession || seq < appliedSeq.current) return;
+    appliedSeq.current = seq;
+    applyState(state, { fromPush: false });
+  }, [applyState, call, finish]);
+
   const start = useCallback(async () => {
     if (statusRef.current !== "idle" && statusRef.current !== "error") return;
     setGuidance(null);
     lastRawText.current = "";
+    lastCommitted.current = "";
     lastWordAt.current = Date.now();
     setBoth("connecting");
+    const terms = Array.isArray(voicePrefsRef.current.sableOtterTerms) ? voicePrefsRef.current.sableOtterTerms : [];
     let started;
-    try { started = await call({ op: "start", locale, ...(prefs.deviceUid ? { uid: prefs.deviceUid } : {}) }); }
-    catch (error) {
+    try {
+      started = await call({
+        op: "start",
+        locale: requestLocale,
+        ...(prefs.deviceUid ? { uid: prefs.deviceUid } : {}),
+        ...(terms.length > 0 ? { terms } : {}),
+      });
+    } catch (error) {
       const code = errorCode(error);
       setBoth("idle");
       if (code !== "already_active" && mounted.current) setGuidance({ reason: code });
@@ -147,6 +199,10 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     }
     if (!mounted.current) { call({ op: "cancel" }).catch(() => {}); return; }
     session.current = started?.session ?? null;
+    pollSeq.current = 0;
+    appliedSeq.current = 0;
+    appliedRev.current = typeof started?.rev === "number" ? started.rev : -1;
+    lastPushAt.current = 0;
     lastWordAt.current = Date.now();
     // The run is anchored where the caret is now, not where it is when the first words arrive.
     run.current?.end();
@@ -156,7 +212,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     else setBoth("recording");
     clearInterval(poll.current);
     poll.current = setInterval(tick, POLL_MS);
-  }, [call, editorRef, locale, prefs.deviceUid, refresh, setBoth, tick]);
+  }, [call, editorRef, locale, prefs.deviceUid, refresh, requestLocale, setBoth, tick]);
 
   const stop = useCallback(() => {
     const current = statusRef.current;
@@ -262,6 +318,8 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     shown,
     status: status === "stopping" ? "connecting" : status,
     level,
+    engine: availability?.engine ?? null,
+    installedLocales: availability?.installedLocales ?? [],
     shortcutLabel: parsedShortcut?.label ?? null,
     disabledReason: shown && !availability.available && disablesDictation(availability.reason) ? availability.reason : null,
     devices: availability?.devices ?? [],

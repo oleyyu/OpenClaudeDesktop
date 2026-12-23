@@ -71,6 +71,50 @@ function MicGuidance({ dictation, anchor }) {
   </CdsPopover.Root>;
 }
 
+const WAVE_WEIGHTS = [0.55, 1.0, 0.78, 0.48];
+
+// 60fps interpolated waveform bars driven by target audio level (avoids stepped IPC jumps).
+function SmoothWaveBars({ level }) {
+  const barRefs = useRef([]);
+  const targetRef = useRef(0);
+  targetRef.current = Math.max(0, Math.min(1, Number(level) || 0));
+
+  useEffect(() => {
+    if (typeof requestAnimationFrame !== "function") return undefined;
+    let raf = 0;
+    let current = targetRef.current;
+    const draw = (now) => {
+      const target = targetRef.current;
+      // Fast attack, gentle release for organic voice response.
+      current += (target - current) * (target > current ? 0.38 : 0.16);
+      const t = now / 150;
+      for (let i = 0; i < WAVE_WEIGHTS.length; i += 1) {
+        const el = barRefs.current[i];
+        if (!el) continue;
+        const motion = 0.22 + 0.78 * Math.abs(Math.sin(t + i * 0.85));
+        const amp = Math.max(0.18, Math.min(1, current * 0.92 + motion * (0.16 + current * 0.18)));
+        el.style.height = `${(4 + 11 * WAVE_WEIGHTS[i] * amp).toFixed(1)}px`;
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <span className="inline-flex items-center justify-center gap-[2px] h-4 w-4 text-accent-brand" aria-hidden="true">
+      {WAVE_WEIGHTS.map((weight, idx) => (
+        <span
+          key={idx}
+          ref={(el) => { barRefs.current[idx] = el; }}
+          className="w-[2px] rounded-full bg-current"
+          style={{ height: `${Math.round(4 + 11 * weight * Math.max(0.18, Math.min(1, (Number(level) || 0) * 0.95 + 0.18)))}px` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 /**
  * @param {object} props
  * @param {ReturnType<import('./use-composer-dictation.js').useComposerDictation>} props.dictation
@@ -109,15 +153,7 @@ export function ComposerDictationButton({ dictation, settingsMenu = "caret", ico
 
   const baseLabel = dictationButtonLabel({ status, holdToRecord });
   const label = !pressed && shortcutLabel ? `${baseLabel} (${shortcutLabel})` : baseLabel;
-  const waveBars = recording ? (
-    <span className="inline-flex items-center justify-center gap-[2px] h-4 w-4 text-accent-brand" aria-hidden="true">
-      {[0.55, 1.0, 0.78, 0.48].map((weight, idx) => {
-        const clamped = Math.max(0.18, Math.min(1, level * 0.95 + (idx % 2 === 0 ? 0.12 : 0.2)));
-        const height = Math.round(4 + 11 * weight * clamped);
-        return <span key={idx} className="w-[2px] rounded-full bg-current transition-[height] duration-75" style={{ height: `${height}px` }} />;
-      })}
-    </span>
-  ) : null;
+  const waveBars = recording ? <SmoothWaveBars level={level} /> : null;
   const icon = waveBars ?? <CdsIcon name={pressed ? "MicrophoneFilled" : "Microphone"} {...iconProps} className={error ? "text-danger" : dockGlyphIconClass} />;
 
   // mS z: the pointer press. Mouse presses keep the editor's focus (preventDefault).

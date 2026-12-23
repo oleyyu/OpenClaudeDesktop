@@ -81,7 +81,7 @@ function createVoiceHotkeys({
   let disposed = false;
 
   // Active global dictation-at-cursor session (sableOtterDictateHold).
-  let cursorSession = null; // { startedAt, session, pollTimer, lastText, finishing, cancelled, targetWebContents }
+  let cursorSession = null; // { startedAt, session, pollTimer, unsub, lastText, finishing, cancelled, targetWebContents }
   // Active hold-to-talk Quick Entry session (sableOtterTalkHold).
   let talkHoldStartedAt = 0;
 
@@ -98,7 +98,7 @@ function createVoiceHotkeys({
       showLiveWords: c.sableOtterShowLiveWords !== false,
       cleanUp: cleanUpPref !== "off",
       terms: Array.isArray(c.sableOtterTerms) ? c.sableOtterTerms : [],
-      locale: typeof c.dictationLocale === "string" ? c.dictationLocale : undefined,
+      locale: typeof c.dictationLocale === "string" && c.dictationLocale ? c.dictationLocale : "auto",
     };
   }
 
@@ -244,6 +244,7 @@ function createVoiceHotkeys({
       startedAt: Date.now(),
       session: null,
       pollTimer: null,
+      unsub: null,
       lastText: "",
       finishing: false,
       cancelled: false,
@@ -260,13 +261,27 @@ function createVoiceHotkeys({
     });
 
     try {
-      const started = await dictation.call({ op: "start", ...(p.locale ? { locale: p.locale } : {}) });
+      const started = await dictation.call({
+        op: "start",
+        ...(p.locale ? { locale: p.locale } : {}),
+        ...(p.terms?.length ? { terms: p.terms } : {}),
+      });
       if (cursorSession !== sessionState || sessionState.cancelled) {
         await dictation.call({ op: "cancel" }).catch(() => {});
         return;
       }
       sessionState.session = started?.session ?? null;
-      sessionState.pollTimer = setInterval(() => { void pollCursorDictation(sessionState); }, DICTATION_POLL_MS);
+      let pushSeen = false;
+      if (typeof dictation.subscribe === "function") {
+        sessionState.unsub = dictation.subscribe((state) => {
+          if (state && (sessionState.session === null || state.session === sessionState.session)) pushSeen = true;
+          void applyCursorDictationState(sessionState, state);
+        });
+      }
+      sessionState.pollTimer = setInterval(() => {
+        if (!pushSeen) void pollCursorDictation(sessionState);
+        pushSeen = false;
+      }, DICTATION_POLL_MS);
       if (sessionState.finishing) {
         await dictation.call({ op: "stop" }).catch(() => {});
       }
@@ -283,12 +298,8 @@ function createVoiceHotkeys({
     }
   }
 
-  async function pollCursorDictation(sessionState) {
+  async function applyCursorDictationState(sessionState, state) {
     if (cursorSession !== sessionState || sessionState.cancelled) return;
-    const dictation = getDictation?.();
-    if (!dictation) return;
-    let state;
-    try { state = await dictation.call({ op: "state" }); } catch { return; }
     if (!state || (sessionState.session !== null && state.session !== sessionState.session)) return;
     const p = prefs();
     if (typeof state.text === "string" && state.text.trim()) {
@@ -320,9 +331,17 @@ function createVoiceHotkeys({
     // Finished (idle) or error.
     clearInterval(sessionState.pollTimer);
     sessionState.pollTimer = null;
+    if (sessionState.unsub) { sessionState.unsub(); sessionState.unsub = null; }
     if (cursorSession === sessionState) cursorSession = null;
 
     if (state.state === "error") {
+      const recovered = cleanDictationText(sessionState.lastText, { cleanUp: p.cleanUp, terms: p.terms });
+      if (recovered) {
+        await insertDictatedText(recovered, sessionState.targetWebContents);
+        hud?.update({ state: "done", mode: "dictate", level: 0, text: recovered, subtitle: "" });
+        hud?.hide(550);
+        return;
+      }
       hud?.update({ state: "error", mode: "dictate", level: 0, text: t("Dictation stopped"), subtitle: "" });
       hud?.hide(1400);
       return;
@@ -335,6 +354,15 @@ function createVoiceHotkeys({
     await insertDictatedText(finalText, sessionState.targetWebContents);
     hud?.update({ state: "done", mode: "dictate", level: 0, text: finalText, subtitle: "" });
     hud?.hide(550);
+  }
+
+  async function pollCursorDictation(sessionState) {
+    if (cursorSession !== sessionState || sessionState.cancelled) return;
+    const dictation = getDictation?.();
+    if (!dictation) return;
+    let state;
+    try { state = await dictation.call({ op: "state" }); } catch { return; }
+    await applyCursorDictationState(sessionState, state);
   }
 
   async function insertDictatedText(text, targetWc) {
@@ -384,6 +412,7 @@ function createVoiceHotkeys({
     sessionState.cancelled = true;
     clearInterval(sessionState.pollTimer);
     sessionState.pollTimer = null;
+    if (sessionState.unsub) { sessionState.unsub(); sessionState.unsub = null; }
     cursorSession = null;
     hud?.hide(0);
     const dictation = getDictation?.();

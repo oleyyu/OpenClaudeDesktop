@@ -551,8 +551,16 @@ function composerDictation() {
   let native = computerUseNative;
   if (!app.isPackaged && process.env.CODE_DESKTOP_DICTATION_FIXTURE === "1") native = require(path.join(__dirname, "../tests/fixtures/dictation-native-fixture.cjs")).createFixture();
   const testAudioFile = !app.isPackaged && process.env.CODE_DESKTOP_DICTATION_TEST_AUDIO ? process.env.CODE_DESKTOP_DICTATION_TEST_AUDIO : null;
-  composerDictationService = require("./dictation.cjs").createDictation({ native, systemPreferences, testAudioFile,
-    openExternal: (url) => shell.openExternal(url) });
+  composerDictationService = require("./dictation.cjs").createDictation({
+    native,
+    systemPreferences,
+    testAudioFile,
+    getDefaultTerms: () => (Array.isArray(config?.sableOtterTerms) ? config.sableOtterTerms : []),
+    onEvent: (target, event) => {
+      try { if (target && !target.isDestroyed()) target.send("desktop:event", event); } catch {}
+    },
+    openExternal: (url) => shell.openExternal(url),
+  });
   return composerDictationService;
 }
 const computerUseAxHelper = require("./computer-use/ax-helper.cjs").createAxHelper({ native: computerUseNative });
