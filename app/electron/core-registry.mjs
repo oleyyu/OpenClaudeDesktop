@@ -146,10 +146,12 @@ import deepseek from "./cores/deepseek.mjs";
 import codex, { CODEX_PROTOCOL } from "./cores/codex.mjs";
 import opencode from "./cores/opencode.mjs";
 import antigravity from "./cores/antigravity.mjs";
+import localCowork from "./cores/local-cowork.mjs";
 
 export { CODEX_PROTOCOL };
 // Codex is not among them: it comes from its Extension Pack (extensions/codex, cores/codex.mjs), offered once added.
-const BUILT_IN = Object.freeze([deepseek, opencode, antigravity]);
+// Local Cowork (available: false) is the app's own built-in core, used only when the DeepSeek Harness script is absent.
+const BUILT_IN = Object.freeze([deepseek, opencode, antigravity, localCowork]);
 // Cores from imported Extension Packs (extension-packs.cjs; the renderer gets them in boot.extensionCores). A pack
 // replaces a built-in descriptor with its id, except the built-in DeepSeek core itself.
 let fromPacks = [];

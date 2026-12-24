@@ -938,6 +938,7 @@ export default {
   'Coming soon': '即将推出',
   'Have an extension pack for another agent?': '有其他智能体的扩展包？',
   'Fast and affordable. Also runs GLM, Kimi, Qwen and more.': '速度快、价格低，还能接入 GLM、Kimi、通义千问等模型。',
+  'Built in. Runs Cowork tasks on this computer with no VM and no model connection.': '内置引擎。无需虚拟机和模型连接，直接在这台电脑上运行 Cowork 任务。',
   'OpenAI’s coding agent. Sign in with your ChatGPT account or an OpenAI key.': 'OpenAI 的编程智能体，用 ChatGPT 账号或 OpenAI 密钥登录。',
   'Z.ai’s coding agent, made for GLM models.': '智谱 Z.ai 的编程智能体，专为 GLM 模型打造。',
   'Open-source agent for Claude and most other models.': '开源智能体，支持 Claude 和几乎所有其他模型。',

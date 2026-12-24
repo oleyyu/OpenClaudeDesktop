@@ -32,6 +32,12 @@ function deepseekCoreScript() {
     path.join(os.homedir(), "claude-ui-lab/harness/bin/codex-app-server.mjs"),
   ]);
 }
+// The built-in local-cowork core (cowork-runtime/local-core.mjs): a plain Node app-server that runs Cowork and other
+// sessions on this computer with no model connection. Used when no DeepSeek Harness core script is present (a packaged
+// Windows build without a bundled harness), or when CODE_DESKTOP_LOCAL_CORE=1 asks for it.
+function localCoreScript() {
+  return path.join(__dirname, "cowork-runtime/local-core.mjs");
+}
 // Node.js 22.19 or newer runs DeepSeek Harness and every bridge core. Where a Node can live: CODE_DESKTOP_NODE,
 // Homebrew, the official installer, ~/.local, Volta, nvm's versions newest first (macOS); CODE_DESKTOP_NODE, the
 // official installer (Program Files), nvm-windows, Volta, Scoop, fnm and PATH (Windows).
@@ -199,8 +205,13 @@ function resolveCore(coreId = null) {
   if (!coreId && process.env.CODEX_BINARY) return { command: process.env.CODEX_BINARY, prefix: [], kind: "override" };
   const core = chosenCore(coreId);
   if (core.kind === "builtin") {
+    // The built-in local core runs on this app's own Node (Electron as Node), so its script is readable inside app.asar
+    // and no installed Node.js is needed; start() sets ELECTRON_RUN_AS_NODE when the command is process.execPath.
+    const local = { command: process.execPath, prefix: [localCoreScript()], kind: "local-cowork" };
+    if (process.env.CODE_DESKTOP_LOCAL_CORE === "1") return local;
     const script = deepseekCoreScript();
     if (script) return { command: nodeBinary(), prefix: [script], kind: "deepseek" };
+    return local;
   }
   if (core.kind === "bridge") {
     // The adapter runs on Node and starts the agent program it is told about (CODE_DESKTOP_AGENT_*).
