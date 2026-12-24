@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dirname, "..");
 // (initialize, account/read, model/list: the 2–4 s Harness boot, or a 30 s
 // timeout); main.cjs 'stats' needs only initialize or last launch's kept result.
 test("loadStats() starts in the mount effect beside init() and home-shape, not after `await call(\"init\")`", async () => {
-  const main = await fs.readFile(path.join(root, "src/main.jsx"), "utf8");
+  const main = (await fs.readFile(path.join(root, "src/main.jsx"), "utf8")).replace(/\r\n/g, "\n");
   const init = main.slice(main.indexOf("async function init() {"), main.indexOf("async function loadSessions("));
   assert.ok(init.includes('await call("init")'), "init() located");
   assert.doesNotMatch(init, /loadStats\(\)/, "init() no longer chains loadStats");
@@ -26,7 +26,9 @@ test("loadStats() starts in the mount effect beside init() and home-shape, not a
 test("presets home uses saved environments; the unmounted stats renderer is gone", async () => {
   const main = await fs.readFile(path.join(root, "src/main.jsx"), "utf8");
   const start = main.slice(main.indexOf('<SourceCodeStart'), main.indexOf('<SourceCodeStart') + 600);
-  assert.match(start, /ready=\{sessionsLoaded && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready\}/);
+  assert.match(main, /const recentFoldersEnabled = mode === "code" && !current && \(sessionsLoaded \|\| initSettled\)/);
+  assert.match(main, /const startReady = recentFoldersEnabled && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready/);
+  assert.match(start, /ready=\{startReady\}/);
   assert.match(start, /savedEnvironments=\{savedEnvironments.environments\}/);
   assert.match(start, /onSelectEnvironment=\{selectSavedEnvironment\}/);
   // W14-code r4 closeout R4DC-N2 (E95): the unmounted stats card and its hold-skeleton clock (useHomeStartedAt) are gone.

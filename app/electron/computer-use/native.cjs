@@ -13,10 +13,16 @@ function coded(code, message) {
   return error;
 }
 
-function createNative({ file = MODULE.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked"), load = require, platform = process.platform } = {}) {
+function createNative({ file = MODULE.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked"), load = require, platform = process.platform, winHost = null } = {}) {
   let binding, loadError = null;
   const get = () => {
     if (binding !== undefined) return binding;
+    if (platform === "win32") {
+      // Windows: native/win-host (Rust) answers the same call(method, paramsJson) envelope as computer_use.node.
+      const host = winHost ?? require("../win-host.cjs").createWinHost({ platform });
+      if (!host.available()) { loadError = "Windows native backend (win-host.exe) is missing. Build it with: node native/win-host/build.mjs"; return (binding = null); }
+      return (binding = { call: (method, paramsJson) => host.call(method, paramsJson) });
+    }
     if (platform !== "darwin") { loadError = "Computer use is macOS only."; return (binding = null); }
     try { binding = load(file); } catch (error) { loadError = error.message; binding = null; }
     if (binding && typeof binding.call !== "function") { loadError = "computer_use.node has no call()."; binding = null; }
@@ -30,7 +36,15 @@ function createNative({ file = MODULE.replace(/app\.asar(?=[\\/])/, "app.asar.un
       const native = get();
       if (!native) throw coded("native_unavailable", loadError);
       const envelope = JSON.parse(await native.call(method, JSON.stringify(params)));
-      if (envelope?.ok === true) return envelope.result;
+      if (envelope?.ok === true) {
+        const result = envelope.result;
+        // Windows win-host answers probe with platform facts; present the same permission fields the macOS add-on
+        // returns so the settings page and the service gates read one shape on every OS.
+        if (platform === "win32" && method === "probe" && result && typeof result === "object") {
+          return { ...result, axTrusted: result.axTrusted !== false, screenCapture: result.screenCapture !== false, accessibility: result.accessibility !== false };
+        }
+        return result;
+      }
       const error = coded(envelope?.error?.code || "internal", envelope?.error?.message);
       if (envelope?.error?.details && typeof envelope.error.details === "object") error.details = envelope.error.details;
       throw error;

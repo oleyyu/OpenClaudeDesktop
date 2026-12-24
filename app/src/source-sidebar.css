@@ -470,6 +470,74 @@ html[data-sidebar-vibrancy] .desktop-app.dframe-root {
   background: transparent;
 }
 
+/* WCO reserves this same height for the sidebar body and page content. The
+   native caption controls own the right edge, including at non-default zoom. */
+html[data-platform="win32"] .dframe-root[data-wco]:not([data-fullscreen]) {
+  /* Zooming out grows the native controls in CSS pixels. Keep the session
+     toolbar and the first navigation row below their entire hit area. */
+  --df-chrome-bar-height: max(44px, env(titlebar-area-height, 40px));
+}
+html[data-platform="win32"] .dframe-root[data-wco] .epitaxy-titlebar-end {
+  /* The bundled titlebar uses a negative end margin to bleed to the tile
+     edge. Leave room for the outermost action and its focus ring. */
+  padding-inline-end: max(12px, var(--titlebar-end-inset, 0px));
+}
+.dframe-root[data-wco] .dframe-chrome-bar {
+  height: var(--df-chrome-bar-height);
+  padding-inline-start: var(--df-chrome-bar-pad-start, 12px);
+  padding-right: var(--win-caption-width, 0px);
+}
+.dframe-root[data-wco][data-fullscreen] .dframe-chrome-bar { padding-right: 0; }
+
+/* The bundled utilities omit the newer nav's selected-row variants. */
+.dframe-root[data-wco] .dframe-sidebar [data-row]:is([data-selected="focused"], [data-selected="open"]) {
+  background-color: var(--df-selected);
+  border-radius: var(--df-radius-pill, 8px);
+}
+.dframe-root[data-wco] .dframe-sidebar [data-row]:not([data-selected]):is(:hover, :focus-visible, [data-menu-open="true"], [data-context-menu-open="true"]) {
+  background-color: var(--df-hover);
+  border-radius: var(--df-radius-pill, 8px);
+}
+
+/* Keep the selected mode visible when the window is unfocused or the CDS
+   thumb has not been measured yet. The radio state follows keyboard changes too. */
+.dframe-chrome-lead [data-compact-mode-switcher] [data-cds="SegmentedControl"] {
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--cds-text-primary) 9%, transparent);
+}
+.dframe-chrome-lead [data-compact-mode-switcher] [data-cds="SegmentedControl"] > [aria-hidden="true"] {
+  display: none;
+}
+.dframe-chrome-lead [data-compact-mode-switcher] [role="radio"] {
+  width: 32px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cds-text-secondary);
+}
+.dframe-chrome-lead [data-compact-mode-switcher] [role="radio"]:hover:not(:disabled) {
+  color: var(--cds-text-primary);
+  background: var(--cds-fill-ghost-hover);
+}
+.dframe-chrome-lead [data-compact-mode-switcher] [role="radio"][aria-checked="true"] {
+  color: var(--cds-text-primary);
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%), 0 0 0 1px rgb(0 0 0 / 5%);
+}
+html[data-mode="dark"] .dframe-chrome-lead [data-compact-mode-switcher] [role="radio"][aria-checked="true"] {
+  background: color-mix(in srgb, var(--cds-text-primary) 20%, transparent);
+}
+.dframe-chrome-lead [data-compact-mode-switcher] [role="radio"]:focus-visible {
+  outline: 2px solid var(--cds-text-primary);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  .dframe-chrome-lead [data-compact-mode-switcher] [role="radio"][aria-checked="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* Running row dot (frame-sidebar-nav sidebarWorkingLook "still"): the current official renderer paints it
    var(--cds-text-secondary) (claude-ai v2 Bb.running, 2026-12-11); the 4.16336.0 slice still says --cds-text-muted inline. */
 [data-row-decoration] .df-tab-dot-running { background: var(--cds-text-secondary) !important; }

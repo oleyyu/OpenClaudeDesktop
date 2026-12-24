@@ -1,0 +1,62 @@
+/* Transitions are fallbacks. Existing component transitions, including the
+   frame's collapse and the tile manager's drag motion, retain precedence. */
+@media (prefers-reduced-motion: no-preference) {
+  @layer windows-motion {
+    html[data-platform="win32"]:not([data-local-motion="reduce"], [data-reduce-motion="true"], [data-motion-rest]) {
+      --win-ease: cubic-bezier(.2,.8,.2,1);
+
+      & :is(button, [role="button"], [role="tab"], [role="menuitem"], .dframe-sidebar [data-row], .sl-nav-item) {
+        transition: background-color 130ms var(--win-ease), color 120ms ease-out,
+          border-color 130ms ease-out, box-shadow 140ms ease-out, scale 125ms var(--win-ease);
+      }
+      & :is(.dframe-chrome-bar, .workspace-toolbar, .composer-zone, .ss-dialog)
+        button:enabled:active:not([aria-disabled="true"], [draggable="true"]) {
+        scale: .97;
+        transition-duration: 65ms;
+      }
+
+      /* Only animate newly mounted surfaces. Never interpolate the dimensions
+         that the panel fit observer and resize handles measure. */
+      & :is(.source-side-tile, [data-epitaxy-rail-column], .source-chat-body, .ss-backdrop) {
+        transition: opacity 180ms var(--win-ease);
+        @starting-style { opacity: 0; }
+      }
+      & :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tabpanel"]) {
+        transition: opacity 145ms ease-out, translate 180ms var(--win-ease);
+        @starting-style {
+          opacity: 0;
+          translate: 0 4px;
+        }
+      }
+    }
+  }
+
+  /* The Windows two-mode switch has a fixed pair of equal-width radios.
+     Slide a single highlight behind both icons without moving their hit areas. */
+  html[data-platform="win32"]:not([data-local-motion="reduce"], [data-reduce-motion="true"], [data-motion-rest])
+    .dframe-chrome-lead [data-compact-mode-switcher] [data-cds="SegmentedControl"]:has([role="radio"][aria-checked="true"]) {
+    position: relative;
+    isolation: isolate;
+    &::before {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset-block: 2px;
+      inset-inline-start: 2px;
+      width: calc(50% - 2px);
+      border-radius: 7px;
+      background: var(--win-thumb, white);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 14%), 0 0 0 1px rgb(0 0 0 / 5%);
+      transition: translate 190ms cubic-bezier(.2,.8,.2,1);
+    }
+    &:has([role="radio"] ~ [role="radio"][aria-checked="true"])::before { translate: 100% 0; }
+    &:dir(rtl):has([role="radio"] ~ [role="radio"][aria-checked="true"])::before { translate: -100% 0; }
+    & [role="radio"][aria-checked="true"] {
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+  html[data-platform="win32"][data-mode="dark"] {
+    --win-thumb: color-mix(in srgb, var(--cds-text-primary) 20%, transparent);
+  }
+}

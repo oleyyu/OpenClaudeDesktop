@@ -8,6 +8,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { basename } from 'node:path'
+import { execFilePlatform } from './win-process.js'
 
 export const FLAVORS = Object.freeze({
   opencode: Object.freeze({

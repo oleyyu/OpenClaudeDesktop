@@ -6,6 +6,7 @@ import { CODE_NOTICE_SLOT_ORDER, useCodeNoticeSlotEntries, useInCodeNoticeRegion
 import { WorkspaceTrustDialog } from "./generated/code-routines/index.mjs";
 import "./source-session-notices.css";
 import { t } from "../electron/i18n/index.mjs";
+import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
 import { SourceMarkdown } from "./source-session.jsx";
 import { localizeBridgeText } from "./bridge-text-model.mjs";
 // W12b: the 3.6556.2 usage band's live reset countdown (c227f4d5e QF) and the notice card context its card look
@@ -107,7 +108,7 @@ function noticeActions(notice, { onReveal, onTrust, trusting, onConfirmTrust }) 
   // workspace" 0L2liwSugy) for the session's folder, which trusts it on confirm.
   if (notice.kind === "config" && onTrust && PROJECT_TRUST.test(notice.summary))
     list.push({ label: t("Trust workspace"), busy: trusting, run: () => onConfirmTrust(true, onTrust) });
-  if (notice.path && onReveal) list.push({ label: t("Show in Finder"), run: () => onReveal(notice.path) });
+  if (notice.path && onReveal) list.push({ label: revealInFileManagerLabel(), run: () => onReveal(notice.path) });
   return list;
 }
 const noticeButton = (action) => <CdsButton key={action.label} variant="secondary" busy={action.busy === true} disabled={action.disabled === true || undefined}

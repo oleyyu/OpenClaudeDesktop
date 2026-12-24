@@ -28,6 +28,7 @@ import { SourceSegments } from './source-segments.jsx';
 // 4.16336.0 host wiring (frame): Badge / Button / Dialog (with the turn-on body inside it) / Dropdown / Icon / TextLink are
 // the cds-core facade's; the host renders all of them.
 import { CdsBadge, CdsButton, CdsDialog, CdsDropdown, CdsIcon, CdsTextLink } from './cds-core.mjs';
+import { hostPlatform } from './file-manager-labels.mjs';
 
 /** The apps every session has allowed right now (service.cjs allGrants) and a revoke that refreshes them. */
 export function useComputerUseGrants(desktopCall, active) {
@@ -53,17 +54,18 @@ export function useComputerUseGrants(desktopCall, active) {
  * official tccState null), else { accessibility, screenRecording } booleans.
  */
 export function useComputerUseProbe(desktopCall, active) {
-  const [state, setState] = useState({ teachStatus: null, permissions: null });
+  const [state, setState] = useState({ teachStatus: null, permissions: null, available: null });
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
     (async () => {
-      let next = { teachStatus: 'unavailable', permissions: null };
+      // available: whether the host's computer-use backend answered at all (macOS add-on or Windows win-host).
+      let next = { teachStatus: 'unavailable', permissions: null, available: false };
       try {
         const answer = await desktopCall('computer-use:probe', {});
         if (answer?.ok) {
           const accessibility = answer.result?.axTrusted === true, screenRecording = answer.result?.screenCapture === true;
-          next = { teachStatus: accessibility && screenRecording ? 'available' : 'permissions', permissions: { accessibility, screenRecording } };
+          next = { teachStatus: accessibility && screenRecording ? 'available' : 'permissions', permissions: { accessibility, screenRecording }, available: true };
         }
       } catch { /* unavailable */ }
       if (live) setState(next);
@@ -295,11 +297,23 @@ export function ComputerUseEnableSwitch({ checked, onChange, permissions = null,
  * row(id, label, description, control) and the rest are source-settings.jsx's own helpers.
  */
 export function computerUseSettingsGroup({ row, shownValue, config, save, grants, revoke, busy, preferredMode, onPreferredMode, teachStatus = null,
-  permissions = null, installedApps = [], onOpenSystemSettings = () => {}, onLearnMore = () => {} }) {
+  permissions = null, installedApps = [], onOpenSystemSettings = () => {}, onLearnMore = () => {}, platform = hostPlatform() }) {
+  // macOS uses the Swift add-on and its Accessibility / Screen Recording permissions and teach walkthrough.
+  // Windows uses the built-in win-host backend (window list, screen capture, focus, mouse and keyboard); the
+  // macOS-only rows (permissions, teach mode, denied bundle ids, unhide apps) are left out there, and the group
+  // shows one styled status note in their place.
+  const mac = platform === 'darwin';
   // W14-code r4 shell r4-shared-11 (E95): off unless turned on (c71860c77 Zt `v = g && (t.chicagoEnabled ?? !1)`).
   const enabled = shownValue('agentComputerUse', config.agentComputerUse) === true;
   const tcc = computerUseTccState({ teachStatus, permissions });
   const enableDescription = t('Let DeepSeek see and act in the apps you allow, working in the background or with full control of your screen.');
+  const platformNote = !mac && <p className="ss-connection-notice" role="status" data-computer-use-platform={platform}>
+    {teachStatus === null
+      ? t('Checking the computer-use backend…')
+      : teachStatus === 'unavailable'
+        ? t('The Windows computer-use backend is not available in this build. Rebuild it with: node native/win-host/build.mjs')
+        : t('Computer use on Windows uses the built-in Windows backend: window list, screen capture, focus and basic mouse and keyboard actions.')}
+  </p>;
   const denied = (shownValue('computerUseDeniedBundleIds', config.computerUseDeniedBundleIds) ?? []).filter((id) => typeof id === 'string');
   const saveDenied = (next) => save('computerUseDeniedBundleIds', next);
   const deniedDisabled = !enabled || busy;
@@ -307,34 +321,35 @@ export function computerUseSettingsGroup({ row, shownValue, config, save, grants
     tab: 'general', title: 'Computer use', badge: t('Beta'),
     description: t('Not available in cloud Code sessions, which don’t run on this computer.'),
     rows: [
-      row('agentComputerUse', t('Enable computer use'),
+      { ...row('agentComputerUse', t('Enable computer use'),
         <>{enableDescription}{' '}<CdsTextLink href={COMPUTER_USE_LEARN_MORE_URL} target="_blank" rel="noopener noreferrer"
           onClick={(event) => { event.preventDefault(); onLearnMore(COMPUTER_USE_LEARN_MORE_URL); }}>{t('Learn more')}</CdsTextLink></>,
-        <ComputerUseEnableSwitch checked={enabled} onChange={(value) => save('agentComputerUse', value)} permissions={permissions}
+        <ComputerUseEnableSwitch checked={enabled} onChange={(value) => save('agentComputerUse', value)} permissions={mac ? permissions : null}
           onOpenSystemSettings={onOpenSystemSettings} onLearnMore={onLearnMore}/>, enableDescription),
+        ...(platformNote ? { below: platformNote } : {}) },
       // W14-code r4 shell r4-shared-9 (E95): c71860c77 Zt draws Unhide (`disabled: !v`) and the preferred mode (`disabled:
       // !v || !S`) whenever the section is available, disabled while computer use is off.
-      row('computerUseAutoUnhide', t('Unhide apps when DeepSeek finishes'),
+      ...(mac ? [row('computerUseAutoUnhide', t('Unhide apps when DeepSeek finishes'),
         t('When DeepSeek has full control of your screen, apps hidden during a task are restored when DeepSeek stops.'),
         <SettingSwitch label={t('Unhide apps when DeepSeek finishes')} checked={shownValue('computerUseAutoUnhide', config.computerUseAutoUnhide) !== false}
-          disabled={!enabled} onChange={(value) => save('computerUseAutoUnhide', value)}/>),
+          disabled={!enabled} onChange={(value) => save('computerUseAutoUnhide', value)}/>)] : []),
       row('computer-use-preferred-mode', t('How DeepSeek uses the apps you allow'),
         // Official c71860c77 `ii` (hlErDsqOX5): the whole sentence, both modes.
         t('Background: DeepSeek works inside the apps you allow while you keep using your computer, and asks your permission before taking full control of your screen. Full control: DeepSeek takes control of your screen, mouse, and keyboard by default whenever DeepSeek uses an app you allow, without asking again.'),
         <ComputerUsePreferredMode mode={preferredMode} disabled={!enabled || busy} onChange={onPreferredMode}/>),
       // Official c71860c77 Zt: Denied apps (`r(Bt,{deniedBundleIds:i,disabled:c})`, c = !v) renders whenever the section is
       // available (g), disabled while computer use is off; the permission rows (`d&&R`) follow tccState, not the switch.
-      { ...row('computer-use-denied-apps', t('Denied apps'),
+      ...(mac ? [{ ...row('computer-use-denied-apps', t('Denied apps'),
         t('Any request DeepSeek makes to access these apps is automatically rejected. DeepSeek may still affect them indirectly through actions in allowed apps.'),
         <ComputerUseDeniedAppsControl denied={denied} installed={installedApps} disabled={deniedDisabled} onChange={saveDenied}/>),
-        below: <ComputerUseDeniedApps denied={denied} installed={installedApps} disabled={deniedDisabled} onChange={saveDenied}/> },
+        below: <ComputerUseDeniedApps denied={denied} installed={installedApps} disabled={deniedDisabled} onChange={saveDenied}/> }] : []),
       ...(enabled ? [
         { ...row('computer-use-allowed-apps', t('Allowed apps'), t('Apps a session allowed. Removing one takes it away from every session; DeepSeek has to ask again before it uses it.'), null),
           below: <ComputerUseAllowedApps apps={grants} busy={busy} onRemove={revoke}/> },
-        row('computer-use-teach', t('Teach mode'), computerUseTeachDescription(teachStatus), null),
+        ...(mac ? [row('computer-use-teach', t('Teach mode'), computerUseTeachDescription(teachStatus), null)] : []),
       ] : []),
       // Zt `d && R`: R is c7f132ac0 x("permissions") (hidden while unread, and when both are NotSupported).
-      ...(computerUsePermissionRowsShown(tcc) ? [
+      ...(mac && computerUsePermissionRowsShown(tcc) ? [
         row('computer-use-accessibility', t('Accessibility'), '',
           <ComputerUsePermissionControl status={tcc.accessibility} onOpen={() => onOpenSystemSettings('accessibility')}/>),
         row('computer-use-screen-recording', t('Screen recording'), '',

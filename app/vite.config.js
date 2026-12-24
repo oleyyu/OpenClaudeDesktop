@@ -22,12 +22,14 @@ const recordHighlightWorker = () => ({
   name: "record-highlight-worker",
   generateBundle(_options, bundle) {
     const chunks = Object.values(bundle).filter(output => output.type === "chunk");
+    // Windows ids use backslashes: normalize so the recorded graph and the entry names are platform-independent.
+    const relId = id => relative(import.meta.dirname, id).replaceAll("\\", "/");
     const modules = [...new Set(chunks.flatMap(output => Object.keys(output.modules)
-      .map(id => relative(import.meta.dirname, id))))].sort();
+      .map(relId)))].sort();
     const grammars = modules.filter(id => /@shikijs\/langs\/dist\//.test(id));
     const names = grammars.map(id => id.split("/").at(-1));
     const entry = chunks.find(output => output.isEntry);
-    const entryName = entry ? relative(import.meta.dirname, entry.facadeModuleId ?? entry.fileName) : null;
+    const entryName = entry ? relId(entry.facadeModuleId ? entry.facadeModuleId : resolve(import.meta.dirname, entry.fileName)) : null;
     if (entryName === 'src/word-diff-worker.mjs') {
       if (JSON.stringify(modules) !== JSON.stringify(['src/word-diff-model.mjs', 'src/word-diff-worker.mjs']))
         throw new Error(`Unexpected word diff worker dependency graph: ${modules.join(', ')}`);

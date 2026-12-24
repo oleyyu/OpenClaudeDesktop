@@ -1,12 +1,14 @@
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const readline = require("node:readline");
+const { hostPath } = require("./host-path.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const { ApprovalLedger } = require("./approval-transport.cjs");
 const { proxyEnv, loginShellProxy, loginShellVariables, shellVariables } = require("./proxy-env.cjs");
+const { killTree, windowsSpawn, resolveWindowsCommand } = require("./process-tree.cjs");
 
 // This registry contains only processes spawned by this module. A reconnect
 // replaces the client object, so keeping just the latest client loses children
@@ -30,8 +32,59 @@ function deepseekCoreScript() {
     path.join(os.homedir(), "claude-ui-lab/harness/bin/codex-app-server.mjs"),
   ]);
 }
-function nodeBinary() {
-  return firstExisting([process.env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(os.homedir(), ".local/bin/node")]) || "node";
+// Node.js 22.19 or newer runs DeepSeek Harness and every bridge core. Where a Node can live: CODE_DESKTOP_NODE,
+// Homebrew, the official installer, ~/.local, Volta, nvm's versions newest first (macOS); CODE_DESKTOP_NODE, the
+// official installer (Program Files), nvm-windows, Volta, Scoop, fnm and PATH (Windows).
+const MIN_NODE = Object.freeze([22, 19, 0]);
+const parseNodeVersion = (text) => { const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(text || "").trim()); return match ? match.slice(1, 4).map(Number) : null; };
+function nodeMeetsMinimum(version, minimum = MIN_NODE) {
+  const parts = Array.isArray(version) ? version : parseNodeVersion(version);
+  if (!parts) return false;
+  for (let i = 0; i < 3; i++) if (parts[i] !== minimum[i]) return parts[i] > minimum[i];
+  return true;
+}
+function windowsNodeCandidates({ env = process.env, home = os.homedir(), readdir = (dir) => fs.readdirSync(dir) } = {}) {
+  const versions = (dir) => { try { return readdir(dir).filter((name) => parseNodeVersion(name))
+    .sort((a, b) => { const x = parseNodeVersion(a), y = parseNodeVersion(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
+    .map((name) => path.win32.join(dir, name, "node.exe")); } catch { return []; } };
+  const local = env.LOCALAPPDATA || path.win32.join(home, "AppData", "Local");
+  const roaming = env.APPDATA || path.win32.join(home, "AppData", "Roaming");
+  const onPath = String(env.Path || env.PATH || "").split(";").filter(Boolean).map((dir) => path.win32.join(dir.trim(), "node.exe"));
+  return [env.CODE_DESKTOP_NODE,
+    path.win32.join(env.ProgramFiles || "C:\\Program Files", "nodejs", "node.exe"),
+    path.win32.join(local, "Programs", "nodejs", "node.exe"),
+    env.NVM_SYMLINK && path.win32.join(env.NVM_SYMLINK, "node.exe"),
+    ...versions(env.NVM_HOME || path.win32.join(roaming, "nvm")),
+    path.win32.join(local, "Volta", "bin", "node.exe"),
+    path.win32.join(home, "scoop", "apps", "nodejs", "current", "node.exe"),
+    path.win32.join(home, "scoop", "apps", "nodejs-lts", "current", "node.exe"),
+    ...onPath].filter(Boolean).filter((file, index, all) => all.findIndex((other) => other.toLowerCase() === file.toLowerCase()) === index);
+}
+function nodeCandidates({ env = process.env, home = os.homedir(), readdir = (dir) => fs.readdirSync(dir), platform = process.platform } = {}) {
+  if (platform === "win32") return windowsNodeCandidates({ env, home, readdir });
+  let nvm = [];
+  try {
+    const dir = path.join(env.NVM_DIR || path.join(home, ".nvm"), "versions/node");
+    nvm = readdir(dir).filter((name) => parseNodeVersion(name))
+      .sort((a, b) => { const x = parseNodeVersion(a), y = parseNodeVersion(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
+      .map((name) => path.join(dir, name, "bin/node"));
+  } catch {}
+  return [env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(home, ".local/bin/node"), path.join(home, ".volta/bin/node"), ...nvm].filter(Boolean);
+}
+// The Node the cores run on: the first candidate new enough, else the first one found, else a bare "node".
+// Windows only: with no usable Node installed, the cores run on this app's own Node (Electron as Node,
+// ELECTRON_RUN_AS_NODE=1, set by the spawn below for process.execPath), so an unzipped build works at once.
+function nodeBinary({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
+  const versionOf = (file) => { try { return String(execFileSync(file, ["-v"], { timeout: 5000 })).trim(); } catch { return null; } };
+  let fallback = null;
+  for (const file of nodeCandidates({ platform, env, home })) {
+    if (!fs.existsSync(file)) continue;
+    const version = versionOf(file);
+    if (version && nodeMeetsMinimum(version)) return file;
+    fallback ??= file;
+  }
+  if (platform === "win32" && process.versions.electron && nodeMeetsMinimum(process.versions.node)) return process.execPath;
+  return fallback || firstExisting([env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(home, ".local/bin/node")]) || "node";
 }
 // Settings › Cores (core-manager.cjs): the chosen core and each agent program found (this app's download, or
 // the user's own install). The environment (CODE_DESKTOP_CORE, CODEX_BINARY) still wins.
@@ -81,7 +134,7 @@ const launchedBaseEnv = new Map();
  */
 function workflowCoreEnv(kind) {
   const base = launchedBaseEnv.get(kind) ?? {
-    PATH: [path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].filter(Boolean).join(":"),
+    PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]),
     ...proxyEnv(process.env, {}),
   };
   return { ...base, ...currentLocalEnvironment() };
@@ -211,11 +264,32 @@ function coreError(client, source, values) {
   return new Error(i18n.t(source, { ...values, core: clientCoreName(client) }));
 }
 /** The Codex program the Codex core runs (this app's download, else the user's install), whichever core is chosen; null if none. */
-function codexBinary() {
-  // CODE_DESKTOP_CORE_SYSTEM_PATHS ("" for none) replaces the user-install fallbacks (core-manager.cjs).
-  const system = process.env.CODE_DESKTOP_CORE_SYSTEM_PATHS !== undefined ? process.env.CODE_DESKTOP_CORE_SYSTEM_PATHS.split(":").filter(Boolean)
-    : [path.join(os.homedir(), ".local/bin/codex"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
+function codexBinary({ platform = process.platform, env = process.env } = {}) {
+  // CODE_DESKTOP_CORE_SYSTEM_PATHS ("" for none, path.delimiter-separated) replaces the user-install fallbacks (core-manager.cjs).
+  if (env.CODE_DESKTOP_CORE_SYSTEM_PATHS !== undefined) {
+    const listed = env.CODE_DESKTOP_CORE_SYSTEM_PATHS.split(platform === "win32" ? ";" : ":").filter(Boolean);
+    return firstExisting([coreChoice.agents.codex?.path, ...listed]) || null;
+  }
+  // Windows: npm's global shim (%APPDATA%\npm\codex.cmd), a standalone codex.exe, or whatever PATH × PATHEXT finds.
+  if (platform === "win32") {
+    const appData = env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+    return firstExisting([coreChoice.agents.codex?.path, path.win32.join(appData, "npm", "codex.cmd"), path.win32.join(os.homedir(), ".local", "bin", "codex.exe")])
+      || resolveWindowsCommand("codex", { env }) || null;
+  }
+  const system = [path.join(os.homedir(), ".local/bin/codex"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
   return firstExisting([coreChoice.agents.codex?.path, ...system]) || null;
+}
+
+/**
+ * Windows: PowerShell takes PSExecutionPolicyPreference as the Process-scope policy, so the core's PowerShell tool
+ * (the DeepSeek core's dsh-pwsh-local starts it without -ExecutionPolicy) can run npm/npx/pnpm's .ps1 shims under the
+ * default Restricted policy, as the bridges' own -ExecutionPolicy Bypass does. A value the user set (any key case)
+ * stays. Other platforms: unchanged. Mutates and returns env.
+ */
+function withPowerShellBypass(env, platform = process.platform) {
+  if (platform !== "win32" || !env || typeof env !== "object") return env;
+  if (!Object.keys(env).some((key) => key.toUpperCase() === "PSEXECUTIONPOLICYPREFERENCE")) env.PSExecutionPolicyPreference = "Bypass";
+  return env;
 }
 
 // The last meaningful stderr line, without URL queries or anything key-like, at most 300 characters.
@@ -289,8 +363,7 @@ class CodexClient extends EventEmitter {
       const shellEnv = readVariables ? await Promise.resolve().then(readVariables).catch(() => ({})) : {};
       if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
       const base = {
-        PATH: [path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]
-          .filter(Boolean).join(":"),
+        PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]),
         ...proxyEnv(process.env, shellProxy),
         ...shellVariables(process.env, shellEnv, names.length ? names : Object.keys(shellEnv ?? {})),
       };
@@ -303,13 +376,20 @@ class CodexClient extends EventEmitter {
         ...core.env,
         ...this.options.env,
       };
-      const child = spawn(binary, args, {
+      // This app's own Node (setup-requirements.cjs bundledNode, Windows without an installed Node): Electron as Node.
+      if (binary === process.execPath) env.ELECTRON_RUN_AS_NODE = "1";
+      withPowerShellBypass(env, this.options.platform || process.platform);
+      // Windows: a .cmd core (npm's codex.cmd shim) runs through cmd.exe with escaped arguments, and no core opens
+      // a console window of its own (windowsHide; ignored elsewhere). macOS/Linux spawn exactly as before.
+      const launch = windowsSpawn(binary, args, {
         env,
         stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
         // App-server initialization must not enter a selected Documents/iCloud
         // workspace. Actual thread/turn cwd is explicitly carried by the RPCs.
         cwd: this.options.serverCwd || os.homedir(),
-      });
+      }, { platform: this.options.platform || process.platform });
+      const child = spawn(launch.command, launch.args, launch.options);
       connection.child = child;
       this.child = child;
       child.on("error", (error) => this.disconnect(connection, error));
@@ -522,8 +602,18 @@ class CodexClient extends EventEmitter {
     connection.terminating = true;
     const hardTimeout = duration(this.options.shutdownHardTimeout, 5500);
     const grace = Math.min(duration(this.options.shutdownTimeout, 4000), Math.max(0, hardTimeout - 1));
+    // Windows has no SIGTERM (child.kill is TerminateProcess of the bridge alone, orphaning the agent it started):
+    // the graceful stop closes the core's stdin (the cores and bridges exit on its end), the forced one ends the
+    // whole tree (taskkill /T /F).
+    const windows = (this.options.platform || process.platform) === "win32";
+    const endTree = this.options.killTree || killTree;
     const signal = (name) => {
       if (child.exitCode !== null || child.signalCode !== null) return;
+      if (windows) {
+        if (name === "SIGTERM") { try { child.stdin?.end(); } catch (error) { connection.killError = error.message; } }
+        else if (!endTree(child.pid, name, { platform: "win32" })) { try { child.kill(name); } catch (error) { connection.killError = error.message; } }
+        return;
+      }
       try { child.kill(name); } catch (error) { connection.killError = error.message; }
     };
     // A stuck app-server may not process SIGTERM; bound cleanup without ever
@@ -607,4 +697,4 @@ function stopAllCodexClients() {
   });
   return shutdownPromise;
 }
-module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv };
+module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, withPowerShellBypass, windowsNodeCandidates, nodeCandidates, parseNodeVersion, nodeMeetsMinimum, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv };

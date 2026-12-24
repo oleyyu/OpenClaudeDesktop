@@ -1,4 +1,5 @@
 import { createBreadcrumbLister } from './file-breadcrumb-model.mjs';
+import { isAbsolutePath } from './host-path-model.mjs';
 import { readFileView } from './generated/code-current/file-view-memory.mjs';
 import {useBlankTreeSelection} from "./use-blank-tree-selection.jsx";
 import {selectFileRange,selectAllFiles} from "./file-tree-selection.mjs";
@@ -558,7 +559,7 @@ function Diff({ value = "", scopeKey, ...props }) {
 const IMAGE_URL = /^(?:https?:|data:image\/)/i;
 function attachmentSource(part) {
   // U-2: a local image part is the claude-media:// URL main mints for it (src/local-media-url.mjs), never file://.
-  const local = typeof part.path === "string" && part.path.startsWith("/") ? localMediaUrl(part.path) : null;
+  const local = typeof part.path === "string" && isAbsolutePath(part.path) ? localMediaUrl(part.path) : null;
   if (local) return local;
   const url = part.imageUrl || part.url || part.image_url;
   return typeof url === "string" && IMAGE_URL.test(url) ? url : null;

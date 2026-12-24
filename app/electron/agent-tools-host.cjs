@@ -2,6 +2,7 @@
 // sessions; agent-tools-server.mjs is the stdio relay a core starts).
 //
 //   core ──stdio MCP──▶ agent-tools-server.mjs ──unix socket (0700 dir, random token)──▶ this host ──▶ tool modules
+//   (Windows: a named pipe \\.\pipe\openclaude-tools-<random> instead of the socket, same token)
 //
 // Tool modules are app/electron/agent-tools/*.mjs, each exporting
 //   export const tools = [{ name, description, inputSchema, annotations?, title?, approval?, handler: async (args, ctx) => result }]
@@ -179,6 +180,7 @@ function createAgentToolsHost({
   enableHttp = true,
   modules = null,
   tmpRoot = os.tmpdir(),
+  platform = process.platform,
   logger = console,
 } = {}) {
   if (typeof resolveSession !== "function") throw new Error("resolveSession is required.");
@@ -859,41 +861,61 @@ function createAgentToolsHost({
     });
   }
 
+  // One start at a time; a failed one leaves nothing behind (no socketPath, no server), so the next start() retries.
+  let starting = null;
   async function start() {
-    if (server) return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
-    await ready();
-    // A unix socket path is limited to ~104 bytes: a long temp root falls back to /tmp (still a private 0700 dir).
-    const base = path.join(tmpRoot, "cd-tools-XXXXXX", "s").length <= 100 ? tmpRoot : (process.platform === "win32" ? os.tmpdir() : "/tmp");
-    dir = fs.mkdtempSync(path.join(base, "cd-tools-"));
-    fs.chmodSync(dir, 0o700);
-    socketPath = path.join(dir, "s");
-    server = net.createServer(serve);
-    await new Promise((resolve, reject) => { server.once("error", reject); server.listen(socketPath, () => { server.off("error", reject); resolve(); }); });
-    try { fs.chmodSync(socketPath, 0o600); } catch { /* best effort: the directory is 0700 */ }
-    if (enableHttp) {
-      try {
-        const hs = http.createServer(serveHttp);
-        await new Promise((resolve, reject) => {
-          hs.once("error", reject);
-          hs.listen(0, "127.0.0.1", () => { hs.off("error", reject); resolve(); });
-        });
-        const addr = hs.address();
-        if (addr && typeof addr === "object" && addr.port > 0) {
-          httpServer = hs;
-          httpPort = addr.port;
-          httpUrl = `http://127.0.0.1:${addr.port}/mcp`;
-        } else {
-          try { hs.close(); } catch {}
-        }
-      } catch (error) {
-        // Restricted sandboxes (e.g. netjail without TCP listen) degrade cleanly to the unix socket + stdio relay.
-        logger.warn?.(`agent tools http: ${error?.message || error}`);
-        httpServer = null;
-        httpPort = null;
-        httpUrl = null;
+    if (server && socketPath) return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
+    if (starting) return starting;
+    starting = (async () => {
+      await ready();
+      let where, made = null;
+      if (process.platform === "win32") {
+        // Windows has no filesystem unix sockets: a named pipe of a random name (the token still guards it).
+        where = `\\\\.\\pipe\\openclaude-tools-${crypto.randomBytes(12).toString("hex")}`;
+      } else {
+        // A unix socket path is limited to ~104 bytes: a long temp root falls back to /tmp (still a private 0700 dir).
+        const base = path.join(tmpRoot, "cd-tools-XXXXXX", "s").length <= 100 ? tmpRoot : "/tmp";
+        made = fs.mkdtempSync(path.join(base, "cd-tools-"));
+        fs.chmodSync(made, 0o700);
+        where = path.join(made, "s");
       }
-    }
-    return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
+      const candidate = net.createServer(serve);
+      try {
+        await new Promise((resolve, reject) => { candidate.once("error", reject); candidate.listen(where, () => { candidate.off("error", reject); resolve(); }); });
+      } catch (error) {
+        try { candidate.close(); } catch { /* never listened */ }
+        if (made) { try { fs.rmSync(made, { recursive: true, force: true }); } catch { /* best effort */ } }
+        throw error;
+      }
+      if (process.platform !== "win32") { try { fs.chmodSync(where, 0o600); } catch { /* best effort: the directory is 0700 */ } }
+      // Only a listening channel is handed to cores (launchEnv / codexArgs read socketPath).
+      server = candidate; dir = made; socketPath = where;
+      if (enableHttp) {
+        try {
+          const hs = http.createServer(serveHttp);
+          await new Promise((resolve, reject) => {
+            hs.once("error", reject);
+            hs.listen(0, "127.0.0.1", () => { hs.off("error", reject); resolve(); });
+          });
+          const addr = hs.address();
+          if (addr && typeof addr === "object" && addr.port > 0) {
+            httpServer = hs;
+            httpPort = addr.port;
+            httpUrl = `http://127.0.0.1:${addr.port}/mcp`;
+          } else {
+            try { hs.close(); } catch {}
+          }
+        } catch (error) {
+          // Restricted sandboxes (e.g. netjail without TCP listen) degrade cleanly to the unix socket + stdio relay.
+          logger.warn?.(`agent tools http: ${error?.message || error}`);
+          httpServer = null;
+          httpPort = null;
+          httpUrl = null;
+        }
+      }
+      return { socketPath, token, ...(httpUrl ? { httpUrl } : {}) };
+    })();
+    try { return await starting; } finally { starting = null; }
   }
   function stop() {
     for (const { socket } of connections) socket.destroy();

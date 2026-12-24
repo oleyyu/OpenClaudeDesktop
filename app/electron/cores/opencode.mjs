@@ -128,6 +128,8 @@ export default Object.freeze({
       assets: Object.freeze({
         arm64: Object.freeze({ name: "opencode-darwin-arm64.zip", size: 105851917, sha256: "25ba9908979fa7d764792c82589b4b5768ab1511154e0317d98aa77d216ce767" }),
         x64: Object.freeze({ name: "opencode-darwin-x64.zip", size: 111093657, sha256: "4d4419022e6ffbd48afc97c5101bdf001d38b0499f516169b9a80a87a340fd56" }),
+        "win32-x64": Object.freeze({ name: "opencode-windows-x64.zip", size: 62158551, sha256: "8ec42ed1ad8db108052394b83ab69d0331398f761fbfff5fe50f91d65bdd3548" }),
+        "win32-arm64": Object.freeze({ name: "opencode-windows-arm64.zip", size: 60647128, sha256: "b738ae4e823c862eaba6d6bd6e1d35e01b46851d7160882c7bdb189f33a16447" }),
       }),
       url: "https://github.com/anomalyco/opencode/releases/download/{tag}/{name}",
     }),

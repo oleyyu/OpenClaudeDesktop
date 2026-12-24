@@ -1,6 +1,7 @@
 import { t } from "../electron/i18n/index.mjs";
 import { browserLabel } from "./default-browser-name.mjs";
 import { canOpenFileInEditor } from "./generated/files-changes/file-editor-path.mjs";
+import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
 // Transcript right-click menus. Pure: the caller resolves the DOM target.
 //
 // messageMenu: scroll-messages-current.js:33652-33818 CY. Items in order —
@@ -112,7 +113,7 @@ export function fileRefMenu({ absolute = null, relative = null, filename, canAtt
   ] }));
   if (canReveal && absolute) {
     if (!openIn) entries.push(separator);
-    entries.push(item("reveal", t("Show in Finder")));
+    entries.push(item("reveal", revealInFileManagerLabel()));
   }
   return entries;
 }

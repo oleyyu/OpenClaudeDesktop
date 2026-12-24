@@ -20,6 +20,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { RpcError, INVALID_PARAMS } from './transport.js'
 import { insideRoots, isReadOnlyMode, realPath } from './permissions.js'
 import { wrapLaunch } from './sandbox.js'
+import { killTree, platformSpawn, windowsShell } from './win-process.js'
 
 const OUTPUT_LIMIT = 1024 * 1024
 
@@ -150,9 +151,12 @@ export class ClientServices {
     const thread = this.options.thread()
     const workdir = typeof cwd === 'string' && cwd ? cwd : thread?.cwd ?? process.cwd()
     const extraEnv = Object.fromEntries((Array.isArray(env) ? env : []).filter((entry) => entry?.name).map((entry) => [entry.name, String(entry.value ?? '')]))
-    // A bare command line (no args) runs through the shell, as agents send it.
-    let file = args.length ? command : '/bin/bash'
-    let argv = args.length ? args : ['-lc', command]
+    // A bare command line (no args) runs through the shell, as agents send it: bash on macOS, PowerShell on Windows
+    // (win-process.js windowsShell).
+    const platform = this.options.platform ?? process.platform
+    const shell = platform === 'win32' && !args.length ? windowsShell(command) : null
+    let file = shell ? shell.command : args.length ? command : '/bin/bash'
+    let argv = shell ? shell.args : args.length ? args : ['-lc', command]
     const id = `term-${process.pid}-${++this.seq}`
     const mode = thread?.permission?.mode ?? 'auto'
     const profile = mode === 'bypass' ? 'none' : isReadOnlyMode(mode) ? 'read-only' : 'workspace-write'
@@ -170,7 +174,9 @@ export class ClientServices {
     const createdProfile = fs.existsSync(profilePath) ? profilePath : null
     // OpenClaude Desktop's launch variables (its tools channel secret among them) never reach the agent's commands.
     const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE'))
-    const child = spawn(file, argv, { cwd: workdir, env: { ...baseEnv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    // Windows: no process group (taskkill /T stops the tree), no console window, a .cmd program through cmd.exe.
+    const launch = platformSpawn(file, argv, { cwd: workdir, env: { ...baseEnv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], ...(platform === 'win32' ? {} : { detached: true }) }, { platform })
+    const child = spawn(launch.command, launch.args, launch.options)
     const limit = Number.isInteger(outputByteLimit) && outputByteLimit > 0 ? outputByteLimit : OUTPUT_LIMIT
     const term = { id, command: args.length ? [command, ...args].join(' ') : command, cwd: workdir, child, output: '', truncated: false, exit: null, startedAtMs: Date.now(), pid: child.pid, profileFile: createdProfile, killTimer: null }
     const appendOutput = (text) => {
@@ -224,6 +230,8 @@ export class ClientServices {
   kill(term, { graceMs = 2000 } = {}) {
     const pid = term?.child?.pid
     if (!pid) return
+    // Windows has no process groups or SIGTERM: taskkill /T /F ends the whole tree (win-process.js killTree).
+    if ((this.options.platform ?? process.platform) === 'win32') { killTree(pid, 'SIGKILL', { platform: 'win32' }); return }
     let signaled = false
     try {
       process.kill(-pid, 'SIGTERM')

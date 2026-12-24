@@ -39,7 +39,12 @@ const LOGIN_URL_TIMEOUT_MS = 20000
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** Where Claude Code's installers put `claude` (native installer, its old local install, Homebrew, bun, npm -g prefix). */
-export function knownClaudePaths(home) {
+export function knownClaudePaths(home, { platform = process.platform, env = process.env } = {}) {
+  if (platform === 'win32') return [
+    path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'),
+    path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', 'claude.cmd'),
+    path.join(home, '.bun', 'bin', 'claude.exe'), path.join(home, '.npm-global', 'claude.cmd'),
+  ]
   return [
     path.join(home, '.local', 'bin', 'claude'), path.join(home, '.claude', 'local', 'claude'),
     '/opt/homebrew/bin/claude', '/usr/local/bin/claude',
@@ -170,6 +175,10 @@ export class ClaudeCode {
   /** The node an npm-installed `claude` script runs with: beside it, the login shell's, then Homebrew's; null for a native binary. */
   nodeFor(file, shellNode) {
     if (!this.isNodeScript(file)) return null
+    if (process.platform === 'win32') {
+      const dir = path.dirname(file)
+      return [path.join(dir, 'node.exe'), shellNode, process.execPath].find((candidate) => candidate && this.executable(candidate)) ?? null
+    }
     const beside = path.join(path.dirname(file), 'node')
     return [beside, shellNode, '/opt/homebrew/bin/node', '/usr/local/bin/node'].find((candidate) => candidate && this.executable(candidate)) ?? null
   }

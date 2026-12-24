@@ -216,7 +216,7 @@ export function SourceComposer({
   submitHeld = false, holdWhileSending = false,
   // Esc Esc (code-workspace.js Gl): opens Rewind from an empty, idle composer; null where the session can't rewind.
   onRewind = null,
-  mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, connectingHint, gitRequired, workdir, environmentName, environmentKind = "local", environmentLine = null, environmentMenu = false, cloudRepos = [], cloudProject = "", onCloudRepoClick = null, onCloudBranchClick = null, rowFacts = null, onMenu,
+  mentions = [], mentionActions, onStop, onReconnect, reconnectLabel, warning, warningActions, connectingHint, gitRequired, workdir, environmentName, environmentKind = "local", environmentLine = null, environmentMenu = false, cloudRepos = [], cloudProject = "", onCloudRepoClick = null, onCloudBranchClick = null, rowFacts = null, onMenu,
   model, effort = "", permission, defaultPermission = null, permissionChipLabel = null, onPermissionChange, permissionOpen = false, modelOpen = false, chatModelMenu, chatAddMenu, codeAddMenu, modelsLoading = false, menuKind, usage, usageFresh = false, planUsage = null, mode = "code", onCodeMode, onFolder, surfaceFolder, surfaceFolderLabel, projectPicker = null, incognito = false,
   folderMenu = true,
   quietStart = false,
@@ -952,6 +952,7 @@ export function SourceComposer({
         // right-aligned Retry stays visible and clickable.
         <div className="sc-warning-row" role="status" data-cds-composer-warning="" data-pet={showPet || undefined}>
           <span className="sc-warning-text">{warning}</span>
+          {warningActions}
           {onReconnect && <button type="button" className="sc-warning-action" onClick={onReconnect}>{reconnectLabel || t("Retry")}</button>}
         </div>
       )}

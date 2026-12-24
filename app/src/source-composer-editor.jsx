@@ -324,8 +324,6 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   syncValue.current=text=>{if(text===''&&composerText(editor.state.doc)!=='')input.resetComposer();else {const tr=reconcileComposerText(editor.state,text,{mentions:latest.current.mentions||[],chips:latest.current.chips||[]});if(tr)editor.dispatch(tr);}input.dataset.empty=composerText(editor.state.doc)?'false':'true';};
   input.dataset.empty=value?'false':'true';latest.current.inputRef?.(input);
   return()=>{
-   win.removeEventListener('resize',revealCaret);
-   if(caretFrame)win.cancelAnimationFrame(caretFrame);
    latest.current.inputRef?.(null);view.current=null;syncValue.current=null;pendingValue.current=null;resize.disconnect();children.disconnect();editor.destroy();editor.dom.removeEventListener('focus',report);editor.dom.removeEventListener('blur',report);setBubble(null);for(const key of ['value','selectionStart','selectionEnd','textRunStart','caretInCode','shellTextOnlyRefused','setSelectionRange','focus','insertCommand','insertMention','insertSkill','getCaretViewportRect','caretAtEdge','recallText','resetComposer','replaceText','focusAndInsert','scheduleFocus','focusPreservingSelection','ignoreStrayEnter','placeCaretAtDom','beginDictation'])delete input[key];};
  },[]);
  const previousScope=useRef(scope);

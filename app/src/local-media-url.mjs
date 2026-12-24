@@ -3,10 +3,12 @@
 // 4.16336.0 SessionMedia module: x9 / T_o / j_o), asked through the preload bridge window.desktop.mediaUrl
 // (main.cjs desktop:media-url). null when main refuses the path (not absolute, not a media type, missing, not a
 // regular file) or when there is no desktop bridge (node tests, a plain browser).
+import { isAbsolutePath } from './host-path-model.mjs';
+
 export const LOCAL_MEDIA_SCHEME = 'claude-media:';
 
 export function localMediaUrl(filePath, bridge = globalThis.desktop) {
-  if (typeof filePath !== 'string' || !filePath.startsWith('/') || /[\0\n\r]/.test(filePath)) return null;
+  if (typeof filePath !== 'string' || !isAbsolutePath(filePath) || /[\0\n\r]/.test(filePath)) return null;
   const mint = bridge?.mediaUrl;
   if (typeof mint !== 'function') return null;
   try {

@@ -90,7 +90,7 @@ const GENERAL = [
   { command: "split-new-below", label: t("New session below"), keys: ["ctrl+cmd+-"] },
   { command: "split-focus-next", label: t("Focus next split view"), keys: ["ctrl+]"] },
   { command: "split-focus-previous", label: t("Focus previous split view"), keys: ["ctrl+["] },
-  { command: "split-close", label: t("Close split view"), keys: ["ctrl+cmd+w"] },
+  { command: "split-close", label: t("Close split view"), keys: ["ctrl+cmd+w"], offMac: ["ctrl+alt+w"] },
   // Ce h block (ccd_palette_session_actions, `m &&`): ⌥⌘P/R/A/U/G/O on the open session. 3.6556.2 c518a31cc He lists ⌘⇧⌫
   // "Archive session" only under `!m`; with m on, Archive is h's `shortcut: "cmd+alt+a"` alone.
   { command: "pin-session", label: t("Pin / unpin session"), keys: ["cmd+alt+p"], sessionActionsOnly: true },
@@ -101,8 +101,9 @@ const GENERAL = [
   { command: "open-session-pr", label: t("Open session PR"), keys: ["cmd+alt+g"], sessionActionsOnly: true },
   { command: "fork-session", label: t("Fork session"), keys: ["cmd+alt+o"], sessionActionsOnly: true },
   // Ce p (ccd_prompt_jump, `p &&`): jumpPrevPrompt / jumpNextPrompt "cmd+alt+up" / "cmd+alt+down".
-  { command: "jump-prev-prompt", label: t("Jump to previous prompt"), keys: ["cmd+alt+up"], promptJumpOnly: true },
-  { command: "jump-next-prompt", label: t("Jump to next prompt"), keys: ["cmd+alt+down"], promptJumpOnly: true },
+  { command: "jump-prev-prompt", label: t("Jump to previous prompt"), keys: ["cmd+alt+up"], offMac: ["alt+up"], promptJumpOnly: true },
+  { command: "jump-next-prompt", label: t("Jump to next prompt"), keys: ["cmd+alt+down"], offMac: ["alt+down"], promptJumpOnly: true },
+  { command: "background-tasks", label: t("Background tasks"), keys: ["ctrl+b"], offMac: ["ctrl+shift+b"] },
   // cycleTranscriptMode = "ctrl+o".
   { command: "transcript-view", label: t("Transcript view"), keys: ["ctrl+o"] },
   // V3-w12b-settings-dialogs: 3.6556.2 c518a31cc He General `F = J0($, 71) ? K0($, 71, t(Ae, {}))` between Transcript view
@@ -303,8 +304,38 @@ export function shortcutsDialogSections({ fastMode = false, sideChat = false, re
 // :14357-14360, fR: the typed character, else KeyW) and ⇧⌘T reopenClosed (matchBy "char"), both
 // Meta only; ⌃O is cycleTranscriptMode (code KeyO), Control only.
 const typedChar = (event, letter, code) => (/^[ -~]$/.test(event.key ?? "") ? event.key.toLowerCase() === letter : event.code === code);
-export function globalShortcutCommand(event, mac = isMacPlatform()) {
+// Windows / Linux chords (Ctrl is the primary modifier; the Windows key is never a chord, AltGr types characters).
+function nonMacShortcutCommand(event) {
+  const ctrl = !!event.ctrlKey, alt = !!event.altKey, shift = !!event.shiftKey;
+  if (event.metaKey || event.isComposing) return null;
+  if (ctrl && alt && event.getModifierState?.("AltGraph")) return null;
+  if (ctrl && !alt && event.key === ",") return "settings";
+  const plain = ctrl && !alt && !shift;
+  if (plain && event.code === "KeyB") return "toggle-sidebar";
+  if (alt && !ctrl && !shift && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return event.key === "ArrowLeft" ? "back" : "forward";
+  if (plain && typedChar(event, "p", "KeyP")) return "go-to-file";
+  if (plain && event.code === "Slash") return "shortcuts";
+  if (ctrl && shift && !alt && event.code === "KeyK") return "search-palette";
+  if (ctrl && !alt && !shift && event.key?.toLowerCase() === "n") return "new-session";
+  if (ctrl && !alt && event.code === "Backslash") return shift ? "expand-pane" : "close-pane";
+  if (ctrl && !alt && typedChar(event, "w", "KeyW")) return shift ? null : "close-session";
+  if (ctrl && shift && !alt && typedChar(event, "t", "KeyT")) return "reopen-closed";
+  if (plain && event.code === "KeyO") return "transcript-view";
+  if (ctrl && shift && !alt && event.code === "KeyB") return "background-tasks";
+  if (plain && event.code === "KeyU") return "file-upload";
+  if (alt && !ctrl && !shift && (event.key === "ArrowUp" || event.key === "ArrowDown")) return event.key === "ArrowUp" ? "jump-prev-prompt" : "jump-next-prompt";
+  if (plain && event.key?.toLowerCase() === "k") return "search";
+  if (ctrl && alt && !shift) {
+    const chord = { KeyP: "pin-session", KeyR: "rename-session", KeyA: "archive-session", KeyU: "unread-session", KeyO: "fork-session", KeyG: "open-session-pr" }[event.code];
+    if (chord) return chord;
+  }
+  return null;
+}
+
+export function globalShortcutCommand(event, options = isMacPlatform()) {
+  const mac = typeof options === "boolean" ? options : options?.mac ?? isMacPlatform();
   if (!event) return null;
+  if (!mac) return nonMacShortcutCommand(event);
   const meta = !!event.metaKey, ctrl = !!event.ctrlKey, alt = !!event.altKey, shift = !!event.shiftKey;
   const primary = mac ? meta : (meta || ctrl);
   if (primary && event.key === ",") return "settings";

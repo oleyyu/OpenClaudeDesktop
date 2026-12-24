@@ -1348,6 +1348,8 @@ const squash = (text) => String(text ?? '').replace(/\\012/g, ' ').replace(/['"]
 /** Direct children of `hostPid` that lead their own process group (MCP servers stay in agy's own group). */
 function hostCommandGroups(hostPid) {
   if (!Number.isInteger(hostPid) || hostPid <= 1) return []
+  // No ps on Windows: every command stays in agy's own group there (taskkill /T stops the tree).
+  if (process.platform === 'win32') return []
   let rows = []
   try {
     rows = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).split('\n')

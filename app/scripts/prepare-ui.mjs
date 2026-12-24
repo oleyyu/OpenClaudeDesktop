@@ -8,13 +8,20 @@ import { parseAst } from "rolldown/parseAst";
 import {prepareStyleCompatibility} from "./prepare-style-compatibility.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import './build-workflow-parser.mjs';
-import './build-workflow-schema.mjs';
 // Generators added during the 2.42304.0 migration each ship a `verify-gen-<area>.mjs` that runs the generator's
 // `--check`; discovering them here keeps parallel migration lanes from editing this file. Each one runs in its own
 // process: every generator parses multi-megabyte minified chunks, and importing them all into this process kept those
 // ASTs alive until the heap ran out (about 2 GB after the first few, during the R4 gate). The older verifiers run the
 // same way: imported together after the 3.6556.2 migration they ran this process out of its 4 GB heap.
+// Windows fallback: the pinned ../reference snapshots are not in this repository. When they are missing, prepare
+// the official assets from the installed Claude Desktop app (see prepare-ui-win.mjs) instead of failing here.
+if (!(await fs.stat(path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../../reference")).catch(() => null))) {
+  const { prepareUiWin } = await import("./prepare-ui-win.mjs");
+  await prepareUiWin();
+  process.exit(0);
+}
+await import('./build-workflow-parser.mjs');
+await import('./build-workflow-schema.mjs');
 const verifiers = ["verify-chat-ui.mjs", "verify-code-editor.mjs", "verify-code-start.mjs", "verify-code-ui-current.mjs", "verify-view-tabs.mjs",
   "verify-code-editor-current.mjs", "verify-terminal-shell.mjs", "verify-release-notes.mjs"];
 // PREPARE_UI_SKIP_VERIFIERS=1 (asset refresh while the generator gate runs separately, e.g. regions.sh check): skip them.

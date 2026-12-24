@@ -12,25 +12,28 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { parseAst } from 'rolldown/parseAst';
-import { boundaries, extractFrameSidebar, pinsPath } from '../scripts/extract-frame-sidebar-v4.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const generated = path.join(app, 'src/generated/frame-sidebar');
-const read = (rel) => fs.readFileSync(path.join(app, rel), 'utf8');
+// The extracted text and its pins use LF even on autocrlf checkouts.
+const read = (rel) => fs.readFileSync(path.join(app, rel), 'utf8').replaceAll('\r\n', '\n');
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const pins = JSON.parse(fs.readFileSync(pinsPath, 'utf8'));
+// Renderer regression tests run on Windows without the external extraction snapshots.
+const pins = JSON.parse(read('scripts/frame-sidebar-v4.pins.json'));
+const boundaries = Object.entries(pins.boundaries).map(([key, binding]) => ({ key, ...binding }));
 const manifest = JSON.parse(read('src/generated/frame-sidebar/manifest.json'));
 const el = React.createElement;
 
 // KR's slots that the gates on this desktop never reach; frame-sidebar-host.jsx leaves them out so reaching one throws.
-const UNREACHABLE = ['ClaudeLogo', 'RouterLink', 'SidebarModeWordmark', 'SidebarNewChatButton', 'trackSidebarLogoClick', 'SidebarChromeBarCluster',
-  'SidebarModeSwitchRow', 'SidebarSearchButton', 'SidebarChatPromo', 'FrameChromeBar', 'DiscoveryUpsellCards', 'OrganizationAvatar'];
+const UNREACHABLE = ['ClaudeLogo', 'RouterLink', 'SidebarModeWordmark', 'SidebarNewChatButton', 'trackSidebarLogoClick',
+  'SidebarModeSwitchRow', 'SidebarSearchButton', 'SidebarChatPromo', 'DiscoveryUpsellCards', 'OrganizationAvatar'];
 // The host-only stand-ins the sidebar-body lane replaced with official slices (cj / Cj / ZA / x_ / QL / rT).
 const REPLACED_SLOTS = ['SidebarAccountTray', 'SidebarAppSwitch', 'SidebarResizeHandle', 'SidebarCollapseButton', 'SidebarNavFallback', 'FrameEdgePeek'];
 
 let server, Host, Adapter;
 before(async () => {
   server = await createServer({ configFile: false, root: app, plugins: [react()], server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
+  await server.ssrLoadModule('/src/source-titlebar.jsx');
   Host = await server.ssrLoadModule('/src/frame-sidebar-host.jsx');
   Adapter = await server.ssrLoadModule('/src/frame-sidebar-adapter.mjs');
 });
@@ -57,6 +60,7 @@ function hostValue(overrides = {}) {
 // (not run by SSR): a render with another seed loads a fresh module instance.
 async function fresh() {
   server.moduleGraph.invalidateAll();
+  await server.ssrLoadModule('/src/source-titlebar.jsx');
   Host = await server.ssrLoadModule('/src/frame-sidebar-host.jsx');
   Adapter = await server.ssrLoadModule('/src/frame-sidebar-adapter.mjs');
 }
@@ -64,6 +68,7 @@ const frame = (value) => renderToStaticMarkup(el(Host.HostFrameRoot, { value, le
 const openTag = (html, tag) => { const match = new RegExp(`<${tag}\\b([^>]*)>`).exec(html); assert.ok(match, `no <${tag}>`); return match[1]; };
 
 test('generator: --check reproduces the 27 pinned modules; manifest sources are the pinned 4.16336.0 chunks', async () => {
+  const { extractFrameSidebar } = await import('../scripts/extract-frame-sidebar-v4.mjs');
   await extractFrameSidebar({ check: true });
   assert.equal(manifest.referenceVersion, '4.16336.0');
   assert.equal(manifest.sharedGraph, 'cds-core');
@@ -91,8 +96,8 @@ test('generator: --check reproduces the 27 pinned modules; manifest sources are 
 });
 
 test('review P1 #2: the pins name the finalized cds-core (manifest and adapter bytes)', () => {
-  assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'))), pins.cdsCore.manifestSha256);
-  assert.equal(sha(fs.readFileSync(path.join(app, 'src/cds-core-adapter.mjs'))), pins.cdsCore.adapterSha256);
+  assert.equal(sha(read('src/generated/cds-core/manifest.json')), pins.cdsCore.manifestSha256);
+  assert.equal(sha(read('src/cds-core-adapter.mjs')), pins.cdsCore.adapterSha256);
   // The CDS names the pilot linked or left pending are cds-core imports now (shared graph), not frame-sidebar boundaries.
   const shared = manifest.modules.flatMap((module) => module.imports.filter((entry) => entry.kind === 'shared-graph').map((entry) => entry.name));
   for (const name of ['CdsRoot', 'CdsButton', 'CdsTooltipProvider', 'CdsTooltip', 'useCdsOwnerWindow']) assert.ok(shared.includes(name), name);
@@ -102,8 +107,10 @@ test('review P1 #2: the pins name the finalized cds-core (manifest and adapter b
 test('review P1 #1: useWindowChrome reads WindowState through the host contract, answered by frame-sidebar-host', async () => {
   const bridge = boundaries.find((boundary) => boundary.name === 'WindowState');
   assert.equal(bridge?.kind, 'bridge');
-  assert.deepEqual([...bridge.reads].sort(), ['getFullscreen', 'getZoomFactor', 'onFullscreenChanged', 'onZoomFactorChanged']);
   const windowChrome = read('src/generated/frame-sidebar/window-chrome.mjs');
+  const local = windowChrome.match(/WindowState as (\w+)/)[1];
+  const reads = new Set([...windowChrome.matchAll(/(\w+)\??\.(\w+)/g)].filter(m => m[1] === local).map(m => m[2]));
+  assert.deepEqual([...reads].sort(), ['getFullscreen', 'getZoomFactor', 'onFullscreenChanged', 'onZoomFactorChanged']);
   assert.match(windowChrome, /WindowState as \w+,?[\s\S]*?from "\.\.\/\.\.\/frame-sidebar-adapter\.mjs"/);
   for (const file of fs.readdirSync(generated).filter((name) => name.endsWith('.mjs')))
     assert.doesNotMatch(fs.readFileSync(path.join(generated, file), 'utf8'), /\.WindowState\b/, file);
@@ -129,6 +136,16 @@ test('host contract: every boundary is answered or deliberately unreachable; ans
   }
   for (const name of UNREACHABLE)
     assert.throws(() => Adapter[name](), new RegExp(`frame-sidebar host capability ${name} is not provided`));
+});
+
+test('Windows frame renders a single overlay toolbar and keeps the navigation and route mounted', () => {
+  const html = frame(hostValue({ platform: 'windows', trafficLightSpacer: 0 }));
+  assert.match(openTag(html, 'div'), /data-wco/);
+  assert.doesNotMatch(html, /data-traffic-light-spacer/);
+  for (const marker of ['dframe-chrome-bar', 'aria-label="Hide sidebar"', 'data-chrome-history', 'data-chrome-switcher',
+    'data-host-slot="navBody"', 'data-testid="user-menu-button"', 'id="route-body"']) {
+    assert.equal(html.split(marker).length - 1, 1, marker);
+  }
 });
 
 test('DesktopFrame through the host: one .dframe-root, density comfortable, five variables, content in main.dframe-content', () => {
@@ -253,7 +270,7 @@ test('one React: the adapter hands the slice the host React; bare imports of the
       // D1 link (sidebar-body): shared-183 UW, held by files-changes-v4; since cds-core wave 6 its pending-count Map HW is
       // the cds-core publicName state_shared183_HW, which menu-pending imports (its only import).
       if (to === path.join(app, 'src/generated/files-changes-v4/menu-pending.mjs')) {
-        const imports = fs.readFileSync(to, 'utf8').split('\n').filter((l) => /^import /.test(l));
+        const imports = fs.readFileSync(to, 'utf8').split(/\r?\n/).filter((l) => /^import /.test(l));
         assert.deepEqual(imports, ['import { HW } from "../cds-core/shared-183.mjs";']);
         continue;
       }
@@ -279,7 +296,7 @@ test('main.jsx: the main window mounts HostFrameRoot with the frame host; the le
   // column; the sliced 4.16336.0 PI does, through frame-sidebar-nav-body.jsx; SourceSidebar keeps its menus / dialogs / palette.)
   assert.match(main, /\n\s+slot="overlays"\n/);
   assert.doesNotMatch(main, /\n\s+slot="nav-body"\n/);
-  assert.match(main, /import \{ HostSidebarNavBody \} from "\.\/frame-sidebar-nav-body\.jsx";/);
+  assert.match(main, /import \{ HostSidebarNavBody, isNavCodeSessionStarred \} from "\.\/frame-sidebar-nav-body\.jsx";/);
   assert.match(main, /<HostSidebarNavBody value=\{sidebarNavValue\} \{\.\.\.navProps\} \/>/);
   assert.match(main, /\{side === 0 && !frameHost && <SourceLiveAnnouncer \/>\}/);
   assert.doesNotMatch(main, /SourceSidebarBoundary/);
@@ -444,7 +461,8 @@ test('H12 root marks: hB is the pinned official declaration, mounted by the host
   assert.match(read('src/generated/frame-sidebar/shared-55.mjs'), /function gL\(\) \{\n  return eL\(_L\);/);
   assert.match(read('src/generated/frame-sidebar/shared-31.mjs'), /var \$l = "data-strip-lined";/);
   const hostSource = read('src/frame-sidebar-host.jsx');
-  assert.match(hostSource, /<SidebarDockRootMarks rootRef=\{rootRef\} \/><HostRootMarks rootRef=\{rootRef\} \/><SidebarGlassLayer rootRef=\{rootRef\} docked=\{sidebarDocked\} \/>/);
+  assert.match(hostSource, /<SidebarDockRootMarks rootRef=\{rootRef\} \/><HostRootMarks rootRef=\{rootRef\} \/>/);
+  assert.match(hostSource, /windows \? <SidebarVibrancy rootRef=\{rootRef\} docked=\{sidebarDocked\} ask=\{windowsMaterial\} \/>\s*: <SidebarGlassLayer rootRef=\{rootRef\} docked=\{sidebarDocked\} \/>/);
   // the host stand-in is gone: the host writes only its own marks (desktop-app class, rootAttributes)
   assert.doesNotMatch(hostSource, /function FrameRootMarks|toggleAttribute\("data-(hovering|peeked|resizing)"/);
   await fresh();

@@ -20,3 +20,6 @@ li>.epitaxy-user-list{margin-top:var(--cds-pad-sm)}
    header's own height; the host's 40px / 76px header is only the rollback switch's (no data-popout). */
 .ssc-root[data-windowed] { width:100%;height:100vh; }
 .dframe-root:not([data-popout]) .ssc-root[data-windowed] .ssc-header { height:40px;padding-left:76px; }
+/* Windows (html[data-platform="win32"]): no traffic lights on the left; the native minimize / maximize / close overlay
+   (40px, window-chrome.cjs) sits on the right, so the header ends before it. */
+html[data-platform="win32"] .ssc-root[data-windowed] .ssc-header { padding-left:12px;padding-right:calc(var(--win-caption-width,138px) + 8px); }

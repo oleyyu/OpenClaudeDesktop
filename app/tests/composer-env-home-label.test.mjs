@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const app = path.resolve(import.meta.dirname, '..');
-const read = (file) => fs.readFileSync(path.join(app, file), 'utf8');
+const read = (file) => fs.readFileSync(path.join(app, file), 'utf8').replace(/\r\n/g, '\n');
 createRequire(path.join(app, 'package.json'))('react-dom').createPortal = children => children;
 // W8 stub contract (design class c): cds-core now holds shared-0 CQ/Wo (read document.cookie at load) and the shared-25
 // router store (reads window.location.pathname at load), as in the app.
@@ -29,6 +29,17 @@ before(async () => {
   load = (file) => server.ssrLoadModule(file);
 });
 after(() => server?.close());
+
+test('both Code home layouts show a short Windows folder label and preserve the native path for hover', async () => {
+  const { environmentBarChips } = await load('/src/source-composer-environment-bar.jsx');
+  const workdir = 'C:\\Users\\fixture\\OpenClaude Desktop';
+  for (const quietStart of [false, true]) {
+    const { folder } = environmentBarChips({ workdir, quietStart });
+    assert.equal(folder.label, 'OpenClaude Desktop');
+    assert.equal(folder.tooltipText, workdir);
+    assert.equal(environmentBarChips({ workdir: 'C:\\', quietStart }).folder.label, 'C:\\');
+  }
+});
 
 test('the official store: cd8a7d7c0 y reads the store u into { home }; p is the no-home context', async () => {
   const label = await load('/src/generated/code-routines-v4/cd8a7d7c0-DuH0T8rm.mjs');

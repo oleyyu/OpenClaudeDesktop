@@ -383,3 +383,28 @@ test('power-saving: preload WindowVibrancy.tintUnderSidebar deduplicates identic
   await assert.rejects(() => api.tintUnderSidebar(null), /invalid argument/);
   assert.equal(invoked.length, 12);
 });
+
+test('Windows sidebar uses acrylic on first launch, restores the ground and handles unavailable material', () => {
+  for (const build of [19045, 22621]) {
+    const nativeTheme = theme();
+    const service = V.createWindowVibrancy({ platform: 'win32', windowsBuild: build, nativeTheme, windowColor: () => '#fcfcfb' });
+    const win = service.createMainWindow({}, options => Object.assign(new FakeWindow(options), {
+      setBackgroundMaterial(value) { this.material = value; },
+    }));
+    const api = service.implFor(win);
+    const request = { material: 'sidebar', windowColor: 'clear', sidebarWidth: 280 };
+    assert.equal(api.showUnderSidebar(request), build >= 22621);
+    if (build >= 22621) {
+      assert.equal(win.material, 'acrylic');
+      assert.equal(win.bg, '#00000000');
+      api.clear();
+      assert.equal(win.material, 'none');
+      nativeTheme.shouldUseHighContrastColors = true;
+      assert.equal(api.showUnderSidebar(request), false);
+      nativeTheme.shouldUseHighContrastColors = false;
+      win.setBackgroundMaterial = () => { throw new Error('unsupported'); };
+      assert.equal(api.showUnderSidebar(request), false);
+    }
+    assert.equal(win.bg, '#fcfcfb');
+  }
+});

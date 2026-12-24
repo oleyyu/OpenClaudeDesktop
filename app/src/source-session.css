@@ -708,6 +708,10 @@ html[data-reduce-motion="true"] .source-step-caret { transition: none; }
 .dframe-root[data-pane-window="side-chat"] .workspace {
   padding: 0;
 }
+/* Windows: pane windows keep the 40px native caption overlay (window controls) at the top. */
+html[data-platform="win32"] .dframe-root[data-pane-window]:not([data-pane-window="side-chat"]) .workspace {
+  padding-top: 40px;
+}
 
 /* Pc/Kn/Bn: keyboard file chips in response Markdown; no link inside a link. */
 /* W14-code TR-H4: By() chip "inline box-decoration-clone rounded-[4px]". */
@@ -751,4 +755,49 @@ html[data-reduce-motion="true"] .source-step-caret { transition: none; }
 .source-diagnostics li { display: flex; gap: 8px; min-width: 0; }
 .source-diagnostics-where { flex: none; color: var(--cds-text-secondary); font-family: var(--cds-font-mono); }
 .source-diagnostics-message { min-width: 0; color: var(--cds-text-primary); overflow-wrap: anywhere; }
+
+/* The Windows stylesheet lacks the rail's generated end inset and matching
+   chat padding. Let the dock take real space, so the transcript and composer
+   share the remaining width even when a split or sidebar is resized. */
+html[data-platform="win32"] [data-session-rail-overflow] {
+  flex-direction: row;
+  align-items: stretch;
+  min-width: 0;
+}
+html[data-platform="win32"] [data-session-rail-overflow] > .conversation,
+html[data-platform="win32"] [data-session-rail-overflow] > .contents > .conversation {
+  container-type: inline-size;
+  min-width: 0;
+  padding-inline: 0;
+  --session-rail-band-start: 0px;
+  --session-rail-scroll-slack: 0px;
+  --chat-gutter-start: var(--chat-gutter, 24px);
+  --chat-gutter-end: var(--chat-gutter, 24px);
+}
+html[data-platform="win32"] [data-session-rail-overflow] > [data-epitaxy-rail-column][data-session-rail-flat] {
+  position: relative;
+  inset: auto;
+  flex: none;
+  width: min(clamp(17.5rem, 30%, 20rem), calc(100% - 320px));
+  min-height: 0;
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--cds-fizzy-lake-color-seam, var(--cds-border));
+  background-color: var(--cds-surface-2);
+}
+/* When useRailFits undocks the rail, the explicitly opened details overlay
+   stays inside the chat tile, including narrow split views. */
+html[data-platform="win32"] .epitaxy-chat-panel-body > [role="group"]:has(> [data-session-rail-flat]) {
+  inset-inline: auto 8px;
+  width: min(17.5rem, calc(100% - 16px));
+}
+/* RailFolderRow overlays its icon on the interactive folder button. Restore
+   the kit's ps-8 inset and allow the path chip to truncate within the row. */
+html[data-platform="win32"] [data-session-rail-flat] span[class~="[&>button]:ps-8"] > button {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  justify-content: flex-start;
+  padding-inline: 2rem 4px;
+}
 

@@ -2,6 +2,8 @@
 // This model does not grant permissions, hold request identities or invoke IPC.
 import { assistantName, escapeRegExp } from "./persona-store.mjs";
 import { getLocale, t, tn } from "../electron/i18n/index.mjs";
+import { pathBasename } from "./host-path-model.mjs";
+import { revealFileAction } from "./file-manager-labels.mjs";
 import { computerUseAction, computerUseLabel, computerUseAccessRequest, computerUseAccessRows, computerUseAccessTitle, computerUseTakeoverRequest, computerUseTeachRequest } from "./computer-use-model.mjs";
 import { displayCommand } from "./shell-command-model.mjs";
 import { devServerDescription } from "./generated/code-current/dev-server-description.mjs";
@@ -790,8 +792,8 @@ function agentToolCard(params) {
       path: file, ...(tool.action === "editor" && Number.isSafeInteger(tool.line) && tool.line > 0 && { line: tool.line }),
       ...(tool.action === "editor" && editorType && { editor: editorType }) });
     if (built) return card(officialHeading(built), { ...officialCardFields(built), detail: nonempty(built.detail) ? { kind: "arguments", text: built.detail, value: file } : null });
-    const name = file.split("/").pop() || file;
-    const action = tool.action === "editor" ? t("open {file} in {editor}", { file: name, editor: nonempty(tool.editor) ?? t("your editor") }) : t("show {file} in Finder", { file: name });
+    const name = pathBasename(file) || file;
+    const action = tool.action === "editor" ? t("open {file} in {editor}", { file: name, editor: nonempty(tool.editor) ?? t("your editor") }) : revealFileAction(name);
     if (Number.isInteger(tool.line)) add("line", t("At line {line}", { line: tool.line }));
     return card({ action, meta: null }, { detail: file ? { kind: "arguments", text: file, value: file } : null });
   }
@@ -800,7 +802,7 @@ function agentToolCard(params) {
   // the notebook's name as meta and its path as the one-line detail, whatever the cell or edit mode.
   if (tool.kind === "notebook-edit") {
     const file = pathText(tool.path);
-    return card({ action: t("edit"), meta: file ? file.split("/").pop() || null : null }, { detail: file ? { kind: "arguments", text: file, value: file } : null, clampTitle: !!file });
+    return card({ action: t("edit"), meta: file ? pathBasename(file) || null : null }, { detail: file ? { kind: "arguments", text: file, value: file } : null, clampTitle: !!file });
   }
   // WebFetch (agent-tools/web.mjs): a site's page, once or for the rest of the session. V3-W14-approvals: cc32965c2 Wh T
   // (`case "WebFetch"`): `action: "fetch"` (afBTrbaItm), `meta: J(url, { singleLine: !0 })`, `detail: prompt` when the

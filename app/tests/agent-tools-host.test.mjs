@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createAgentToolsHost, toolResult } = require('../electron/agent-tools-host.cjs');
-const SERVER = new URL('../electron/agent-tools-server.mjs', import.meta.url).pathname;
+const SERVER = path.resolve(import.meta.dirname, '../electron/agent-tools-server.mjs');
 
 function mcp(env) {
   const child = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -125,7 +125,8 @@ test('the channel refuses a wrong token and the server degrades without it', asy
   const { host } = makeHost();
   const { socketPath } = await host.start();
   t.after(() => host.stop());
-  assert.equal((fs.statSync(path.dirname(socketPath)).mode & 0o777), 0o700);
+  if (process.platform === 'win32') assert.ok(socketPath.startsWith('\\\\.\\pipe\\openclaude-tools-'));
+  else assert.equal((fs.statSync(path.dirname(socketPath)).mode & 0o777), 0o700);
   const closed = await new Promise((resolve) => {
     const socket = net.createConnection(socketPath, () => socket.write(JSON.stringify({ type: 'hello', token: 'wrong', session: 'thread-a' }) + '\n'));
     let data = '';

@@ -1,0 +1,16 @@
+[package]
+name = "win-host"
+version = "0.1.0"
+edition = "2021"
+description = "Windows native host backend for OpenClaude Desktop (replaces the macOS-only Swift native modules)."
+publish = false
+
+[[bin]]
+name = "win-host"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

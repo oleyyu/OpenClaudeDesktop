@@ -65,7 +65,8 @@ export default Object.freeze({
     browser: Object.freeze([Object.freeze({ provider: "google", label: "Sign in with Google" })]),
     apiKey: Object.freeze([Object.freeze({ template: "gemini-api-key", label: "Gemini API key", keyUrl: "https://aistudio.google.com/apikey", keyPrefix: "AIza" })]),
     // Antigravity stores its credential scope in ~/Library/Application Support/antigravity (account/logout calls ACP auth/logout).
-    store: "~/Library/Application Support/antigravity",
+    store: (typeof process !== "undefined" ? process.platform === "win32" : /^Win/i.test(globalThis.navigator?.platform ?? ""))
+      ? "~/AppData/Roaming/antigravity" : "~/Library/Application Support/antigravity",
   }),
   agent: Object.freeze({
     binary: "agy",

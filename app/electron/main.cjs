@@ -11,10 +11,13 @@ const {
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { hostPath } = require("./host-path.cjs");
 const os = require("node:os");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
-const run = promisify(execFile);
+// git and the other helpers: never a console window on Windows (windowsHide; ignored elsewhere).
+const execFileAsync = promisify(execFile);
+const run = (file, args, options = {}) => execFileAsync(file, args, { windowsHide: true, ...options });
 const worktrees = require("./worktrees.cjs");
 const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, coreError } = require("./codex.cjs");
 const { createCorePool } = require("./core-pool.cjs");
@@ -167,7 +170,7 @@ function pullRequestLookup() {
     const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
     const env = { ...process.env, ...proxyEnv(process.env, proxy) };
     for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !env[key]) env[key] = shell[key];
-    env.PATH = [shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].filter(Boolean).join(":");
+    env.PATH = hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
     return env;
   } });
   return pullRequestLookupInstance;
@@ -185,7 +188,7 @@ function githubIssues() {
       const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
       const env = { ...process.env, ...proxyEnv(process.env, proxy) };
       for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !env[key]) env[key] = shell[key];
-      env.PATH = [shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].filter(Boolean).join(":");
+      env.PATH = hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
       return env;
     },
   });
@@ -201,11 +204,14 @@ if (process.env.CODE_DESKTOP_DATA)
   app.setPath("userData", process.env.CODE_DESKTOP_DATA);
 else if (app.isPackaged)
   app.setPath("userData", path.join(app.getPath("appData"), "OpenClaude Desktop v0.3"));
-// One instance per userData folder (the lock lives in userData, so isolated CODE_DESKTOP_DATA test runs and a dev
-// run beside the installed app each keep their own). On macOS, replacing the .app on disk while an older instance is
-// still running changes the bundle inode so LaunchServices can launch a second copy instead of activating the running
-// one; exiting immediately here prevents duplicate OpenClaude Desktop instances and Dock icons.
-if (!app.requestSingleInstanceLock()) {
+// One instance per data folder (the lock lives in userData, so isolated CODE_DESKTOP_DATA test runs and a dev
+// run beside the installed app each keep their own). macOS: replacing the .app on disk while an older instance is
+// still running changes the bundle inode so LaunchServices can launch a second copy; Windows / Linux: closing the
+// window only hides it and there is no Dock "activate", so a second launch from the Start menu or taskbar would
+// otherwise start a second app with its own cores writing the same config. It hands over to the running one instead
+// ('second-instance' shows its window) and exits.
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) {
   app.dock?.hide();
   app.exit(0);
 }
@@ -349,12 +355,14 @@ let workflowToolService;
 // Managed settings (an administrator's hard limits): {disableWorkflows: true} turns Dynamic workflows off for good
 // (Claude Code's managed disableWorkflows). CODE_DESKTOP_MANAGED_SETTINGS names another file (tests).
 const MANAGED_SETTINGS = process.env.CODE_DESKTOP_MANAGED_SETTINGS || (process.platform === "darwin" ? "/Library/Application Support/OpenClaude Desktop/managed-settings.json" : process.platform === "win32" ? path.join(process.env.ProgramData || "C:\\ProgramData", "OpenClaude Desktop", "managed-settings.json") : "/etc/code-desktop/managed-settings.json");
-let managedCache = { at: 0, value: {} };
+let managedCache = { at: 0, value: {}, error: null };
 function managedSettings() {
   if (Date.now() - managedCache.at < 5000) return managedCache.value;
-  let value = {};
-  try { const read = JSON.parse(fs.readFileSync(MANAGED_SETTINGS, "utf8")); if (read && typeof read === "object" && !Array.isArray(read)) value = read; } catch { /* none */ }
-  managedCache = { at: Date.now(), value };
+  // Decoded by BOM (PowerShell 5.1 writes UTF-8 with a BOM or UTF-16LE); a file that exists but can't be parsed fails
+  // closed (workflows off), logged once per distinct reason.
+  const { value, error } = require("./text-decode.cjs").readManagedSettings(MANAGED_SETTINGS);
+  if (error && error !== managedCache.error) console.warn(`[managed-settings] ${MANAGED_SETTINGS}: ${error}; Dynamic workflows stay off until it's fixed.`);
+  managedCache = { at: Date.now(), value, error };
   return value;
 }
 /** Settings › Code › Dynamic workflows in effect: the saved values, the environment (wins) and managed settings. */
@@ -419,7 +427,7 @@ const { createVoiceHotkeys } = require("./voice-hotkeys.cjs");
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,sidebarMenuState,sidebarMenuOpen,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState,isOtherWindowFocused,watchOtherWindowFocus} = require("./app-menu.cjs");
 const { menuZoomLevel, settleWindowZoom, applyWindowZoom, archiveParentCascade } = require("./r4h-main-glue.cjs");
-const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint} = require("./window-chrome.cjs");
+const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint,platformChrome,windowsTitleBarOverlay} = require("./window-chrome.cjs");
 const { preferredSystemLanguages } = require("./system-languages.cjs");
 const {contextMenuTemplate,externalLink} = require("./context-menu.cjs");
 const {DEFAULT_WINDOW_SIZE,WINDOW_STATE_FILE,loadWindowState,windowStateBounds,restoreWindowState,trackWindowState,windowStateFile,cascadeWindowState,forgetWindowState,placeOnDisplays,positionWindowState} = require("./window-state.cjs");
@@ -444,7 +452,7 @@ const windowRegistry = createWindowRegistry({
 // createWindowVibrancyImpl): a full main window is created with vibrancy "sidebar" when its page asked for the sidebar's
 // material during the previous run, and its page's WindowVibrancy calls show / clear that material under the sidebar.
 const { createWindowVibrancy, installWindowVibrancyIpc } = require("./window-vibrancy.cjs");
-const windowVibrancy = createWindowVibrancy({ nativeTheme, windowColor: windowBackground, recordFile: () => path.join(app.getPath("userData"), "window-vibrancy.json") });
+const windowVibrancy = createWindowVibrancy({ nativeTheme, platform: process.platform, windowColor: windowBackground, recordFile: () => path.join(app.getPath("userData"), "window-vibrancy.json") });
 installWindowVibrancyIpc(ipcMain, windowVibrancy, (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   return window && windowRegistry.fullWindows().includes(window) && !windowRegistry.isPaneWindow(window) ? window : null;
@@ -1412,6 +1420,8 @@ const personaImage = createPersonaImage({ dialog, getWindow: () => win });
 // setCodexLaunch / codexCommand: the Codex endpoint's launch overrides and the binary whose bundled catalog they extend.
 const modelSettings = createModelSettings({ getConfig: () => config, getClient: () => client, app, getHarnessProfile: () => harnessProfile,
   setCodexLaunch, codexCommand: codexBinary });
+// Settings › Connection (gateway-profiles.cjs): custom provider gateway profiles in <userData>/gateway-profiles.json.
+const gatewayProfiles = require("./gateway-profiles.cjs").createGatewayProfiles({ app, shell, dialog, getWindow: () => (win && !win.isDestroyed() ? win : undefined) });
 // Code › Local › "Edit local environment" (local-environment.cjs): the user's variables, encrypted, added to every
 // core spawn (codex.cjs setLocalEnvironment) except where the app sets the variable itself (provider keys, agent tools).
 const localEnvironment = require("./local-environment.cjs").createLocalEnvironment({ app,
@@ -1494,7 +1504,8 @@ function mirrorSections(task) {
 }
 // OS launchers behind one seam so isolated GUI suites can intercept them the
 // way they intercept shell.openPath; production always runs the real command.
-const externalOpeners = { terminal: (cwd) => run("open", ["-a", "Terminal", "--", cwd], { timeout: 10000 }) };
+// macOS: open -a Terminal; Windows: Windows Terminal, else a new cmd.exe console, at the folder (open-terminal.cjs).
+const externalOpeners = { terminal: (cwd) => require("./open-terminal.cjs").openTerminal(cwd) };
 globalThis.codeDesktopExternalOpeners = externalOpeners;
 const allowed = new Set([
   // Codex goals (ThreadGoalSet/Get/ClearParams {threadId, …}): /goal and the goal strip, for a known session only.
@@ -2659,6 +2670,7 @@ async function openPopout({ sessionId, pane, position, bounds: requestedBounds =
     // window the same level), so its lights start scaled.
     trafficLightPosition: scaleTrafficLights(POPOUT_TRAFFIC_LIGHTS, zoomFactorOf(win)),
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    ...platformChrome(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
@@ -2837,6 +2849,7 @@ function createMainWindow({ key = MAIN_WINDOW_KEY, layout = null, from = null, p
     // window shares one level).
     trafficLightPosition: trafficLightPosition(startZoom),
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    ...platformChrome(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
@@ -2888,6 +2901,10 @@ function createMainWindow({ key = MAIN_WINDOW_KEY, layout = null, from = null, p
     const action = closeAction({ quitting, fullScreen: window.isFullScreen() });
     if (action === "close") return;
     event.preventDefault();
+    // Windows / Linux have no Dock to bring a hidden window back: closing it hides it only while the tray icon
+    // (General › Menu bar) is there to restore it; otherwise it quits the app (through the quit guard, which may ask
+    // or cancel, leaving the window as it is).
+    if (process.platform !== "darwin" && !menuBar?.active()) { app.quit(); return; }
     const hide = () => { if (window.isDestroyed()) return; mainHidden = true; windowRegistry.setState(window, "hidden", true); window.hide(); };
     if (action === "leave-full-screen") { window.once("leave-full-screen", hide); window.setFullScreen(false); }
     else hide();
@@ -2990,6 +3007,7 @@ async function openSessionPopout({ sessionId = null, from = win, position = null
     titleBarStyle: "hidden",
     trafficLightPosition: trafficLightPosition(1),
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    ...platformChrome(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
@@ -3042,6 +3060,7 @@ async function dockTargetWindow() {
   return openMainWindow();
 }
 app.whenReady().then(async () => {
+  if (!singleInstance) return;
   require("electron").protocol.handle(FILE_PREVIEW_SCHEME, filePreviewFrames.handle);
   require("electron").protocol.handle(MCP_APP_SANDBOX_SCHEME, mcpAppSandbox.handle);
   // R4g review fix: the MCP App frames get no device permissions (2.42304.0 defaultSession handlers refuse them).
@@ -3195,7 +3214,10 @@ app.whenReady().then(async () => {
   // background with the resolved appearance (main and pane windows alike).
   nativeTheme.on("updated", () => {
     for (const window of BrowserWindow.getAllWindows())
-      if (!window.isDestroyed() && !computerUseOwnOverlay(window)) window.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors));
+      if (!window.isDestroyed() && !computerUseOwnOverlay(window)) {
+        window.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors));
+        if (process.platform === "win32") try { window.setTitleBarOverlay(windowsTitleBarOverlay(nativeTheme.shouldUseDarkColors)); } catch {}
+      }
   });
   if (!fs.existsSync(config.cwd)) config.cwd = workspace;
   approvedWorkspaceRoots.add(config.cwd);
@@ -3233,7 +3255,7 @@ app.whenReady().then(async () => {
       const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH"]).catch(() => ({}));
       const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
       const env = { ...process.env, ...proxyEnv(process.env, proxy) };
-      env.PATH = [shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].filter(Boolean).join(":");
+      env.PATH = hostPath([shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
       // No app secrets or internals reach a dev server (the search key and every other CODE_DESKTOP_* variable included).
       for (const key of coreSecretEnvKeys()) delete env[key];
       for (const key of Object.keys(env)) if (key.startsWith("CODE_DESKTOP_") || key.startsWith("ELECTRON_")) delete env[key];
@@ -3243,7 +3265,11 @@ app.whenReady().then(async () => {
   windowRegistry.onWindowClosed((window) => previewService?.windowClosed(window));
   try { await agentTools.start(); } catch (error) { console.warn(`Agent tools unavailable: ${error?.message ?? error}`); }
   devtoolsMcp = require("./devtools-mcp/index.cjs").createDevtoolsMcp({ previewService, enabled: () => agentToolGroupEnabled("preview") });
-  require("./codex.cjs").setAgentToolsLaunch(devtoolsMcp.wrapLaunch(() => ({ env: agentTools.launchEnv(), codexArgs: agentTools.codexArgs() })));
+  // A failed start leaves no channel (agent-tools-host.cjs): each later core spawn tries again, so the next one has it.
+  require("./codex.cjs").setAgentToolsLaunch(devtoolsMcp.wrapLaunch(() => {
+    if (!agentTools.socketPath && !quitting) agentTools.start().catch((error) => console.warn(`Agent tools unavailable: ${error?.message ?? error}`));
+    return { env: agentTools.launchEnv(), codexArgs: agentTools.codexArgs() };
+  }));
   // The first spawn of any client (often the Home stats card's, before connect() runs) waits for Settings › Models'
   // launch: a saved Codex custom endpoint's -c args and the exported keys. Once: connect() refreshes it after that.
   let launchPrepared = null;
@@ -3534,6 +3560,15 @@ app.whenReady().then(async () => {
   // Settings › Storage › Clean up inactive sessions (code-cleanup.cjs; 2.31226.0 DeviceStorage previewCodeCleanup /
   // runCodeCleanup / cancelCodeCleanup). A session goes through the app's own thread/delete, so every window's
   // session list follows; worktrees go with git as Remove unused worktrees does.
+  // Windows keeps a folder locked while anything holds a handle in it (an fs.watch, a dev server's cwd), so
+  // `git worktree remove` fails there: let go of the folder first. macOS deletes open folders, nothing to do.
+  const releaseWorktree = async (dir) => {
+    if (process.platform !== "win32") return;
+    try { await previewService?.releaseFolder?.(dir); } catch {}
+    try { filesWatch.closeUnder(dir); } catch {}
+    try { customCommands.closeWatchersUnder?.(dir); } catch {}
+  };
+  const removeWorktreeReleased = async (dir) => { await releaseWorktree(dir); return worktrees.removeWorktree(run, dir); };
   codeCleanup = createCodeCleanup({
     getConfig: () => config, save, connected: () => !!client?.serverInfo,
     readThread: (id) => client.request("thread/read", { threadId: id, includeTurns: false }),
@@ -3541,7 +3576,7 @@ app.whenReady().then(async () => {
     inUse: async (id) => sessionOperations.isActive?.(id) === true || windowRegistry.windowsHolding(id).length > 0
       || await Promise.resolve(workflowService?.list?.(id)).then((runs) => (runs ?? []).some((run) => run?.status === "running"), () => true),
     isCowork: (id) => config.sessionMetadata?.[id]?.surface === "cowork" || coworkSessions.owns(id),
-    worktreeStatus: (dir) => worktrees.worktreeStatus(run, dir), removeWorktree: (dir) => worktrees.removeWorktree(run, dir),
+    worktreeStatus: (dir) => worktrees.worktreeStatus(run, dir), removeWorktree: (dir) => removeWorktreeReleased(dir),
     forgetWorktree: worktrees.forgetWorktree, directoryUsage,
     deleteSession: (id) => requestRpc({ method: "thread/delete", params: { threadId: id } }, undefined, client),
     onProgress: (done, total) => emit({ kind: "code-cleanup-progress", done, total }),
@@ -5232,19 +5267,19 @@ app.whenReady().then(async () => {
         if (typeof p.threadId !== "string" || !p.threadId) throw new Error("Unknown session.");
         if (![...config.threadIds, ...config.archivedThreadIds].includes(p.threadId)) return { worktree: null, changes: 0, shared: false };
         const cwd = config.threadMetadata[p.threadId]?.cwd;
-        const dir = typeof cwd === "string" ? (config.worktreeDirectories || []).find((entry) => path.resolve(entry) === path.resolve(cwd)) : null;
+        const dir = typeof cwd === "string" ? (config.worktreeDirectories || []).find((entry) => worktrees.sameWorktreePath(entry, cwd)) : null;
         if (!dir) return { worktree: null, changes: 0, shared: false };
-        const shared = [...config.threadIds, ...config.archivedThreadIds].some((id) => id !== p.threadId && !(p.leaving || []).includes(id) && path.resolve(config.threadMetadata[id]?.cwd || "") === path.resolve(dir));
+        const shared = [...config.threadIds, ...config.archivedThreadIds].some((id) => id !== p.threadId && !(p.leaving || []).includes(id) && worktrees.sameWorktreePath(config.threadMetadata[id]?.cwd || "", dir));
         return { worktree: dir, shared, ...(await worktrees.worktreeStatus(run, dir)) };
       }
       // After the session left: its worktree goes (git worktree remove --force; the branch stays), unless another uses it.
       case "worktree-remove": {
-        const dir = typeof p.worktree === "string" ? (config.worktreeDirectories || []).find((entry) => path.resolve(entry) === path.resolve(p.worktree)) : null;
+        const dir = typeof p.worktree === "string" ? (config.worktreeDirectories || []).find((entry) => worktrees.sameWorktreePath(entry, p.worktree)) : null;
         if (!dir) return { removed: false };
-        const users = [...config.threadIds, ...config.archivedThreadIds].filter((id) => path.resolve(config.threadMetadata[id]?.cwd || "") === path.resolve(dir) && config.threadIds.includes(id));
+        const users = [...config.threadIds, ...config.archivedThreadIds].filter((id) => worktrees.sameWorktreePath(config.threadMetadata[id]?.cwd || "", dir) && config.threadIds.includes(id));
         // inUse: a live session works there (shared-46 Mo's "busy" outcome for the archived banner's Discard changes).
         if (users.length) return { removed: false, inUse: true };
-        const removed = await worktrees.removeWorktree(run, dir);
+        const removed = await removeWorktreeReleased(dir);
         if (removed) { worktrees.forgetWorktree(config, dir); save(); }
         return { removed };
       }
@@ -5255,7 +5290,7 @@ app.whenReady().then(async () => {
           const status = await worktrees.worktreeStatus(run, dir);
           if (!status.exists) { worktrees.forgetWorktree(config, dir); continue; }
           if (status.changes > 0 || status.unknown) { kept++; continue; }
-          if (await worktrees.removeWorktree(run, dir)) { worktrees.forgetWorktree(config, dir); removed++; } else kept++;
+          if (await removeWorktreeReleased(dir)) { worktrees.forgetWorktree(config, dir); removed++; } else kept++;
         }
         save();
         return { removed, kept };
@@ -5512,6 +5547,9 @@ app.whenReady().then(async () => {
         return true;
       }
       case "model-settings": { const owner = client, result = await modelSettings.run(p); if (p.op === "codex-provider-save") corePool.invalidate("codex"); if (["connection-save", "provider-save", "provider-remove"].includes(p.op)) { corePool.invalidate("deepseek"); corePool.invalidate("opencode"); } if (p.op === "codex-provider-save" && result?.pending) coreRestart.mark(owner); return result; }
+      // Settings › Connection (gateway-profiles.cjs): custom provider gateway profiles (read / save / create / duplicate /
+      // rename / remove / set-active / test-connection / export / import / reveal).
+      case "gateway-profiles": return gatewayProfiles.run(p);
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
       // W14-code fr6-02: official c3f9f1667 Ne/Pe only closes the dialog; the variables apply from the next new session,
       // so a changed save marks the core for the restart before the next thread/start, when idle (core-restart.cjs).
@@ -5931,7 +5969,7 @@ app.whenReady().then(async () => {
           return p.path;
         }
         if(p.additional && typeof p.path === "string") {
-          const expanded=p.path.startsWith("~/")?path.join(os.homedir(),p.path.slice(2)):p.path;
+          const expanded=(p.path.startsWith("~/")||(process.platform==="win32"&&p.path.startsWith("~\\")))?path.join(os.homedir(),p.path.slice(2)):p.path;
           const absolute=path.resolve(workspaceQueryRoot(p.cwd),expanded);
           const real=await fs.promises.realpath(absolute);
           if(!(await fs.promises.stat(real)).isDirectory())throw new Error("Choose a directory.");
@@ -6059,7 +6097,7 @@ app.whenReady().then(async () => {
         // W14-code review fix: a missing path outside the working folder (files.cjs missing_outside) is looked up in the
         // added folders too; it is only "outside" (cd2efac6e Hd outsideByMain) when no session folder holds it.
         const outside = result?.unavailable === "outside_root" || result?.unavailable === "missing_outside";
-        const absolute = outside && Array.isArray(added) ? sessionFileAccess.requestedAbsolute(root, p.relative) : null;
+        const absolute = outside && Array.isArray(added) ? sessionFileAccess.requestedAbsolute(root, p.relative, { sessionFolders: added }) : null;
         // Added folders are stored as real paths (main 'folder'), so a path through a link such as /tmp → /private/tmp
         // is matched by its real path too (a missing file by its parent folder's real path).
         const realParent = async () => { const dir = await fs.promises.realpath(path.dirname(absolute)).catch(() => null); return dir ? path.join(dir, path.basename(absolute)) : ""; };
@@ -6176,8 +6214,11 @@ app.whenReady().then(async () => {
   });
   powerMonitor.on("lock-screen", () => { void voiceHotkeys?.cancelActiveVoice(); });
   registerQuickEntryShortcut();
-  menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
-    getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,quickEntry:()=>quickEntry.toggle()});
+  // Windows: the colored app icon (.ico, 16/32 px and up); the black macOS template image vanishes on a dark taskbar.
+  // A left click there shows the app the way Show App does (showMainWindow recreates a window that is gone).
+  menuBar = createMenuBar({Tray,Menu,nativeImage,app,iconPath:path.join(__dirname,process.platform==="win32"?"assets/TrayIconWin.ico":"assets/TrayIconTemplate.png"),menuModel:await import("./tray-menu.mjs"),
+    getWindow:()=>win,getEnabled:()=>config.menuBarEnabled!==false,getAccount:()=>accountOperations.accountSnapshot(),getClient:()=>client,quickEntry:()=>quickEntry.toggle(),
+    platform:process.platform,showMain:showMainWindow});
   menuBar.update();
   void restorePopouts().catch((error) => console.warn("Pane windows:", error?.message ?? error));
 });
@@ -6259,6 +6300,8 @@ app.on("second-instance", () => {
   showMainWindow();
   app.focus({ steal: true });
 });
+// Windows / Linux: with no window left and no tray icon to bring one back, the app quits (nothing could reach it).
+if (process.platform !== "darwin") app.on("window-all-closed", () => { if (!quitting && !menuBar?.active()) app.quit(); });
 app.on("activate", (_event, hasVisibleWindows) => {
   if (quitting || !desktopReady) return;
   const exists = liveContents(win);

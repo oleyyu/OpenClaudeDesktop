@@ -13,6 +13,7 @@ import { SourceTooltip, SourceTooltipGroup } from './source-tooltip';
 import { SourceMenu } from './source-menu.jsx';
 import { CONTEXT_MENU_ALIGN_OFFSET, CONTEXT_MENU_SIDE_OFFSET } from './menu-model.mjs';
 import { hideWhitespaceChanges } from './diff-whitespace-model.mjs';
+import { isInsidePath, pathStyle } from './host-path-model.mjs';
 import { clearDiffTarget, diffTarget, diffTreeJumpTarget, scrollDiffTarget, subscribeDiffReveal, subscribeDiffTargets, takeDiffRevealRequest } from './diff-reveal.mjs';
 // c219730b0 Sn and c44d00c7f Ir / Lr / Rr (W12 diff-main): the Changed files column and its handles, generated with the
 // sidebar's shared-9 bm (one copy of the CDS ResizeHandle).
@@ -314,7 +315,7 @@ export function changedFileEntries(actions, path, { removed = false, directory =
     canAttach: !removed && (directory ? !!actions?.onAttachFiles : !!actions?.onAttachFile),
     canOpenFile: !removed && !directory && !!actions?.onOpenFile,
     editors,
-    canShowInFinder: !removed && !!actions?.onRevealFile && !!absolute && !!root && (absolute === root || absolute.startsWith(`${root}/`)) });
+    canShowInFinder: !removed && !!actions?.onRevealFile && !!absolute && !!root && (absolute === root || absolute.startsWith(`${root}/`) || (pathStyle(root) === 'win' && isInsidePath(root, absolute))) });
   if (!isDirectory || !editors.length || !absolute || canOpenFileInEditor(absolute)) return entries;
   // kn order: "Open in" (after its separator) goes before the reveal item.
   const openIn = { kind: 'submenu', label: FILE_MENU_LABELS.openIn,

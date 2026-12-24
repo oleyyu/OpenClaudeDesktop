@@ -32,6 +32,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { SESSION_ARG } from './app-tools.js'
 import { attributeTurns, beforeRevert } from './v2/history.js'
 import { importedItems } from './import-display.js'
@@ -612,7 +613,10 @@ export function parseActorThreadId(id) {
 }
 
 const fileUrlPath = (url) => {
-  try { return url.startsWith('file://') ? decodeURIComponent(new URL(url).pathname) : null } catch { return null }
+  if (!url.startsWith('file://')) return null
+  // fileURLToPath: C:\… on Windows (the URL path is /C:/…); the same decoded path on macOS.
+  try { return fileURLToPath(url) } catch {}
+  try { return decodeURIComponent(new URL(url).pathname) } catch { return null }
 }
 
 /** A user message's parts → Codex UserInput[]. */

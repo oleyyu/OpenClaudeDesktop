@@ -34,6 +34,7 @@ import { environmentRow } from "./generated/composer-env-v4/environment-row.mjs"
 import { folderChip6 } from "./generated/composer-v6/folder-chip.mjs";
 import { CdsButton, CdsIcon, CdsTextLink, CdsTooltip, cdsClassNames } from "./cds-core.mjs";
 import { environmentPathLabel, useHomeLabelContext } from "./source-composer-env-adapters.jsx";
+import { folderName } from "./host-path-model.mjs";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { menuTriggerProps } from "./source-menu";
 import { t } from "../electron/i18n/index.mjs";
@@ -103,15 +104,13 @@ export function environmentPermissionTrigger({ permission, valueLabel, manualToo
   };
 }
 
-const basename = (path) => (typeof path === "string" ? path.split("/").filter(Boolean).pop() : "") || path || "";
-
 // The two menus the chips open; side bottom / align start like Jge (popupSide "bottom", popupAlign "start").
 export const ENVIRONMENT_BAR_MENUS = Object.freeze({ place: "home-environment", folder: "home-folder" });
 
 /** The place / folder chip copy for a draft (pure, so tests can read it without rendering). */
 export function environmentBarChips({ workdir = "", environmentName = null, additionalFolders = [], labelContext, quietStart = false } = {}) {
   const placeLabel = quietStart ? (environmentName && !workdir ? environmentName : t("Local")) : (environmentName || t("This computer"));
-  const folderRowLabel = workdir ? basename(workdir) : t("Choose folder…");
+  const folderRowLabel = workdir ? folderName(workdir) : t("Choose folder…");
   // composer-16 (6.28899.6 cc43287c9 hWe, generated/composer-v6/folder-chip.mjs): the empty chip reads "Choose folder"
   // (BFbBbXwroR; 4.16336.0 Jge "Choose…"). hWe's icon is `pt && worktree.enabled ? "GitFork" : "Folder"` with pt the
   // worktree toggle hWe builds as null, so it stays Folder.

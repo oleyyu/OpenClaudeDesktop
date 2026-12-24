@@ -44,6 +44,17 @@ import { coreCoworkMetadata, coworkFolders, coworkStoragePaths, coworkProtectedR
 
 // index.chunk-DNPOm2Zc.js XK, word for word.
 export const PROTECTED_HOST_ROOTS = Object.freeze(['/etc', '/private/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/boot', '/dev', '/proc', '/sys', '/run', '/var/run', '/private/var/run', '/var/backups', '/var/spool', '/var/mail', '/var/db', '/private/var/db', '/System', '/Library', '/Applications']);
+// Windows system folders protected regardless of the drive letter (XK's counterpart): %SystemDrive%\Windows, Program Files,
+// Program Files (x86) and ProgramData, plus the real folders from the environment when they differ (D:\Windows and so on).
+export function windowsProtectedRoots(env = process.env) {
+  const drive = String(env.SystemDrive || 'C:').replace(/[\\/]+$/, '');
+  const roots = [`${drive}/Windows`, `${drive}/Program Files`, `${drive}/Program Files (x86)`, `${drive}/ProgramData`];
+  for (const key of ['SystemRoot', 'windir', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData']) {
+    const value = env[key];
+    if (typeof value === 'string' && /^[a-zA-Z]:[\\/]/.test(value)) roots.push(value.replaceAll('\\', '/'));
+  }
+  return [...new Set(roots.map(root => root.toLowerCase()))];
+}
 // index.chunk-DNPOm2Zc.js ZK, word for word (two patterns: a per-user temporary root, a Windows drive's temp folder).
 export const PROTECTED_PARENTS = Object.freeze(['/home', '/Users', '/root', '/var/root', '/private/var/root', '/Volumes', '/mnt', '/media', '/net', '/var', '/private/var', '/opt', '/var/log', '/private/var/log', '/var/lib', '/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', /^\/(?:private\/)?var\/folders\/[^/]+\/[^/]+\/[^/]+$/i, /^\/?[a-z]:\/te?mp$/i]);
 // index.chunk-DNPOm2Zc.js nq, word for word: system folders that stay protected under another volume's root.
@@ -52,12 +63,12 @@ export const NO_GRANT_ROOTS = Object.freeze(['/etc', '/private/etc', '/usr', '/v
 export const DARWIN_SYSTEM_INTERNALS = Object.freeze(['/.vol', '/.file', '/.nofollow', '/.resolve']);
 export const DARWIN_SYSTEM_ANCESTORS = Object.freeze(['/System/Volumes', '/System']);
 // index.chunk-jPKPzV-P.js vni (credential_dir / persistence_dir / claude_config_dir) and bni, under the home folder.
-export const HOME_PROTECTED_DIRS = Object.freeze(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.claude', '.config/gcloud', '.config/gh', 'Library/Keychains', 'Library/LaunchAgents', 'Library/LaunchDaemons', 'Library/Application Support', 'Library/Cookies', '.config/powershell']);
+export const HOME_PROTECTED_DIRS = Object.freeze(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.claude', '.config/gcloud', '.config/gh', 'Library/Keychains', 'Library/LaunchAgents', 'Library/LaunchDaemons', 'Library/Application Support', 'Library/Cookies', '.config/powershell', 'AppData/Roaming/Microsoft/Credentials', 'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect', 'AppData/Roaming/Microsoft/SystemCertificates', 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine']);
 // Local counterpart of vni's claude_config_dir (~/.claude): the connected core's own config and credentials folder
 // (Codex's ~/.codex: auth.json, config.toml). Not an official entry; this host's core keeps its secrets there.
 export const HOME_CORE_DIRS = Object.freeze(['.codex']);
 // index.chunk-jPKPzV-P.js Cni (home_file).
-export const HOME_PROTECTED_FILES = Object.freeze(['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.bash_login', '.profile', '.netrc']);
+export const HOME_PROTECTED_FILES = Object.freeze(['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.bash_login', '.profile', '.netrc', 'NTUSER.DAT', 'ntuser.dat', 'NTUSER.INI', 'ntuser.ini']);
 // index.chunk-jPKPzV-P.js oxn: the data volume's firmlinked spelling of a path.
 const DATA_VOLUME = '/system/volumes/data/';
 // index.chunk-h5ilKUwe.js Pe: control and direction characters a folder path never carries.
@@ -171,7 +182,7 @@ export function protectedRoot(dir, { home = nodeOs.homedir(), platform = process
   }
   // XK: the folder or anything inside it; ZK: the folder itself only (parents false: what a grant's insides carve out,
   // the official $ni roots, has no ZK).
-  const host = PROTECTED_HOST_ROOTS.find(root => sameOrInside(form, root, 'darwin'));
+  const host = (platform === 'win32' ? windowsProtectedRoots() : PROTECTED_HOST_ROOTS).find(root => sameOrInside(form, root, platform));
   if (host) return host;
   const parent = !parents ? null : PROTECTED_PARENTS.find(root => typeof root === 'string' ? same(form, root, 'darwin') : root.test(form));
   if (parent) return typeof parent === 'string' ? parent : form;
