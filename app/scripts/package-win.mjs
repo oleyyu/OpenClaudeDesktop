@@ -1,4 +1,5 @@
-// Windows x64 build of OpenClaude Desktop: `npm run package:win` (runs on Windows itself).
+// Windows x64 build of OpenClaude Desktop: `npm run package:win`, on macOS or on Windows itself.
+// It ships the macOS build's UI assets or nothing (ui-assets-check.mjs), so both versions look the same.
 //
 // 1. build/icon.iconset PNGs from docs/images/logo.png via Electron nativeImage, then build/icon.ico;
 // 2. electron-packager for win32/x64 with node-pty's win32-x64 ConPTY prebuilds unpacked beside app.asar;
@@ -7,8 +8,11 @@
 // 4. releases/OpenClaude-Desktop-<version>-win32-x64.zip (portable: unzip, run OpenClaude Desktop.exe).
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import { packager } from "@electron/packager";
+import { checkUiAssets, COPY_HELP } from "./ui-assets-check.mjs";
+import { writeWindowsManifests } from "../../harness/scripts/install-windows.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(root, "..");
@@ -18,12 +22,16 @@ const NAME = "OpenClaude Desktop";
 const step = (text) => console.log(`\n== ${text}`);
 
 if (!fs.existsSync(path.join(root, "dist/index.html"))) throw new Error("Run `npm run build` first: dist/ is missing.");
+const assets = checkUiAssets(path.join(root, "dist"), { records: path.join(root, "public") });
+if (!assets.ok) throw new Error(`dist/ was not built with the macOS UI assets, so the app would look different on Windows:
+${assets.problems.slice(0, 8).map((line) => `  - ${line}`).join("\n")}${assets.problems.length > 8 ? `\n  … and ${assets.problems.length - 8} more` : ""}
+${COPY_HELP} Then run \`npm run build\` again.`);
 
 step("icon.ico");
 const iconSet = path.join(root, "build/icon.iconset");
 const iconFiles = [[16, "icon_16x16.png"], [32, "icon_32x32.png"], [48, "icon_48x48.png"], [64, "icon_64x64.png"], [128, "icon_128x128.png"], [256, "icon_256x256.png"]];
 if (!iconFiles.every(([, file]) => fs.existsSync(path.join(iconSet, file)))) {
-  const electronBin = path.join(root, "node_modules/electron/dist/electron.exe");
+  const electronBin = createRequire(import.meta.url)("electron"); // the electron package exports its binary's path
   const logo = path.join(repo, "docs/images/logo.png");
   const run = spawnSync(electronBin, [path.join(root, "scripts/make-win-icon.cjs"), logo], { cwd: root, stdio: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: "" } });
   if (run.status !== 0) throw new Error("Could not generate build/icon.iconset (run scripts/make-win-icon.cjs with Electron)");
@@ -94,8 +102,10 @@ step("harness (DeepSeek core) for win32-x64");
 const harness = path.join(repo, "harness");
 const winInstall = fs.mkdtempSync(path.join(releases, "harness-win32-"));
 try {
-  for (const entry of ["package.json", "package-lock.json", "bin", "packages", "profile", "vendor-packages", "patches"])
+  for (const entry of ["bin", "packages", "profile", "vendor-packages", "patches"])
     fs.cpSync(path.join(harness, entry), path.join(winInstall, entry), { recursive: true });
+  // The Windows dependency pair (package.windows.json): package.json / package-lock.json are the macOS build's.
+  writeWindowsManifests(winInstall);
   // Legacy peer resolution omits cordis-plugin-group and breaks startup before initialize.
   execFileSync(process.platform === "win32" ? "npm.cmd" : "npm",
     ["ci", "--os=win32", "--cpu=x64", "--ignore-scripts", "--no-audit", "--no-fund"],
@@ -111,7 +121,8 @@ fs.rmSync(zip, { force: true });
 try {
   // Windows' own bsdtar (System32) makes a zip from a folder; Git Bash's tar cannot read C: paths in a native argv.
   const systemTar = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
-  if (fs.existsSync(systemTar)) execFileSync(systemTar, ["-a", "-c", "-f", zip, "-C", releases, path.basename(appDir)], { stdio: "inherit" });
+  if (process.platform === "darwin") execFileSync("ditto", ["-c", "-k", "--keepParent", appDir, zip], { stdio: "inherit" });
+  else if (fs.existsSync(systemTar)) execFileSync(systemTar, ["-a", "-c", "-f", zip, "-C", releases, path.basename(appDir)], { stdio: "inherit" });
   else execFileSync("powershell.exe", ["-NoProfile", "-Command", `Compress-Archive -Path '${appDir}' -DestinationPath '${zip}' -Force`], { stdio: "inherit" });
   console.log(`${zip} (${(fs.statSync(zip).size / 1048576).toFixed(1)} MB)`);
 } catch (err) {

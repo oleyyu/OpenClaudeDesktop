@@ -1,7 +1,7 @@
 // Windows behaviour of core installs and detection (core-registry releaseAsset, core-manager.cjs, archive-extract.cjs,
 // extension-packs.cjs), checked on any host through the injectable platform.
-import { registerCodexPack } from './codex-pack.mjs';
-registerCodexPack();
+import { registerWinPackCores } from './win-pack-cores.mjs';
+registerWinPackCores();
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,15 +24,16 @@ test('releases are picked per OS: Windows gets a Windows build, a portable Node 
   assert.equal(win.name, 'codex-x86_64-pc-windows-msvc.exe.tar.gz');
   assert.equal(win.url, 'https://github.com/openai/codex/releases/download/rust-v0.162.1/codex-x86_64-pc-windows-msvc.exe.tar.gz');
   assert.equal(releaseAsset(codex, 'arm64', 'win32').name, 'codex-aarch64-pc-windows-msvc.exe.tar.gz');
-  for (const [id, x64, type] of [['kimi', 'kimi-code-win32-x64.tar.gz', 'tar.gz'], ['opencode', 'opencode-windows-x64.zip', 'zip'], ['mimo', 'mimocode-windows-x64.zip', 'zip']]) {
+  for (const [id, x64, type] of [['kimi', 'kimi-code-win32-x64.tar.gz', 'tar.gz'], ['opencode', 'opencode-windows-x64.zip', 'zip']]) {
     const asset = releaseAsset(coreById(id), 'x64', 'win32');
     assert.equal(asset?.name, x64, id);
     assert.equal(asset.type, type, id);
     assert.equal(releaseProblem(asset, coreById(id)), null, `${id} release is installable`);
   }
-  // Node packages run anywhere: the same tarball on every OS.
-  for (const id of ['gemini', 'qwen', 'minimax']) assert.equal(releaseAsset(coreById(id), 'x64', 'win32')?.name, releaseAsset(coreById(id), 'x64', 'darwin').name, id);
-  // ZCode only ships a macOS disk image.
+  // A Node package runs anywhere: the same tarball on every OS.
+  assert.equal(releaseAsset(coreById('qwen'), 'x64', 'win32')?.name, 'qwen-code-1.0.0.tgz');
+  assert.equal(releaseAsset(coreById('qwen'), 'x64', 'darwin').name, 'qwen-code-1.0.0.tgz');
+  // This one only has a macOS disk image.
   assert.equal(releaseAsset(coreById('zcode'), 'arm64', 'win32'), null);
   assert.equal(releaseAsset(coreById('zcode'), 'x64', 'linux'), null);
 });

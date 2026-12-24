@@ -54,6 +54,27 @@ test('the package script keeps the agent tools server, its host and the tool mod
   assert.deepEqual(opts.asar, { unpackDir: '{node_modules/node-pty/prebuilds,native/computer-use/build,native/sidebar-glass/build}' });
 });
 
+// The main process loads some src/*.mjs models, and the filter keeps only the ones it names. A module one of them imports
+// but the filter leaves out is ERR_MODULE_NOT_FOUND in the packaged app only (`npm run dev` reads src/ from disk).
+test('every src/ module reached from electron/ through relative imports is packaged', async () => {
+  const queue = fs.readdirSync(path.join(app, 'electron'), { recursive: true }).map(String)
+    .filter((file) => /\.(cjs|mjs|js)$/.test(file)).map((file) => path.join(app, 'electron', file));
+  const seen = new Set(queue), from = new Map(), missing = [];
+  while (queue.length) {
+    const file = queue.pop();
+    const source = fs.readFileSync(file, 'utf8');
+    for (const [, spec] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const target = [spec, `${spec}.cjs`, `${spec}.js`].map((name) => path.resolve(path.dirname(file), name)).find((name) => fs.existsSync(name) && fs.statSync(name).isFile());
+      if (!target || seen.has(target) || !/\.(cjs|mjs|js)$/.test(target)) continue;
+      seen.add(target); from.set(target, file); queue.push(target);
+    }
+  }
+  const models = [...from.keys()].filter((file) => file.startsWith(path.join(app, 'src') + path.sep));
+  assert.ok(models.some((file) => file.endsWith('src/deliverable-records.mjs')), 'the walk reaches the src/ models');
+  for (const file of models) if (!(await filter(file))) missing.push(`${path.relative(app, file)} (imported by ${path.relative(app, from.get(file))})`);
+  assert.deepEqual(missing, []);
+});
+
 test('computer use: the built module ships unpacked; its Swift sources and SwiftPM .build do not ship', async () => {
   const native = (relative) => filter(path.join(app, 'native/computer-use', relative));
   assert.equal(await native('build'), true);

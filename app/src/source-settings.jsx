@@ -54,7 +54,6 @@ import { SourceToolProfilesSettings } from './source-settings-tool-profiles.jsx'
 import { SourceCoresSettings } from './source-settings-cores.jsx';
 import { SourceThemeSettings } from './source-settings-theme.jsx';
 import { SourceModelsSettings } from './source-settings-models.jsx';
-import { SourceGatewaySettings } from './source-settings-gateway.jsx';
 import { personaGroup } from './source-settings-persona.jsx';
 import { SettingRow } from './source-settings-kit.jsx';
 import { SettingsGeneralAppearance, SettingsClaudeCodeAppearance, SettingsClaudeCodeGroups, SettingsDeveloperPage } from './settings-pages-host.jsx';
@@ -144,7 +143,6 @@ const tabs = [
   {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['global instructions','cowork files','trusted cowork folders','use memory in sessions','allowed sites','open links in built-in browser'],page:SourceCoworkSettings},
   {id:'instructions',label:'Instructions',icon:'BookText',group:'Settings',keywords:['custom instructions','system prompt','agents.md','project instructions'],page:SourceInstructionsSettings},
   {id:'commands',label:'Commands',icon:'SlashShortcutCommand',group:'Settings',keywords:['slash commands','prompt templates','custom commands'],page:SourceCommandsSettings},
-  {id:'connection',label:'Connection',icon:'Globe',group:'Settings',keywords:['gateway','provider','custom provider','base url','api key','credentials','configurations','profiles','headers','auth scheme'],page:SourceGatewaySettings},
   {id:'models',label:'Models',icon:'Lightning',group:'Settings',keywords:['api key','relay','base url','proxy','max tokens','temperature','pricing','prices','cost','display name','rename model'],page:SourceModelsSettings},
   // ZC searchHints JC: 'desktop' finds the This computer pages.
   {id:'general',label:'System',icon:'Computer',group:'This computer',keywords:['desktop','general']},
@@ -175,7 +173,6 @@ const SETTINGS_NAV = [
   {sep:true},
   {id:'appearance',label:'Appearance',icon:'Palette',hosts:['preferences','theme']},
   {id:'your-claude',label:'Your Claude',icon:'Chat',hosts:['instructions','memory']},
-  {id:'connection',label:'Connection',icon:'Globe',hosts:['connection']},
   {id:'models',label:'Models',icon:'Lightning',hosts:['models','cores']},
   {id:'notifications',label:'Notifications',icon:'Notification',hosts:['notifications']},
   {sep:true},
@@ -722,8 +719,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     ]},
     // After the desktop snapshot, as System's own rows (no extra skeleton rows while it loads).
     ...(desktop!==null?[
-      // Computer use drives macOS apps (Accessibility / Screen Recording grants, native helper): macOS only.
-      ...(SETTINGS_PLATFORM==='darwin'?[computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))})]:[]),
+      computerUseSettingsGroup({row,shownValue,config,save,grants:computerUseGrants.apps,busy,revoke:bundleId=>commit('computer-use-allowed-apps',{},()=>computerUseGrants.revoke(bundleId)),teachStatus:computerUseTeachStatus,permissions:computerUseProbe.permissions,installedApps:computerUseInstalledApps,onOpenSystemSettings:kind=>{void Promise.resolve(desktopCall('computer-use:open-system-settings',{kind})).catch(()=>{});},onLearnMore:url=>{void Promise.resolve(desktopCall('external',{url})).catch(()=>{});},preferredMode:computerUsePreferredMode.mode,onPreferredMode:mode=>commit('computer-use-preferred-mode',{},()=>computerUsePreferredMode.setMode(mode))}),
       chromeExtensionSettingsGroup({row,shownValue,config,save,bridge:chromeBridge,busy}),
     ]:[]),
     {tab:'developer',title:'Local MCP servers',rows:[

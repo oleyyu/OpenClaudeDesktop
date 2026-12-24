@@ -104,9 +104,10 @@ export async function toAcpPrompt(input, { prompt = {}, skillPrompt, imageLinks 
   return blocks
 }
 
-/** A file: URI's path (fileURLToPath: decoded, and C:\… on Windows, never /C:/…); another URI's URL path. */
-export function uriPath(uri) {
-  try { if (String(uri).startsWith('file:')) return fileURLToPath(uri) } catch {}
+/** A URI's URL path. Windows: a file: URI's own path (fileURLToPath: C:\…, decoded, never /C:/…). */
+export function uriPath(uri, { platform = process.platform } = {}) {
+  if (platform !== 'win32') return new URL(uri).pathname
+  try { if (String(uri).startsWith('file:')) return fileURLToPath(uri, { windows: true }) } catch {}
   try { return new URL(uri).pathname } catch { return String(uri) }
 }
 

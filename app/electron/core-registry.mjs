@@ -150,8 +150,9 @@ import localCowork from "./cores/local-cowork.mjs";
 
 export { CODEX_PROTOCOL };
 // Codex is not among them: it comes from its Extension Pack (extensions/codex, cores/codex.mjs), offered once added.
-// Local Cowork (available: false) is the app's own built-in core, used only when the DeepSeek Harness script is absent.
-const BUILT_IN = Object.freeze([deepseek, opencode, antigravity, localCowork]);
+// Local Cowork (cores/local-cowork.mjs: Windows only, codex.cjs resolveCore) is not listed either; coreById and
+// coreForEngine know its name when a session reports it.
+const BUILT_IN = Object.freeze([deepseek, opencode, antigravity]);
 // Cores from imported Extension Packs (extension-packs.cjs; the renderer gets them in boot.extensionCores). A pack
 // replaces a built-in descriptor with its id, except the built-in DeepSeek core itself.
 let fromPacks = [];
@@ -220,7 +221,7 @@ export function offeredCores() {
 
 /** A core by id (offered or still being adapted), or null. */
 export function coreById(id) {
-  return allCores().find((core) => core.id === id) ?? null;
+  return allCores().find((core) => core.id === id) ?? (id === localCowork.id ? localCowork : null);
 }
 
 /**
@@ -233,6 +234,7 @@ export function coreForEngine(engine) {
   if (engine === undefined || engine === null || engine === "" || engine === "codex") return coreById("codex") ?? codex;
   const known = allCores().find((core) => core.engine === engine || core.id === engine);
   if (known) return known;
+  if (engine === localCowork.engine) return localCowork;
   const id = String(engine);
   return { id, name: id, engine: id, implies: {}, configFile: null, skillRoots: [] };
 }

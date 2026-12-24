@@ -58,7 +58,8 @@ test('preview: file URLs of Windows paths (fileURLToPath / pathToFileURL), and C
   assert.equal(fileUrlPath('file:///C:/Users/me/a%20b/index.html', win), 'C:\\Users\\me\\a b\\index.html');
   assert.equal(fileUrlPath('file://server/share/x.html', win), '\\\\server\\share\\x.html');
   assert.equal(fileUrlPath('file:///work/app/index.html', mac), '/work/app/index.html');
-  assert.equal(fileUrlPath('file:///work/a%2Fb', mac), null, 'an encoded slash names no file');
+  assert.equal(fileUrlPath('file:///C:/work/a%2Fb', win), null, 'an encoded slash names no file');
+  assert.equal(fileUrlPath('file:///work/a%20b', mac), '/work/a b');
   assert.equal(fileUrlPath('https://example.com', win), null);
   assert.equal(fileUrlOf('C:\\Users\\me\\#1.html', win), 'file:///C:/Users/me/%231.html');
   const root = 'C:\\work\\app';
@@ -73,10 +74,10 @@ test('preview: file URLs of Windows paths (fileURLToPath / pathToFileURL), and C
   // macOS keeps its results.
   assert.equal(parseUserUrl('./dist/index.html', '/work/app', '', mac), 'file:///work/app/dist/index.html');
   assert.equal(parseUserUrl('~/site/a b.html', '/work/app', '/Users/me', mac), 'file:///Users/me/site/a%20b.html');
+  assert.equal(parseUserUrl('/work/app/@x/a+b.html', '/work/app', '', mac), 'file:///work/app/%40x/a%2Bb.html');
   assert.match(parseUserUrl('C:\\x', '/work/app', '', mac), /^https:\/\/www\.google\.com\/search/);
   // navigationAllowed reads the URL by the host's rules: on Windows /C:/… is never taken for a path.
   assert.equal(navigationAllowed('file:///etc/passwd', '/work/app', mac).ok, false);
-  assert.equal(navigationAllowed('file://host/work/app/a.html', '/work/app', mac).ok, false, 'macOS: a file URL with a host names nothing');
 });
 
 test('prefs: Windows folders are absolute (instructions, custom commands, harness, codex writable roots)', () => {
@@ -131,11 +132,15 @@ test('files: Windows installers and script types never open from a session; a dr
       '.lnk', '.url', '.hta', '.cpl', '.msc', '.reg', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.ps1', '.bat', '.cmd', '.com', '.exe', '.msi', '.scr', '.pif', '.application', '.appref-ms']) {
       const file = path.join(dir, `x${ext}`);
       fs.writeFileSync(file, '');
-      assert.match(String(await openBlockReason(file, file)), /doesn’t open apps, scripts or installers/, ext);
+      assert.match(String(await openBlockReason(file, file, { platform: 'win32' })), /doesn’t open apps, scripts or installers/, ext);
     }
     const doc = path.join(dir, 'notes.txt');
     fs.writeFileSync(doc, 'x');
-    assert.equal(await openBlockReason(doc, doc), null);
+    assert.equal(await openBlockReason(doc, doc, { platform: 'win32' }), null);
+    // macOS keeps its own list: the types only Explorer runs still open there.
+    const sheet = path.join(dir, 'data.slk');
+    fs.writeFileSync(sheet, 'x');
+    assert.equal(await openBlockReason(sheet, sheet, { platform: 'darwin' }), null);
     assert.equal(await scopedPath(dir, 'notes.txt'), doc);
     await assert.rejects(scopedPath(dir, '..'), /outside the selected workspace/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

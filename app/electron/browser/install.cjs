@@ -56,7 +56,7 @@ function installNativeHost({ platform = process.platform, manifestDir = chromeMa
     // Chrome runs it as `cmd /c <launcher> chrome-extension://…/ --parent-window=…`; setlocal keeps the variables to it.
     lines = ["@echo off", "setlocal"];
     if (electron) lines.push("set ELECTRON_RUN_AS_NODE=1");
-    if (socketDir) lines.push(`set "OPENCLAUDE_CHROME_BRIDGE_DIR=${batchValue(socketDir, env)}`);
+    if (socketDir) lines.push(`set "OPENCLAUDE_CHROME_BRIDGE_DIR=${batchValue(socketDir, env)}"`);
     lines.push(`${cmdQuote(runtime, env)} ${cmdQuote(hostScript, env)} %*`);
   } else {
     lines = ["#!/bin/sh"];

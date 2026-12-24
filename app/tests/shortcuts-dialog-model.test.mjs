@@ -111,7 +111,7 @@ const findBar = readFileSync(path.join(import.meta.dirname, '../src/source-find-
 const sourceDiff = readFileSync(path.join(import.meta.dirname, '../src/source-diff.jsx'), 'utf8');
 const diffComments = readFileSync(path.join(import.meta.dirname, '../src/source-diff-comments.jsx'), 'utf8');
 const main = readFileSync(path.join(import.meta.dirname, '../src/main.jsx'), 'utf8');
-function bound(event) {
+function bound(event, mac = true) {
   // A sidebar row's click handler: ⌥-click opens the session in split view (source-sidebar.jsx onOpenSplit).
   if (event.click) return event.altKey && /if \(event\.altKey\) \{[\s\S]{0,200}windowActions\.onOpenSplit\(session\)/.test(sidebar) ? 'split-open' : null;
   // The Preview pane's keydown: ⇧⌘X toggles Annotate (source-preview-pane.jsx toggleSketch, SKETCH_SHORTCUT), matched
@@ -120,7 +120,8 @@ function bound(event) {
     || (/matchSketchCommand\(event, \{[^\n]*'toggleSketchMode'/.test(previewPane) && /pageTool === 'toggleSketchMode'\) void toggleSketch\(\)/.test(previewPane));
   if (event.code === 'KeyX' && event.shiftKey && event.metaKey && !event.altKey && previewPane.includes('const SKETCH_SHORTCUT = "cmd+shift+x"') && sketchKeys) return 'annotate';
   // source-split-view.jsx's window keydown takes the split chords before main.jsx's handler.
-  const split = splitShortcut(event);
+  // Off a Mac its ⌃⌘ chords are Ctrl+Alt.
+  const split = splitShortcut(event) ?? (mac ? null : splitShortcut(event, { mac: false }));
   if (split) return `split-${split}`;
   const global = globalShortcutCommand(event);
   if (global) return global;
@@ -187,14 +188,14 @@ test('Ce sections, General / Panes / Composer, with the original labels in Ce or
 });
 
 test('every listed chord is one the app binds: the main handler, pane, chin, composer Escape or menu digits', () => {
-  for (const section of [...shortcutsDialogSections({ fastMode: true, sideChat: true, route: 'code', mac: true, presets: true }), ...shortcutsDialogSections({ route: 'code', mac: false, presets: true }),
-    ...shortcutsDialogSections({ route: 'code', mac: true, sessionActions: true, promptJump: true })])
+  const listed = [{ fastMode: true, sideChat: true, route: 'code', mac: true, presets: true }, { route: 'code', mac: false, presets: true }, { route: 'code', mac: true, sessionActions: true, promptJump: true }];
+  for (const { mac, section } of listed.flatMap((options) => shortcutsDialogSections(options).map((section) => ({ mac: options.mac, section }))))
     for (const row of section.rows)
       for (const spec of row.keys)
         for (const key of expand(spec)) {
           const own = boundIn(row.command, keydown(spec === 'esc esc' ? spec : key));
           if (own !== undefined) assert.equal(own, true, `${section.title} / ${row.label}: ${key}`);
-          else assert.equal(bound(keydown(key)), row.command, `${section.title} / ${row.label}: ${key}`);
+          else assert.equal(bound(keydown(key), mac), row.command, `${section.title} / ${row.label}: ${key}`);
         }
 });
 

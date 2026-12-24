@@ -122,13 +122,16 @@ test("sidebar jump / archive by platform", () => {
 });
 
 test("shortcuts dialog lists the Windows chords", () => {
-  const rows = Object.fromEntries(shortcutsDialogSections({ mac: false }).flatMap((s) => s.rows).map((r) => [r.command, r.keys]));
-  assert.deepEqual(rows["background-tasks"], ["ctrl+shift+b"]);
+  // The prompt jump rows are behind a flag that is off by default (ccd_prompt_jump), on both platforms.
+  const list = (mac) => shortcutsDialogSections({ mac, promptJump: true, route: "code", fastMode: true, sideChat: true }).flatMap((s) => s.rows);
+  const rows = Object.fromEntries(list(false).map((r) => [r.command, r.keys]));
   assert.deepEqual(rows["jump-prev-prompt"], ["alt+up"]);
-  assert.deepEqual(rows.terminal, ["ctrl+`"]);
+  assert.deepEqual(rows.terminal, ["ctrl+`"], "nothing takes Ctrl+J there");
   assert.deepEqual(rows["split-close"], ["ctrl+alt+w"]);
-  const mac = Object.fromEntries(shortcutsDialogSections({ mac: true }).flatMap((s) => s.rows).map((r) => [r.command, r.keys]));
-  assert.deepEqual(mac["background-tasks"], ["ctrl+b"]);
+  // The same rows as on macOS, less the two PR comment rows it alone lists. Background tasks is bound but not listed.
+  const macOnly = ["next-pr-comment", "previous-pr-comment"];
+  assert.deepEqual(list(false).map((r) => r.command), list(true).map((r) => r.command).filter((c) => !macOnly.includes(c)));
+  assert.equal("background-tasks" in rows, false);
 });
 
 test("app menu accelerators on Windows", () => {
@@ -140,6 +143,10 @@ test("app menu accelerators on Windows", () => {
   for (const a of ["Alt+Left", "Alt+Right", "Ctrl+Shift+[", "Ctrl+Shift+]", "Ctrl+Shift+K", "F11", "Ctrl+Alt+W"]) assert.ok(win.includes(a), a);
   const mac = accelerators("darwin");
   for (const a of ["Command+[", "Command+]", "Command+Shift+K", "Control+Command+F", "Control+Command+W"]) assert.ok(mac.includes(a), a);
+  // Both platforms have the same View items: the panes, Close Pane and Split View are in it, with that platform's chords.
+  const labels = (platform) => appMenuTemplate({ sidebarOpen: true, emit: () => {}, platform }).find((menu) => menu.label === "View").submenu.map((item) => item.label ?? item.type);
+  assert.deepEqual(labels("win32"), labels("darwin"));
+  for (const label of ["Show Changes", "Show Files", "Close Pane", "Split View"]) assert.ok(labels("win32").includes(label), label);
   assert.equal(rendererOwned({ triggeredByAccelerator: true, ctrlKey: true }, false), true);
   assert.equal(rendererOwned({ triggeredByAccelerator: true, ctrlKey: true }, true), false);
 });

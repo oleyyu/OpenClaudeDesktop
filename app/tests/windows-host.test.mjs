@@ -5,9 +5,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { hostPath, splitHostPath } = require('../electron/host-path.cjs');
 const { windowsShellArgs, resolveShell } = require('../electron/terminal-service.cjs');
-const { nodeCandidates, createNodeResolver } = require('../electron/setup-requirements.cjs');
+const { windowsNodeCandidates, createNodeResolver } = require('../electron/codex.cjs');
 const { editorApp, EDITORS } = require('../electron/editors.cjs');
-const { platformChrome, windowsTitleBarOverlay, windowBackground } = require('../electron/window-chrome.cjs');
+const { platformChrome, windowsTitleBarOverlay, windowsOverlayHeight } = require('../electron/window-chrome.cjs');
 
 test('hostPath: ";" on Windows, drops the Mac-only POSIX folders and repeats; ":" elsewhere', () => {
   assert.equal(hostPath(['C:\\Users\\u\\.local\\bin', '/opt/homebrew/bin', '/usr/local/bin', 'C:\\Windows;C:\\nodejs;c:\\windows'], { platform: 'win32' }),
@@ -72,7 +72,7 @@ test('managed settings: decoded by BOM; missing is none; present but broken fail
 });
 
 test('Windows Node: the installer, nvm-windows, Volta, Scoop and PATH; the app\'s own Node when none is usable', () => {
-  const list = nodeCandidates({ platform: 'win32', home: 'C:\\Users\\u', env: { NVM_HOME: 'C:\\nvm', Path: 'C:\\tools;C:\\Program Files\\nodejs\\' },
+  const list = windowsNodeCandidates({ home: 'C:\\Users\\u', env: { NVM_HOME: 'C:\\nvm', Path: 'C:\\tools;C:\\Program Files\\nodejs\\' },
     readdir: (dir) => dir === 'C:\\nvm' ? ['v20.1.0', 'v24.2.0', 'settings.txt'] : [] });
   assert.deepEqual(list, ['C:\\Program Files\\nodejs\\node.exe', 'C:\\Users\\u\\AppData\\Local\\Programs\\nodejs\\node.exe',
     'C:\\nvm\\v24.2.0\\node.exe', 'C:\\nvm\\v20.1.0\\node.exe', 'C:\\Users\\u\\AppData\\Local\\Volta\\bin\\node.exe',
@@ -82,8 +82,29 @@ test('Windows Node: the installer, nvm-windows, Volta, Scoop and PATH; the app\'
   assert.equal(old.resolve(), bundled);
   const installed = createNodeResolver({ candidates: () => ['C:\\new\\node.exe'], exists: () => true, versionOf: () => 'v22.20.0', bundled: () => bundled });
   assert.equal(installed.resolve().path, 'C:\\new\\node.exe');
-  const mac = createNodeResolver({ candidates: () => [], exists: () => false, bundled: () => null });
-  assert.equal(mac.resolve(), null);
+  const none = createNodeResolver({ candidates: () => [], exists: () => false, bundled: () => null });
+  assert.equal(none.resolve(), null);
+  // macOS keeps its fixed list: no `node -v`, no bundled Node, no local core.
+  const source = fs.readFileSync(new URL('../electron/codex.cjs', import.meta.url), 'utf8');
+  assert.match(source, /if \(platform === "win32"\) return nodeResolver\.resolve\(\)\?\.path \|\| "node";\n  return firstExisting\(\[process\.env\.CODE_DESKTOP_NODE, "\/opt\/homebrew\/bin\/node"/);
+  assert.match(source, /const local = process\.platform === "win32" \? \{/);
+});
+
+test('Node lookup: a usable Node is asked for its version once; a removed or too old one is looked up again', () => {
+  const files = new Map([['/a/node', 'v24.2.0'], ['/b/node', 'v22.19.0']]);
+  let asked = 0;
+  const resolver = createNodeResolver({ candidates: () => ['/a/node', '/b/node'], exists: (file) => files.has(file),
+    versionOf: (file) => { asked++; return files.get(file); }, bundled: () => null });
+  for (let i = 0; i < 5; i++) assert.equal(resolver.resolve().path, '/a/node');
+  assert.equal(asked, 1);
+  files.delete('/a/node');
+  assert.equal(resolver.resolve().path, '/b/node');
+  assert.equal(asked, 2);
+  files.set('/b/node', 'v18.0.0');
+  const old = createNodeResolver({ candidates: () => ['/b/node'], exists: (file) => files.has(file), versionOf: (file) => files.get(file), bundled: () => null });
+  assert.deepEqual(old.resolve(), { path: '/b/node', version: 'v18.0.0', ok: false });
+  files.set('/b/node', 'v22.20.0');
+  assert.equal(old.resolve().ok, true, 'an upgraded Node is found without a restart');
 });
 
 test('Windows editors: found by their exe under LOCALAPPDATA or Program Files', () => {
@@ -96,11 +117,20 @@ test('Windows editors: found by their exe under LOCALAPPDATA or Program Files', 
   assert.equal(editorApp(EDITORS.find((editor) => editor.type === 'nova'), { platform: 'win32', exists: () => true }), null);
 });
 
-test('Windows chrome: caption buttons overlay in the window background, nothing extra on macOS', () => {
+test('Windows chrome: the caption buttons overlay the page with no fill of their own; nothing extra on macOS', () => {
   assert.deepEqual(platformChrome(false, 'darwin'), {});
   assert.deepEqual(platformChrome(true, 'win32'), { titleBarOverlay: windowsTitleBarOverlay(true), autoHideMenuBar: true });
-  assert.equal(windowsTitleBarOverlay(true).color, windowBackground(true));
-  assert.equal(windowsTitleBarOverlay(false).height, 40);
+  for (const dark of [true, false]) assert.equal(windowsTitleBarOverlay(dark).color, '#00000000');
+  assert.notEqual(windowsTitleBarOverlay(true).symbolColor, windowsTitleBarOverlay(false).symbolColor);
+  assert.equal(windowsTitleBarOverlay(false).height, 44);
+});
+
+test('Windows chrome: the caption height follows the header under it and the zoom, within the title row', () => {
+  assert.equal(windowsOverlayHeight(32), 32);
+  assert.equal(windowsOverlayHeight(44, 1.5), 66);
+  assert.equal(windowsOverlayHeight(400), 44);
+  assert.equal(windowsOverlayHeight(1), 24);
+  for (const bad of [undefined, NaN, 0, -5, '32']) assert.equal(windowsOverlayHeight(bad), 44);
 });
 
 const { killTree, resolveWindowsCommand, windowsSpawn } = require('../electron/process-tree.cjs');

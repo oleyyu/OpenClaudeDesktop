@@ -314,6 +314,9 @@ function viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevToo
       // Windows / Linux: the renderer takes Ctrl+B itself (shortcuts-dialog-model.mjs), so its accelerator is not dispatched twice.
       click: mac ? () => emit({ kind: "toggle-sidebar" }) : dispatch(emit, { kind: "toggle-sidebar" }) },
     SEPARATOR,
+    ...paneMenuItems(state, emit, otherFocused, mac),
+    SEPARATOR,
+    splitViewSubmenu(splitMenuState(splitState), emit, otherFocused, mac),
     SEPARATOR,
     ...zoomMenuItems({ zoomed, zoomLevel, emit }),
     SEPARATOR,

@@ -1,5 +1,5 @@
 // Windows: the workflow runner's core launch (docs/windows-bugs.md R8, R9).
-// R8: a core on this app's own executable (setup-requirements.cjs bundledNode) keeps ELECTRON_RUN_AS_NODE.
+// R8: a core on this app's own executable (codex.cjs bundledNode) keeps ELECTRON_RUN_AS_NODE.
 // R9: a .cmd core (npm's codex.cmd) is resolved by workflow-service through process-tree.cjs windowsSpawn, and its
 // spawn options reach the runner; a stop ends the core's tree.
 import test from 'node:test';
@@ -48,10 +48,9 @@ test('R8: a core on the app executable runs as Node (Windows compares the path c
   assert.equal(upper.options.env.ELECTRON_RUN_AS_NODE, '1');
   const other = await launch({ platform: 'win32', core: { command: 'C:\\Program Files\\nodejs\\node.exe', args: ['bridge.mjs', 'app-server', '--stdio'] }, spawnCommand: passthrough });
   assert.equal(other.options.env.CODE_DESKTOP_CORE_RUN_AS_NODE, undefined, 'an installed Node needs no ELECTRON_RUN_AS_NODE');
-  // macOS: exact comparison, as before.
+  // macOS: never (its cores run on an installed Node), as before.
   const mac = '/Applications/OpenClaude Desktop.app/Contents/MacOS/OpenClaude Desktop';
-  assert.equal((await launch({ platform: 'darwin', execPath: mac, core: { command: mac, args: ['b.mjs'] } })).options.env.CODE_DESKTOP_CORE_RUN_AS_NODE, '1');
-  assert.equal((await launch({ platform: 'darwin', execPath: mac, core: { command: mac.toLowerCase(), args: ['b.mjs'] } })).options.env.CODE_DESKTOP_CORE_RUN_AS_NODE, undefined);
+  assert.equal((await launch({ platform: 'darwin', execPath: mac, core: { command: mac, args: ['b.mjs'] } })).options.env.CODE_DESKTOP_CORE_RUN_AS_NODE, undefined);
   assert.equal((await launch({ platform: 'darwin', execPath: mac, core: { command: '/opt/homebrew/bin/node', args: ['b.mjs'] } })).options.env.CODE_DESKTOP_CORE_RUN_AS_NODE, undefined);
 });
 

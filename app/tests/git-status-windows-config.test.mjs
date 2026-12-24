@@ -37,7 +37,8 @@ test('R7: a CRLF working tree counts only the edited line once the system core.a
   const patch = await status.workspaceGitDiff(cwd, { platform: 'win32', userConfig: windowsUser });
   assert.match(patch, /^-two$/m); assert.match(patch, /^\+TWO\r?$/m); assert.doesNotMatch(patch, /^-one$/m);
   // macOS (and Windows before): system/global stay out entirely, so every line differs.
-  const mac = await status.workspaceGitStatus(cwd, { platform: 'darwin', userConfig: windowsUser });
+  // Its own repository: a status is remembered per folder.
+  const mac = await status.workspaceGitStatus(await crlfRepo(t), { platform: 'darwin', userConfig: windowsUser });
   assert.equal(mac.added, 3); assert.equal(mac.removed, 3);
 });
 

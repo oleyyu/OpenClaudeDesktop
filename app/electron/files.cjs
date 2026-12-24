@@ -1,9 +1,9 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathInside, remotePathRefused } = require("./fs-paths.cjs");
-// Containment of real paths (both sides realpath'd: links and Windows 8.3 short names expanded). A root that already
-// ends in a separator ("/", "D:\\") isn't given a second one; Windows compares case-insensitively (fs-paths.cjs).
-const within = (child, parent) => pathInside(parent, child);
+// Containment of real paths. macOS: exactly as before. Windows (both sides realpath'd: links and 8.3 short names
+// expanded): case-insensitive, and a root that already ends in a separator ("D:\\") isn't given a second one (fs-paths.cjs).
+const within = (child, parent) => process.platform === "win32" ? pathInside(parent, child) : child === parent || child.startsWith(parent + path.sep);
 // The renderer's workspace-relative paths are "/"-joined on every host (a Windows listing gave "src\\a.ts").
 const relativeJoin = (relative, name) => process.platform === "win32" ? path.posix.join(String(relative).replace(/\\/g, "/"), name) : path.join(relative, name);
 // Windows: a relative that is (or resolves to) a UNC or device path (\\host\share, //host/share, \\?\UNC\…) is
@@ -160,12 +160,13 @@ async function readFile(root, relative, { force = false, documentBytes = false, 
 // Opening a session file in its default app (a deliverable or artifact card's Open): the checks of 2.2553.1's
 // openSessionFileInDefaultApp (index.chunk-cH2hnEce.js; lists b9t / x9t / S9t in index.chunk-ChZ67Jhw.js), so an
 // agent can't get code run outside its sandbox by sending a launcher the user then opens with one click.
-// Always refused: installers, disk images, bundles. Refused for open: scripts and launchers macOS or Windows runs on
-// open. Windows: Explorer's default action runs installers (.msi/.msix/.appx/.msp/.mst/.msu), PowerShell modules and
-// data files, .inf (Install), .scf (Explorer commands), .gadget, .xbap, .website and Windows Script (.ws/.sct) files.
-const BLOCKED_TYPES = new Set([".exe", ".com", ".msi", ".scr", ".pif", ".cpl", ".bin", ".app", ".dmg", ".pkg", ".mpkg", ".sparsebundle", ".sparseimage", ".iso", ".img", ".cdr", ".toast", ".vhd", ".vhdx", ".prefpane", ".saver", ".jar",
-  ".msix", ".msixbundle", ".appx", ".appxbundle", ".msp", ".mst", ".msu", ".vsix", ".vsto"]);
-const BLOCKED_OPEN_TYPES = new Set((".sh,.bash,.zsh,.command,.tool,.terminal,.fileloc,.inetloc,.webloc,.bat,.cmd,.ps1,.vb,.vbs,.vbe,.jse,.wsf,.wsh,.wsc,.hta,.lnk,.reg,.msc,.url,.wsb,.jnlp,.js,.pl,.py,.pyw,.pyz,.pyzw,.rb,.scpt,.scptd,.applescript,.workflow,.action,.osax,.smi,.term,.ftploc,.afploc,.vncloc,.mobileconfig,.chm,.xll,.application,.appref-ms,.settingcontent-ms,.search-ms,.library-ms,.diagcab,.appinstaller,.desktop"
+// Always refused: installers, disk images, bundles. Refused for open: scripts and launchers macOS runs on open.
+const BLOCKED_TYPES = new Set([".exe", ".com", ".msi", ".scr", ".pif", ".cpl", ".bin", ".app", ".dmg", ".pkg", ".mpkg", ".sparsebundle", ".sparseimage", ".iso", ".img", ".cdr", ".toast", ".vhd", ".vhdx", ".prefpane", ".saver", ".jar"]);
+const BLOCKED_OPEN_TYPES = new Set(".sh,.bash,.zsh,.command,.tool,.terminal,.fileloc,.inetloc,.webloc,.bat,.cmd,.ps1,.vb,.vbs,.vbe,.jse,.wsf,.wsh,.wsc,.hta,.lnk,.reg,.msc,.url,.wsb,.jnlp,.js,.pl,.py,.pyw,.pyz,.pyzw,.rb,.scpt,.scptd,.applescript,.workflow,.action,.osax,.smi,.term,.ftploc,.afploc,.vncloc,.mobileconfig,.chm,.xll,.application,.appref-ms,.settingcontent-ms,.search-ms,.library-ms,.diagcab,.appinstaller,.desktop".split(","));
+// Refused on Windows as well, where Explorer's default action runs them: installers (.msix/.appx/.msp/.mst/.msu),
+// PowerShell modules and data files, .inf (Install), .scf (Explorer commands), .gadget, .xbap, .website and Windows
+// Script (.ws/.sct) files.
+const WINDOWS_BLOCKED_TYPES = new Set((".msix,.msixbundle,.appx,.appxbundle,.msp,.mst,.msu,.vsix,.vsto"
   + ",.psm1,.psd1,.ps1xml,.ps2,.ps2xml,.psc1,.psc2,.msh,.msh1,.msh2,.mshxml,.msh1xml,.msh2xml,.inf,.scf,.gadget,.xbap,.website,.ws,.sct,.shs,.shb,.hlp,.ins,.isp,.its,.ade,.adp,.mde,.accde,.mam,.mdz,.iqy,.slk").split(","));
 // Documents that may carry the executable bit (a file copied off a FAT drive) and still open as documents.
 const DOCUMENT_TYPES = new Set(".pdf,.txt,.md,.rtf,.doc,.docx,.xls,.xlsx,.csv,.tsv,.ppt,.pptx,.pages,.numbers,.key,.png,.jpg,.jpeg,.gif,.bmp,.tif,.tiff,.webp,.svg,.heic,.heif,.ico,.psd,.mp3,.m4a,.wav,.aac,.flac,.aiff,.mp4,.m4v,.mov,.avi,.webm,.zip,.tar,.gz,.tgz,.bz2,.html,.htm,.css,.json,.xml,.yaml,.yml,.epub,.ics,.vcf,.eml,.log".split(","));
@@ -179,12 +180,12 @@ function fileType(file) {
  * resolve); `resolved`: its real path inside the session folder (scopedPath). Reasons are user-facing English (main
  * translates them).
  */
-async function openBlockReason(requested, resolved) {
+async function openBlockReason(requested, resolved, { platform = process.platform } = {}) {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f‪-‮⁦-⁩]/.test(resolved)) return "This file can’t be opened from here because its name has unusual characters. Use Show in Finder instead.";
   if (path.extname(String(requested)).toLowerCase() !== path.extname(resolved).toLowerCase()) return "This link points to a different kind of file, so it can’t be opened from here. Use Show in Finder instead.";
   const type = fileType(resolved);
-  if (BLOCKED_TYPES.has(type) || BLOCKED_OPEN_TYPES.has(type)) return "OpenClaude Desktop doesn’t open apps, scripts or installers from a session. Use Show in Finder instead.";
+  if (BLOCKED_TYPES.has(type) || BLOCKED_OPEN_TYPES.has(type) || (platform === "win32" && WINDOWS_BLOCKED_TYPES.has(type))) return "OpenClaude Desktop doesn’t open apps, scripts or installers from a session. Use Show in Finder instead.";
   let stat;
   try { stat = await fs.lstat(resolved); } catch { return "File not found."; }
   if (stat.isSymbolicLink() || !stat.isFile()) return "Only files can be opened from here. Use Show in Finder instead.";

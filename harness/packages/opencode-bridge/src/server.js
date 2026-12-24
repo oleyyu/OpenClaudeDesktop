@@ -89,7 +89,7 @@ export class AgentServer {
     // platformSpawn: Windows resolves an npm .cmd shim (cmd.exe) and opens no console; a node runner that is the app's
     // own Electron runs as Node (ELECTRON_RUN_AS_NODE), and no other agent inherits that variable. HOME is not set on
     // Windows: the user's profile folder (os.homedir) then.
-    const launch = platformSpawn(command, argv, { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: env.HOME || os.homedir() || process.cwd() })
+    const launch = platformSpawn(command, argv, { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: env.HOME || (process.platform === 'win32' ? os.homedir() : '') || process.cwd() })
     const child = spawn(launch.command, launch.args, launch.options)
     this.child = child
     this.url = null

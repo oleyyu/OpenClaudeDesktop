@@ -50,10 +50,16 @@ test("tabPathForEdit / tabsForEdits with Windows edit paths", () => {
   assert.deepEqual(tabsForEdits([{ path: "src/A.ts" }], ["/p/src/a.ts"], "/p"), []);
 });
 
-test("file:// URLs for Windows paths", () => {
-  assert.equal(filePreviewUrl("/Users/me/a b#.png"), "file:///Users/me/a%20b%23.png");
-  assert.equal(filePreviewUrl("C:\\Users\\me\\a b.png"), "file:///C:/Users/me/a%20b.png");
-  assert.equal(localImageSource("/tmp/x.png"), "file:///tmp/x.png");
-  assert.equal(localImageSource("C:\\tmp\\x?.png"), "file:///C:/tmp/x%3F.png");
-  assert.equal(localImageSource("relative.png"), null);
+test("local images: main mints a URL for an absolute path of either kind, never for a relative one", () => {
+  const previous = globalThis.desktop;
+  globalThis.desktop = { mediaUrl: (file) => `claude-media://local/${encodeURIComponent(file)}` };
+  try {
+    for (const file of ["/Users/me/a b#.png", "C:\\Users\\me\\a b.png", "C:/tmp/x.png"]) {
+      const url = `claude-media://local/${encodeURIComponent(file)}`;
+      assert.equal(filePreviewUrl(file), url);
+      assert.equal(localImageSource(file), url);
+    }
+    assert.equal(localImageSource("relative.png"), null);
+    assert.equal(localImageSource("https://example.invalid/x.png"), null);
+  } finally { if (previous === undefined) delete globalThis.desktop; else globalThis.desktop = previous; }
 });

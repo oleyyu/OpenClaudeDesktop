@@ -25,8 +25,8 @@ const manifest = JSON.parse(read('src/generated/frame-sidebar/manifest.json'));
 const el = React.createElement;
 
 // KR's slots that the gates on this desktop never reach; frame-sidebar-host.jsx leaves them out so reaching one throws.
-const UNREACHABLE = ['ClaudeLogo', 'RouterLink', 'SidebarModeWordmark', 'SidebarNewChatButton', 'trackSidebarLogoClick',
-  'SidebarModeSwitchRow', 'SidebarSearchButton', 'SidebarChatPromo', 'DiscoveryUpsellCards', 'OrganizationAvatar'];
+const UNREACHABLE = ['ClaudeLogo', 'RouterLink', 'SidebarModeWordmark', 'SidebarNewChatButton', 'trackSidebarLogoClick', 'SidebarChromeBarCluster',
+  'SidebarModeSwitchRow', 'SidebarSearchButton', 'SidebarChatPromo', 'FrameChromeBar', 'DiscoveryUpsellCards', 'OrganizationAvatar'];
 // The host-only stand-ins the sidebar-body lane replaced with official slices (cj / Cj / ZA / x_ / QL / rT).
 const REPLACED_SLOTS = ['SidebarAccountTray', 'SidebarAppSwitch', 'SidebarResizeHandle', 'SidebarCollapseButton', 'SidebarNavFallback', 'FrameEdgePeek'];
 
@@ -138,14 +138,20 @@ test('host contract: every boundary is answered or deliberately unreachable; ans
     assert.throws(() => Adapter[name](), new RegExp(`frame-sidebar host capability ${name} is not provided`));
 });
 
-test('Windows frame renders a single overlay toolbar and keeps the navigation and route mounted', () => {
-  const html = frame(hostValue({ platform: 'windows', trafficLightSpacer: 0 }));
-  assert.match(openTag(html, 'div'), /data-wco/);
-  assert.doesNotMatch(html, /data-traffic-light-spacer/);
-  for (const marker of ['dframe-chrome-bar', 'aria-label="Hide sidebar"', 'data-chrome-history', 'data-chrome-switcher',
-    'data-host-slot="navBody"', 'data-testid="user-menu-button"', 'id="route-body"']) {
-    assert.equal(html.split(marker).length - 1, 1, marker);
-  }
+test('Windows renders the macOS frame: the same markup without the traffic lights room', () => {
+  const windows = frame(hostValue({ platform: 'windows', trafficLightSpacer: 0 }));
+  const mac = frame(hostValue({ platform: 'mac' }));
+  assert.doesNotMatch(windows, /data-wco|dframe-chrome-bar|data-traffic-light-spacer/);
+  // Only what belongs to the macOS window itself goes: the lights' room (and with it the sidebar's wider minimum), and the
+  // 1px its own dark-mode border takes.
+  const native = (html) => html.replace(/<div data-traffic-light-spacer="true"[^>]*><\/div>/, '')
+    .replace(/(--df-traffic-light-spacer:max\(0px, calc\()\d+px/, '$10px').replace(/--df-window-border:\d+px/, '--df-window-border:0px')
+    .replace(/(aria-label="Resize sidebar"[^>]*aria-valuemin=")\d+/, '$1200');
+  const [ours, theirs] = [native(windows), native(mac)];
+  const at = [...ours].findIndex((char, index) => char !== theirs[index]);
+  assert.ok(ours === theirs, `first difference: ${ours.slice(at - 80, at + 120)}\nmacOS: ${theirs.slice(at - 80, at + 120)}`);
+  for (const marker of ['data-host-slot="navBody"', 'data-testid="user-menu-button"', 'id="route-body"'])
+    assert.equal(windows.split(marker).length - 1, 1, marker);
 });
 
 test('DesktopFrame through the host: one .dframe-root, density comfortable, five variables, content in main.dframe-content', () => {

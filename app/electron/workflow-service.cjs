@@ -58,11 +58,11 @@ function workflowLaunch(core){
 // channel, so the longer grace applies from the start.
 function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fixedArgs,env:fixedEnv,core:currentCore,version,spawn=fork,enabled,runnerEnv=()=>({}),onSettled=()=>{},home=require('node:os').homedir(),workflowFolders=()=>[],platform=process.platform,killProcessTree=killTree,execPath=process.execPath,spawnCommand=windowsSpawn}){
  const windows=platform==='win32';
- // This app's own executable as the core's Node (setup-requirements.cjs bundledNode: Windows without an installed Node).
+ // This app's own executable as the core's Node (codex.cjs bundledNode: Windows without an installed Node).
  // It must run as Node (codex.cjs sets ELECTRON_RUN_AS_NODE for the same launch), or it starts a second OpenClaude Desktop
- // that the single-instance lock ends at once. Windows paths compare case-insensitively.
- const appExecutable=command=>{if(typeof command!=='string'||!command||typeof execPath!=='string'||!execPath)return false;
-  return windows?path.win32.normalize(command).toLowerCase()===path.win32.normalize(execPath).toLowerCase():command===execPath;};
+ // that the single-instance lock ends at once. Windows only; paths compare case-insensitively there.
+ const appExecutable=command=>{if(!windows||typeof command!=='string'||!command||typeof execPath!=='string'||!execPath)return false;
+  return path.win32.normalize(command).toLowerCase()===path.win32.normalize(execPath).toLowerCase();};
  const folders=()=>{try{const value=workflowFolders();return Array.isArray(value)?value:[];}catch{return [];}};
  const running=new Map(),runs=new Map(),recoveredNotices=new Map();let disposed=false;
  const workflowsOn=()=>typeof enabled==='function'?enabled():getConfig().dynamicWorkflows!==false;

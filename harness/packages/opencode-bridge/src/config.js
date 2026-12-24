@@ -371,7 +371,7 @@ export class BridgeConfig {
     // menu's Share link (codeDesktop/thread/share → POST /session/:id/share) publish one session on request. The overlay
     // is the highest-precedence config layer, so it wins over the user's files.
     // Windows: no wrapper, so no `shell` override either (the user's own config, else OpenCode's Windows default).
-    let config = { autoupdate: false, share: 'manual', ...(this.flavor.id === 'opencode' && this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
+    let config = { autoupdate: false, share: 'manual', ...(this.platform !== 'win32' ? { shell: this.shellPath } : {}) }
     const provider = providerOverlay(this.providers(), this.env)
     if (Object.keys(provider).length) config.provider = provider
     if (Object.keys(servers).length) config.mcp = servers

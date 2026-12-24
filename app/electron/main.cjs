@@ -298,7 +298,7 @@ function installFileEditWindowGuard(window) {
   window.once("closed", () => { dirtyFileWindows.delete(id); autoSaveWindows.delete(id); for (const pending of pendingFileFlushes.values()) if (pending.sender === id) pending.finish(); });
 }
 
-const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "media:data-url", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-plan-comments", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "log-render-error", "default-browser-name"]);
+const POPOUT_ACTIONS = new Set(["init", "files", "file", "file:document-bytes", "image:copy", "media:data-url", "file:edit-read", "file:save", "file:preview-frame", "file:preview-frame-release", "file:gone", "files:search", "files:content-search", "files:search:cancel", "files:watch", "workspace-git-status", "workspace-git-diff", "workspace-git-file-patch", "workspace-git-image", "workspace-git-commits", "workspace-git-branches", "popout-dock", "popout-always-on-top", "popout-add-to-prompt", "popout-plan-comments", "popout-state", "home-shape", "mcp-app:servers", "mcp-app:read-resource", "mcp-app:list-resources", "mcp-app:call-tool", "mcp-app:sandbox-origin", "log-render-error", "default-browser-name", "window-caption-height"]);
 // R4i-mcp MC1: the five mcp-app:* actions above are mcp-apps-host.cjs WIDGET_ACTIONS: a pane window (the side chat, a
 // subagent view) draws MCP App widgets, which read and call through them (official widget IPC is open to every window).
 // R4i-transcript TR3 (layout-08): "session" is the /btw side pane (2.42304.0 c03935b01 pa lists it among the tiles that
@@ -358,8 +358,14 @@ const MANAGED_SETTINGS = process.env.CODE_DESKTOP_MANAGED_SETTINGS || (process.p
 let managedCache = { at: 0, value: {}, error: null };
 function managedSettings() {
   if (Date.now() - managedCache.at < 5000) return managedCache.value;
-  // Decoded by BOM (PowerShell 5.1 writes UTF-8 with a BOM or UTF-16LE); a file that exists but can't be parsed fails
-  // closed (workflows off), logged once per distinct reason.
+  if (process.platform !== "win32") {
+    let value = {};
+    try { const read = JSON.parse(fs.readFileSync(MANAGED_SETTINGS, "utf8")); if (read && typeof read === "object" && !Array.isArray(read)) value = read; } catch { /* none */ }
+    managedCache = { at: Date.now(), value, error: null };
+    return value;
+  }
+  // Windows: decoded by BOM (PowerShell 5.1 writes UTF-8 with a BOM or UTF-16LE); a file that exists but can't be parsed
+  // fails closed (workflows off), logged once per distinct reason.
   const { value, error } = require("./text-decode.cjs").readManagedSettings(MANAGED_SETTINGS);
   if (error && error !== managedCache.error) console.warn(`[managed-settings] ${MANAGED_SETTINGS}: ${error}; Dynamic workflows stay off until it's fixed.`);
   managedCache = { at: Date.now(), value, error };
@@ -427,7 +433,7 @@ const { createVoiceHotkeys } = require("./voice-hotkeys.cjs");
 const { windowOnScreen, raiseWindow } = require("./popout-r4f-window.cjs");
 const {appMenuTemplate,refreshZoomMenu,sidebarCollapsedPatch,sidebarMenuState,sidebarMenuOpen,navigationState,menuState,sameMenuState,closeAction,activateAction,splitMenuState,isOtherWindowFocused,watchOtherWindowFocus} = require("./app-menu.cjs");
 const { menuZoomLevel, settleWindowZoom, applyWindowZoom, archiveParentCascade } = require("./r4h-main-glue.cjs");
-const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint,platformChrome,windowsTitleBarOverlay} = require("./window-chrome.cjs");
+const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint,platformChrome,windowsTitleBarOverlay,windowsOverlayHeight} = require("./window-chrome.cjs");
 const { preferredSystemLanguages } = require("./system-languages.cjs");
 const {contextMenuTemplate,externalLink} = require("./context-menu.cjs");
 const {DEFAULT_WINDOW_SIZE,WINDOW_STATE_FILE,loadWindowState,windowStateBounds,restoreWindowState,trackWindowState,windowStateFile,cascadeWindowState,forgetWindowState,placeOnDisplays,positionWindowState} = require("./window-state.cjs");
@@ -1420,8 +1426,6 @@ const personaImage = createPersonaImage({ dialog, getWindow: () => win });
 // setCodexLaunch / codexCommand: the Codex endpoint's launch overrides and the binary whose bundled catalog they extend.
 const modelSettings = createModelSettings({ getConfig: () => config, getClient: () => client, app, getHarnessProfile: () => harnessProfile,
   setCodexLaunch, codexCommand: codexBinary });
-// Settings › Connection (gateway-profiles.cjs): custom provider gateway profiles in <userData>/gateway-profiles.json.
-const gatewayProfiles = require("./gateway-profiles.cjs").createGatewayProfiles({ app, shell, dialog, getWindow: () => (win && !win.isDestroyed() ? win : undefined) });
 // Code › Local › "Edit local environment" (local-environment.cjs): the user's variables, encrypted, added to every
 // core spawn (codex.cjs setLocalEnvironment) except where the app sets the variable itself (provider keys, agent tools).
 const localEnvironment = require("./local-environment.cjs").createLocalEnvironment({ app,
@@ -3216,7 +3220,10 @@ app.whenReady().then(async () => {
     for (const window of BrowserWindow.getAllWindows())
       if (!window.isDestroyed() && !computerUseOwnOverlay(window)) {
         window.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors));
-        if (process.platform === "win32") try { window.setTitleBarOverlay(windowsTitleBarOverlay(nativeTheme.shouldUseDarkColors)); } catch {}
+        if (process.platform === "win32") try {
+          const { color, symbolColor } = windowsTitleBarOverlay(nativeTheme.shouldUseDarkColors);
+          window.setTitleBarOverlay({ color, symbolColor });
+        } catch {}
       }
   });
   if (!fs.existsSync(config.cwd)) config.cwd = workspace;
@@ -3265,9 +3272,10 @@ app.whenReady().then(async () => {
   windowRegistry.onWindowClosed((window) => previewService?.windowClosed(window));
   try { await agentTools.start(); } catch (error) { console.warn(`Agent tools unavailable: ${error?.message ?? error}`); }
   devtoolsMcp = require("./devtools-mcp/index.cjs").createDevtoolsMcp({ previewService, enabled: () => agentToolGroupEnabled("preview") });
-  // A failed start leaves no channel (agent-tools-host.cjs): each later core spawn tries again, so the next one has it.
+  // Windows: a failed start leaves no channel (agent-tools-host.cjs); each later core spawn tries again, so the next one
+  // has it.
   require("./codex.cjs").setAgentToolsLaunch(devtoolsMcp.wrapLaunch(() => {
-    if (!agentTools.socketPath && !quitting) agentTools.start().catch((error) => console.warn(`Agent tools unavailable: ${error?.message ?? error}`));
+    if (process.platform === "win32" && !agentTools.socketPath && !quitting) agentTools.start().catch((error) => console.warn(`Agent tools unavailable: ${error?.message ?? error}`));
     return { env: agentTools.launchEnv(), codexArgs: agentTools.codexArgs() };
   }));
   // The first spawn of any client (often the Home stats card's, before connect() runs) waits for Settings › Models'
@@ -4945,6 +4953,13 @@ app.whenReady().then(async () => {
       }
       case "navigation-state": return setNavigationState(p, windowRegistry.windowForSender(e.sender));
       case "menu-state": return setMenuState(p, windowRegistry.windowForSender(e.sender));
+      // Windows: the native window buttons are as tall as the header they lie over (win-caption.mjs).
+      case "window-caption-height": {
+        const window = process.platform === "win32" ? BrowserWindow.fromWebContents(e.sender) : null;
+        if (!liveContents(window)) return null;
+        try { window.setTitleBarOverlay({ height: windowsOverlayHeight(p?.height, zoomFactorOf(window)) }); } catch {}
+        return null;
+      }
       case "sidebar-menu-state": return setSidebarMenuState(p, windowRegistry.windowForSender(e.sender));
       case "repo-identities": {
         // Fidelity F08 Folder grouping (sidebar-session.js:20892-20903 IJ): cwd -> {isRepo, toplevel, owner,
@@ -5547,9 +5562,6 @@ app.whenReady().then(async () => {
         return true;
       }
       case "model-settings": { const owner = client, result = await modelSettings.run(p); if (p.op === "codex-provider-save") corePool.invalidate("codex"); if (["connection-save", "provider-save", "provider-remove"].includes(p.op)) { corePool.invalidate("deepseek"); corePool.invalidate("opencode"); } if (p.op === "codex-provider-save" && result?.pending) coreRestart.mark(owner); return result; }
-      // Settings › Connection (gateway-profiles.cjs): custom provider gateway profiles (read / save / create / duplicate /
-      // rename / remove / set-active / test-connection / export / import / reveal).
-      case "gateway-profiles": return gatewayProfiles.run(p);
       // Code › Local › "Edit local environment": get / save the variables (applied when the core next starts).
       // W14-code fr6-02: official c3f9f1667 Ne/Pe only closes the dialog; the variables apply from the next new session,
       // so a changed save marks the core for the restart before the next thread/start, when idle (core-restart.cjs).

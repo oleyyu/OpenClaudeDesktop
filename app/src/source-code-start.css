@@ -7,14 +7,6 @@
   flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column;
 }
 .oc-start-slot { flex: 1; min-height: 0; }
-/* The bundled utilities lack the v6 error card's arbitrary min-width. Its size-contained
-   children otherwise contribute no intrinsic width, leaving only the padding visible. */
-.code-dock-column .composer-error > .epitaxy-card-outline-layer {
-  min-width: min(480px, 100%);
-  max-height: 35vh;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-}
 .sp-popup.oc-start-popup { max-width: revert-layer; }
 .sp-popup.oc-start-preview { max-width: revert-layer; max-height: revert-layer; }
 

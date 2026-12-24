@@ -33,14 +33,13 @@ function deepseekCoreScript() {
   ]);
 }
 // The built-in local-cowork core (cowork-runtime/local-core.mjs): a plain Node app-server that runs Cowork and other
-// sessions on this computer with no model connection. Used when no DeepSeek Harness core script is present (a packaged
-// Windows build without a bundled harness), or when CODE_DESKTOP_LOCAL_CORE=1 asks for it.
+// sessions on this computer with no model connection. Windows only: used when no DeepSeek Harness core script is present
+// (a packaged build without a bundled harness), or when CODE_DESKTOP_LOCAL_CORE=1 asks for it.
 function localCoreScript() {
   return path.join(__dirname, "cowork-runtime/local-core.mjs");
 }
-// Node.js 22.19 or newer runs DeepSeek Harness and every bridge core. Where a Node can live: CODE_DESKTOP_NODE,
-// Homebrew, the official installer, ~/.local, Volta, nvm's versions newest first (macOS); CODE_DESKTOP_NODE, the
-// official installer (Program Files), nvm-windows, Volta, Scoop, fnm and PATH (Windows).
+// Windows: Node.js 22.19 or newer runs DeepSeek Harness and every bridge core. Where a Node can live there:
+// CODE_DESKTOP_NODE, the official installer (Program Files), nvm-windows, Volta, Scoop, fnm and PATH.
 const MIN_NODE = Object.freeze([22, 19, 0]);
 const parseNodeVersion = (text) => { const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(text || "").trim()); return match ? match.slice(1, 4).map(Number) : null; };
 function nodeMeetsMinimum(version, minimum = MIN_NODE) {
@@ -66,31 +65,37 @@ function windowsNodeCandidates({ env = process.env, home = os.homedir(), readdir
     path.win32.join(home, "scoop", "apps", "nodejs-lts", "current", "node.exe"),
     ...onPath].filter(Boolean).filter((file, index, all) => all.findIndex((other) => other.toLowerCase() === file.toLowerCase()) === index);
 }
-function nodeCandidates({ env = process.env, home = os.homedir(), readdir = (dir) => fs.readdirSync(dir), platform = process.platform } = {}) {
-  if (platform === "win32") return windowsNodeCandidates({ env, home, readdir });
-  let nvm = [];
-  try {
-    const dir = path.join(env.NVM_DIR || path.join(home, ".nvm"), "versions/node");
-    nvm = readdir(dir).filter((name) => parseNodeVersion(name))
-      .sort((a, b) => { const x = parseNodeVersion(a), y = parseNodeVersion(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
-      .map((name) => path.join(dir, name, "bin/node"));
-  } catch {}
-  return [env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(home, ".local/bin/node"), path.join(home, ".volta/bin/node"), ...nvm].filter(Boolean);
-}
-// The Node the cores run on: the first candidate new enough, else the first one found, else a bare "node".
 // Windows only: with no usable Node installed, the cores run on this app's own Node (Electron as Node,
 // ELECTRON_RUN_AS_NODE=1, set by the spawn below for process.execPath), so an unzipped build works at once.
-function nodeBinary({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
-  const versionOf = (file) => { try { return String(execFileSync(file, ["-v"], { timeout: 5000 })).trim(); } catch { return null; } };
-  let fallback = null;
-  for (const file of nodeCandidates({ platform, env, home })) {
-    if (!fs.existsSync(file)) continue;
-    const version = versionOf(file);
-    if (version && nodeMeetsMinimum(version)) return file;
-    fallback ??= file;
+function bundledNode({ platform = process.platform } = {}) {
+  if (platform !== "win32" || !process.versions.electron || !nodeMeetsMinimum(process.versions.node)) return null;
+  return { path: process.execPath, version: `v${process.versions.node}`, ok: true, bundled: true };
+}
+// The Node the cores run on: the first candidate new enough, else the app's own (Windows), else the first one found,
+// else null. `node -v` blocks the main process and resolveCore() runs on many page requests, so a usable Node is
+// remembered while its file exists. Anything less is looked up again: a Node installed later is used without a restart.
+function createNodeResolver({ candidates = () => windowsNodeCandidates(), exists = (file) => fs.existsSync(file), bundled = () => bundledNode(),
+  versionOf = (file) => { try { return String(execFileSync(file, ["-v"], { timeout: 5000, windowsHide: true })).trim(); } catch { return null; } } } = {}) {
+  let usable = null;
+  function resolve() {
+    if (usable && exists(usable.path)) return usable;
+    usable = null;
+    let fallback = null;
+    for (const file of candidates()) {
+      if (!exists(file)) continue;
+      const version = versionOf(file);
+      if (version && nodeMeetsMinimum(version)) return (usable = { path: file, version, ok: true });
+      fallback ??= { path: file, version, ok: false };
+    }
+    return bundled() || fallback;
   }
-  if (platform === "win32" && process.versions.electron && nodeMeetsMinimum(process.versions.node)) return process.execPath;
-  return fallback || firstExisting([env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(home, ".local/bin/node")]) || "node";
+  return { resolve };
+}
+const nodeResolver = createNodeResolver();
+// Windows only (version check, more places to look, the app's own Node); macOS and Linux keep their fixed list.
+function nodeBinary({ platform = process.platform } = {}) {
+  if (platform === "win32") return nodeResolver.resolve()?.path || "node";
+  return firstExisting([process.env.CODE_DESKTOP_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node", path.join(os.homedir(), ".local/bin/node")]) || "node";
 }
 // Settings › Cores (core-manager.cjs): the chosen core and each agent program found (this app's download, or
 // the user's own install). The environment (CODE_DESKTOP_CORE, CODEX_BINARY) still wins.
@@ -205,13 +210,13 @@ function resolveCore(coreId = null) {
   if (!coreId && process.env.CODEX_BINARY) return { command: process.env.CODEX_BINARY, prefix: [], kind: "override" };
   const core = chosenCore(coreId);
   if (core.kind === "builtin") {
-    // The built-in local core runs on this app's own Node (Electron as Node), so its script is readable inside app.asar
-    // and no installed Node.js is needed; start() sets ELECTRON_RUN_AS_NODE when the command is process.execPath.
-    const local = { command: process.execPath, prefix: [localCoreScript()], kind: "local-cowork" };
-    if (process.env.CODE_DESKTOP_LOCAL_CORE === "1") return local;
+    // Windows: the built-in local core runs on this app's own Node (Electron as Node), so its script is readable inside
+    // app.asar and no installed Node.js is needed; start() sets ELECTRON_RUN_AS_NODE when the command is process.execPath.
+    const local = process.platform === "win32" ? { command: process.execPath, prefix: [localCoreScript()], kind: "local-cowork" } : null;
+    if (local && process.env.CODE_DESKTOP_LOCAL_CORE === "1") return local;
     const script = deepseekCoreScript();
     if (script) return { command: nodeBinary(), prefix: [script], kind: "deepseek" };
-    return local;
+    if (local) return local;
   }
   if (core.kind === "bridge") {
     // The adapter runs on Node and starts the agent program it is told about (CODE_DESKTOP_AGENT_*).
@@ -387,8 +392,8 @@ class CodexClient extends EventEmitter {
         ...core.env,
         ...this.options.env,
       };
-      // This app's own Node (setup-requirements.cjs bundledNode, Windows without an installed Node): Electron as Node.
-      if (binary === process.execPath) env.ELECTRON_RUN_AS_NODE = "1";
+      // This app's own Node (bundledNode, Windows without an installed Node): Electron as Node.
+      if ((this.options.platform || process.platform) === "win32" && binary === process.execPath) env.ELECTRON_RUN_AS_NODE = "1";
       withPowerShellBypass(env, this.options.platform || process.platform);
       // Windows: a .cmd core (npm's codex.cmd shim) runs through cmd.exe with escaped arguments, and no core opens
       // a console window of its own (windowsHide; ignored elsewhere). macOS/Linux spawn exactly as before.
@@ -708,4 +713,4 @@ function stopAllCodexClients() {
   });
   return shutdownPromise;
 }
-module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, withPowerShellBypass, windowsNodeCandidates, nodeCandidates, parseNodeVersion, nodeMeetsMinimum, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv };
+module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, withPowerShellBypass, windowsNodeCandidates, createNodeResolver, parseNodeVersion, nodeMeetsMinimum, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv };

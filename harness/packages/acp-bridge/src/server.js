@@ -4791,10 +4791,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       let child
       // Windows: .cmd wrappers run through cmd.exe with no console window (win-process.js platformSpawn).
       try { const spawned = platformSpawn(wrapped.command, wrapped.args, { cwd: thread.cwd, env: agentEnv, stdio: ['ignore', 'pipe', 'pipe'] }); child = spawn(spawned.command, spawned.args, spawned.options) } catch (error) { resolve({ output: String(error?.message ?? error), exitCode: 127 }); return }
-      const take = (chunk) => { if (output.length < 256 * 1024) output += chunk }
-      // Decoded as one stream each, so a character split across two reads stays whole.
-      child.stdout.setEncoding('utf8')
-      child.stderr.setEncoding('utf8')
+      const take = (chunk) => { if (output.length < 256 * 1024) output += String(chunk) }
+      // Windows: decoded as one stream each, so a character split across two reads stays whole.
+      if (process.platform === 'win32') { child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8') }
       child.stdout.on('data', take)
       child.stderr.on('data', take)
       const timer = setTimeout(() => { if (process.platform === 'win32') killTree(child.pid); else child.kill('SIGTERM') }, 120000)

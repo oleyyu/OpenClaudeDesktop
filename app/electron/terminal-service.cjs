@@ -978,7 +978,7 @@ function createTerminalService(options = {}) {
             if (remotePathRefused(expanded, { base, roots: [root] })) break;
             try {
               const real = await fs.promises.realpath(path.resolve(base, expanded));
-              if (!real.startsWith(withTrailingSeparator(root))) continue;
+              if (!real.startsWith(windowsHost ? withTrailingSeparator(root) : root + path.sep)) continue;
               if ((await fs.promises.stat(real)).isFile()) return path.relative(root, real).split(path.sep).join("/"); // the renderer opens "a/b"
             } catch { /* not there: the next folder */ }
             if (path.isAbsolute(expanded)) break;

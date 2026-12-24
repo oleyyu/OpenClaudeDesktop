@@ -63,12 +63,18 @@ export const NO_GRANT_ROOTS = Object.freeze(['/etc', '/private/etc', '/usr', '/v
 export const DARWIN_SYSTEM_INTERNALS = Object.freeze(['/.vol', '/.file', '/.nofollow', '/.resolve']);
 export const DARWIN_SYSTEM_ANCESTORS = Object.freeze(['/System/Volumes', '/System']);
 // index.chunk-jPKPzV-P.js vni (credential_dir / persistence_dir / claude_config_dir) and bni, under the home folder.
-export const HOME_PROTECTED_DIRS = Object.freeze(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.claude', '.config/gcloud', '.config/gh', 'Library/Keychains', 'Library/LaunchAgents', 'Library/LaunchDaemons', 'Library/Application Support', 'Library/Cookies', '.config/powershell', 'AppData/Roaming/Microsoft/Credentials', 'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect', 'AppData/Roaming/Microsoft/SystemCertificates', 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine']);
+export const HOME_PROTECTED_DIRS = Object.freeze(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.claude', '.config/gcloud', '.config/gh', 'Library/Keychains', 'Library/LaunchAgents', 'Library/LaunchDaemons', 'Library/Application Support', 'Library/Cookies', '.config/powershell']);
+// Their Windows counterparts (saved credentials, DPAPI keys, certificates, PowerShell history), added on Windows only.
+export const WINDOWS_HOME_PROTECTED_DIRS = Object.freeze(['AppData/Roaming/Microsoft/Credentials', 'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect', 'AppData/Roaming/Microsoft/SystemCertificates', 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine']);
 // Local counterpart of vni's claude_config_dir (~/.claude): the connected core's own config and credentials folder
 // (Codex's ~/.codex: auth.json, config.toml). Not an official entry; this host's core keeps its secrets there.
 export const HOME_CORE_DIRS = Object.freeze(['.codex']);
 // index.chunk-jPKPzV-P.js Cni (home_file).
-export const HOME_PROTECTED_FILES = Object.freeze(['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.bash_login', '.profile', '.netrc', 'NTUSER.DAT', 'ntuser.dat', 'NTUSER.INI', 'ntuser.ini']);
+export const HOME_PROTECTED_FILES = Object.freeze(['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.bash_login', '.profile', '.netrc']);
+// The user's registry hive, on Windows only.
+export const WINDOWS_HOME_PROTECTED_FILES = Object.freeze(['NTUSER.DAT', 'ntuser.dat', 'NTUSER.INI', 'ntuser.ini']);
+const homeProtectedDirs = platform => platform === 'win32' ? [...HOME_PROTECTED_DIRS, ...WINDOWS_HOME_PROTECTED_DIRS] : HOME_PROTECTED_DIRS;
+const homeProtectedFiles = platform => platform === 'win32' ? [...HOME_PROTECTED_FILES, ...WINDOWS_HOME_PROTECTED_FILES] : HOME_PROTECTED_FILES;
 // index.chunk-jPKPzV-P.js oxn: the data volume's firmlinked spelling of a path.
 const DATA_VOLUME = '/system/volumes/data/';
 // index.chunk-h5ilKUwe.js Pe: control and direction characters a folder path never carries.
@@ -175,9 +181,9 @@ export function protectedRoot(dir, { home = nodeOs.homedir(), platform = process
   if (internal) return internal;
   for (const homeDir of [...new Set([home].flat().filter(value => typeof value === 'string' && value))]) {
     const base = listForm(homeDir);
-    const sub = [...HOME_PROTECTED_DIRS, ...HOME_CORE_DIRS].map(rel => `${base}/${rel}`).find(root => sameOrInside(form, root, platform));
+    const sub = [...homeProtectedDirs(platform), ...HOME_CORE_DIRS].map(rel => `${base}/${rel}`).find(root => sameOrInside(form, root, platform));
     if (sub) return sub;
-    const file = HOME_PROTECTED_FILES.map(rel => `${base}/${rel}`).find(root => same(form, root, platform));
+    const file = homeProtectedFiles(platform).map(rel => `${base}/${rel}`).find(root => same(form, root, platform));
     if (file) return file;
   }
   // XK: the folder or anything inside it; ZK: the folder itself only (parents false: what a grant's insides carve out,
@@ -372,7 +378,7 @@ export function carvedRoot(dir, { home = nodeOs.homedir(), userData, platform = 
 function holdsCarve(dir, { home = nodeOs.homedir(), userData, platform = process.platform } = {}) {
   const form = listForm(dir);
   const below = root => { const value = listForm(root); return !same(value, form, platform) && sameOrInside(value, form, platform); };
-  const homeRoots = spellingsOf(home).flatMap(base => [...HOME_PROTECTED_DIRS, ...HOME_CORE_DIRS, ...HOME_PROTECTED_FILES].map(rel => `${listForm(base)}/${rel}`));
+  const homeRoots = spellingsOf(home).flatMap(base => [...homeProtectedDirs(platform), ...HOME_CORE_DIRS, ...homeProtectedFiles(platform)].map(rel => `${listForm(base)}/${rel}`));
   if ([...DARWIN_SYSTEM_INTERNALS, ...PROTECTED_HOST_ROOTS, ...homeRoots, ...spellingsOf(userData)].some(below)) return true;
   // nq under another volume's root: every folder above a volume container or a volume root holds some.
   if (VOLUME_CONTAINERS.some(container => sameOrInside(container, form, 'darwin'))) return true;

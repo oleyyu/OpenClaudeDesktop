@@ -36,12 +36,11 @@ async function excludeWorktreeRoot(run, repoCwd, base) {
     common = String((await GIT(run, repoCwd, ["rev-parse", "--git-common-dir"])).stdout).trim();
   } catch { return null; }
   if (!top || !common) return null;
-  // git reports the real top level; the folder may come through a link (/tmp, a linked project folder).
-  let folder = path.resolve(base);
   // Windows: realpath.native expands 8.3 short names on both sides (path.relative ignores case there).
-  const real = process.platform === "win32" ? fs.realpathSync.native : fs.realpathSync;
-  try { folder = real(folder); } catch {}
-  const root = real(top);
+  const windows = process.platform === "win32";
+  const root = windows ? fs.realpathSync.native(top) : fs.realpathSync(top);
+  let folder = path.resolve(base);
+  if (windows) { try { folder = fs.realpathSync.native(folder); } catch {} }
   const relative = path.relative(root, folder);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
   const pattern = `/${relative.split(path.sep).join("/")}/`;

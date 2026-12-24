@@ -20,11 +20,13 @@ export const POPOUT_TRAFFIC_LIGHTS_SWITCH = "local_popout_traffic_lights";
 export function popoutTrafficLightsEnabled() {
   return hostGrowthBookFlag(POPOUT_TRAFFIC_LIGHTS_SWITCH);
 }
-// cd377abb5 lr: the frame root's popout props for a window whose traffic lights sit over the content (macOS, not full
-// screen); none otherwise.
-export function popoutFrameProps({ enabled = popoutTrafficLightsEnabled(), zoomFactor = 1, trafficLights = true } = {}) {
-  if (!enabled || !trafficLights) return null;
-  return { "data-popout": "traffic-lights", style: { "--df-popout-zoom-out": Math.min(Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1, 1), isolation: "isolate" } };
+const windowsHost = () => typeof document !== "undefined" && document.documentElement?.dataset?.platform === "win32";
+// cd377abb5 lr: the frame root's popout props for a window whose native buttons sit over the content: "traffic-lights"
+// (macOS, not full screen) or "title-bar-overlay" (Windows, the same window without the lights' room; win-caption.mjs
+// ends its header before the buttons). None otherwise.
+export function popoutFrameProps({ enabled = popoutTrafficLightsEnabled(), zoomFactor = 1, trafficLights = true, captionButtons = windowsHost() } = {}) {
+  if (!enabled || !(trafficLights || captionButtons)) return null;
+  return { "data-popout": captionButtons ? "title-bar-overlay" : "traffic-lights", style: { "--df-popout-zoom-out": Math.min(Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1, 1), isolation: "isolate" } };
 }
 
 // c5638815a wt renders the pane straight into the window (no tile container), so the window's one tile has no

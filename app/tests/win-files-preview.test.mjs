@@ -81,9 +81,9 @@ test('preview: closeWatchersUnder closes the launch.json watchers of a folder an
     assert.equal(await preview.releaseFolder(dir), 0, 'no dev server ran there');
     assert.equal(preview._launchWatchers.size, 0);
     await preview.call(sender, 'preview-state', { sessionId: 's1' });
-    // The pane's window goes: nobody is subscribed, the watchers close.
+    // The pane's window goes: nobody is subscribed. Windows closes the watchers (they hold the folder); macOS keeps them.
     sender.emit('destroyed');
-    assert.equal(preview._launchWatchers.size, 0);
+    assert.equal(preview._launchWatchers.size, process.platform === 'win32' ? 0 : 1);
   } finally {
     await preview.dispose({ graceMs: 10 });
     fs.rmSync(dir, { recursive: true, force: true });

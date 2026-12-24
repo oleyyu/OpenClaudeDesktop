@@ -16,9 +16,10 @@
 //          stand-ins for host features; each is the absent-service case and is listed as a difference.
 // Unreachable slots under the gates are deliberately absent, so reaching one throws: KR's wordmark row (ClaudeLogo,
 // RouterLink, SidebarModeWordmark, SidebarNewChatButton, trackSidebarLogoClick: drawn only when !isClaudeApp or with the
-// wordmark-row collapse), SidebarModeSwitchRow (the titlebar switcher is
+// wordmark-row collapse), SidebarChromeBarCluster (chrome-bar switcher off), SidebarModeSwitchRow (the titlebar switcher is
 // on), SidebarSearchButton (KR's classicSearchRow nj() is always true: Search is a row of
-// the nav body), SidebarChatPromo (web chat only), DiscoveryUpsellCards (x_ shows
+// the nav body), SidebarChatPromo (web chat only), FrameChromeBar (the Windows / Linux frame, which this app never asks for:
+// useIsDesktopApp below), DiscoveryUpsellCards (x_ shows
 // them only for a Code discovery upsell: useCodeModeAvailability answers none) and OrganizationAvatar (QF draws it only in
 // organization settings).
 //
@@ -30,9 +31,8 @@ import React, { Component, cloneElement, createContext, useContext, useEffect, u
 import { installFrameSidebarHost } from "./frame-sidebar-adapter.mjs";
 import { installHostWindowState } from "./host-window-state.mjs";
 import { installHostSessionPresets } from "./host-session-presets.mjs";
-import { createPortal } from "react-dom";
 import { DesktopFrame, SidebarDockRootMarks, SidebarGlassLayer, SidebarVibrancy } from "./generated/frame-sidebar/frame.mjs";
-import { SidebarCollapsedTrigger, cj as SidebarCollapseButton, x_ as SidebarModeSwitch } from "./generated/frame-sidebar/frame-chrome.mjs";
+import { SidebarCollapsedTrigger } from "./generated/frame-sidebar/frame-chrome.mjs";
 // D-07: shared-140 Bm (peek open, arms km) and Am (the trigger's swallow of the click after a hover open), as fO links them.
 import { Am as officialPeekClickSwallow, Bm as officialPeekOpen } from "./generated/frame-sidebar/sidebar-layout.mjs";
 // U-ALL-FIX-1126 Q4: shared-11 pn (useWindowChrome, sliced by this area) for the account menu's collisionPadding (shared-19 Ph).
@@ -109,30 +109,6 @@ function FrameSidebarDock({ rootRef, sidebarDocked }) {
   return <><SidebarDockRootMarks rootRef={rootRef} /><HostRootMarks rootRef={rootRef} />
     {windows ? <SidebarVibrancy rootRef={rootRef} docked={sidebarDocked} ask={windowsMaterial} />
       : <SidebarGlassLayer rootRef={rootRef} docked={sidebarDocked} />}</>;
-}
-
-// The WCO branch of KR leaves both its titlebar and collapsed trigger empty.
-// Keep the switch under KR's providers while rendering it in the shared drag row.
-const ChromeSlot = createContext(null);
-function FrameChromeBar() {
-  const { sidebarless } = useHost();
-  const [, setSlot] = useContext(ChromeSlot);
-  const collapsed = officialFrameStore(peekCollapsed);
-  return <div className="dframe-chrome-bar draggable absolute top-0 inset-x-0 flex items-center gap-1 z-20">
-    {!sidebarless && <div className="dframe-chrome-lead flex shrink-0 items-center gap-1" data-size="sm">
-      <div className="draggable-none flex items-center" data-peek-owner="" onPointerLeave={peekHover.onLeave}>
-        {collapsed ? <SidebarCollapsedTrigger onPointerEnter={peekHover.onEnter} /> : <SidebarCollapseButton holdPeekOnCollapse size="sm" />}
-      </div>
-      <div className="draggable-none flex items-center" data-chrome-history="" data-peek-owner=""><SidebarHistoryNav /></div>
-      <div ref={setSlot} data-chrome-switcher="" className="draggable-none ms-auto me-1 flex shrink-0 items-center empty:hidden" />
-    </div>}
-  </div>;
-}
-function SidebarChromeBarCluster({ onPointerEnter, onPointerLeave }) {
-  const [slot] = useContext(ChromeSlot);
-  return slot && createPortal(<div className="flex items-center gap-1" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
-    <SidebarModeSwitch />
-  </div>, slot);
 }
 function HostRootMarks({ rootRef }) {
   const host = useHost();
@@ -433,9 +409,10 @@ export const HOST_ANSWERS = {
   useCmdArrowHistoryKeys: ["gap", noEffect], // LC: ⌘←/⌘→ via the official Ke bridge; main.jsx owns history keys
   useFindInPage: ["gap", noEffect], // vw: qe.offerFindInPageInPopout bridge absent
   useLinuxTitlebarMenu: ["gate", noEffect], // cw: Linux only
-  FrameChromeBar: ["host", FrameChromeBar],
-  SidebarChromeBarCluster: ["host", SidebarChromeBarCluster],
-  useIsDesktopApp: ["host", (options) => (options?.platform ? options.platform === live?.platform : true)],
+  // Windows shows the macOS frame, not the official Windows one (its own title bar across the top, data-wco): no platform but
+  // "mac" is ever answered yes. With "mac" answered no there as well, the frame is the macOS one without the traffic lights'
+  // spacer; the native window buttons sit in the top-right corner, which the titlebar there leaves free (style.css).
+  useIsDesktopApp: ["host", (options) => (options?.platform ? options.platform === "mac" && live?.platform === "mac" : true)],
   WindowState: ["host", windowState],
   // sidebar KR
   SidebarNavBody: ["host", HostNavBody],
@@ -559,7 +536,6 @@ installHostSessionPresets({ useGrowthBookFeature: growthBookPayloadFeature, useC
 // the slots. WindowState listeners are brought up to date in a layout effect; the frame store is Y (main.jsx drives it).
 export function FrameSidebarHost({ value, children }) {
   live = value;
-  const slot = React.useState(null);
   useLayoutEffect(() => {
     // pM: once the route shows the pending mode the press hands it back.
     if (switchState.pending !== null && switchState.pending === value.mode) setSwitch({ pending: null });
@@ -569,7 +545,7 @@ export function FrameSidebarHost({ value, children }) {
       windowSeen[key] = next;
     }
   });
-  return <FrameSidebarHostContext.Provider value={value}><ChromeSlot.Provider value={slot}>{children}</ChromeSlot.Provider></FrameSidebarHostContext.Provider>;
+  return <FrameSidebarHostContext.Provider value={value}>{children}</FrameSidebarHostContext.Provider>;
 }
 
 // main.jsx's frame root: the official DesktopFrame for the main window (value given), else the legacy host root (session

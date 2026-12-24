@@ -13,5 +13,6 @@ export default Object.freeze({
   kind: "builtin",
   available: false,
   sandbox: false,
-  implies: Object.freeze({}),
+  // Every core names the Claude Code tools it has itself; this one has none, so the app serves all of its own.
+  implies: Object.freeze({ nativeTools: Object.freeze([]) }),
 });

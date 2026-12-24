@@ -250,12 +250,15 @@ export function insideFolderReal(root, file, realpath = fs.realpathSync.native) 
  * `decodeURIComponent(url.pathname)` gave `/C:/…` on Windows, which is no path at all.
  */
 export function fileUrlPath(value, { platform = process.platform } = {}) {
-  try { return fileURLToPath(value instanceof URL ? value : new URL(String(value)), { windows: platform === "win32" }); } catch { return null; }
+  try {
+    const url = value instanceof URL ? value : new URL(String(value));
+    return platform === "win32" ? fileURLToPath(url, { windows: true }) : decodeURIComponent(url.pathname);
+  } catch { return null; }
 }
 
 /** The file: URL of a local path, by this host's rules (Windows drive letters and backslashes included). */
 export function fileUrlOf(file, { platform = process.platform } = {}) {
-  return pathToFileURL(file, { windows: platform === "win32" }).href;
+  return platform === "win32" ? pathToFileURL(file, { windows: true }).href : `file://${file.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /**

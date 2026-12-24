@@ -1,4 +1,6 @@
-// Windows fallback for prepare-ui.mjs.
+// Windows fallback for prepare-ui.mjs, for trying the app out on a machine without the macOS build's UI assets.
+// What it makes is a stand-in (another Claude version's sheets, two of them empty): the app does not look like the macOS
+// version with it, so package-win.mjs refuses to ship it. See ui-assets-check.mjs for the way to get the real assets.
 //
 // The pinned `../reference/...` snapshots used by prepare-ui.mjs are not in this repository (they are local,
 // macOS-side study assets). On Windows the official UI assets (CSS, fonts, images) are taken from the installed
@@ -152,7 +154,8 @@ export async function prepareUiWin() {
     if (!existsSync(target)) await fs.writeFile(target, "/* placeholder: generated from pinned reference snapshots */\n");
   }
   const pkg = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
-  await fs.writeFile(path.join(root, "public/build-info.json"), JSON.stringify({ version: pkg.version, builtAt: new Date().toISOString(), assetsSource: source }, null, 2));
+  // No source folder here: this file ships in the app, and the folder names the builder's Windows account.
+  await fs.writeFile(path.join(root, "public/build-info.json"), JSON.stringify({ version: pkg.version, builtAt: new Date().toISOString() }, null, 2));
   console.log(`Prepared UI assets from ${source}: ${present.size} files in public/assets/v1 (${aliased} legacy aliases)`);
 }
 

@@ -103,7 +103,6 @@ const GENERAL = [
   // Ce p (ccd_prompt_jump, `p &&`): jumpPrevPrompt / jumpNextPrompt "cmd+alt+up" / "cmd+alt+down".
   { command: "jump-prev-prompt", label: t("Jump to previous prompt"), keys: ["cmd+alt+up"], offMac: ["alt+up"], promptJumpOnly: true },
   { command: "jump-next-prompt", label: t("Jump to next prompt"), keys: ["cmd+alt+down"], offMac: ["alt+down"], promptJumpOnly: true },
-  { command: "background-tasks", label: t("Background tasks"), keys: ["ctrl+b"], offMac: ["ctrl+shift+b"] },
   // cycleTranscriptMode = "ctrl+o".
   { command: "transcript-view", label: t("Transcript view"), keys: ["ctrl+o"] },
   // V3-w12b-settings-dialogs: 3.6556.2 c518a31cc He General `F = J0($, 71) ? K0($, 71, t(Ae, {}))` between Transcript view
@@ -153,7 +152,7 @@ const PANES = [
   // attachTerminalOutput "cmd+shift+l": the transcript selection as composer context (source-transcript.jsx).
   { command: "attach-selection", label: t("Attach selection as context"), keys: ["cmd+shift+l"] },
   // toggleTerminal ctrl+` / cmd+j (terminal-pane-model.mjs isTerminalToggle, View › Show Terminal ⌘J).
-  { command: "terminal", label: t("Toggle terminal"), keys: ["ctrl+`", "cmd+j"] },
+  { command: "terminal", label: t("Toggle terminal"), keys: ["ctrl+`", "cmd+j"], offMac: ["ctrl+`"] },
   { command: "close-pane", label: t("Close pane"), keys: ["cmd+\\"] },
   // toggleExpandPane = "cmd+shift+\\".
   { command: "expand-pane", label: t("Expand or collapse pane"), keys: ["cmd+shift+\\"] },

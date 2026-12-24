@@ -328,7 +328,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     const pending = (async () => {
       try {
         // Windows: the app's own Node (Electron as Node) needs ELECTRON_RUN_AS_NODE for a node-runner core.
-        const nodeEnv = runner === "node" && nodeBinary() === process.execPath ? { env: { ...env, ELECTRON_RUN_AS_NODE: "1" } } : {};
+        const nodeEnv = windows && runner === "node" && nodeBinary() === process.execPath ? { env: { ...env, ELECTRON_RUN_AS_NODE: "1" } } : {};
         const value = (await (runner === "node" ? exec(nodeBinary(), [file, ...args], { signal, ...nodeEnv }) : exec(file, args, { signal }))).trim().split(/\r?\n/)[0].slice(0, 120);
         if (key) versionCache.set(key, value);
         return value;

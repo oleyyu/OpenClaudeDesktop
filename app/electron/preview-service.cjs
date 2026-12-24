@@ -1209,9 +1209,9 @@ function createPreviewService(options = {}) {
     watchClaude();
   }
   // A watcher holds its folder open: on Windows that folder (a worktree, the project) can't be renamed or removed
-  // while it lives. So a folder's watchers close once no pane is subscribed to a preview of it (a window that went
-  // away), on Windows also when its last preview tab closes, and on request (closeWatchersUnder) before a folder is
-  // removed. The next pane request for that folder (state / attach) watches it again.
+  // while it lives. So there a folder's watchers close once no pane is subscribed to a preview of it (a window that went
+  // away), when its last preview tab closes, and on request (closeWatchersUnder) before a folder is removed. The next
+  // pane request for that folder (state / attach) watches it again.
   function closeLaunchWatcher(cwd) {
     const record = launchWatchers.get(cwd);
     if (!record) return;
@@ -1244,7 +1244,7 @@ function createPreviewService(options = {}) {
           active.subscribers.delete(sender);
           for (const tab of active.group.tabs.values()) if (tab.host?.sender === sender) { tab.host = null; place(tab); }
         }
-        releaseLaunchWatchers();
+        if (process.platform === "win32") releaseLaunchWatchers();
       };
       subscriberCleanup.set(sender, cleanup);sender.once("destroyed", cleanup);
     }

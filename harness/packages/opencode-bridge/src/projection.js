@@ -613,10 +613,9 @@ export function parseActorThreadId(id) {
 }
 
 const fileUrlPath = (url) => {
-  if (!url.startsWith('file://')) return null
-  // fileURLToPath: C:\… on Windows (the URL path is /C:/…); the same decoded path on macOS.
-  try { return fileURLToPath(url) } catch {}
-  try { return decodeURIComponent(new URL(url).pathname) } catch { return null }
+  // Windows: fileURLToPath gives C:\… (the URL path is /C:/…).
+  if (process.platform === 'win32') { try { if (url.startsWith('file://')) return fileURLToPath(url) } catch {} }
+  try { return url.startsWith('file://') ? decodeURIComponent(new URL(url).pathname) : null } catch { return null }
 }
 
 /** A user message's parts → Codex UserInput[]. */

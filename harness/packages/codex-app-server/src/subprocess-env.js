@@ -1,5 +1,5 @@
 // ELECTRON_RUN_AS_NODE stays out of the user's commands. On Windows without an installed Node the app runs this core on
-// its own Electron as Node (app/electron/setup-requirements.cjs bundledNode, codex.cjs sets ELECTRON_RUN_AS_NODE=1), so
+// its own Electron as Node (app/electron/codex.cjs bundledNode sets it up with ELECTRON_RUN_AS_NODE=1), so
 // the variable is in this process's environment, and every child the Harness subprocess service spawns inherits it
 // (dsh-subprocess scrubbedParentEnv keeps it): a user's `electron .` (or any Electron app the agent starts) would run
 // as plain Node.

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import CodeDesktopSandbox from '../packages/codex-app-server/src/sandbox-shell.js'
 import { dropsRunAsNode, installUserCommandEnv, runsOnElectron, userCommandSpec, wrapSubprocessService } from '../packages/codex-app-server/src/subprocess-env.js'
 import { coreSettingsRead, coreSettingsWrite, sourceNs } from '../packages/codex-app-server/src/core-settings.js'
@@ -156,8 +155,9 @@ test('acp agentProgram: an npm .cmd agent runs its script under Node on Windows'
   assert.equal(agentProgram({ CODE_DESKTOP_AGENT_BINARY: 'C:\\npm\\other.cmd' }, null, { platform: 'win32', shimTarget }).binary, 'C:\\npm\\other.cmd')
 })
 
-test('acp uriPath: file URIs become native paths', () => {
-  assert.equal(uriPath(pathToFileURL(path.join(os.tmpdir(), 'a b.txt')).href), path.join(os.tmpdir(), 'a b.txt'))
+test('acp uriPath: file URIs become native paths on Windows; elsewhere the URL path, as before', () => {
+  assert.equal(uriPath('file:///C:/Users/me/a%20b.txt', { platform: 'win32' }), 'C:\\Users\\me\\a b.txt')
+  assert.equal(uriPath('file:///Users/me/a%20b.txt', { platform: 'darwin' }), '/Users/me/a%20b.txt')
   assert.equal(uriPath('https://example.com/x/y'), '/x/y')
 })
 

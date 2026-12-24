@@ -68,6 +68,6 @@ test("main.cjs acquires a single-instance lock after userData and focuses the ma
   const lockIdx = mainSource.indexOf("app.requestSingleInstanceLock()");
   const whenReadyIdx = mainSource.indexOf("app.whenReady()");
   assert.ok(userDataIdx > 0 && lockIdx > userDataIdx && lockIdx < whenReadyIdx, "single-instance lock runs after userData and before whenReady");
-  assert.match(mainSource, /if \(!app\.requestSingleInstanceLock\(\)\) \{\s*app\.dock\?\.hide\(\);\s*app\.exit\(0\);\s*\}/);
+  assert.match(mainSource, /const singleInstance = app\.requestSingleInstanceLock\(\);\s*if \(!singleInstance\) \{\s*app\.dock\?\.hide\(\);\s*app\.exit\(0\);\s*\}/);
   assert.match(mainSource, /app\.on\("second-instance",[\s\S]*?showMainWindow\(\);/);
 });

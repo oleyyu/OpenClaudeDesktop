@@ -131,18 +131,21 @@ function mcp(env, cwd) {
 }
 const toolModules = [{ group: 'demo', tools: [{ name: 'whoami', description: 'Who', inputSchema: { type: 'object', properties: {} }, handler: async (args, ctx) => `session ${ctx.sessionId}` }] }];
 
-test('agent tools: a failed start hands cores no channel and the next start() succeeds', async (t) => {
+test('Windows agent tools: a failed start hands cores no channel and the next start() succeeds', { skip: process.platform === 'win32' && 'a pipe always opens there' }, async (t) => {
   const { createAgentToolsHost } = require('../electron/agent-tools-host.cjs');
-  const parent = tmp('win-tools-');
-  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
-  const missing = path.join(parent, 'not-yet');
-  const host = createAgentToolsHost({ modules: toolModules, tmpRoot: missing, resolveSession: () => ({ id: 'a', cwd: '/' }), logger: { warn() {}, log() {} } });
+  // Off Windows the pipe-shaped name is a file in the cwd, so a read-only cwd makes the start fail.
+  const cwd = tmp('win-tools-');
+  const previous = process.cwd();
+  process.chdir(cwd);
+  t.after(() => { process.chdir(previous); fs.chmodSync(cwd, 0o755); fs.rmSync(cwd, { recursive: true, force: true }); });
+  const host = createAgentToolsHost({ modules: toolModules, platform: 'win32', resolveSession: () => ({ id: 'a', cwd: '/' }), logger: { warn() {}, log() {} } });
   t.after(() => host.stop());
+  fs.chmodSync(cwd, 0o555);
   await assert.rejects(host.start());
   assert.equal(host.socketPath, null);
   assert.deepEqual(host.launchEnv(), {});
   assert.deepEqual(host.codexArgs(), []);
-  fs.mkdirSync(missing);
+  fs.chmodSync(cwd, 0o755);
   const { socketPath } = await host.start();
   assert.equal(host.socketPath, socketPath);
   assert.ok(host.launchEnv().CODE_DESKTOP_AGENT_TOOLS_SOCKET);
