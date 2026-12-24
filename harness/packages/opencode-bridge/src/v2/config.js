@@ -277,7 +277,8 @@ export class BridgeConfigV2 extends BridgeConfig {
     for (const [name, value] of Object.entries(isRecord(this.skillIds) ? this.skillIds : {})) out[name] = [...new Set([...(Array.isArray(out[name]) ? out[name] : []), ...(Array.isArray(value) ? value : [value])])]
     return out
   }
-  get shellPath() { return path.join(this.runtimeDir, 'shell-v2', path.basename(this.userShell())) }
+  // Windows has no Seatbelt and no `#!/bin/sh` programs: no wrapper there, the agent runs its own shell.
+  get shellPath() { return this.platform === 'win32' ? null : path.join(this.runtimeDir, 'shell-v2', path.basename(this.userShell())) }
 
   /** v2's global config folder: the user's own OPENCODE_CONFIG_DIR (serve inherits it; util/src/global.ts), else XDG's. */
   globalDir() { return this.env.OPENCODE_CONFIG_DIR || path.join(this.env.XDG_CONFIG_HOME || path.join(this.homeDir(), '.config'), 'opencode') }
@@ -330,6 +331,7 @@ export class BridgeConfigV2 extends BridgeConfig {
   }
 
   writeShell() {
+    if (this.platform === 'win32') return null
     const shell = this.userShell()
     const file = path.join(this.runtimeDir, 'shell-v2', path.basename(shell))
     writeAtomic(file, shellWrapperV2({ shell, sandboxDir: this.sandboxDir }), 0o755)
@@ -406,7 +408,7 @@ export class BridgeConfigV2 extends BridgeConfig {
     for (const { info } of this.userDocuments()) if (isRecord(info.experimental)) experimental = info.experimental
     return {
       ...user,
-      shell: this.shellPath,
+      ...(this.shellPath ? { shell: this.shellPath } : {}),
       plugins: [...(Array.isArray(user.plugins) ? user.plugins : []), { package: this.pluginDir, options: this.pluginOptions() }],
       experimental: { ...experimental, todo: true },
     }
@@ -434,7 +436,7 @@ export class BridgeConfigV2 extends BridgeConfig {
       OPENCODE_CONFIG: this.configPath,
       OPENCODE_CONFIG_CONTENT: JSON.stringify(this.content()),
       CODE_DESKTOP_OPENCODE_STATE: this.stateDir,
-      SHELL: shell,
+      ...(shell ? { SHELL: shell } : {}),
       ...appTools,
       ...(appToolsServer(this.env) && !this.runnerDir ? devtoolsEnv(devtoolsServer(this.env)) : {}),
     }

@@ -146,9 +146,12 @@ import deepseek from "./cores/deepseek.mjs";
 import codex, { CODEX_PROTOCOL } from "./cores/codex.mjs";
 import opencode from "./cores/opencode.mjs";
 import antigravity from "./cores/antigravity.mjs";
+import localCowork from "./cores/local-cowork.mjs";
 
 export { CODEX_PROTOCOL };
 // Codex is not among them: it comes from its Extension Pack (extensions/codex, cores/codex.mjs), offered once added.
+// Local Cowork (cores/local-cowork.mjs: Windows only, codex.cjs resolveCore) is not listed either; coreById and
+// coreForEngine know its name when a session reports it.
 const BUILT_IN = Object.freeze([deepseek, opencode, antigravity]);
 // Cores from imported Extension Packs (extension-packs.cjs; the renderer gets them in boot.extensionCores). A pack
 // replaces a built-in descriptor with its id, except the built-in DeepSeek core itself.
@@ -218,7 +221,7 @@ export function offeredCores() {
 
 /** A core by id (offered or still being adapted), or null. */
 export function coreById(id) {
-  return allCores().find((core) => core.id === id) ?? null;
+  return allCores().find((core) => core.id === id) ?? (id === localCowork.id ? localCowork : null);
 }
 
 /**
@@ -231,6 +234,7 @@ export function coreForEngine(engine) {
   if (engine === undefined || engine === null || engine === "" || engine === "codex") return coreById("codex") ?? codex;
   const known = allCores().find((core) => core.engine === engine || core.id === engine);
   if (known) return known;
+  if (engine === localCowork.engine) return localCowork;
   const id = String(engine);
   return { id, name: id, engine: id, implies: {}, configFile: null, skillRoots: [] };
 }
@@ -299,10 +303,22 @@ export function sessionCore(meta) {
   return null;
 }
 
-/** The release asset of a core's agent program for a CPU architecture ("arm64" | "x64"), or null. */
-export function releaseAsset(core, arch = "arm64") {
+/**
+ * The release asset of a core's agent program for a CPU architecture ("arm64" | "x64") on an OS (process.platform
+ * names: "darwin" | "win32" | "linux"), or null. A descriptor's assets are keyed "<platform>-<arch>" (win32-x64) or,
+ * as every core was first written, by the bare arch, which is a macOS build. Off macOS a bare-arch asset is used only
+ * when it is platform-independent (a Node package run by runner "node", never a disk image), so Windows never
+ * downloads a Mac binary: a core without a release for this OS has none (null).
+ */
+export function releaseAsset(core, arch = "arm64", platform = globalThis.process?.platform ?? "darwin") {
   const release = core?.agent?.release;
-  const asset = release?.assets?.[arch];
+  const assets = release?.assets;
+  let asset = assets?.[`${platform}-${arch}`];
+  if (!asset) {
+    const bare = assets?.[arch];
+    const portable = bare && bare.runner === "node" && (bare.type ?? release.type ?? "tar.gz") !== "dmg";
+    if (bare && (platform === "darwin" || portable)) asset = bare;
+  }
   if (!asset) return null;
   const url = asset.url ?? String(release.url ?? "").replaceAll("{tag}", release.tag ?? "").replaceAll("{name}", asset.name).replaceAll("{version}", release.version ?? "");
   return { ...asset, type: asset.type ?? release.type ?? "tar.gz", version: release.version, tag: release.tag, url };

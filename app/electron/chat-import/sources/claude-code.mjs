@@ -41,7 +41,14 @@ function configDirs(ctx) {
   const env = envOf(ctx), home = homeOf(ctx);
   return [env.CLAUDE_CONFIG_DIR, path.join(home, '.claude'), ...(Array.isArray(ctx?.claudeConfigDirs) ? ctx.claudeConfigDirs : [])].filter(Boolean);
 }
-const desktopDirs = ctx => ['Claude', 'Claude-3p'].map(name => path.join(homeOf(ctx), 'Library', 'Application Support', name, 'claude-code-sessions'));
+// Claude Desktop keeps these under ~/Library/Application Support on macOS and %APPDATA% on Windows.
+const desktopDirs = ctx => {
+  const env = envOf(ctx), home = homeOf(ctx);
+  const base = process.platform === 'win32'
+    ? (env.APPDATA || path.join(home, 'AppData', 'Roaming'))
+    : path.join(home, 'Library', 'Application Support');
+  return ['Claude', 'Claude-3p'].map(name => path.join(base, name, 'claude-code-sessions'));
+};
 export function roots(ctx) {
   return [...configDirs(ctx).map(dir => path.join(dir, 'projects')), ...desktopDirs(ctx)];
 }

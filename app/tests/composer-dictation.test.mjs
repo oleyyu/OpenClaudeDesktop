@@ -112,8 +112,8 @@ test('dictation service: the owner going away cancels the session', async () => 
   assert.equal((await service.call({ op: 'state' })).state, 'idle');
 });
 
-test('dictation service: not on macOS', async () => {
-  const service = createDictation({ native: createFixture(), systemPreferences: prefs({ value: 'granted' }), platform: 'win32' });
+test('dictation service: not on macOS or Windows', async () => {
+  const service = createDictation({ native: createFixture(), systemPreferences: prefs({ value: 'granted' }), platform: 'linux' });
   assert.equal((await service.call({ op: 'availability' })).reason, 'unsupported_platform');
   await assert.rejects(service.call({ op: 'start' }), (error) => error.code === 'unsupported_platform');
   await assert.rejects(service.call({ op: 'nope' }), /Unknown dictation op/);

@@ -15,10 +15,12 @@ import { CdsButton } from "./cds-core.mjs";
 import { fileKindIcon } from "./file-kind-icon.mjs";
 import "./source-deliverables.css";
 import { t } from "../electron/i18n/index.mjs";
+import { pathBasename } from "./host-path-model.mjs";
+import { revealFileLabel } from "./file-manager-labels.mjs";
 import { itemDeliverables } from "./deliverable-records.mjs";
 export { itemDeliverables } from "./deliverable-records.mjs";
 
-const baseName = (file) => String(file ?? "").split("/").filter(Boolean).pop() || String(file ?? "");
+const baseName = (file) => pathBasename(String(file ?? "")) || String(file ?? "");
 // cowork-r2-05 (6.28899.6 shared-9-BGHwpAny.js#ZD): split stem + extension so extension stays un-truncated.
 function splitFileNameExt(name) {
   const dot = name.lastIndexOf(".");
@@ -90,7 +92,7 @@ function HostDeliverables({ item, sessionKey, failed = false }) {
       </span>
       {!failed && sessionKey && <span className="sdl-actions">
         <CdsButton size="sm" variant="secondary" onClick={() => act("open-tool-file", file.path)}>{t("Open")}</CdsButton>
-        <CdsButton size="sm" variant="ghost" icon="Folder" iconOnly aria-label={t("Show {file} in Finder", { file: baseName(file.path) })}
+        <CdsButton size="sm" variant="ghost" icon="Folder" iconOnly aria-label={revealFileLabel(baseName(file.path))}
           onClick={() => act("reveal-tool-file", file.path)} />
       </span>}
     </div>)}
@@ -112,7 +114,7 @@ function SharedFiles({ item, sessionKey, failed = false }) {
     {files.map((file) => <DeliveredFileCard key={file.path} file={file} onOpen={live ? () => act("open-tool-file", file.path) : undefined}
       actions={live ? <>
         <CdsButton variant="secondary" onClick={(event) => { event.stopPropagation(); act("open-tool-file", file.path); }}>{t("Open")}</CdsButton>
-        <CdsButton variant="ghost" icon="Folder" iconOnly aria-label={t("Show {file} in Finder", { file: baseName(file.path) })}
+        <CdsButton variant="ghost" icon="Folder" iconOnly aria-label={revealFileLabel(baseName(file.path))}
           onClick={(event) => { event.stopPropagation(); act("reveal-tool-file", file.path); }} />
       </> : null} />)}
     {error && <p role="alert" className="sdl-error">{error}</p>}
@@ -143,7 +145,7 @@ export function SourceArtifacts({ artifacts = [], sessionKey }) {
           ? <CdsButton size="sm" variant="secondary" onClick={() => act("external", { url: entry.url })}>{t("Open link")}</CdsButton>
           : sessionKey && <>
             <CdsButton size="sm" variant="secondary" onClick={() => act("open-tool-file", { sessionId: sessionKey, path: entry.path })}>{t("Open")}</CdsButton>
-            <CdsButton size="sm" variant="ghost" icon="Folder" iconOnly aria-label={t("Show {file} in Finder", { file: baseName(entry.path) })}
+            <CdsButton size="sm" variant="ghost" icon="Folder" iconOnly aria-label={revealFileLabel(baseName(entry.path))}
               onClick={() => act("reveal-tool-file", { sessionId: sessionKey, path: entry.path })} />
           </>}
       </span>

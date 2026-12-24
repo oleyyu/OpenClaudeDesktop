@@ -13,13 +13,14 @@ import { createServer } from 'vite';
 import { startEnvironmentItems, startSessions, startSetupRows, startWaitingSessions } from '../src/code-start-host-model.mjs';
 import { withMemoCache } from './support/react-memo-cache.mjs';
 
-const appRoot = new URL('..', import.meta.url).pathname;
+const appRoot = path.resolve(import.meta.dirname, '..');
 const out = path.join(appRoot, 'src/generated/code-start-v4');
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+// Generated JS and JSON are pinned before git's Windows checkout expands LF to CRLF.
+const sha = bytes => createHash('sha256').update(bytes.toString('utf8').replace(/\r\n/g, '\n')).digest('hex');
 const el = React.createElement;
 let server, Start, Face, Adapters, Host, Core, Clawd, HomeLabel;
 before(async () => {
-  server = await createServer({ configFile: false, root: appRoot, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
+  server = await createServer({ configFile: false, root: appRoot, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   Start = await server.ssrLoadModule('/src/generated/code-start-v4/start.mjs');
   Face = await server.ssrLoadModule('/src/generated/code-start-v4/face.mjs');
   Clawd = await server.ssrLoadModule('/src/generated/code-start-v4/clawd-replay.mjs');

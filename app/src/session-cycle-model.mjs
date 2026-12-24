@@ -100,3 +100,18 @@ export function createSessionCycler({
   }
   return { cycle, keydown, keyup, mousedown, step, reset: () => { last = null; }, get last() { return last; } };
 }
+
+/**
+ * Session cycle chords off macOS: Ctrl+Shift+] / Ctrl+Shift+[ and Ctrl+Tab / Ctrl+Shift+Tab (Alt never).
+ * On macOS the generated cycler's own chord (am) runs; this reads the same chords with Ctrl in the meta role.
+ */
+export function sessionCycleDelta(event, { mac = typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "") } = {}) {
+  if (!event || event.altKey) return 0;
+  if (event.key === "Tab" && event.ctrlKey && !event.metaKey) return event.shiftKey ? -1 : 1;
+  const primary = mac ? event.metaKey : event.ctrlKey, other = mac ? event.ctrlKey : event.metaKey;
+  if (primary && event.shiftKey && !other) {
+    if (event.code === "BracketRight") return 1;
+    if (event.code === "BracketLeft") return -1;
+  }
+  return 0;
+}

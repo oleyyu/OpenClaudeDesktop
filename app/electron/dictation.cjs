@@ -19,6 +19,12 @@ const SETTINGS_PANES = Object.freeze({
   // macOS serves on-device speech recognition only while the system's Dictation is on (Keyboard › Dictation).
   dictation: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension",
 });
+// Windows: the Settings app's privacy pages (opened with ms-settings:).
+const WINDOWS_SETTINGS_PANES = Object.freeze({
+  microphone: "ms-settings:privacy-microphone",
+  speech: "ms-settings:privacy-speech",
+  dictation: "ms-settings:speech",
+});
 
 function coded(code, message) {
   const error = new Error(message || code);
@@ -146,8 +152,10 @@ function createDictation({
     void loop();
   };
 
+  const supported = platform === "darwin" || platform === "win32";
+
   async function availability(p) {
-    if (platform !== "darwin") {
+    if (!supported) {
       return {
         available: false,
         reason: "unsupported_platform",
@@ -190,14 +198,19 @@ function createDictation({
   }
 
   async function start(p, sender) {
-    if (platform !== "darwin") throw coded("unsupported_platform", "Dictation needs macOS.");
-    // The microphone first: macOS asks once; a denial is final until System Settings changes it.
+    if (!supported) throw coded("unsupported_platform", "Dictation needs macOS or Windows.");
+    // The microphone first: macOS asks once; a denial is final until System Settings changes it. On Windows the
+    // speech backend (win-host: System.Speech) asks for the microphone itself on the first capture.
     let microphone = microphoneStatus();
-    if (microphone === "not-determined") {
-      const granted = await systemPreferences.askForMediaAccess("microphone").catch(() => false);
-      microphone = granted ? "granted" : microphoneStatus();
+    if (platform === "darwin") {
+      if (microphone === "not-determined") {
+        const granted = await systemPreferences.askForMediaAccess("microphone").catch(() => false);
+        microphone = granted ? "granted" : microphoneStatus();
+      }
+      if (microphone !== "granted" && !testAudioFile) throw coded("microphone_denied", "Microphone access is off for this app.");
+    } else if (microphone === "unknown") {
+      microphone = "granted";
     }
-    if (microphone !== "granted" && !testAudioFile) throw coded("microphone_denied", "Microphone access is off for this app.");
     const terms = termsParam(p.terms) ?? termsParam(getDefaultTerms?.());
     const engine = engineParam(p.engine);
     const result = await native.call("dictationStart", {
@@ -230,7 +243,8 @@ function createDictation({
       case "stop": await native.call("dictationStop"); return { stopped: true };
       case "cancel": release(); await native.call("dictationCancel"); return { cancelled: true };
       case "open-settings": {
-        const url = SETTINGS_PANES[p.pane] ?? SETTINGS_PANES.microphone;
+        const panes = platform === "win32" ? WINDOWS_SETTINGS_PANES : SETTINGS_PANES;
+        const url = panes[p.pane] ?? panes.microphone;
         await openExternal(url);
         return { opened: true };
       }
@@ -242,10 +256,10 @@ function createDictation({
     call,
     subscribe,
     dispose: () => {
-      if (owner || pumpSession !== null) native.call("dictationCancel").catch(() => {});
+      if (platform === "darwin" && (owner || pumpSession !== null)) native.call("dictationCancel").catch(() => {});
       release();
     },
   };
 }
 
-module.exports = { createDictation, SETTINGS_PANES };
+module.exports = { createDictation, SETTINGS_PANES, WINDOWS_SETTINGS_PANES };

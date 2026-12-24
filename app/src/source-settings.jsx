@@ -39,6 +39,8 @@ import { settingsSearch, settingsHeading, sandboxFacts, mcpStatus, desktopErrors
 import { settingsCore, accountCore, accountGroupTitle, engineCopy } from './settings-core-copy.mjs';
 import { workflowSettingsGroup } from './source-settings-workflows.jsx';
 import { computerUseSettingsGroup, useComputerUseGrants, useComputerUseInstalledApps, useComputerUsePreferredMode, useComputerUseProbe } from './source-settings-computer-use.jsx';
+import { hostPlatform } from './file-manager-labels.mjs';
+const SETTINGS_PLATFORM = hostPlatform();
 import { chromeExtensionSettingsGroup, useChromeBridgeStatus } from './source-settings-chrome-extension.jsx';
 import { ListBadge } from './source-customize-list.jsx';
 import { coreName, coreForEngine, coreCapabilities, coreSupports } from '../electron/core-registry.mjs';
@@ -514,7 +516,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       levelRow('questionNotifications',t('Questions'),t('DeepSeek is asking you to choose between options.')),
       levelRow('completeNotifications',t('Task complete'),t('DeepSeek finished and is waiting for your input.')),
       row('notificationSound',t('Notification sound'),t('Played when an OS banner is shown.'),<SourceSelect label={t('Notification sound')} align="end" value={shownValue('notificationSound',config.notificationSound)||'system'} onChange={value=>save('notificationSound',value)} items={[{value:'system',label:t('System sound')},{value:'none',label:t('None')}]}/>),
-      booleanRow('drawAttention',t('Draw attention on notifications'),t('Bounce the Dock icon when DeepSeek needs your attention and the app isn’t focused.'),{disabled:drawAttentionDisabled({permissionNotifications:level('permissionNotifications'),questionNotifications:level('questionNotifications')})}),
+      booleanRow('drawAttention',t('Draw attention on notifications'),SETTINGS_PLATFORM==='darwin'?t('Bounce the Dock icon when DeepSeek needs your attention and the app isn’t focused.'):t('Flash the taskbar button when DeepSeek needs your attention and the app isn’t focused.'),{disabled:drawAttentionDisabled({permissionNotifications:level('permissionNotifications'),questionNotifications:level('questionNotifications')})}),
     ]},
     // Round 4 (settings lane general): the code looks are the Claude Code page's on desktop, not General's. shared-1 Vd is
     // false there (simple nav off: shared-183 Ch = GrowthBook && mh, mh = !1), so c71860c77-puomdTO2 Ea renders, after its

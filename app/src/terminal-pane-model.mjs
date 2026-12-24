@@ -5,6 +5,7 @@
 import { t } from "../electron/i18n/index.mjs";
 import { selectionBlocksTerminalLink } from "./generated/code-current/terminal-link-selection.mjs";
 import { terminalErrorMessages, terminalStartError, loadFailedError, TerminalLoadFailed, terminalErrorText } from "./generated/code-current/terminal-errors.mjs";
+import { isAbsolutePath, isWindowsHost, joinPath, pathStyle, relativeTo } from "./host-path-model.mjs";
 
 export const FOLDER_GONE = "The session folder no longer exists.";
 export const MINIMUM_CONTRAST_RATIO = 3;
@@ -184,6 +185,14 @@ export function isTerminalToggle(event) {
 export function terminalKeyAction(event,{bufferType="normal",mac=true}={}) {
   if (!event || event.type !== "keydown" || event.isComposing) return null;
   if (isTerminalToggle(event)) return "toggle";
+  if (!mac) {
+    // Windows / Linux: Ctrl+Shift+K clear, Ctrl+Shift+F find, Ctrl+Shift+A select all, Ctrl+Shift+L attach, F3 find.
+    const ctrl = !!event.ctrlKey, alt = !!event.altKey, shift = !!event.shiftKey;
+    if (event.metaKey) return null;
+    if (event.code === "F3" && !ctrl && !alt) return shift ? "find-previous" : "find-next";
+    if (!ctrl || !shift || alt) return null;
+    return { KeyK: "clear", KeyF: "find", KeyA: "select-all", KeyL: "attach-selection" }[event.code] ?? null;
+  }
   const meta = !!event.metaKey, ctrl = !!event.ctrlKey, alt = !!event.altKey, shift = !!event.shiftKey;
   if (meta && !ctrl && !alt) {
     if (!shift && event.code === "KeyK") return "clear";
@@ -281,8 +290,10 @@ export function safeWebUrl(text) {
 }
 // A file path token: absolute, ./ ../ ~/ relative, or dir/name, or name.ext; optional :line[:col] or (line,col).
 const PATH_PATTERN = /(?<![\w./~-])((?:~|\.{1,2})?\/?(?:[\w@+.-]+\/)*[\w@+-][\w@+.-]*\.[A-Za-z][\w]{0,11}|(?:~|\.{1,2})?\/(?:[\w@+.-]+\/)*[\w@+.-]+|(?:[\w@+.-]+\/)+[\w@+.-]+)(?::(\d{1,7})(?::(\d{1,5}))?|\((\d{1,7}),(\d{1,5})\))?/g;
+// Windows output: also drive paths (C:\\Users\\me\\a.ts, C:/x/a.ts) and backslash relative paths.
+const WIN_PATH_PATTERN = /(?<![\w./\\~:-])([A-Za-z]:[\\/](?:[\w@+.$-]+[\\/])*[\w@+.$-]+|(?:(?:~|\.{1,2})\\)?(?:[\w@+.$-]+\\)+[\w@+.$-]+|(?:~|\.{1,2})\\[\w@+.$-]+|(?:~|\.{1,2})?\/?(?:[\w@+.-]+\/)*[\w@+-][\w@+.-]*\.[A-Za-z][\w]{0,11}|(?:~|\.{1,2})?\/(?:[\w@+.-]+\/)*[\w@+.-]+|(?:[\w@+.-]+\/)+[\w@+.-]+)(?::(\d{1,7})(?::(\d{1,5}))?|\((\d{1,7}),(\d{1,5})\))?/g;
 /** Links on one line of terminal text: [{ kind: "web"|"file", start, end, text, url? , path?, line?, column? }]. */
-export function findLinks(text) {
+export function findLinks(text, { windows = isWindowsHost() } = {}) {
   if (typeof text !== "string" || !text) return [];
   const links = [];
   const taken = [];
@@ -292,15 +303,39 @@ export function findLinks(text) {
     links.push({ kind: "web", start: match.index, end: match.index + match[0].length, text: match[0], url });
     taken.push([match.index, match.index + match[0].length]);
   }
-  for (const match of text.matchAll(PATH_PATTERN)) {
+  for (const match of text.matchAll(windows ? WIN_PATH_PATTERN : PATH_PATTERN)) {
     const start = match.index, end = start + match[0].length;
     if (taken.some(([a, b]) => start < b && end > a)) continue;
     const path = match[1];
     if (path.length < 3 || /^\d+(?:\.\d+)+$/.test(path) || /^\.+\/?$/.test(path) || path.includes("//")) continue;
+    if (windows && (/^\.+\\?$/.test(path) || path.includes("\\\\"))) continue;
     const line = Number(match[2] ?? match[4]) || null, column = Number(match[3] ?? match[5]) || null;
     links.push({ kind: "file", start, end, text: match[0], path, line, column });
   }
   return links.sort((a, b) => a.start - b.start);
+}
+/** A clicked file path relative to the session folder (what the Files pane opens), or null outside it. */
+export function relativeToFolder(path, folder, home = null, options) {
+  // A Windows folder (C:\\…): either separator, case-insensitive, '/'-joined result (host-path-model).
+  if (typeof path === "string" && path && typeof folder === "string" && pathStyle(folder, options) === "win") {
+    let target = path;
+    if (/^~[\\/]/.test(target)) { if (!home) return null; target = joinPath(home, target.slice(2), options); }
+    const rest = relativeTo(folder, isAbsolutePath(target, options) ? target : joinPath(folder, target, options), options);
+    return rest || null;
+  }
+  if (typeof path !== "string" || !path || typeof folder !== "string" || !folder.startsWith("/")) return null;
+  let absolute = path;
+  if (path.startsWith("~/")) { if (!home) return null; absolute = `${home.replace(/\/$/, "")}/${path.slice(2)}`; }
+  else if (!path.startsWith("/")) absolute = `${folder.replace(/\/$/, "")}/${path}`;
+  const parts = [];
+  for (const part of absolute.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") { if (!parts.length) return null; parts.pop(); } else parts.push(part);
+  }
+  const normal = `/${parts.join("/")}`, root = folder.replace(/\/+$/, "") || "/";
+  if (normal === root) return null;
+  if (!normal.startsWith(root === "/" ? "/" : `${root}/`)) return null;
+  return normal.slice(root === "/" ? 1 : root.length + 1);
 }
 
 // ---------------------------------------------------------------------------

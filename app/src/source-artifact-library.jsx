@@ -7,6 +7,7 @@ import { SourceArtifactViewer } from './source-artifact-viewer.jsx';
 import { SourceChatArtifactPanel } from './source-chat-artifact-panel.jsx';
 import { chatArtifactKey } from './chat-artifact-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
+import { revealInFileManagerLabel } from './file-manager-labels.mjs';
 
 // The item menu is the official path: items carry no `menu`, so c230724a2 Ns renders Ps -> the generated Fs "More
 // options for {label}" trigger for cards and rows, and a list row's right click goes through shared-140 Xo's context
@@ -45,7 +46,7 @@ export function SourceArtifactLibrary({ call, onCreate, onSession, onPreviewChan
       menuExtras: <>
         <CdsDropdown.Item icon="Eye" onClick={() => open(record)}>{t('Open')}</CdsDropdown.Item>
         {record.source !== 'chat' && <CdsDropdown.Item icon="ArrowUpRight" onClick={() => act('open-tool-file', { sessionId: record.threadId, path: record.path })}>{t('Open in default app')}</CdsDropdown.Item>}
-        {record.source !== 'chat' && <CdsDropdown.Item icon="Folder" onClick={() => act('reveal-tool-file', { sessionId: record.threadId, path: record.path })}>{t('Show in Finder')}</CdsDropdown.Item>}
+        {record.source !== 'chat' && <CdsDropdown.Item icon="Folder" onClick={() => act('reveal-tool-file', { sessionId: record.threadId, path: record.path })}>{revealInFileManagerLabel()}</CdsDropdown.Item>}
         <CdsDropdown.Item icon="Chat" onClick={() => onSession(record.threadId)}>{t('Open conversation')}</CdsDropdown.Item>
       </>,
     })), [records, query, call, onSession]);

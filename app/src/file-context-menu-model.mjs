@@ -18,6 +18,8 @@ import { canOpenFileInEditor } from "./generated/files-changes/file-editor-path.
 // when the caller can open one (canOpenTerminal).
 import { absoluteDiffPath, copyChoices, splitPosixPath, stripClipboardControls } from "./diff-file-header-model.mjs";
 import { tabRelativePath } from "./file-tab-menu-model.mjs";
+import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
+import { pathBasename } from "./host-path-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 export const FILE_MENU_LABELS = Object.freeze({
@@ -26,7 +28,7 @@ export const FILE_MENU_LABELS = Object.freeze({
   absolutePath: t("Absolute path"),
   relativePath: t("Relative path"),
   filename: t("Filename"),
-  showInFinder: t("Show in Finder"),
+  showInFinder: revealInFileManagerLabel(),
   // 6.28899.6 cd2efac6e-BIqVm1f2.js / c9bd7af9c-CB9eJenD.js: "Show in file tree" (SXs/JdYqcr) replaced 4.16's
   // "Reveal in file tree" (YUen2Ry932), which no 6.28899.6 chunk carries.
   revealInTree: t("Show in file tree"),
@@ -53,7 +55,8 @@ const isAbsolute = (value) => /^(?:\/|[A-Za-z]:[\\/]|~(?:$|[\\/]))/.test(value);
 export function fileCopyChoices(root, path) {
   const relative = tabRelativePath(path, root);
   const absolute = absoluteDiffPath(root, relative);
-  const filename = splitPosixPath((absolute ?? relative).replace(/\/+$/, ""))[1];
+  const rest = (absolute ?? relative).replace(/[\\/]+$/, "");
+  const filename = pathBasename(rest) || splitPosixPath(rest)[1];
   return {
     absolute: absolute ?? null,
     relative: relative && !isAbsolute(relative) ? relative : null,

@@ -30,8 +30,11 @@ const run = (file, args) => new Promise((resolve) => {
  *          enumerate?: (folders: string[]) => Promise<{running: object[], installed: object[]}>}} [options]
  *   exec / readdir: tests only. enumerate: list_apps' source (main.cjs: ax-helper.cjs "apps", native listApps).
  */
-function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir), home = os.homedir(), enumerate = null } = {}) {
-  const folders = [...FOLDERS, path.join(home, "Applications")];
+function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir), home = os.homedir(), enumerate = null, platform = process.platform } = {}) {
+  // Windows: there are no .app bundles, plutil or Spotlight here. The resolver reports every name as not installed
+  // instead of probing macOS tools; list_apps still needs the native helper (unavailable off macOS).
+  const isMac = platform === "darwin";
+  const folders = isMac ? [...FOLDERS, path.join(home, "Applications")] : [];
   const bundleIdOf = async (appPath) =>
     (await exec("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", path.join(appPath, "Contents", "Info.plist")])).trim() || null;
   const appPaths = (out) => out.split("\n").map((line) => line.trim()).filter((line) => line.endsWith(".app"));
@@ -39,6 +42,7 @@ function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir),
   const preferred = (paths) => paths.find((file) => folders.includes(path.dirname(file))) ?? paths[0] ?? null;
 
   async function byName(name) {
+    if (!isMac) return null;
     const want = `${name}.app`.toLowerCase();
     for (const folder of folders) {
       let entries;
@@ -50,7 +54,7 @@ function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir),
     return preferred(appPaths(await exec("/usr/bin/mdfind",
       [`kMDItemContentType == "com.apple.application-bundle" && (kMDItemDisplayName == "${name}"c || kMDItemDisplayName == "${name}.app"c)`])));
   }
-  const byBundleId = async (bundleId) => preferred(appPaths(await exec("/usr/bin/mdfind", [`kMDItemCFBundleIdentifier == "${bundleId}"`])));
+  const byBundleId = async (bundleId) => (isMac ? preferred(appPaths(await exec("/usr/bin/mdfind", [`kMDItemCFBundleIdentifier == "${bundleId}"`]))) : null);
 
   /** One requested app → {requested, bundleId, displayName, path, installed}. */
   async function resolve(requested) {
@@ -59,6 +63,7 @@ function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir),
     if (!name) return missing;
     // "com.apple.finder" is a bundle id; "Visual Studio Code" or "Notes" is a name.
     const asId = BUNDLE_ID.test(name) && name.includes(".");
+    if (!isMac) return asId ? { ...missing, bundleId: name } : missing;
     const appPath = asId ? await byBundleId(name) : await byName(name);
     if (!appPath) return asId ? { ...missing, bundleId: name } : missing;
     const bundleId = await bundleIdOf(appPath);

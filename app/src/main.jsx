@@ -434,7 +434,15 @@ import { paneKeyAction, paneKeyContext } from "./pane-keys-model.mjs";
 import { useFocusRegionNavigation } from "./use-focus-regions.js";
 import { WATCH_RECORD_COPY, useWatchRecord } from "./source-watch-record.jsx";
 import { demonstrationDuration, demonstrationTitle } from "./watch-record-model.mjs";
-import { isMacPlatform } from "./pane-keys-model.mjs";
+import { isMacPlatform, macChordView } from "./pane-keys-model.mjs";
+import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
+import { watchWinCaption } from "./win-caption.mjs";
+const MAC_KEYS = isMacPlatform();
+// Windows shows the macOS layout. <html data-platform="win32"> only keeps the native window controls' corner free
+// (win-caption.mjs, style.css) and drops the traffic lights' spacer; nothing else may look different because of it.
+const HOST_PLATFORM = typeof navigator !== "undefined" && /Win/i.test(navigator.platform || "") ? "win32" : "darwin";
+if (HOST_PLATFORM === "win32" && typeof document !== "undefined") document.documentElement.dataset.platform = HOST_PLATFORM;
+if (HOST_PLATFORM === "win32") watchWinCaption({ onHeight: (height) => { window.desktop?.call("window-caption-height", { height })?.catch?.(() => {}); } });
 import { localMediaUrl } from './local-media-url.mjs';
 const api = window.desktop;
 // index.html ships data-mode="system" (the loaded CSS resolves it through
@@ -1353,6 +1361,8 @@ function App({ side = 0, initialSession = null }) {
   const session = sessions.find((s) => s.id === current);
   const workdir = session?.cwd || cwd;
   const savedEnvironments = useSavedEnvironments(call, api);
+  // Full screen hides the native window buttons: their corner is given back (style.css --win-caption-width).
+  useEffect(() => { if (HOST_PLATFORM === "win32") document.documentElement.toggleAttribute("data-win-fullscreen", fullScreen); }, [fullScreen]);
   const [environmentEditor, setEnvironmentEditor] = useState(null);
   // W14-code r2 closeout-2 (fr2-09): cc43287c9 Wa hands the environment dialog c6aeda0b7 runEnvironmentDelete as
   // onDeleteAsk. The runner reads the latest sessions through this ref (filled below, next to sessionAction).
@@ -7880,7 +7890,15 @@ function App({ side = 0, initialSession = null }) {
     setSettings("account#account");
   }
   useEffect(() => {
-    if (side !== 0 || onboardingOffered.current || !boot?.connected || !boot.config || boot.config.onboarded === true) return;
+    if (side !== 0 || (HOST_PLATFORM === "win32" && NO_SIDEBAR) || onboardingOffered.current || !boot?.config || boot.config.onboarded === true) return;
+    // A fresh Windows install can reach agent selection even if the default core failed to start.
+    if (!boot.connected) {
+      if (HOST_PLATFORM === "win32" && boot.connected === false && !boot.config.threadIds?.length) {
+        onboardingOffered.current = true;
+        setOnboarding("welcome");
+      }
+      return;
+    }
     // A core other than DeepSeek Harness chosen during setup (the window reloaded onto it): its Sign in step, or done.
     if (boot.config.core && boot.config.core !== "deepseek" && signInOptions(signInCore?.login)) {
       onboardingOffered.current = true;
@@ -8232,7 +8250,9 @@ function App({ side = 0, initialSession = null }) {
   // folderExists, isScratchWorkspace) and 'detected-projects' are read while the Code home's folder chip shows and
   // every 30 s; until both answered the chip opens the menu rather than browsing (NZ frecentsLoading).
   const dismissedRecentFolders = boot?.config?.dismissedRecentFolders;
-  const recentFoldersEnabled = mode === "code" && !current && sessionsLoaded;
+  // Windows: local folders and saved environments still work when the session list could not load.
+  const startSessionsReady = sessionsLoaded || (HOST_PLATFORM === "win32" && initSettled);
+  const recentFoldersEnabled = mode === "code" && !current && startSessionsReady;
   const allCodeSessions = useMemo(() => surfaceSessions(sessions, "code", sessionMetadata), [sessions, sessionMetadata]);
   const coreChatCounts = useMemo(() => {
     const running = sessionsCoreRef.current;
@@ -8372,6 +8392,7 @@ function App({ side = 0, initialSession = null }) {
   const codeSessionFolders = useMemo(() => codeSessions.filter((session) => typeof session?.cwd === "string" && session.cwd).map((session) => ({ id: session.id, cwd: session.cwd })), [codeSessions]);
   const codeSessionFoldersKey = JSON.stringify(codeSessionFolders);
   const [recentFolderFields, setRecentFolderFields] = useState(null), [detectedProjects, setDetectedProjects] = useState(null);
+  const startReady = startSessionsReady && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready;
   // Pending requests by owning session: they mark it awaiting and give the start card's ask (question / permission).
   const startCardSessions = useMemo(() => startSessions(codeSessions, {
     metadata: sessionMetadata, fields: recentFolderFields, active: state.active, errors: state.errors,
@@ -9079,7 +9100,7 @@ function App({ side = 0, initialSession = null }) {
               <SourceMenu.Item onClick={() => item.label === "Copy path" || item.label === t("Copy path")
                 ? copyWithToast(workdir, t("Path copied to clipboard."))
                 : item.label === "Open in terminal" ? openTerminalIn(workdir).catch(e => setError(e.message))
-                : call("reveal-folder", { cwd: workdir }).catch(e => setError(e.message))}>{t(item.label)}</SourceMenu.Item>
+                : call("reveal-folder", { cwd: workdir }).catch(e => setError(e.message))}>{item.label === "Show in Finder" ? revealInFileManagerLabel() : t(item.label)}</SourceMenu.Item>
             </React.Fragment>)}
           </SourceMenu.Group>
         );
@@ -10205,7 +10226,8 @@ function App({ side = 0, initialSession = null }) {
     onSend: (text) => sendFixedTurn(text, [], { queueWhileRunning: true }) });
   const turnBoxComposer = useTurnBoxComposerHandle({ element: () => textarea.current, text: () => liveComposer.current?.text ?? draft, setText: setDraft,
     bashMode: () => shellModeActive(liveComposer.current?.text ?? draft, boot?.core, shellOptions) });
-  const trafficLightSpacer = trafficLightSpacerWidth(zoomFactor);
+  // Windows has no traffic lights: 0, as macOS full screen (the native window buttons are in the other corner).
+  const trafficLightSpacer = HOST_PLATFORM === "win32" ? 0 : trafficLightSpacerWidth(zoomFactor);
   // W14-code r4 r4pa-c03: cd377abb5 lr's popout props for a Tasks / Terminal / /btw / side chat pane window (macOS lights
   // shown); null in the main window, a session popout, full screen or with the rollback switch closed.
   const paneWindowPopout = PANE_WINDOW ? popoutFrameProps({ zoomFactor, trafficLights: isMacPlatform() && !fullScreen }) : null;
@@ -11776,7 +11798,7 @@ function App({ side = 0, initialSession = null }) {
                   <div className="oc-quiet-foot" data-quiet-foot="">
                     <div className="oc-quiet-foot-column">
                       <SourceCodeQuietRows
-                        ready={sessionsLoaded && recentFolderFields !== null && detectedProjects !== null && savedEnvironments.ready}
+                        ready={startReady}
                         folder={workdir}
                         cloudSelected={!!selectedCloudEnvironment}
                         call={call}

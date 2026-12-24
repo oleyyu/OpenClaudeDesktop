@@ -49,4 +49,24 @@ const TRAFFIC_LIGHT_ORIGIN = Object.freeze({ x: 33 / 2, y: 33 / 2 });
 function trafficLightPosition(zoom = 1) {
   return scaleTrafficLights(TRAFFIC_LIGHT_ORIGIN, zoom);
 }
-module.exports = { WINDOW_BACKGROUND, windowBackground, ZOOM_FACTOR, clampZoomFactor, ZOOM_LEVEL, clampZoomLevel, ZOOM_STEP, zoomLevelAfter, ZOOM_HINT_KEY, zoomFactorHint, TRAFFIC_LIGHT_SIZE, scaleTrafficLights, trafficLightPosition };
+// Windows has no traffic lights: a hidden title bar there keeps the native minimize / maximize / close buttons as a
+// Window Controls Overlay in the top-right corner, on the 44px title row above its line, so the buttons sit on the same
+// centre line as the row's own. It has no fill of its own: the page under it (a white titlebar, a pane's tab strip, a
+// dialog's backdrop) shows through, as it does around the macOS lights. The renderer keeps that corner free of controls
+// (win-caption.mjs, style.css).
+const WINDOWS_OVERLAY_HEIGHT = 44;
+const WINDOWS_OVERLAY_COLOR = "#00000000";
+const WINDOWS_SYMBOL = Object.freeze({ light: "#3d3d3a", dark: "#e8e6dc" });
+function windowsTitleBarOverlay(dark) {
+  return { color: WINDOWS_OVERLAY_COLOR, symbolColor: dark ? WINDOWS_SYMBOL.dark : WINDOWS_SYMBOL.light, height: WINDOWS_OVERLAY_HEIGHT };
+}
+/** The overlay's native height for the header under it (CSS px from the renderer, win-caption.mjs) at the page's zoom. */
+function windowsOverlayHeight(cssHeight, zoom = 1) {
+  const height = Number.isFinite(cssHeight) && cssHeight > 0 ? cssHeight : WINDOWS_OVERLAY_HEIGHT;
+  return Math.round(Math.min(WINDOWS_OVERLAY_HEIGHT, Math.max(24, height)) * clampZoomFactor(zoom));
+}
+/** BrowserWindow options for this platform's chrome: the overlay on Windows, nothing extra elsewhere. */
+function platformChrome(dark, platform = process.platform) {
+  return platform === "win32" ? { titleBarOverlay: windowsTitleBarOverlay(dark), autoHideMenuBar: true } : {};
+}
+module.exports = { windowsTitleBarOverlay, windowsOverlayHeight, platformChrome, WINDOWS_OVERLAY_HEIGHT, WINDOW_BACKGROUND, windowBackground, ZOOM_FACTOR, clampZoomFactor, ZOOM_LEVEL, clampZoomLevel, ZOOM_STEP, zoomLevelAfter, ZOOM_HINT_KEY, zoomFactorHint, TRAFFIC_LIGHT_SIZE, scaleTrafficLights, trafficLightPosition };

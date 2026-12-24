@@ -96,9 +96,12 @@ test('home-09 local: as in jU under D10, the code draft mounts no greeting, and 
   assert.equal(count(local('src/source-r3b-transcript-adapters.jsx'), 'export const HOST_GATES = Object.freeze({ claudeai_cc_epitaxy_session_presets_main: hostGrowthBookFlag("claudeai_cc_epitaxy_session_presets_main") });'), 1);
   const main = local('src/main.jsx');
   assert.equal(count(main, '<SourceGreeting'), 0);
-  // The welcome block holds the start card only (no SourceGreeting). Since the R4 integration it is mounted by session/draft
-  // state alone, as shared-20 sh (the home layout always holds the chat tile, so the old openPanes.size===0 guard never rendered it).
-  assert.match(main, /\{!current && mode === "code" && \(\s*<div className="welcome">\s*\{\/\* Official start card \(shared-20 sh\)[^\n]*\n\s*\{<SourceCodeStart /);
+  // Quiet Start is the one Code home, on macOS and Windows alike: its greeting in the welcome block, its rows under the
+  // composer. There is no per-platform start layout.
+  assert.match(main, /\{!current && mode === "code" && \(\s*<div className="welcome">\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<SourceCodeQuietGreeting /);
+  assert.match(main, /<div className="oc-quiet-foot" data-quiet-foot="">/);
+  assert.equal(count(main, '<SourceCodeStart'), 0);
+  assert.doesNotMatch(main, /useStartPref|quietStart \?/);
 });
 
 // ── composer-11 ────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { killTree, platformSpawn } from './win-process.js'
 import readline from 'node:readline'
 
 const PROTOCOL = '2025-06-18'
@@ -71,10 +72,15 @@ function probeStdio(server, timeoutMs, requests = [TOOLS_LIST], signal = null) {
       if (signal) signal.removeEventListener('abort', onAbort)
       closeIo()
       if (child && !exited) {
-        killChild('SIGTERM')
+        // Windows: the probe's cmd.exe (an npx shim) would leave the server itself running; the tree goes.
+        if (process.platform === 'win32' && child.pid) killTree(child.pid)
+        else killChild('SIGTERM')
         killTimer = setTimeout(() => {
           killTimer = null
-          if (!exited) killChild('SIGKILL')
+          if (!exited) {
+            if (process.platform === 'win32' && child.pid) killTree(child.pid)
+            else killChild('SIGKILL')
+          }
         }, forceKillMs)
         killTimer.unref?.()
       } else {
@@ -103,7 +109,9 @@ function probeStdio(server, timeoutMs, requests = [TOOLS_LIST], signal = null) {
     const timer = setTimeout(() => done({ runtimeStatus: 'failed', error: 'The server did not answer in time.' }), timeoutMs)
     timer.unref?.()
     try {
-      child = spawn(server.command, server.args ?? [], { cwd: server.cwd || process.cwd(), env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE')), ...(server.env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+      // Windows: `npx` / `uvx`-style commands are .cmd shims (cmd.exe), and no console window opens (win-process.js).
+      const launch = platformSpawn(server.command, server.args ?? [], { cwd: server.cwd || process.cwd(), env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE')), ...(server.env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'], ...(process.platform === 'win32' ? {} : { detached: true }) })
+      child = spawn(launch.command, launch.args, launch.options)
     } catch (error) {
       finishExit()
       done({ runtimeStatus: 'failed', error: error?.message ?? String(error) })

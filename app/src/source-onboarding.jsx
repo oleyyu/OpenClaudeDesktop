@@ -20,6 +20,7 @@ import { PRESETS, presetById, presetDisplayName, presetRoute } from "../electron
 import { modelDisplayName } from "../electron/prefs/model-families.mjs";
 import { OFFICIAL_BASE_URL, PROVIDER_PROTOCOLS } from "../electron/prefs/model-settings.mjs";
 import { t } from "../electron/i18n/index.mjs";
+import { hostPlatform } from "./file-manager-labels.mjs";
 import "./source-onboarding.css";
 
 // source-coachmark.jsx's list: the attributes a portal root copies from where its owner renders.
@@ -184,7 +185,7 @@ function ConnectCard({ desktopCall, onDone, onBack, onOpenExternal }) {
         <SourceSettingsButton type="submit" variant="primary" size="lg" className="sob-wide" busy={!!busy}>{busy ? busyLabel : t("Test and continue")}</SourceSettingsButton>
         <SourceSettingsButton variant="ghost" disabled={!!busy} onClick={onBack}>{t("Back")}</SourceSettingsButton>
       </div>
-      <p id={ids.note} className="sob-legal">{t("Your key is stored encrypted on this Mac and only sent to the endpoint above. Testing sends one tiny request to it.")}</p>
+      <p id={ids.note} className="sob-legal">{hostPlatform() === "win32" ? t("Your key is stored encrypted on this computer and only sent to the endpoint above. Testing sends one tiny request to it.") : t("Your key is stored encrypted on this Mac and only sent to the endpoint above. Testing sends one tiny request to it.")}</p>
       </div>
     </form>
   );
@@ -318,7 +319,7 @@ function SignInCard({ signIn, onSkip, onBack }) {
     <div className="sob-card sob-signin">
       <div className="sob-signin-head">
         <SourceBrandLogo brand={core?.brand} size={52} />
-        <p className="sob-signin-lead">{t("OpenClaude Desktop runs {name} with your own account. Your sign-in stays on this Mac.", { name: core?.name ?? "" })}</p>
+        <p className="sob-signin-lead">{hostPlatform() === "win32" ? t("OpenClaude Desktop runs {name} with your own account. Your sign-in stays on this computer.", { name: core?.name ?? "" }) : t("OpenClaude Desktop runs {name} with your own account. Your sign-in stays on this Mac.", { name: core?.name ?? "" })}</p>
       </div>
       {account ? <p className="sob-signin-done" role="status">{t("Signed in. Finishing setup…")}</p> : waiting ? (
         <div className="sob-signin-wait" role="status">

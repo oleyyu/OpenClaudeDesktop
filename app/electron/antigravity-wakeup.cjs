@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const { loginShellProxy, loginShellVariables, proxyEnv, shellVariables } = require('./proxy-env.cjs');
+const { hostPath } = require('./host-path.cjs');
 
 const PMSET_OWNER = 'OpenClaudeDesktop';
 const WAKE_SUDOERS_PATH = '/etc/sudoers.d/openclaude-wake';
@@ -265,7 +266,7 @@ function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShe
         Promise.resolve().then(() => getShellVars(ANTIGRAVITY_SHELL_ENV)).catch(() => ({})),
       ]).then(([sp, sv]) => ({
         ...process.env,
-        PATH: [path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH].filter(Boolean).join(':'),
+        PATH: hostPath([path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH]),
         ...proxyEnv(process.env, sp),
         ...shellVariables(process.env, sv, ANTIGRAVITY_SHELL_ENV),
         NO_COLOR: '1',

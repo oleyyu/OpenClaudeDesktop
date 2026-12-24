@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { pathBasename } from "./host-path-model.mjs";
 import { ActionDialog } from "./source-session-actions.jsx";
 import { SourceDialogFooter } from "./source-dialog.jsx";
 // W14-code r6 R6DC-02: shared-frame Uu (E41 direct import), not the host replica.
@@ -25,7 +26,7 @@ export function resumeActivityLabel(seconds, now = Date.now()) {
   return new Date(seconds * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-const folderName = (cwd) => (typeof cwd === "string" && cwd ? cwd.replace(/\/+$/, "").split("/").pop() || cwd : "");
+const folderName = (cwd) => (typeof cwd === "string" && cwd ? pathBasename(cwd) || cwd : "");
 
 // Show more: a later page can list a session the first page already added as a conversation match (main's
 // thread/search supplement), or one an offset-paged core moved; each session stays one row (rows are keyed by id).

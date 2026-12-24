@@ -32,6 +32,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { SESSION_ARG } from './app-tools.js'
 import { attributeTurns, beforeRevert } from './v2/history.js'
 import { importedItems } from './import-display.js'
@@ -612,6 +613,8 @@ export function parseActorThreadId(id) {
 }
 
 const fileUrlPath = (url) => {
+  // Windows: fileURLToPath gives C:\… (the URL path is /C:/…).
+  if (process.platform === 'win32') { try { if (url.startsWith('file://')) return fileURLToPath(url) } catch {} }
   try { return url.startsWith('file://') ? decodeURIComponent(new URL(url).pathname) : null } catch { return null }
 }
 

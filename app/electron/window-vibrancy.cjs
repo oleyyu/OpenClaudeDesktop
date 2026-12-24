@@ -32,6 +32,9 @@
 //   - The record that the page asked (bo "sidebarMaterialAsked") is a small JSON file in userData.
 const nodeFs = require("node:fs");
 const path = require("node:path");
+// Windows: the sidebar material comes from the Rust backend (native/win-host: DWM acrylic backdrop, blur-behind on
+// Windows 10) on the window's own HWND; the page-side ground CSS below is the same as on macOS.
+const { createWinHost } = require("./win-host.cjs");
 
 const ASKED_KEY = "sidebarMaterialAsked"; // rnr
 const ASK_RECORD_TRIES = 3; // inr
@@ -72,6 +75,8 @@ function packTint({ red, green, blue, alpha }) {
 }
 
 function createWindowVibrancy({
+  platform = "darwin",
+  windowsBuild = Number(require("node:os").release().split(".")[2]),
   nativeTheme,
   windowColor, // (dark) => the window's own background (official S() = qY[$M]; host window-chrome.cjs windowBackground)
   recordFile, // () => path of the JSON record (bo "sidebarMaterialAsked")
@@ -92,6 +97,21 @@ function createWindowVibrancy({
   let glassOwner = null; // the window whose page has the add-on's one glass (host: several main windows)
   const waitedShow = new WeakMap(); // x
   const themeColor = () => windowColor(!!nativeTheme?.shouldUseDarkColors); // S
+  const winHost = platform === "win32" ? createWinHost() : null;
+  const hwndOf = (window) => { try { const handle = window.getNativeWindowHandle(); return handle.length >= 8 ? Number(handle.readBigUInt64LE(0)) : handle.readUInt32LE(0); } catch { return 0; } };
+  function setWindowsGlass(window, on) {
+    if (!winHost) return false;
+    const hwnd = hwndOf(window);
+    if (!hwnd) return false;
+    try {
+      winHost.runSync(["glass", String(hwnd), on ? "on" : "off", nativeTheme?.shouldUseDarkColors ? "dark" : "light"]);
+      if (!on) { try { window.setBackgroundMaterial?.("none"); } catch {} }
+      return true;
+    } catch (error) {
+      log.warn?.("[window-vibrancy] win-host glass failed", { errorType: error?.name ?? typeof error, message: error?.message });
+      return false;
+    }
+  }
   const live = (window) => !!window && !window.isDestroyed() && !window.webContents.isDestroyed(); // C
   const bump = (window) => { const next = (generation.get(window) ?? 0) + 1; generation.set(window, next); return next; };
   // E: the request is still the window's latest and the window is alive.
@@ -137,6 +157,13 @@ function createWindowVibrancy({
   }
   // unr: build the main window, able to show the material when the page asked for it last time.
   function createMainWindow(options, construct) {
+    // DWM supports switching material after creation on Windows 11 22H2+.
+    // The existing page ground masks everything outside the sidebar.
+    if (platform === "win32") {
+      const window = construct(options);
+      if (windowsBuild >= 22621 && typeof window.setBackgroundMaterial === "function") able.add(window);
+      return window;
+    }
     if (!takeAsked()) return construct(options);
     const window = construct({ ...options, ...CREATE_WITH });
     try { window.setVibrancy(null); able.add(window); } catch (error) {
@@ -208,6 +235,7 @@ function createWindowVibrancy({
     }
     if (glassOwner !== window) return;
     glassOwner = null;
+    if (winHost) { setWindowsGlass(window, false); return; }
     try { v?.hide(); } catch (error) { log.warn?.("[window-vibrancy] the app's native add-on failed while removing the glass under the sidebar; the glass may stay in the window until the app is quit", { errorType: error?.name ?? typeof error }); }
   }
   // H: material off, page ground restored, window colour released.
@@ -223,7 +251,9 @@ function createWindowVibrancy({
       if (state.material !== null) log.info?.("[window-vibrancy] material switched off");
       hideGlass(window);
       if (live(state.win)) {
-        if (state.material !== null && state.material !== GLASS) state.win.setVibrancy(null);
+        if (platform === "win32") {
+          try { state.win.setBackgroundMaterial("none"); } catch {}
+        } else if (state.material !== null && state.material !== GLASS) state.win.setVibrancy(null);
         setGround(state.win, null);
       }
     } finally { state.releaseColor?.(); }
@@ -275,6 +305,14 @@ function createWindowVibrancy({
   // G: show the asked material under the sidebar of `window`; true when shown (a promise of it while the add-on loads).
   function showUnderSidebar(window, request) {
     bump(window);
+    if (platform === "win32") {
+      if (request.material !== "sidebar" || request.windowColor !== "clear" || !canShow(window)
+          || nativeTheme?.shouldUseHighContrastColors || nativeTheme?.prefersReducedTransparency) {
+        switchOff(window);
+        return false;
+      }
+      return place(window, request);
+    }
     if (request.material === APPKIT_GLASS && before27()) {
       switchOff(window);
       if (!told.appKitOld.has(window)) { told.appKitOld.add(window); log.info?.(`[window-vibrancy] AppKit's glass under the sidebar needs macOS 27 or later; this Mac runs macOS ${systemVersion()}. The claude.ai page is told no and can ask for another material`); }
@@ -289,6 +327,11 @@ function createWindowVibrancy({
   function showGlass(state) {
     state.appliedTint = undefined;
     state.appliedTintWidth = undefined;
+    if (winHost) {
+      if (!setWindowsGlass(state.win, true)) return false;
+      log.info?.("[window-vibrancy] showing the Windows sidebar material (acrylic backdrop / blur-behind) under the sidebar");
+      return true;
+    }
     const { behind, appKitSidebar } = state;
     const width = strip(state).width * state.win.webContents.getZoomFactor() + (appKitSidebar ? 0 : GLASS_WIDER), number = windowNumber(state.win);
     try {
@@ -333,7 +376,7 @@ function createWindowVibrancy({
       if (glass && !behind && live(window) && !told.unknownBehind.has(window)) { told.unknownBehind.add(window); log.info?.('[window-vibrancy] glass not shown under the sidebar: the claude.ai page asked for something behind it that this app build does not know. It knows "clear", "system", and "solid:" followed by a colour as lower-case #rrggbb; a newer version of the app may know more. The claude.ai page is told no and can ask for another material'); }
       return false;
     }
-    recordAsked();
+    if (platform !== "win32") recordAsked();
     if (!canShow(window)) {
       switchOff(window);
       if (!told.cannotShow.has(window)) { told.cannotShow.add(window); log.info?.("[window-vibrancy] sidebar material not shown: this window cannot show it. Quit and reopen the app: the next window is created able to show it"); }
@@ -373,9 +416,12 @@ function createWindowVibrancy({
         return false;
       }
       if (state.tint !== undefined && !applyTint(state)) clearTint(window);
+    } else if (changed && platform === "win32") {
+      try { window.setBackgroundMaterial("acrylic"); }
+      catch { switchOff(window); return false; }
     } else if (changed) window.setVibrancy(material);
     state.material = material;
-    if (changed || colorChanged || behindChanged) {
+    if (platform !== "win32" && (changed || colorChanged || behindChanged)) {
       const drawn = appKit ? ", drawn by AppKit's sidebar" : "";
       const put = behind?.hex ? `, with the solid colour #${behind.hex} put behind the glass` : behindValue === "system" ? ", with the system's window colour put behind the glass" : "";
       log.info?.(`[window-vibrancy] showing the macOS "${material}" material under the sidebar${drawn}${put}; Electron's window colour ${clear ? "held clear" : "left as it is"}${state.underBootPlaceholder ? "; the boot placeholder stays over the material until the claude.ai page asks again after it shows" : ""}`);

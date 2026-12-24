@@ -42,6 +42,8 @@ test.before(async () => {
 
 const TOOL_FILES = ['agent-tools-server.mjs', 'agent-tools-opencode.mjs', 'agent-tools-host.cjs', 'agent-tools-instructions.cjs', 'agent-tool-approval.cjs', 'electron-node.cjs', 'agent-tools/preview.mjs', 'agent-tools/terminal.mjs',
   'preview-launch.mjs', 'terminal-model.mjs',
+  // agent-tools/terminal.mjs refuses Windows UNC paths with fs-paths.cjs assertLocalPath (R6).
+  'fs-paths.cjs',
   // preview-launch.mjs imports the official autoPort/port checks (R3b-preview, scripts/extract-r3b-preview.mjs).
   'generated/r3b-preview-launch-fields.mjs'];
 
@@ -50,6 +52,27 @@ test('the package script keeps the agent tools server, its host and the tool mod
   // Only native code is unpacked (dlopen cannot read inside an archive): node-pty's prebuilds and the computer-use
   // and sidebar-glass modules' build/. The server is plain JavaScript read through Electron's asar support.
   assert.deepEqual(opts.asar, { unpackDir: '{node_modules/node-pty/prebuilds,native/computer-use/build,native/sidebar-glass/build}' });
+});
+
+// The main process loads some src/*.mjs models, and the filter keeps only the ones it names. A module one of them imports
+// but the filter leaves out is ERR_MODULE_NOT_FOUND in the packaged app only (`npm run dev` reads src/ from disk).
+test('every src/ module reached from electron/ through relative imports is packaged', async () => {
+  const queue = fs.readdirSync(path.join(app, 'electron'), { recursive: true }).map(String)
+    .filter((file) => /\.(cjs|mjs|js)$/.test(file)).map((file) => path.join(app, 'electron', file));
+  const seen = new Set(queue), from = new Map(), missing = [];
+  while (queue.length) {
+    const file = queue.pop();
+    const source = fs.readFileSync(file, 'utf8');
+    for (const [, spec] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const target = [spec, `${spec}.cjs`, `${spec}.js`].map((name) => path.resolve(path.dirname(file), name)).find((name) => fs.existsSync(name) && fs.statSync(name).isFile());
+      if (!target || seen.has(target) || !/\.(cjs|mjs|js)$/.test(target)) continue;
+      seen.add(target); from.set(target, file); queue.push(target);
+    }
+  }
+  const models = [...from.keys()].filter((file) => file.startsWith(path.join(app, 'src') + path.sep));
+  assert.ok(models.some((file) => file.endsWith('src/deliverable-records.mjs')), 'the walk reaches the src/ models');
+  for (const file of models) if (!(await filter(file))) missing.push(`${path.relative(app, file)} (imported by ${path.relative(app, from.get(file))})`);
+  assert.deepEqual(missing, []);
 });
 
 test('computer use: the built module ships unpacked; its Swift sources and SwiftPM .build do not ship', async () => {

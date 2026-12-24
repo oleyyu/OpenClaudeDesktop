@@ -18,7 +18,8 @@
 // RouterLink, SidebarModeWordmark, SidebarNewChatButton, trackSidebarLogoClick: drawn only when !isClaudeApp or with the
 // wordmark-row collapse), SidebarChromeBarCluster (chrome-bar switcher off), SidebarModeSwitchRow (the titlebar switcher is
 // on), SidebarSearchButton (KR's classicSearchRow nj() is always true: Search is a row of
-// the nav body), SidebarChatPromo (web chat only), FrameChromeBar (Windows / Linux only), DiscoveryUpsellCards (x_ shows
+// the nav body), SidebarChatPromo (web chat only), FrameChromeBar (the Windows / Linux frame, which this app never asks for:
+// useIsDesktopApp below), DiscoveryUpsellCards (x_ shows
 // them only for a Code discovery upsell: useCodeModeAvailability answers none) and OrganizationAvatar (QF draws it only in
 // organization settings).
 //
@@ -30,7 +31,7 @@ import React, { Component, cloneElement, createContext, useContext, useEffect, u
 import { installFrameSidebarHost } from "./frame-sidebar-adapter.mjs";
 import { installHostWindowState } from "./host-window-state.mjs";
 import { installHostSessionPresets } from "./host-session-presets.mjs";
-import { DesktopFrame, SidebarDockRootMarks, SidebarGlassLayer } from "./generated/frame-sidebar/frame.mjs";
+import { DesktopFrame, SidebarDockRootMarks, SidebarGlassLayer, SidebarVibrancy } from "./generated/frame-sidebar/frame.mjs";
 import { SidebarCollapsedTrigger } from "./generated/frame-sidebar/frame-chrome.mjs";
 // D-07: shared-140 Bm (peek open, arms km) and Am (the trigger's swallow of the click after a hover open), as fO links them.
 import { Am as officialPeekClickSwallow, Bm as officialPeekOpen } from "./generated/frame-sidebar/sidebar-layout.mjs";
@@ -100,8 +101,14 @@ const noEffect = () => undefined;
 // `.desktop-app.dframe-root`, source-split-view.css) and main.jsx's rootAttributes (data-frame-mode). CdsRoot rewrites the
 // root's class when its merged class changes, so the class is re-added by an observer.
 // (was FrameRootMarks: a host stand-in of hB writing data-hovering / data-peeked / data-resizing from Y.)
+const windowsMaterial = { material: "sidebar", behind: "clear" };
 function FrameSidebarDock({ rootRef, sidebarDocked }) {
-  return <><SidebarDockRootMarks rootRef={rootRef} /><HostRootMarks rootRef={rootRef} /><SidebarGlassLayer rootRef={rootRef} docked={sidebarDocked} /></>;
+  // Yz checks for macOS before mounting Kz. Use the same Kz measurement, cleanup and
+  // refusal paths for the Windows material, without requesting the Swift glass.
+  const windows = useHost().platform === "windows" && !!globalThis["claude.windowVibrancy"]?.WindowVibrancy?.showUnderSidebar;
+  return <><SidebarDockRootMarks rootRef={rootRef} /><HostRootMarks rootRef={rootRef} />
+    {windows ? <SidebarVibrancy rootRef={rootRef} docked={sidebarDocked} ask={windowsMaterial} />
+      : <SidebarGlassLayer rootRef={rootRef} docked={sidebarDocked} />}</>;
 }
 function HostRootMarks({ rootRef }) {
   const host = useHost();
@@ -402,7 +409,10 @@ export const HOST_ANSWERS = {
   useCmdArrowHistoryKeys: ["gap", noEffect], // LC: ⌘←/⌘→ via the official Ke bridge; main.jsx owns history keys
   useFindInPage: ["gap", noEffect], // vw: qe.offerFindInPageInPopout bridge absent
   useLinuxTitlebarMenu: ["gate", noEffect], // cw: Linux only
-  useIsDesktopApp: ["host", (options) => (options?.platform ? options.platform === live?.platform : true)],
+  // Windows shows the macOS frame, not the official Windows one (its own title bar across the top, data-wco): no platform but
+  // "mac" is ever answered yes. With "mac" answered no there as well, the frame is the macOS one without the traffic lights'
+  // spacer; the native window buttons sit in the top-right corner, which the titlebar there leaves free (style.css).
+  useIsDesktopApp: ["host", (options) => (options?.platform ? options.platform === "mac" && live?.platform === "mac" : true)],
   WindowState: ["host", windowState],
   // sidebar KR
   SidebarNavBody: ["host", HostNavBody],

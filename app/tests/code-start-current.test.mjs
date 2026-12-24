@@ -2,6 +2,7 @@ import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
@@ -133,7 +134,7 @@ test('worktree suggestion uses actual working directory; continuation requires a
 
 let server, View, Adapters;
 before(async () => {
-  server = await createServer({ configFile: false, root: new URL('..', import.meta.url).pathname, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
+  server = await createServer({ configFile: false, root: path.resolve(import.meta.dirname, '..'), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error' });
   View = await server.ssrLoadModule('/src/generated/code-start/view.mjs');
   Adapters = await server.ssrLoadModule('/src/source-code-start-adapters.jsx');
 });
@@ -240,9 +241,11 @@ function fixture(component, props = {}, contexts = new Map()) {
     useRef(initial) { const i = cursor++; cells[i] ??= { value: { current: initial } }; return cells[i].value; },
     useMemo(fn, deps) { const i = cursor++; if (!cells[i] || !same(cells[i].deps, deps)) cells[i] = { value: fn(), deps }; return cells[i].value; },
     useCallback(fn, deps) { return hooks.useMemo(() => fn, deps); },
+    useSyncExternalStore(subscribe, get) { return get(); },
     useEffect(fn, deps) { const i = cursor++; if (!cells[i] || !same(cells[i].deps, deps)) { const previous = cells[i]; cells[i] = { deps }; effects.push(() => { previous?.cleanup?.(); cells[i].cleanup = fn(); }); } },
   };
   hooks.useLayoutEffect = hooks.useEffect;
+  hooks.useInsertionEffect = hooks.useEffect;
   const run = next => {
     if (next) current = next;
     cursor = 0;

@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { detectApi, detectFlavor, withApi } from '../src/flavor.js'
 import { Bridge } from '../src/index.js'
+import { npmShimTarget, resolveWindowsCommand } from '../src/win-process.js'
 
 const args = process.argv.slice(2)
 if (args[0] !== 'app-server') {
@@ -22,6 +23,8 @@ if (args[0] !== 'app-server') {
 }
 
 function onPath(name) {
+  // Windows: `;`-separated PATH (or Path) and name + PATHEXT (opencode.exe, an npm opencode.cmd shim).
+  if (process.platform === 'win32') return resolveWindowsCommand(name, { env: process.env })
   for (const dir of String(process.env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue
     const file = path.join(dir, name)
@@ -34,13 +37,19 @@ const env = process.env
 let binary = env.CODE_DESKTOP_AGENT_BINARY || ''
 let flavor = await detectFlavor({ env, binary: binary || undefined })
 if (!binary) binary = onPath(flavor.binary) ?? ''
-const stateDir = env.CODE_DESKTOP_BRIDGE_STATE || path.join(os.homedir(), 'Library', 'Application Support', 'OpenClaude Desktop', 'cores', flavor.id, 'state')
+let runner = env.CODE_DESKTOP_AGENT_RUNNER || ''
+// Windows: an npm shim's script runs under Node directly (no cmd.exe between the bridge and `serve`).
+if (process.platform === 'win32' && !runner && /\.cmd$/i.test(binary)) {
+  const target = npmShimTarget(binary)
+  if (target) { binary = target.file; if (target.node) runner = 'node' }
+}
+const appData = process.platform === 'win32' ? (env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')) : path.join(os.homedir(), 'Library', 'Application Support')
+const stateDir = env.CODE_DESKTOP_BRIDGE_STATE || path.join(appData, 'OpenClaude Desktop', 'cores', flavor.id, 'state')
 const logFile = path.join(stateDir, 'bridge.log')
 fs.mkdirSync(stateDir, { recursive: true })
 const logStream = fs.createWriteStream(logFile, { flags: 'a' })
 const log = (line) => { try { logStream.write(`${new Date().toISOString()} ${line}\n`) } catch {} if (env.CODE_DESKTOP_BRIDGE_DEBUG) process.stderr.write(`${line}\n`) }
 // Before anything is spawned: OpenCode 2.x takes other `serve` flags (src/v2/server.js).
-const runner = env.CODE_DESKTOP_AGENT_RUNNER || ''
 const nodeBinary = env.CODE_DESKTOP_NODE_BINARY || process.execPath
 const detected = await detectApi(flavor, binary, { env, runner, nodeBinary, log })
 flavor = withApi(flavor, detected.api)

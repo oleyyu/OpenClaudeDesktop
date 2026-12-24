@@ -13,6 +13,7 @@ import { PanePlaceholder as EmptyState } from "./source-pane-placeholder-v6.jsx"
 import { assistantName } from "./persona-store.mjs";
 import { addServerErrorText, candidateRow, detectedCandidates, detectionActive, detectionKey, serverTriggerVisible, shouldHandOffFocus } from "./preview-detection-model.mjs";
 import { SourceAnsiText } from "./source-ansi-text.jsx";
+import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
 import { SourcePreviewAddress, SourcePreviewNavigation } from "./source-preview-address.jsx";
 import { SourcePreviewServerMenu } from "./source-preview-server-menu.jsx";
 import { SourcePreviewCloseTabsDialog, SourcePreviewTabs } from "./source-preview-tabs.jsx";
@@ -95,7 +96,7 @@ function DownloadNotice({ download, onReveal, onDismiss }) {
     <div className="spv-download" role="status" data-preview-download={download.state}>
       <Icon name={download.state === "completed" ? "Download" : "Warning"} size={16} className="spv-download-icon" />
       <span className="spv-download-text"><bdi>{text}</bdi></span>
-      {download.state === "completed" && download.canReveal && <CdsButton size="sm" variant="secondary" onClick={onReveal}>{t("Show in Finder")}</CdsButton>}
+      {download.state === "completed" && download.canReveal && <CdsButton size="sm" variant="secondary" onClick={onReveal}>{revealInFileManagerLabel()}</CdsButton>}
       {/* W14-code r3 fr3-08: the CDS ghost iconOnly Button, as 3.6556.2 draws pane controls (c4db265df `n(h,{variant:"ghost",
           iconOnly:!0,icon:"X","aria-label":…})`); the host notice keeps its bottom tooltip. */}
       <CdsButton variant="ghost" iconOnly icon="X" aria-label={t("Dismiss")} tooltipSide="bottom" onMouseDown={(event) => event.preventDefault()} onClick={onDismiss} />
