@@ -1,9 +1,16 @@
 // U-2: the page (app://localhost) never names a file:// URL. A local image / video / audio / PDF it shows is the
-// claude-media://v/<token>?v=<mtime> URL main mints for that one file (electron/session-media.cjs, ported from the
-// 4.16336.0 SessionMedia module: x9 / T_o / j_o), asked through the preload bridge window.desktop.mediaUrl
-// (main.cjs desktop:media-url). null when main refuses the path (not absolute, not a media type, missing, not a
-// regular file) or when there is no desktop bridge (node tests, a plain browser).
+// claude-media://v/<token> URL of that one file (electron/session-media.cjs, ported from the 4.16336.0 SessionMedia
+// module: x9 / T_o / j_o), asked through the preload bridge window.desktop.mediaUrl. null for a path that is not
+// absolute or not a media type, once main has refused it (missing, not a regular file), and when there is no desktop
+// bridge (node tests, a plain browser). It never waits on main: main's answer, and a file that changed since, arrive
+// through subscribeLocalMedia, which a component showing local media reads with useSyncExternalStore.
 export const LOCAL_MEDIA_SCHEME = 'claude-media:';
+
+let revision = 0;
+const watchers = new Set();
+globalThis.desktop?.onMediaUrlChange?.(() => { revision += 1; for (const watcher of [...watchers]) watcher(); });
+export function subscribeLocalMedia(watcher) { watchers.add(watcher); return () => { watchers.delete(watcher); }; }
+export const localMediaRevision = () => revision;
 
 export function localMediaUrl(filePath, bridge = globalThis.desktop) {
   if (typeof filePath !== 'string' || !filePath.startsWith('/') || /[\0\n\r]/.test(filePath)) return null;
@@ -13,6 +20,11 @@ export function localMediaUrl(filePath, bridge = globalThis.desktop) {
     const url = mint(filePath);
     return typeof url === 'string' && url.startsWith(`${LOCAL_MEDIA_SCHEME}//`) ? url : null;
   } catch { return null; }
+}
+
+/** Resolves once main has answered for the path: localMediaUrl is then null for a file that is not there. */
+export async function localMediaSettled(filePath, bridge = globalThis.desktop) {
+  try { await bridge?.resolveMediaUrl?.(filePath); } catch {}
 }
 
 export const isLocalMediaUrl = (value) => typeof value === 'string' && value.startsWith(`${LOCAL_MEDIA_SCHEME}//`);

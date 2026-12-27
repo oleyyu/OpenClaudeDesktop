@@ -242,7 +242,6 @@ ipcMain.on("desktop:file-edit-dirty", (event, paths) => {
   const names = Array.isArray(paths) ? paths.filter(p => typeof p === "string").slice(0, 100) : [];
   if (names.length) dirtyFileWindows.set(event.sender.id, names); else dirtyFileWindows.delete(event.sender.id);
   if (names.length && automatic) autoSaveWindows.add(event.sender.id); else autoSaveWindows.delete(event.sender.id);
-  event.returnValue = null;
 });
 function confirmFileEdits(window) {
   const t = (source, values) => i18n ? i18n.t(source, values) : source;
@@ -1697,16 +1696,13 @@ async function stageAttachment(payload) {
 const userStagedDocuments = require("./document-convert.cjs").createStagedPaths();
 ipcMain.on("desktop:attachment-path", (_event, filePath) => { userStagedDocuments.grant(filePath); });
 // U-2: a local image / video / audio / PDF the page shows (composer attachments, Codex imageView / generated images,
-// session image parts, the Files viewer) is a claude-media://v/<token>?v=<mtime> URL main mints for that one file
-// (session-media.cjs mintLocalMedia over the official T_o); null for anything else. Synchronous, so the page's
-// URL builders (src/local-media-url.mjs) keep their shape; only the app's own top frames may ask.
-ipcMain.on("desktop:media-url", (e, filePath) => {
-  let url = null;
-  try {
-    const trusted = appSenderFrame(e.senderFrame) && (windowRegistry.isMainSender(e) || (popoutForSender(e.sender) && e.senderFrame === e.sender.mainFrame));
-    if (trusted) url = sessionMedia.mintLocalMedia(filePath);
-  } catch { url = null; }
-  e.returnValue = url;
+// session image parts, the Files viewer) is a claude-media://v/<token> URL for that one file: preload picks the token
+// and registers it here (session-media.cjs registerLocalMedia); the answer is the file's mtime, null for anything main
+// does not serve. Never synchronous: a page waiting on main while macOS asks main for the caret rect (an input-source
+// switch does) hangs the app 1.5 s at a time. Only the app's own top frames may ask.
+ipcMain.handle("desktop:media-url", (e, request) => {
+  const trusted = appSenderFrame(e.senderFrame) && (windowRegistry.isMainSender(e) || (popoutForSender(e.sender) && e.senderFrame === e.sender.mainFrame));
+  return trusted ? sessionMedia.registerLocalMedia(request?.token, request?.path) : null;
 });
 // View > Hide/Show Sidebar label follows the persisted state (index.chunk-ChZ67Jhw.js _Nr/gNr).
 // Go > Back/Forward enabled state (index.chunk-D6ATlqeD.js xyr/Syr), reported

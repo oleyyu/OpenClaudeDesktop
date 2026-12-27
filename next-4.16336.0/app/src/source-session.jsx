@@ -76,7 +76,7 @@ import { SourceAsyncQuestions } from './source-async-questions.jsx';
 import { SourceResponseMath } from './source-response-math.jsx';
 import { SourceResponseImage } from './source-response-image.jsx';
 import { responseImageTarget } from './response-image-model.mjs';
-import { localMediaUrl } from './local-media-url.mjs';
+import { localMediaRevision, localMediaUrl, subscribeLocalMedia } from './local-media-url.mjs';
 import { ResponseTaskInput, ResponseTaskItem } from './source-response-task.jsx';
 import { Icon } from "./icons";
 import { SourceTooltip } from "./source-tooltip.jsx";
@@ -556,6 +556,8 @@ function Diff({ value = "", scopeKey, ...props }) {
 // reveal scope. The bubble keeps its 85% ceiling and then shrink-wraps by
 // measurement; the row is mounted only for real copyable text.
 const IMAGE_URL = /^(?:https?:|data:image\/)/i;
+// Rows that show local media render again when main refuses a path (the picture's other source is used) or its file changed.
+const useLocalMediaRevision = () => useSyncExternalStore(subscribeLocalMedia, localMediaRevision, localMediaRevision);
 function attachmentSource(part) {
   // U-2: a local image part is the claude-media:// URL main mints for it (src/local-media-url.mjs), never file://.
   const local = typeof part.path === "string" && part.path.startsWith("/") ? localMediaUrl(part.path) : null;
@@ -576,8 +578,10 @@ function isImagePart(part) {
 // (media="content"), no tile-media/picture markers, no lightbox. A failed
 // load keeps the square and shows the Image glyph at 50% opacity.
 function UserImageTile({ part, index }) {
-  const [state, setState] = useState("loading");
+  useLocalMediaRevision();
   const src = attachmentSource(part);
+  const [settled, setSettled] = useState({ src: null, state: "loading" });
+  const state = settled.src === src ? settled.state : "loading";
   const name = part.path ? basename(part.path) : t("Attached image {number}", { number: index + 1 });
   return (
     <div data-cds="MessageAttachmentsImage" data-state={state === "failed" ? "failed" : undefined}
@@ -587,7 +591,7 @@ function UserImageTile({ part, index }) {
         {src && state !== "failed" && (
           <img src={src} alt={name} width={120} height={120} loading="lazy" decoding="async"
             className="source-user-attachment-picture" data-loaded={state === "loaded" ? "" : undefined}
-            onLoad={() => setState("loaded")} onError={() => setState("failed")}
+            onLoad={() => setSettled({ src, state: "loaded" })} onError={() => setSettled({ src, state: "failed" })}
             onDragStart={(event) => event.preventDefault()} />
         )}
         {(!src || state === "failed") && (
@@ -675,6 +679,7 @@ function SourceUserDelivery({ delivery }) {
   </>;
 }
 function SourceUserMessage({ item, turnStart, sessionKey, cwd = null, onOpenFileRef = null, agentNested = false, turnStartedAtMs = null, userActions = null }) {
+  useLocalMediaRevision();
   // The attachment note a core without file mentions gets ("[Attached file: P]", live or joined into Codex history)
   // leaves the bubble and shows as the file's card (composer-attachments-model userMessageContent).
   const content = useMemo(() => userMessageContent(item.content || []), [item.content]);
@@ -958,6 +963,20 @@ function SourceChatReplyAnswer({ itemId, isStreaming, reply, children }) {
   return <div data-transcript-item-id={itemId} data-chat-answer="">{children}</div>;
 }
 
+function SourceMediaStep({ item, inToolGroup, stepDefaults }) {
+  useLocalMediaRevision();
+  const row = mediaItemRow(item);
+  const body = row.caption || row.error ? <div className="source-media-detail">
+    {row.error && <p className="source-media-error">{row.error}</p>}
+    {row.caption && <p className="source-media-caption"><bdi>{row.caption}</bdi></p>}
+  </div> : null;
+  // QO: a standalone row hoists its image after the row (RN :17302); a group member keeps it in its collapsible
+  // body (FN :17324), so a mid-run view_image stays inside the collapsed group.
+  const image = row.image ? <SourceToolImages images={[row.image]} itemId={item.id} /> : null;
+  return <SourceStep item={item} {...stepDefaults} label={row.label} meta={row.meta || undefined} metaTitle={row.path || undefined} state={row.state} classic caretSize={14}
+    className="source-media-step" after={inToolGroup ? null : image}>{inToolGroup && image ? <>{body}{image}</> : body}</SourceStep>;
+}
+
 export function SourceMessage({ isInterrupting = false, item, agentContext = null, agentNested = false, inToolGroup = false, turnStart = false, isStreaming = false, sessionKey = null, cwd = null, onOpenFileRef = null, onOpenChanges = null, transcriptView = "normal", pendingApprovalItemIds = NO_PENDING_APPROVALS, turnStartedAtMs = null, reasoningPlacement = "standalone", userActions = null, officialChecked = false, liveTail = false }) {
   // w13-chatui-thinking-search: in a Chat conversation a thought or a search is cc1aae219's timeline step (c05b96c7f Gg, shared-130 uq).
   const chatSurface = useChatThinkingSurface();
@@ -1102,18 +1121,7 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     return isMcpCallItem(item)?<SourceMcpAppRow item={item} sessionKey={sessionKey} awaitingApproval={pendingApprovalItemIds.has(item.id)} turnStart={turnStart} fallback={row}/>:row;
   }
   // Codex image generation, view_image, the sleep tool and hook-injected context (media-item-model.mjs).
-  if (isMediaItem(item)) {
-    const row = mediaItemRow(item);
-    const body = row.caption || row.error ? <div className="source-media-detail">
-      {row.error && <p className="source-media-error">{row.error}</p>}
-      {row.caption && <p className="source-media-caption"><bdi>{row.caption}</bdi></p>}
-    </div> : null;
-    // QO: a standalone row hoists its image after the row (RN :17302); a group member keeps it in its collapsible
-    // body (FN :17324), so a mid-run view_image stays inside the collapsed group.
-    const image = row.image ? <SourceToolImages images={[row.image]} itemId={item.id} /> : null;
-    return <SourceStep item={item} {...stepDefaults} label={row.label} meta={row.meta || undefined} metaTitle={row.path || undefined} state={row.state} classic caretSize={14}
-      className="source-media-step" after={inToolGroup ? null : image}>{inToolGroup && image ? <>{body}{image}</> : body}</SourceStep>;
-  }
+  if (isMediaItem(item)) return <SourceMediaStep item={item} inToolGroup={inToolGroup} stepDefaults={stepDefaults} />;
   if (item.type === "contextCompaction") {
     // c80ec48f8 it/nt/rt (the step's label): running 'Compacting…', failed 'Compaction failed', done 'Compacted session ·
     // saved {tokens} tokens' / '· from {tokens} tokens' / 'Compacted session' ('Compacted conversation' only for Chat's

@@ -17,9 +17,12 @@
 //   CqaSnEfn mintMediaStreamUrlFor: the token URL gets ?v=<floor(mtimeMs)> so a changed file is fetched again;
 //        MEDIA_EXT_TO_MIME is the audio/video table the official v tokens are minted for.
 // Host adaptation (OpenClaude): the official page mints through session-scoped IPC (getSessionMediaStreamUrl);
-// here the preload asks synchronously (desktop:media-url, sender checked in main.cjs) so the existing synchronous
-// URL builders keep their shape; mintLocalMedia() canonicalises the path (realpath) and admits only the image, audio
-// and video tables above plus .pdf (LOCAL_DOCUMENT_EXT_TO_MIME, for the Files viewer's PDF frame). readDataUrl() is
+// here the preload picks the token (p + 16 random bytes base64url) and registers it without waiting (desktop:media-url,
+// sender checked in main.cjs), so the page's URL builders stay synchronous and no render ever blocks on main. A page
+// blocked on main while macOS asks main for the caret rect (every input-source switch) deadlocks both until Chromium's
+// 1.5 s timeout. registerLocalMedia() canonicalises the path (realpath) and admits only the image, audio
+// and video tables above plus .pdf (LOCAL_DOCUMENT_EXT_TO_MIME, for the Files viewer's PDF frame); a request that
+// arrives before its registration waits for it (PAGE_TOKEN_WAIT_MS). readDataUrl() is
 // readSessionImageAsDataUrl's local answer (c5259f582 ke: copy/save of a claude-media image reads its bytes from
 // main instead of the tainted canvas).
 const fs = require("node:fs");
@@ -36,6 +39,11 @@ const LOCAL_MEDIA_MIME = Object.freeze({ ...IMAGE_MIME, ...AV_MIME, ...DOCUMENT_
 const SIGNED_MAX_BYTES = 10485760;
 const TOKEN_TTL_MS = 216e5;
 const MAX_TOKENS = 64;
+// Tokens the preload picked: kept apart from the official table, whose 64 would drop an image still on the page (the
+// page keeps one URL per file, so a dropped token would not come back under a new one).
+const PAGE_TOKEN = /^p[A-Za-z0-9_-]{22}$/;
+const MAX_PAGE_TOKENS = 4096;
+const PAGE_TOKEN_WAIT_MS = 2000;
 const DATA_URL_MAX_BYTES = 30 * 1024 * 1024;
 const OPEN_SINGLE = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
 
@@ -99,8 +107,10 @@ async function openSingleNamed(absPath) {
   return null;
 }
 
-function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = crypto.randomBytes(32) } = {}) {
+function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = crypto.randomBytes(32), pageTokenWaitMs = PAGE_TOKEN_WAIT_MS } = {}) {
   const tokens = new Map();
+  const pageTokens = new Map(); // host: the preload's token -> entry, { refused: true } for a path main does not serve
+  const arrivals = new Map(); // host: token -> the requests that came before its registration
   let sessionRoot = () => null; // g_o / __o: sessionId -> root folder of a signed URL
   let authorize = () => Promise.resolve(true); // v_o / y_o
   const sign = (sessionId, rootPath, relative) => crypto.createHmac("sha256", key).update(`${sessionId}\0${rootPath}\0${relative}`).digest("base64url");
@@ -122,13 +132,25 @@ function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = cry
   }
   /** E_o */
   function lookup(token) {
-    const entry = tokens.get(token);
+    const table = tokens.has(token) ? tokens : pageTokens, entry = table.get(token);
     if (!entry) return null;
-    if (now() - entry.lastUsedAtMs > TOKEN_TTL_MS) { tokens.delete(token); return null; }
+    if (now() - entry.lastUsedAtMs > TOKEN_TTL_MS) { table.delete(token); return null; }
     return entry;
   }
   /** D_o */
-  function touch(token, entry) { if (tokens.get(token) === entry) { entry.lastUsedAtMs = now(); tokens.delete(token); tokens.set(token, entry); } }
+  function touch(token, entry) {
+    const table = tokens.has(token) ? tokens : pageTokens;
+    if (table.get(token) === entry) { entry.lastUsedAtMs = now(); table.delete(token); table.set(token, entry); }
+  }
+  /** Host: the entry of a page token whose registration is still on its way, or null after the wait. */
+  function arrival(token) {
+    return new Promise((resolve) => {
+      const waiting = arrivals.get(token) ?? new Set();
+      const done = (entry) => { clearTimeout(timer); waiting.delete(done); if (waiting.size === 0) arrivals.delete(token); resolve(entry); };
+      const timer = setTimeout(() => done(null), pageTokenWaitMs);
+      waiting.add(done); arrivals.set(token, waiting);
+    });
+  }
   /** b_o */
   function signedUrl(sessionId, rootPath, relative) {
     const encoded = relative.split("/").map(encodeURIComponent).join("/");
@@ -160,8 +182,8 @@ function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = cry
   }
   /** The checks j_o makes before it answers a token: the entry, or null. */
   async function admitted(token) {
-    const entry = lookup(token);
-    if (!entry || isUncPath(entry.absPath) || !(await linkFree(entry.absPath))) return null;
+    const entry = lookup(token) ?? (PAGE_TOKEN.test(token) ? await arrival(token) : null);
+    if (!entry || entry.refused || isUncPath(entry.absPath) || !(await linkFree(entry.absPath))) return null;
     if (!(await Promise.resolve(authorize(entry.absPath, entry.sessionId)).catch(() => false))) return null;
     if (entry.withinRoot !== undefined && relativeInside(entry.withinRoot, entry.absPath) === null) return null;
     return entry;
@@ -193,19 +215,31 @@ function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = cry
     touch(token, entry);
     return streamAnswer(request, stat.size, entry.mime, async (start, end) => fs.createReadStream(entry.absPath, { start, end }), warn);
   }
-  /**
-   * The host's mint (CqaSnEfn mintMediaStreamUrlFor over T_o): an absolute path of a known media type, canonicalised,
-   * a regular file now; claude-media://v/<token>?v=<mtime>, else null. Synchronous: the preload answers the page's
-   * synchronous URL builders.
-   */
-  function mintLocalMedia(filePath, options = {}) {
+  /** An absolute path of a known media type, canonicalised, a regular file now: {absPath, mime, modified}, else null. */
+  async function localMediaFile(filePath) {
     if (typeof filePath !== "string" || !path.isAbsolute(filePath) || /[\0\r\n]/.test(filePath) || isUncPath(filePath)) return null;
     const mime = LOCAL_MEDIA_MIME[path.extname(filePath).toLowerCase()];
     if (!mime) return null;
-    let real, stat;
-    try { real = fs.realpathSync(filePath); stat = fs.statSync(real); } catch { return null; }
-    if (!stat.isFile() || LOCAL_MEDIA_MIME[path.extname(real).toLowerCase()] !== mime) return null;
-    return `${mint(real, mime, options)}?v=${Math.floor(stat.mtimeMs)}`;
+    try {
+      const absPath = await fs.promises.realpath(filePath), stat = await fs.promises.stat(absPath);
+      if (!stat.isFile() || LOCAL_MEDIA_MIME[path.extname(absPath).toLowerCase()] !== mime) return null;
+      return { absPath, mime, modified: Math.floor(stat.mtimeMs) };
+    } catch { return null; }
+  }
+  /**
+   * The host's mint (CqaSnEfn mintMediaStreamUrlFor over T_o) for a token the preload picked: the file's mtime, or null
+   * when main does not serve the path. The preload asks again while the page shows the file, so a changed file gets a
+   * new ?v= there. A token keeps the path it was first registered for.
+   */
+  async function registerLocalMedia(token, filePath) {
+    if (typeof token !== "string" || !PAGE_TOKEN.test(token)) return null;
+    const file = await localMediaFile(filePath), known = pageTokens.get(token);
+    if (known && known.requested !== filePath) return null;
+    const entry = file ? { requested: filePath, absPath: file.absPath, mime: file.mime, lastUsedAtMs: now() } : { requested: filePath, refused: true, lastUsedAtMs: now() };
+    pageTokens.delete(token); pageTokens.set(token, entry);
+    while (pageTokens.size > MAX_PAGE_TOKENS) pageTokens.delete(pageTokens.keys().next().value);
+    for (const done of [...(arrivals.get(token) ?? [])]) done(entry);
+    return file ? file.modified : null;
   }
   /** readSessionImageAsDataUrl (c5259f582 ke): the bytes of a minted image as a data URL, after j_o's checks. */
   async function readDataUrl(value) {
@@ -226,10 +260,10 @@ function createSessionMedia({ now = () => Date.now(), warn = () => {}, key = cry
     } catch { return null; } finally { await handle.close().catch(() => {}); }
   }
   return {
-    mint, signedUrl, handle, mintLocalMedia, readDataUrl,
+    mint, signedUrl, handle, registerLocalMedia, readDataUrl,
     setSessionRootResolver: (fn) => { sessionRoot = typeof fn === "function" ? fn : () => null; },
     setAuthorize: (fn) => { authorize = typeof fn === "function" ? fn : () => Promise.resolve(true); },
-    clear: () => tokens.clear(), // w_o
+    clear: () => { tokens.clear(); pageTokens.clear(); }, // w_o
     size: () => tokens.size,
   };
 }

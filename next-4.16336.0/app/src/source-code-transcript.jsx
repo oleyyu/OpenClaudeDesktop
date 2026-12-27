@@ -84,12 +84,13 @@ import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { TranscriptLiveScopeContext } from "./generated/transcript-rows/turn-mark.mjs";
 import { chapterStore, chaptersByAnchor, seedChapterTitle, sessionChapterState } from "./session-chapters-model.mjs";
 import { useChapterStoreState } from "./source-chapters.jsx";
-import { localMediaUrl } from './local-media-url.mjs';
+import { isLocalMediaUrl, localMediaSettled, localMediaUrl } from './local-media-url.mjs';
 
 const NO_CHAPTERS = Object.freeze([]);
 const NO_TASKS = Object.freeze([]);
 const NO_TRANSPORT = () => null;
 
+const containedImagePath = (value, cwd) => (value.startsWith("/") ? value : cwd ? `${cwd.replace(/\/$/, "")}/${value}` : null);
 /**
  * W14-code r2 R2T-01: the contained image loader of a session (c5259f582's `containedImageLoader`, read by c96d752d0 fF
  * as `r = Fh()`): `(path) => Promise<src | null>`. The host shows a user's local image by its file URL (as the host's
@@ -99,7 +100,7 @@ export function containedImageSource(path, cwd = null) {
   const value = typeof path === "string" ? path : "";
   if (!value) return null;
   if (/^(?:https?:|data:image\/)/i.test(value)) return value;
-  const absolute = value.startsWith("/") ? value : cwd ? `${cwd.replace(/\/$/, "")}/${value}` : null;
+  const absolute = containedImagePath(value, cwd);
   // U-2: the claude-media:// URL main mints for the file (src/local-media-url.mjs); file:// is never loaded by the page.
   return absolute ? localMediaUrl(absolute) : null;
 }
@@ -461,7 +462,12 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     tailActionsOutlet: tailActions, publishedTranscript: published }),
   [sessionId, sessionRef, intl, entries.length, showThinking, hiddenChapterIds, userChaptersByAfterId, ownedSession, actions, closingLine, tailActions, published,
     prefillOffered, prefill, attachOffered, attach, knownSlashCommands]);
-  const imageLoader = useMemo(() => (path) => Promise.resolve(containedImageSource(path, cwd)), [cwd]);
+  const imageLoader = useMemo(() => async (path) => {
+    const src = containedImageSource(path, cwd);
+    if (!isLocalMediaUrl(src)) return src;
+    await localMediaSettled(containedImagePath(path, cwd));
+    return containedImageSource(path, cwd); // null when main refused it
+  }, [cwd]);
   const sessionImageLoader = useMemo(() => (path) => loadSessionImage(path, cwd), [cwd]);
   // R2T-12: cf74bc599's `s(Xp, {scopeStore: r, isResponding: mt, isReadOnly: sc, attachmentsLocked: Be, onRetry: Te, onCompact:
   // ke, …})` — host.recovery {readOnly, onRetry() (the latest failed turn), onCompact()}; pg offers Try again only while

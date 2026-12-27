@@ -41,6 +41,48 @@ function createIpcEventHub(channel) {
   };
 }
 const onDesktopEvent = createIpcEventHub("desktop:event");
+// Local media URLs (U-2). The page asks for them while it renders, so the answer never waits on main: this side picks
+// the token and registers it (main.cjs desktop:media-url); main holds a request that arrives first. One URL per path
+// for the page's life; ?v= moves on when the file changed or came back, and main's refusal (missing, not a regular
+// file) turns the URL to null. Either change is told to onMediaUrlChange, so what shows the file renders again.
+const MEDIA_FILE = /\.(?:png|jpe?g|gif|webp|bmp|avif|mp4|webm|mov|m4v|ogv|mp3|m4a|aac|wav|flac|opus|ogg|oga|pdf)$/i; // session-media.cjs LOCAL_MEDIA_MIME
+const MEDIA_RECHECK_MS = 1000;
+const mediaEntries = new Map(); // path -> { path, token, version, modified, refused, checkedAt, check, timer }
+const mediaHandlers = new Set();
+function checkMedia(entry) {
+  clearTimeout(entry.timer);
+  entry.timer = null;
+  entry.checkedAt = performance.now();
+  entry.check = ipcRenderer.invoke("desktop:media-url", { token: entry.token, path: entry.path }).then((modified) => {
+    const refused = typeof modified !== "number", first = entry.modified === null && !entry.refused;
+    const changed = refused !== entry.refused || (!refused && !first && modified !== entry.modified);
+    if (changed && !refused) entry.version += 1;
+    entry.refused = refused;
+    if (!refused) entry.modified = modified;
+    if (changed) for (const handler of [...mediaHandlers]) { try { handler(); } catch {} }
+  }, () => {}).finally(() => { entry.check = null; });
+  return entry.check;
+}
+function mediaEntry(filePath) {
+  if (typeof filePath !== "string" || !/^\/(?![\\/])/.test(filePath) || /[\0\r\n]/.test(filePath) || !MEDIA_FILE.test(filePath)) return null;
+  let entry = mediaEntries.get(filePath);
+  if (!entry) {
+    const token = `p${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
+    mediaEntries.set(filePath, entry = { path: filePath, token, version: 0, modified: null, refused: false, checkedAt: -Infinity, check: null, timer: null });
+  }
+  return entry;
+}
+const mediaEntryUrl = (entry) => (entry.refused ? null : `claude-media://v/${entry.token}?v=${entry.version}`);
+function mediaUrl(filePath) {
+  const entry = mediaEntry(filePath);
+  if (!entry) return null;
+  // At most one check a second per file however often the page renders; the last render always gets one after it.
+  if (entry.timer === null) {
+    const wait = entry.checkedAt + MEDIA_RECHECK_MS - performance.now();
+    if (wait > 0) entry.timer = setTimeout(checkMedia, wait, entry); else void checkMedia(entry);
+  }
+  return mediaEntryUrl(entry);
+}
 const onTerminalEvent = createIpcEventHub("terminal:event");
 const onCloudTerminalEvent = createIpcEventHub("antigravity-cloud:event");
 
@@ -50,7 +92,8 @@ contextBridge.exposeInMainWorld("desktop", {
   // src/default-browser-name.mjs asks for on mount and window focus (c8ae173c6 `r?.getDefaultBrowserName?.()`).
   getDefaultBrowserName: () => unwrapped(ipcRenderer.invoke("desktop:call", "default-browser-name")),
   appearance,
-  setFileEditDirty: paths => ipcRenderer.sendSync("desktop:file-edit-dirty", paths),
+  // Sent on every keystroke of the file editor: one-way, so typing never waits on main (see mediaUrl above).
+  setFileEditDirty: paths => ipcRenderer.send("desktop:file-edit-dirty", paths),
   onFileAutosaveFlush: handler => {
     const listener = (_event, token) => { Promise.resolve().then(handler).finally(() => ipcRenderer.send('desktop:file-autosave-flushed', token)).catch(() => {}); };
     ipcRenderer.on('desktop:file-autosave-flush', listener);
@@ -64,12 +107,17 @@ contextBridge.exposeInMainWorld("desktop", {
     if (filePath) ipcRenderer.send("desktop:attachment-path", filePath);
     return filePath;
   },
-  // U-2: the claude-media:// URL main mints for one local image / video / audio / PDF (main.cjs desktop:media-url over
-  // session-media.cjs, the official SessionMedia T_o); null when main refuses the path. The page never names file://.
-  mediaUrl: (filePath) => {
-    if (typeof filePath !== "string" || filePath === "") return null;
-    try { const url = ipcRenderer.sendSync("desktop:media-url", filePath); return typeof url === "string" ? url : null; } catch { return null; }
+  // U-2: the claude-media:// URL of one local image / video / audio / PDF (session-media.cjs, the official SessionMedia
+  // T_o); null for another file type or a path main refused. The page never names file://.
+  mediaUrl,
+  // The same once main has answered for the path as it is now.
+  resolveMediaUrl: async (filePath) => {
+    const entry = mediaEntry(filePath);
+    if (!entry) return null;
+    await (entry.check ?? checkMedia(entry));
+    return mediaEntryUrl(entry);
   },
+  onMediaUrlChange: (handler) => { mediaHandlers.add(handler); return () => { mediaHandlers.delete(handler); }; },
   onEvent: onDesktopEvent,
   // Built-in terminal pane (terminal-service.cjs): requests, fire-and-forget keystrokes and the output/state events,
   // on their own channels so terminal output never passes through the app's desktop:event reducer.

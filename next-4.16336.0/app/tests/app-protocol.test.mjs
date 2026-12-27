@@ -123,24 +123,56 @@ function mediaFixture() {
   return dir;
 }
 const token = (url) => new URL(url).pathname.split('/').filter(Boolean)[0];
+// What the preload does for one file: pick a token, register it, name the URL.
+let picked = 0;
+const pageToken = () => `p${String(++picked).padStart(22, '0')}`;
+async function register(m, file) {
+  const t = pageToken(), modified = await m.registerLocalMedia(t, file);
+  return modified === null ? null : `claude-media://v/${t}?v=0`;
+}
 
-test('claude-media: main mints one unguessable URL per file of a media type, deduplicated; anything else is refused', () => {
+test('claude-media: main registers the preload\'s token for a file of a media type and answers its mtime; anything else is refused', async () => {
   const dir = mediaFixture();
-  const m = media.createSessionMedia();
-  const png = m.mintLocalMedia(path.join(dir, 'a.png'));
-  assert.match(png, /^claude-media:\/\/v\/[A-Za-z0-9_-]{22}\?v=\d+$/);
-  assert.equal(m.mintLocalMedia(path.join(dir, 'a.png')), png, 'T_o: the same file has the same token');
-  assert.equal(m.mintLocalMedia(path.join(dir, 'link.png')), png, 'a symbolic link is minted for the file it names (realpath)');
-  assert.match(m.mintLocalMedia(path.join(dir, 'clip.mp4')), /^claude-media:\/\/v\//);
-  assert.match(m.mintLocalMedia(path.join(dir, 'doc.pdf')), /^claude-media:\/\/v\//);
+  const m = media.createSessionMedia({ pageTokenWaitMs: 20 });
+  const a = path.join(dir, 'a.png'), t = pageToken();
+  assert.equal(await m.registerLocalMedia(t, a), Math.floor(fs.statSync(a).mtimeMs));
+  assert.equal(await m.registerLocalMedia(t, a), Math.floor(fs.statSync(a).mtimeMs), 'asked again for the same file');
+  assert.equal(await m.registerLocalMedia(t, path.join(dir, 'clip.mp4')), null, 'a token keeps its file');
+  assert.equal(await (await m.handle(new Request(`claude-media://v/${t}`))).text(), '0123456789');
+  const link = await register(m, path.join(dir, 'link.png'));
+  assert.equal(await (await m.handle(new Request(link))).text(), '0123456789', 'a symbolic link is registered for the file it names (realpath)');
+  assert.ok(await register(m, path.join(dir, 'clip.mp4')));
+  assert.ok(await register(m, path.join(dir, 'doc.pdf')));
   for (const refused of [path.join(dir, 'notes.txt'), 'a.png', path.join(dir, 'missing.png'), path.join(dir, 'sub'), '/etc/hosts', '//server/share/a.png', path.join(dir, 'a.png') + '\0x', 42, null])
-    assert.equal(m.mintLocalMedia(refused), null, String(refused));
+    assert.equal(await register(m, refused), null, String(refused));
+  for (const bad of ['', 'AAAAAAAAAAAAAAAAAAAAAA', 'p', `${t}x`, 7, null]) assert.equal(await m.registerLocalMedia(bad, a), null, `token ${bad}`);
+});
+
+test('claude-media: a request that comes before its registration waits for it; a refused or never registered token is 404', async () => {
+  const dir = mediaFixture();
+  const m = media.createSessionMedia({ pageTokenWaitMs: 200 });
+  const early = pageToken(), waiting = [m.handle(new Request(`claude-media://v/${early}?v=0`)), m.handle(new Request(`claude-media://v/${early}?v=0`))];
+  await m.registerLocalMedia(early, path.join(dir, 'a.png'));
+  for (const response of await Promise.all(waiting)) { assert.equal(response.status, 200); assert.equal(await response.text(), '0123456789'); }
+  const gone = pageToken(), refused = m.handle(new Request(`claude-media://v/${gone}`)), at = Date.now();
+  await m.registerLocalMedia(gone, path.join(dir, 'missing.png'));
+  assert.equal((await refused).status, 404);
+  assert.equal((await m.handle(new Request(`claude-media://v/${gone}`))).status, 404);
+  assert.ok(Date.now() - at < 150, 'a refusal is answered at once');
+  fs.writeFileSync(path.join(dir, 'missing.png'), 'back');
+  assert.equal(typeof await m.registerLocalMedia(gone, path.join(dir, 'missing.png')), 'number');
+  assert.equal(await (await m.handle(new Request(`claude-media://v/${gone}`))).text(), 'back');
+  assert.equal((await m.handle(new Request(`claude-media://v/${pageToken()}`))).status, 404, 'never registered');
+  // More pictures than the official table holds: none on the page loses its URL.
+  const urls = [];
+  for (let i = 0; i < 80; i++) urls.push(await register(m, path.join(dir, 'a.png')));
+  assert.equal((await m.handle(new Request(urls[0]))).status, 200);
 });
 
 test('claude-media: the handler answers a minted token, with ranges; a forged token, another host, a swapped-in link are 404', async () => {
   const dir = mediaFixture();
   const m = media.createSessionMedia();
-  const png = m.mintLocalMedia(path.join(dir, 'a.png'));
+  const png = await register(m, path.join(dir, 'a.png'));
   const whole = await m.handle(new Request(png));
   assert.equal(whole.status, 200);
   assert.equal(whole.headers.get('content-type'), 'image/png');
@@ -221,10 +253,10 @@ test('claude-media: HMAC-signed session URLs (b_o/A_o) answer only the signed im
 test('claude-media: Copy image reads a minted image as a data URL from main; non-images and forged URLs get nothing', async () => {
   const dir = mediaFixture();
   const m = media.createSessionMedia();
-  const png = m.mintLocalMedia(path.join(dir, 'a.png'));
+  const png = await register(m, path.join(dir, 'a.png'));
   const answer = await m.readDataUrl(png);
   assert.deepEqual(answer, { dataUrl: `data:image/png;base64,${Buffer.from('0123456789').toString('base64')}`, name: 'a.png', mime: 'image/png' });
-  assert.equal(await m.readDataUrl(m.mintLocalMedia(path.join(dir, 'clip.mp4'))), null);
+  assert.equal(await m.readDataUrl(await register(m, path.join(dir, 'clip.mp4'))), null);
   assert.equal(await m.readDataUrl('claude-media://v/AAAAAAAAAAAAAAAAAAAAAA'), null);
   assert.equal(await m.readDataUrl('file:///etc/hosts'), null);
   const { copyableImage, localMediaUrl, isLocalMediaUrl } = await import('../src/local-media-url.mjs');
@@ -317,10 +349,10 @@ test('main.cjs: every page window loads app://localhost (dev server unchanged), 
   assert.ok(migrate > 0 && migrate < main.indexOf('await loadMainWindow(firstWindow);'), 'the copy runs before the first page load');
   assert.match(main, /if \(migration\.status === "failed"\) appPageOrigin = "file";/);
   assert.match(main, /function validSender\(e, action\) \{\n  \/\/ X_[^\n]*\n  if \(!appSenderFrame\(e\.senderFrame\)\) throw new Error\("Untrusted renderer\."\);/);
-  assert.match(main, /ipcMain\.on\("desktop:media-url", \(e, filePath\) => \{/);
+  assert.match(main, /ipcMain\.handle\("desktop:media-url", \(e, request\) => \{/);
   assert.match(main, /const trusted = appSenderFrame\(e\.senderFrame\) && \(windowRegistry\.isMainSender\(e\) \|\| \(popoutForSender\(e\.sender\) && e\.senderFrame === e\.sender\.mainFrame\)\);/);
   const preload = read('electron/preload.cjs');
-  assert.match(preload, /ipcRenderer\.sendSync\("desktop:media-url", filePath\)/);
+  assert.match(preload, /ipcRenderer\.invoke\("desktop:media-url", \{ token: entry\.token, path: entry\.path \}\)/);
   // The renderer never builds a file:// URL for something it loads.
   for (const rel of ['src/file-preview-model.mjs', 'src/media-item-model.mjs', 'src/source-session.jsx', 'src/main.jsx'])
     assert.doesNotMatch(read(rel), /encodeURI\(`file:\/\/\$\{/, rel);
