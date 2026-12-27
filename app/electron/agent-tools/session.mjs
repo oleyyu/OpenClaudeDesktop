@@ -8,7 +8,9 @@
 // queue (Db) instead of the call being refused.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
+import fsPaths from "../fs-paths.cjs";
+
+const { assertLocalPath, isAbsoluteHostPath } = fsPaths;
 
 export const group = "session";
 export const MAX_CHAPTER_TITLE = 40;
@@ -85,7 +87,10 @@ export const tools = [
       if (!prompt) throw new Error("prompt is required.");
       if (prompt.length > 20000) throw new Error("The prompt is too long (20,000 characters at most).");
       if (args.cwd !== undefined && args.cwd !== null && args.cwd !== "") {
-        if (typeof args.cwd !== "string" || !path.isAbsolute(args.cwd) || args.cwd.includes("\0")) throw new Error("cwd must be an absolute folder path.");
+        const platform = ctx?.platform ?? process.platform;
+        if (typeof args.cwd !== "string" || !isAbsoluteHostPath(args.cwd, { platform }) || args.cwd.includes("\0")) throw new Error("cwd must be an absolute folder path.");
+        // Windows: reject UNC/device paths before fs.statSync initiates outbound SMB/NTLM auth.
+        assertLocalPath(args.cwd, { base: ctx?.cwd, platform }, args.cwd);
         let directory = false;
         try { directory = fs.statSync(args.cwd).isDirectory(); } catch { directory = false; }
         if (!directory) throw new Error(`The folder ${args.cwd} doesn’t exist.`);

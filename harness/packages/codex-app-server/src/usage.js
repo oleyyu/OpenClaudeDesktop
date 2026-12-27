@@ -28,6 +28,9 @@ import { AssistantUsageFold } from './assistant-response.js'
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { renameSyncRetry } from './win-fs.js'
+
+let usageTempSeq = 0
 import { DEEPSEEK_PRICES, PRICING_URL, costCny, modelDisplayName, priceTable, pricedModel, pricingTier } from './pricing.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -454,9 +457,10 @@ const CACHE_VERSION = 4
  * local, so a file written in another time zone is dropped.
  */
 export class UsageCache {
-  constructor(dir, { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone } = {}) {
+  constructor(dir, { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone, renameOptions } = {}) {
     this.file = dir ? path.join(dir, 'usage-cache.json') : null
     this.timeZone = timeZone
+    this.renameOptions = renameOptions
     this.sessions = new Map()
     // Unreadable logs by revision, this process only: retried once they change.
     this.failures = new Map()
@@ -503,12 +507,13 @@ export class UsageCache {
   flush() {
     if (!this.dirty || !this.file) return
     this.dirty = false
+    const temp = `${this.file}.${process.pid}.${++usageTempSeq}.tmp`
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      const temp = `${this.file}.${process.pid}.tmp`
       fs.writeFileSync(temp, JSON.stringify({ version: CACHE_VERSION, timeZone: this.timeZone, sessions: Object.fromEntries(this.sessions) }))
-      fs.renameSync(temp, this.file)
+      renameSyncRetry(temp, this.file, this.renameOptions)
     } catch (error) {
+      try { fs.rmSync(temp, { force: true }) } catch {}
       process.stderr.write(`codex-app-server: could not save ${this.file}: ${error.message}\n`)
     }
   }

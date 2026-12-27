@@ -13,6 +13,7 @@ import { StorageUsageDialog as StorageDialog } from './source-storage-dialog.jsx
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
 import { CdsButton, CdsSwitch } from './cds-core.mjs';
 import { desktopVoicePrefsStore } from './desktop-voice-prefs-model.mjs';
+import { isMacPlatform } from './pane-keys-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
 const DESKTOP_PAGE_ACCOUNT = desktopPageAccount(LOCAL_PROFILE_ACCOUNT);
@@ -28,9 +29,9 @@ const HOLD_KEY_OPTIONS = [
 ];
 
 const IN_APP_SHORTCUT_OPTIONS = [
-  { value: 'default', label: () => t('Command+D') },
-  { value: 'Cmd+Shift+D', label: () => 'Command+Shift+D' },
-  { value: 'Alt+D', label: () => 'Option+D' },
+  { value: 'default', label: (isMac) => (isMac ? t('Command+D') : t('Ctrl+D')) },
+  { value: 'CmdOrCtrl+Shift+D', label: (isMac) => (isMac ? 'Command+Shift+D' : 'Ctrl+Shift+D') },
+  { value: 'Alt+D', label: (isMac) => (isMac ? 'Option+D' : 'Alt+D') },
   { value: 'off', label: () => t('No shortcut') },
 ];
 
@@ -63,9 +64,11 @@ function VoiceAndHoldToTalkSettings({ desktopCall }) {
     finally { setSaving(false); }
   };
 
-  const inAppShortcutValue = prefs.dictationShortcut === 'default' || prefs.dictationShortcut === 'off'
+  const isMac = isMacPlatform();
+  const rawInAppShortcut = prefs.dictationShortcut === 'default' || prefs.dictationShortcut === 'off'
     ? prefs.dictationShortcut
     : (prefs.dictationShortcut?.accelerator || 'default');
+  const inAppShortcutValue = rawInAppShortcut === 'Cmd+Shift+D' ? 'CmdOrCtrl+Shift+D' : rawInAppShortcut;
 
   const onInAppShortcutChange = (val) => {
     if (val === 'default' || val === 'off') void setPref({ dictationShortcut: val });
@@ -102,7 +105,7 @@ function VoiceAndHoldToTalkSettings({ desktopCall }) {
         control={
           <select className={selectClass} value={inAppShortcutValue} disabled={saving}
             onChange={(e) => onInAppShortcutChange(e.target.value)}>
-            {IN_APP_SHORTCUT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label()}</option>)}
+            {IN_APP_SHORTCUT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label(isMac)}</option>)}
           </select>
         }
       />

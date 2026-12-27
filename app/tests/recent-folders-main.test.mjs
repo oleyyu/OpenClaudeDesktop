@@ -120,7 +120,7 @@ test('main.cjs records the worktree origin, answers the Recent IPC and saves a R
   assert.match(main, /config\.sessionMetadata\[result\.thread\.id\] = \{ \.\.\.config\.sessionMetadata\[result\.thread\.id\], originCwd \}/);
   assert.match(main, /case "recent-folder-sessions": \{/);
   assert.match(main, /case "detected-projects": \{/);
-  assert.match(main, /if\(!p\.additional && typeof p\.path === "string"\) \{[\s\S]{0,900}else config\.cwd = p\.path;[\s\S]{0,120}save\(\);/);
+  assert.match(main, /if\(!p\.additional && typeof p\.path === "string"\) \{[\s\S]{0,900}else config\.cwd = matched;[\s\S]{0,120}save\(\);/);
   const worktrees = fs.readFileSync(path.join(root, 'electron/worktrees.cjs'), 'utf8');
   // forgetWorktree drops the origin (and on Windows its c:\… / C:/… spellings) with the same helper as worktreeBases.
   assert.match(worktrees, /delete map\[dir\];[\s\S]{0,400}drop\(config\.worktreeOrigins\);/);
@@ -138,5 +138,5 @@ test('B03 review: fs probes share 50 slots (index.chunk-BMnTSdxh _ PQueue) and t
   assert.equal(peak, 50);
   await assert.rejects(queued(() => new Promise(() => {}), 10), /fs timeout/);
   const main = fs.readFileSync(path.join(root, 'electron/main.cjs'), 'utf8');
-  assert.match(main, /case "recent-folder-sessions": \{[\s\S]{0,700}session\.cwd === recorded \|\| observedThreadCwds\.has\(session\.cwd\)/);
+  assert.match(main, /case "recent-folder-sessions": \{[\s\S]{0,700}samePath\(session\.cwd, recorded\) \|\| \[\.\.\.observedThreadCwds\]\.some\(\(dir\) => samePath\(dir, session\.cwd\)\)/);
 });

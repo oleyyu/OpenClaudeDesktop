@@ -9,10 +9,14 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { renameSyncRetry } from './win-fs.js'
+
+let tempSeq = 0
 
 export class ThreadStore {
-  constructor(dir) {
+  constructor(dir, { renameOptions } = {}) {
     this.file = path.join(dir, 'threads.json')
+    this.renameOptions = renameOptions
     this.data = this.read() ?? {}
   }
 
@@ -41,12 +45,13 @@ export class ThreadStore {
   }
 
   flush() {
+    const temp = `${this.file}.${process.pid}.${++tempSeq}.tmp`
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      const temp = `${this.file}.${process.pid}.tmp`
       fs.writeFileSync(temp, JSON.stringify({ version: 1, threads: this.data }, null, 2))
-      fs.renameSync(temp, this.file)
+      renameSyncRetry(temp, this.file, this.renameOptions)
     } catch (error) {
+      try { fs.rmSync(temp, { force: true }) } catch {}
       process.stderr.write(`codex-app-server: could not save ${this.file}: ${error.message}\n`)
     }
   }

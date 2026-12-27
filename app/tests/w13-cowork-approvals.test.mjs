@@ -251,8 +251,9 @@ test('main.cjs: the hooks (Bypass, the Cowork card, the answer, the delete guard
   // 复核修复: ahead of the task rules' auto-accept (a Cowork task's run keeps rules too), which never open a folder's deletes.
   assert.ok(guard > once('function receive(e) {') && guard < once('  if (routineApprovals?.receive(e, client, respondToApproval)) return;\n'));
   once('let coworkDeleteGuard = null;');
-  const clamp = once('const clamped = require("./cowork-runtime/approval-policy.mjs").clampCoworkRequest(p.method, params, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null)');
-  once('if (clamped) emit({ kind: "permission-mode-clamped", threadId: params.threadId, permissionMode: clamped }); }');
+  once('const { COWORK_CLAMP_METHODS, clampCoworkRequest } = require("./cowork-runtime/approval-policy.mjs");');
+  const clamp = once('const clamped = clampCoworkRequest(p.method, params, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null), networkAccess: config.sandboxNetworkAccess === true });');
+  once('if (clamped) emit({ kind: "permission-mode-clamped", threadId: params.threadId, permissionMode: clamped });');
   assert.ok(clamp > MAIN.indexOf('await coworkFolderGrants.takeStartFolders(params') && clamp < MAIN.indexOf('coworkStart = await cowork.createCoworkStorage(app.getPath("userData"));'));
 });
 

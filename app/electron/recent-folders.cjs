@@ -17,6 +17,9 @@ const fsp = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");
+const { isAbsoluteHostPath, pathInside, realOr, remotePathRefused, stripWinExtendedPrefix, winPathKey } = require("./fs-paths.cjs");
+const { getEnvValue } = require("./process-tree.cjs");
+const { folderKey, sameWorktreePath } = require("./worktrees.cjs");
 
 const FS_TIMEOUT = 2000; // s
 const DB_TIMEOUT = 5000; // c
@@ -47,9 +50,12 @@ function queued(work, ms = FS_TIMEOUT) {
 }
 
 /** x: an absolute local path's real path, else null. */
-async function localPath(value) {
-  if (typeof value !== "string" || !path.isAbsolute(value)) return null;
-  try { return await queued(() => fsp.realpath(value)); } catch { return null; }
+async function localPath(value, { platform = process.platform } = {}) {
+  if (typeof value !== "string" || !isAbsoluteHostPath(value, { platform }) || remotePathRefused(value, { platform })) return null;
+  try {
+    const resolved = await queued(() => fsp.realpath(value));
+    return platform === "win32" ? stripWinExtendedPrefix(resolved) : resolved;
+  } catch { return null; }
 }
 
 /** S: the real path of an existing directory, else null. */
@@ -100,9 +106,15 @@ async function readDatabase(file, query) {
 }
 
 /** h + D: VS Code / Cursor history.recentlyOpenedPathsList folders. */
-async function editorProjects(home, appName, dotDir, source) {
-  const support = path.join(home, "Library", "Application Support");
-  const candidates = [path.join(home, `${dotDir}-shared`, "sharedStorage", "state.vscdb"), path.join(support, appName, "User", "globalStorage", "state.vscdb")];
+function editorStateCandidates(home, appName, dotDir, { platform = process.platform, env = process.env } = {}) {
+  const pApi = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(home)) ? path.win32 : path;
+  const support = platform === "win32"
+    ? (getEnvValue(env, "APPDATA", "win32") || pApi.join(home, "AppData", "Roaming"))
+    : path.join(home, "Library", "Application Support");
+  return [pApi.join(home, `${dotDir}-shared`, "sharedStorage", "state.vscdb"), pApi.join(support, appName, "User", "globalStorage", "state.vscdb")];
+}
+async function editorProjects(home, appName, dotDir, source, options = {}) {
+  const candidates = editorStateCandidates(home, appName, dotDir, options);
   let list;
   for (const file of candidates) {
     const row = await readDatabase(file, (db) => db.prepare("SELECT value FROM ItemTable WHERE key = 'history.recentlyOpenedPathsList'").get());
@@ -116,8 +128,16 @@ async function editorProjects(home, appName, dotDir, source) {
 }
 
 /** O: Zed's workspaces, newest first. */
-async function zedProjects(home) {
-  const rows = await readDatabase(path.join(home, "Library", "Application Support", "Zed", "db", "0-stable", "db.sqlite"),
+function zedDatabasePath(home, { platform = process.platform, env = process.env } = {}) {
+  const pApi = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(home)) ? path.win32 : path;
+  if (platform === "win32") {
+    const local = getEnvValue(env, "LOCALAPPDATA", "win32") || pApi.join(home, "AppData", "Local");
+    return pApi.join(local, "Zed", "db", "0-stable", "db.sqlite");
+  }
+  return path.join(home, "Library", "Application Support", "Zed", "db", "0-stable", "db.sqlite");
+}
+async function zedProjects(home, options = {}) {
+  const rows = await readDatabase(zedDatabasePath(home, options),
     (db) => db.prepare(`SELECT paths FROM workspaces WHERE paths != '' ORDER BY timestamp DESC LIMIT ${DB_ENTRY_LIMIT}`).all()) ?? [];
   const folders = rows.flatMap((row) => typeof row.paths === "string" ? row.paths.split("\n").filter(Boolean) : []).slice(0, DB_ENTRY_LIMIT);
   return (await Promise.all(folders.map((folder) => project(folder, "zed")))).filter(Boolean);
@@ -143,15 +163,18 @@ async function scannedProjects(home) {
 }
 
 /** I: newest first, one entry per path. */
-function dedupeProjects(projects) {
+function dedupeProjects(projects, { platform = process.platform } = {}) {
   const seen = new Set(), list = [];
-  for (const entry of [...projects].sort((a, b) => b.lastActivity - a.lastActivity)) if (!seen.has(entry.path)) { seen.add(entry.path); list.push(entry); }
+  for (const entry of [...projects].sort((a, b) => b.lastActivity - a.lastActivity)) {
+    const key = platform === "win32" ? winPathKey(entry.path, { platform }) : entry.path;
+    if (!seen.has(key)) { seen.add(key); list.push(entry); }
+  }
   return list;
 }
 
 /** L: every source; a failing source is skipped. */
-async function detectProjects(home = os.homedir()) {
-  const sources = [editorProjects(home, "Code", ".vscode", "vscode"), editorProjects(home, "Cursor", ".cursor", "cursor"), zedProjects(home), scannedProjects(home)];
+async function detectProjects(home = os.homedir(), options = {}) {
+  const sources = [editorProjects(home, "Code", ".vscode", "vscode", options), editorProjects(home, "Cursor", ".cursor", "cursor", options), zedProjects(home, options), scannedProjects(home)];
   const settled = await Promise.allSettled(sources);
   return settled.flatMap((result) => result.status === "fulfilled" ? result.value : []);
 }
@@ -174,13 +197,24 @@ function createDetectedProjects({ detect = detectProjects, now = () => Date.now(
 }
 
 /** A worktree made before its origin was recorded: <repo>/.code/worktrees/<name>, else git's common dir. */
-async function inferWorktreeOrigin(dir, run) {
-  const parent = path.dirname(dir);
-  if (path.basename(parent) === "worktrees" && path.basename(path.dirname(parent)) === ".code") return path.dirname(path.dirname(parent));
-  if (!run || !fs.existsSync(dir)) return null;
+async function inferWorktreeOrigin(dir, run, { platform = process.platform, realpath = fs.realpathSync.native, exists = fs.existsSync } = {}) {
+  const winStyle = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(dir) || /^[\\/]{2}/.test(dir));
+  const pApi = winStyle ? path.win32 : path;
+  const parent = pApi.dirname(dir);
+  const parentBase = pApi.basename(parent), grandBase = pApi.basename(pApi.dirname(parent));
+  if (platform === "win32" ? (parentBase.toLowerCase() === "worktrees" && grandBase.toLowerCase() === ".code") : (parentBase === "worktrees" && grandBase === ".code")) {
+    return pApi.dirname(pApi.dirname(parent));
+  }
+  if (!run || !exists(dir)) return null;
   try {
     const { stdout } = await run("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"], { timeout: FS_TIMEOUT });
     const common = String(stdout).trim();
+    if (!common) return null;
+    if (platform === "win32") {
+      // git rev-parse returns forward-slash paths on Windows (C:/Users/.../.git): normalize to native backslashes and canonical casing.
+      const resolved = stripWinExtendedPrefix(realOr(path.win32.resolve(common), { realpath }));
+      return path.win32.basename(resolved).toLowerCase() === ".git" ? path.win32.dirname(resolved) : null;
+    }
     return path.basename(common) === ".git" ? path.dirname(common) : null;
   } catch { return null; }
 }
@@ -189,30 +223,45 @@ async function inferWorktreeOrigin(dir, run) {
  * getAll's Recent fields for [{id, cwd}] → {[id]: {originCwd, folderExists, isScratchWorkspace}}.
  * A newly traced worktree origin is kept as the session's sessionMetadata.originCwd (the caller saves when `changed`).
  */
-async function sessionFolders(sessions, { config, scratchRoot, run } = {}) {
+async function sessionFolders(sessions, { config, scratchRoot, run, platform = process.platform, realpath, exists: existsImpl } = {}) {
   const result = {};
   let changed = false;
-  const worktrees = new Set([...(config?.worktreeDirectories || []), ...Object.keys(config?.worktreeBases || {})].filter((dir) => typeof dir === "string").map((dir) => path.resolve(dir)));
+  const pathOpts = { platform, ...(realpath ? { realpath } : {}) };
+  const worktrees = new Set([...(config?.worktreeDirectories || []), ...Object.keys(config?.worktreeBases || {})]
+    .filter((dir) => typeof dir === "string").map((dir) => folderKey(dir, pathOpts)));
   const origins = config?.worktreeOrigins && typeof config.worktreeOrigins === "object" ? config.worktreeOrigins : {};
+  const lookupOrigin = (cwd) => {
+    if (Object.hasOwn(origins, cwd)) return origins[cwd];
+    if (platform !== "win32") return undefined;
+    const key = Object.keys(origins).find((entry) => sameWorktreePath(entry, cwd, pathOpts));
+    return key !== undefined ? origins[key] : undefined;
+  };
   const exists = new Map();
   const folderExists = async (dir) => {
-    if (!exists.has(dir)) exists.set(dir, fsp.stat(dir).then((stat) => stat.isDirectory(), () => false));
+    if (!exists.has(dir)) {
+      exists.set(dir, typeof existsImpl === "function"
+        ? Promise.resolve(Boolean(existsImpl(dir)))
+        : fsp.stat(dir).then((stat) => stat.isDirectory(), () => false));
+    }
     return exists.get(dir);
   };
-  const scratch = typeof scratchRoot === "string" && scratchRoot ? path.resolve(scratchRoot) + path.sep : null;
+  const scratch = typeof scratchRoot === "string" && scratchRoot ? (platform === "win32" ? scratchRoot : path.resolve(scratchRoot) + path.sep) : null;
   for (const session of Array.isArray(sessions) ? sessions : []) {
-    const id = typeof session?.id === "string" ? session.id : null, cwd = typeof session?.cwd === "string" && path.isAbsolute(session.cwd) ? session.cwd : null;
+    const id = typeof session?.id === "string" ? session.id : null;
+    const cwd = typeof session?.cwd === "string" && isAbsoluteHostPath(session.cwd, { platform }) ? session.cwd : null;
     if (!id || !cwd) continue;
     let origin = config.sessionMetadata?.[id]?.originCwd;
-    if (typeof origin !== "string" || !origin) origin = origins[cwd];
-    if ((typeof origin !== "string" || !origin) && worktrees.has(path.resolve(cwd))) {
-      origin = await inferWorktreeOrigin(cwd, run);
+    if (typeof origin !== "string" || !origin) origin = lookupOrigin(cwd);
+    if ((typeof origin !== "string" || !origin) && worktrees.has(folderKey(cwd, pathOpts))) {
+      origin = await inferWorktreeOrigin(cwd, run, { platform, ...(realpath ? { realpath } : {}), ...(existsImpl ? { exists: existsImpl } : {}) });
       if (origin && config.sessionMetadata && typeof config.sessionMetadata === "object") { config.sessionMetadata[id] = { ...config.sessionMetadata[id], originCwd: origin }; changed = true; }
     }
     const originCwd = typeof origin === "string" && origin ? origin : cwd;
-    result[id] = { originCwd, folderExists: await folderExists(cwd), isScratchWorkspace: !!scratch && (originCwd + path.sep).startsWith(scratch) };
+    const isScratchWorkspace = !scratch ? false
+      : platform === "win32" ? pathInside(scratch, originCwd, { platform }) : (originCwd + path.sep).startsWith(scratch);
+    result[id] = { originCwd, folderExists: await folderExists(cwd), isScratchWorkspace };
   }
   return { sessions: result, changed };
 }
 
-module.exports = { sessionFolders, createDetectedProjects, detectProjects, dedupeProjects, lastActivity, inferWorktreeOrigin, queued, CACHE_MS, FS_CONCURRENCY };
+module.exports = { sessionFolders, createDetectedProjects, detectProjects, dedupeProjects, lastActivity, inferWorktreeOrigin, editorStateCandidates, zedDatabasePath, queued, CACHE_MS, FS_CONCURRENCY };

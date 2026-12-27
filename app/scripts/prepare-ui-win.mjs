@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, "..");
 const dest = path.join(root, "public/assets/v1");
@@ -42,36 +43,63 @@ async function extractAsar(archive, out) {
   return count;
 }
 
-async function findResources(explicit) {
+export function resourcesFromPowerShellOutput(kind, output, pathApi = path) {
+  const trimmed = String(output || "").trim();
+  if (!trimmed) return [];
+  if (kind === "installLocation") {
+    // Get-AppxPackage.InstallLocation is already the package root directory (not an .exe path).
+    return [
+      pathApi.join(trimmed, "app", "resources"),
+      pathApi.join(trimmed, "resources"),
+    ];
+  }
+  // Get-Process.Path returns an .exe file path; resources sit beside it (or under app/resources).
+  const dir = pathApi.dirname(trimmed);
+  return [
+    pathApi.join(dir, "resources"),
+    pathApi.join(dir, "app", "resources"),
+  ];
+}
+
+export async function findResources(explicit, {
+  platform = process.platform,
+  env = process.env,
+  exists = existsSync,
+  readdir = (dir, opts) => fs.readdir(dir, opts),
+  exec = execFileSync,
+  pathApi = platform === "win32" && process.platform !== "win32" ? path.win32 : path,
+} = {}) {
   const candidates = [];
-  if (explicit) candidates.push(path.resolve(explicit));
-  if (process.env.CLAUDE_RESOURCES) candidates.push(process.env.CLAUDE_RESOURCES);
+  if (explicit) candidates.push(pathApi.resolve(explicit));
+  if (env.CLAUDE_RESOURCES) candidates.push(env.CLAUDE_RESOURCES);
   const workspaceExtract = path.resolve(root, "../../claude-extracted/ui");
-  if (existsSync(path.join(workspaceExtract, "assets/v1"))) candidates.push(workspaceExtract);
-  if (process.platform === "win32") {
-    for (const baseDir of [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs", "Claude"), "C:/Program Files/WindowsApps"]) {
-      if (!baseDir || !existsSync(baseDir)) continue;
+  if (exists(path.join(workspaceExtract, "assets/v1"))) candidates.push(workspaceExtract);
+  const hasResources = (dir) => exists(pathApi.join(dir, "ion-dist.asar")) || exists(pathApi.join(dir, "assets", "v1"));
+  if (platform === "win32") {
+    for (const baseDir of [env.LOCALAPPDATA && pathApi.join(env.LOCALAPPDATA, "Programs", "Claude"), "C:/Program Files/WindowsApps"]) {
+      if (!baseDir || !exists(baseDir)) continue;
       let entries = [];
-      try { entries = await fs.readdir(baseDir, { withFileTypes: true }); } catch { continue; }
+      try { entries = await readdir(baseDir, { withFileTypes: true }); } catch { continue; }
       if (baseDir.endsWith("WindowsApps")) {
-        for (const e of entries.filter((e) => /^Claude_/i.test(e.name)).sort().reverse()) candidates.push(path.join(baseDir, e.name, "app", "resources"));
-      } else candidates.push(path.join(baseDir, "resources"));
+        for (const e of entries.filter((e) => /^Claude_/i.test(e.name)).sort().reverse()) candidates.push(pathApi.join(baseDir, e.name, "app", "resources"));
+      } else candidates.push(pathApi.join(baseDir, "resources"));
     }
-    if (!candidates.some((dir) => existsSync(path.join(dir, "ion-dist.asar")) || existsSync(path.join(dir, "assets/v1")))) {
-      for (const ps of [
-        "(Get-AppxPackage -Name '*Claude*' | Sort-Object Version -Descending | Select-Object -First 1).InstallLocation",
-        "(Get-Process claude -ErrorAction SilentlyContinue | Select-Object -First 1).Path",
-      ]) {
+    if (!candidates.some(hasResources)) {
+      const probes = [
+        ["installLocation", "(Get-AppxPackage -Name '*Claude*' | Sort-Object Version -Descending | Select-Object -First 1).InstallLocation"],
+        ["processPath", "(Get-Process claude -ErrorAction SilentlyContinue | Select-Object -First 1).Path"],
+      ];
+      for (const [kind, ps] of probes) {
         try {
-          const out = execFileSync("powershell.exe", ["-NoProfile", "-Command", ps], { encoding: "utf8" }).trim();
-          if (out) candidates.push(path.join(path.dirname(out), "resources"));
+          const out = String(exec("powershell.exe", ["-NoProfile", "-Command", ps], { encoding: "utf8" }) || "").trim();
+          if (out) candidates.push(...resourcesFromPowerShellOutput(kind, out, pathApi));
         } catch {}
       }
     }
   } else {
     candidates.push("/Applications/Claude.app/Contents/Resources");
   }
-  for (const dir of candidates) if (existsSync(path.join(dir, "ion-dist.asar")) || existsSync(path.join(dir, "assets/v1"))) return dir;
+  for (const dir of candidates) if (hasResources(dir)) return dir;
   throw new Error("Could not find the installed Claude app's ion-dist.asar or an extracted ui/assets/v1. Pass --resources <folder>.");
 }
 
@@ -159,6 +187,6 @@ export async function prepareUiWin() {
   console.log(`Prepared UI assets from ${source}: ${present.size} files in public/assets/v1 (${aliased} legacy aliases)`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.url.replace(/^file:\/\/\/?/, "")) || process.argv[1]?.endsWith("prepare-ui-win.mjs")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await prepareUiWin();
 }

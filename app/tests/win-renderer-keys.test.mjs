@@ -51,7 +51,8 @@ test("global chords on Windows", () => {
   assert.equal(cmd("ctrl+n"), "new-session");
   assert.equal(cmd("ctrl+w"), "close-session");
   assert.equal(cmd("ctrl+shift+t", { key: "T" }), "reopen-closed");
-  assert.equal(cmd("ctrl+o"), "transcript-view");
+  assert.equal(cmd("alt+o"), "transcript-view");
+  assert.equal(cmd("ctrl+o"), null, "Ctrl+O belongs to File > Open File…");
   assert.equal(cmd("ctrl+u"), "file-upload");
   assert.equal(cmd("alt+ArrowUp", { key: "ArrowUp" }), "jump-prev-prompt");
   assert.equal(cmd("ctrl+alt+a"), "archive-session");
@@ -140,7 +141,12 @@ test("app menu accelerators on Windows", () => {
   const accelerators = (platform) => flat(appMenuTemplate({ sidebarOpen: true, emit: () => {}, platform })).map((item) => item.accelerator).filter(Boolean);
   const win = accelerators("win32");
   assert.ok(!win.some((a) => /Command(?!OrControl)/.test(a)), `no Command+ accelerator on Windows: ${win.filter((a) => /Command/.test(a))}`);
-  for (const a of ["Alt+Left", "Alt+Right", "Ctrl+Shift+[", "Ctrl+Shift+]", "Ctrl+Shift+K", "F11", "Ctrl+Alt+W"]) assert.ok(win.includes(a), a);
+  for (const a of ["Alt+Left", "Alt+Right", "Ctrl+Shift+[", "Ctrl+Shift+]", "Ctrl+Shift+K", "F5", "F11", "Ctrl+Alt+W"]) assert.ok(win.includes(a), a);
+  assert.ok(!win.includes("CmdOrCtrl+R"), "Ctrl+R stays free for Composer prompt history search on Windows");
+  const winSplit = appMenuTemplate({ sidebarOpen: true, emit: () => {}, platform: "win32" }).find((m) => m.label === "View").submenu.find((item) => item.label === "Split View").submenu;
+  for (const acc of ["Ctrl+Alt+\\", "Ctrl+Alt+-", "Ctrl+Alt+W"]) {
+    assert.equal(winSplit.find((item) => item.accelerator === acc)?.registerAccelerator, false, `${acc} does not intercept AltGr on Windows`);
+  }
   const mac = accelerators("darwin");
   for (const a of ["Command+[", "Command+]", "Command+Shift+K", "Control+Command+F", "Control+Command+W"]) assert.ok(mac.includes(a), a);
   // Both platforms have the same View items: the panes, Close Pane and Split View are in it, with that platform's chords.

@@ -2,8 +2,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { addKnowledge, addKnowledgeText, insideKnowledge, listKnowledge, readKnowledgeText, removeKnowledge, statsOf, MAX_FILE_BYTES, MAX_FILES } from './project-knowledge.mjs';
 import { normalizeProjectSettings } from './chat-tools-store.mjs'; // w13-close-main-process: packaged (src/ is not)
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('./fs-paths.cjs');
 
 // w13-chatfn-projects: a project holds Chat and Cowork sessions (official shared-16 yf / fm "Add to project", "Change
 // project", "Remove from project"); a Code session never belongs to one.
@@ -25,7 +29,7 @@ export async function localProjects(config, request, { dataDir, approveFolder = 
     if (!name || name.length > 200) throw new Error('Enter a project name of 1–200 characters.');
     if (description.length > 4000) throw new Error('Project description is too long.');
     if (instructions.length > 16000) throw new Error('Invalid project instructions.');
-    if (request.folder && (typeof request.folder !== 'string' || !path.isAbsolute(request.folder))) throw new Error('Choose a directory.');
+    if (request.folder && (typeof request.folder !== 'string' || !path.isAbsolute(request.folder) || fsPaths.isUncPath(request.folder))) throw new Error('Choose a directory.');
     const id = randomUUID();
     const cwd = request.folder ? approveFolder(request.folder) : path.join(dataDir, 'projects', id);
     // The knowledge store is never a project's folder: a Cowork session there could rewrite what Chat is given.
@@ -170,7 +174,7 @@ export async function addKnowledgeContent(dataDir, projectId, files, options = {
 }
 
 // Consume host-only routing metadata before the request reaches a model provider.
-export function applyProjectContext(config, method, params, surface) {
+export function applyProjectContext(config, method, params, surface, { platform = process.platform } = {}) {
   const explicitId = params.codeDesktop?.projectId;
   if (params.codeDesktop && Object.hasOwn(params.codeDesktop, 'projectId')) {
     const { projectId, ...rest } = params.codeDesktop;
@@ -181,10 +185,16 @@ export function applyProjectContext(config, method, params, surface) {
   const project = config.localProjects?.find(project => project.id === id);
   // A Cowork session works in the project's folder; a Chat session (w13-chatfn-projects, read-only by its surface's
   // policy) is started there, whatever folder the chat home had.
-  if (!project || (method === 'thread/start' && !(surface === 'cowork' ? project.cwd === params.cwd : surface === 'chat'))) throw new Error('Project does not match this workspace.');
+  const cwdMatches = method === 'thread/start' && surface === 'cowork'
+    && typeof project?.cwd === 'string' && typeof params?.cwd === 'string'
+    && !fsPaths.isUncPath(params.cwd, { platform }) && !fsPaths.isUncPath(project.cwd, { platform })
+    && !fsPaths.remotePathRefused(params.cwd, { platform }) && !fsPaths.remotePathRefused(project.cwd, { platform })
+    && (project.cwd === params.cwd || fsPaths.sameRealPath(project.cwd, params.cwd, { platform }));
+  if (!project || (method === 'thread/start' && !(surface === 'cowork' ? cwdMatches : surface === 'chat'))) throw new Error('Project does not match this workspace.');
   // fix4/archived-project: no new session in an archived project (shared-123 archivedNoNew, the page's empty state).
   if (method === 'thread/start' && isArchived(project)) throw new Error(ARCHIVED_NO_NEW);
-  if (method === 'thread/start' && surface === 'chat' && typeof project.cwd === 'string' && path.isAbsolute(project.cwd)) params.cwd = project.cwd;
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  if (method === 'thread/start' && surface === 'chat' && typeof project.cwd === 'string' && p.isAbsolute(project.cwd)) params.cwd = project.cwd;
   if (project.instructions) params.developerInstructions = [params.developerInstructions, 'Project instructions:\n' + project.instructions].filter(Boolean).join('\n\n');
   return project;
 }

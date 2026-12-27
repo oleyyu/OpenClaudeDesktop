@@ -8,9 +8,9 @@ export function responseImageTarget(src,cwd) {
   if(/^file:/i.test(src)) {
     try {const url=new URL(src);if(url.hostname)return {kind:'unsupported'};path=decodeURIComponent(url.pathname);}catch{return {kind:'unsupported'};}
     // file:///C:/a.png names C:/a.png (the URL path keeps a slash before the drive letter).
-    if(/^\/[A-Za-z]:\//.test(path))path=path.slice(1);
+    if(/^\/[A-Za-z]:[\\/]/.test(path))path=path.slice(1);
   } else {
-    if(/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src))return {kind:'unsupported'};
+    if((/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^[A-Za-z]:[\\/]/.test(src)) || /^\/\//.test(src))return {kind:'unsupported'};
     try {path=decodeURI(src);}catch{}
   }
   return path && !path.includes('\0') && chipPathOpenable(path,cwd)?{kind:'file',path}:{kind:'unsupported'};

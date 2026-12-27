@@ -27,6 +27,7 @@ import path from 'node:path'
 import { invalidParams } from '../transport.js'
 import { isAppReminderText, rewriteAppToolReminder } from '../app-tools.js'
 import { errorInfoOfV2 } from '../projection.js'
+import { isWindowsStylePath, toFileUrl } from '../win-paths.js'
 import { compactionMessageId, compactionPartId, reasoningPartId, shellPartId, textPartId, toV1Message, toolPartId } from './history.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -53,7 +54,8 @@ export const newSessionId = () => `ses_${identifier(true)}`
 /** The message id v2 gives what an event recorded (SessionMessage.ID.fromEvent). */
 export const messageIdOfEvent = (eventID) => (typeof eventID === 'string' && eventID.startsWith('evt_') ? `msg_${eventID.slice(4)}` : newMessageId())
 
-const pathUrl = (file) => /^data:/i.test(file) ? file : 'file://' + encodeURI(file).replace(/#/g, '%23').replace(/\?/g, '%3F')
+const pathUrl = (file) => toFileUrl(file)
+const baseOf = (file) => (isWindowsStylePath(file) ? path.win32.basename(file) : path.basename(file))
 
 /**
  * Whether a standalone .md (not a SKILL.md) is a command file rather than a skill file. v2 takes a skill .md only right
@@ -85,11 +87,11 @@ export function promptInputV2(input) {
   let command = null
   for (const item of Array.isArray(input) ? input : []) {
     if (item?.type === 'text' && typeof item.text === 'string') texts.push(item.text)
-    else if (item?.type === 'localImage' && typeof item.path === 'string') files.push({ uri: pathUrl(item.path), name: path.basename(item.path) })
+    else if (item?.type === 'localImage' && typeof item.path === 'string') files.push({ uri: pathUrl(item.path), name: baseOf(item.path) })
     else if (item?.type === 'image' && typeof item.url === 'string') {
       if (!/^data:/i.test(item.url)) throw invalidParams('OpenCode 2.x takes images as files or data: URLs, not web addresses.')
       files.push({ uri: item.url, name: 'image' })
-    } else if (item?.type === 'mention' && typeof item.path === 'string') files.push({ uri: pathUrl(item.path), name: item.name || path.basename(item.path) })
+    } else if (item?.type === 'mention' && typeof item.path === 'string') files.push({ uri: pathUrl(item.path), name: item.name || baseOf(item.path) })
     else if (item?.type === 'skill' && typeof item.name === 'string') {
       const file = String(item.path ?? '')
       if (file.startsWith('command:')) command = file.slice(8)

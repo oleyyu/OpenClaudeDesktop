@@ -3,7 +3,8 @@ const {pathToFileURL}=require('node:url');
 const i18n=require('./i18n/index.mjs');
 const {coreSupports}=require('./core-registry.mjs');
 const {electronNodeBinary}=require('./electron-node.cjs');
-const {killTree,windowsSpawn}=require('./process-tree.cjs');
+const {killTree,windowsSpawn,getEnvValue,setEnvKey,deleteEnvKey,normalizeWinEnv}=require('./process-tree.cjs');
+const {expandHomePath,remotePathRefused,renameSyncRetry}=require('./fs-paths.cjs');
 // The runner's own default core arguments (appServerClient.js connect), spelled out when Windows rewrites the command.
 const RUNNER_DEFAULT_ARGS=['app-server','--listen','stdio://'];
 // Thrown copy reaches the renderer as is: translate it here (the coreError pattern, codex.cjs).
@@ -69,7 +70,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
  fs.mkdirSync(root,{recursive:true});
  const model=import(pathToFileURL(path.join(__dirname,'../src/workflow-progress-model.mjs')).href);
  const markOrphan=id=>{try{fs.writeFileSync(path.join(root,id,ORPHAN_FILE),JSON.stringify({delivered:false}),{flag:'wx',mode:0o600});}catch{}};
- const persist=run=>{const dest=path.join(root,run.id,'meta.json');fs.writeFileSync(dest+'.tmp',JSON.stringify(run));fs.renameSync(dest+'.tmp',dest);};
+ const persist=run=>{const dest=path.join(root,run.id,'meta.json'),tmp=`${dest}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;try{fs.writeFileSync(tmp,JSON.stringify(run));renameSyncRetry(tmp,dest,{platform});}catch(error){try{fs.rmSync(tmp,{force:true});}catch{}throw error;}};
  const ready=(async()=>{const {workflowEvent}=await model;for(const id of fs.readdirSync(root)){if(!idPattern.test(id))continue;try{
    const directory=path.join(root,id),origin=path.join(directory,'origin.json');let run=JSON.parse(fs.readFileSync(fs.existsSync(origin)?origin:path.join(directory,'meta.json'),'utf8'));
    if(run.id!==id||typeof run.threadId!=='string')continue;
@@ -97,6 +98,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   // args: the script's global, verbatim — undefined when none were given (Claude Code: `args ?? default` works).
   if(args!==undefined&&JSON.stringify(args)===undefined)throw fail('Workflow arguments must be JSON.');
   if(!['read-only','workspace-write','danger-full-access'].includes(access))throw fail('Choose a valid workflow access.');
+  if(requestedCwd&&remotePathRefused(requestedCwd,{base:config.cwd,roots:[config.cwd,home].filter(Boolean),platform}))throw fail('Select a workflow file on this computer.');
   const cwd=fs.realpathSync(requestedCwd||config.cwd);
   if(typeof file!== 'string'||!file.trim())throw fail('Choose a workflow file.');
   // A bare name is a saved workflow: its meta.name in ~/.claude/workflows or a project .claude/workflows (nearest
@@ -106,9 +108,10 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
    if(saved.workflow)file=saved.workflow.filePath;
    else if(nameOnly)throw new Error(saved.error);
    else{const dirs=[path.join(cwd,'.claude/workflows'),path.join(home,'.claude/workflows')];const match=dirs.flatMap(dir=>[file+'.js',file+'.workflow.js',file+'.mjs'].map(name=>path.join(dir,name))).find(f=>fs.existsSync(f));if(!match)throw new Error(saved.error);file=match;}}
-  // Windows: the model names this file; a UNC/device path is refused before realpath contacts that host.
-  if(typeof inline!=='string'&&require('./fs-paths.cjs').remotePathRefused(file,{base:cwd,roots:[cwd]}))throw fail('Select a workflow file on this computer.');
-  const script=typeof inline==='string'?path.resolve(cwd,file):fs.realpathSync(path.resolve(cwd,file));
+  // Windows: the model names this file; a UNC/device path is refused before realpath/write contacts that host.
+  const expandedFile=typeof inline==='string'?file:expandHomePath(file,{home,platform});
+  if(remotePathRefused(expandedFile,{base:cwd,roots:[cwd,home,root,path.dirname(root)].filter(Boolean),platform}))throw fail('Select a workflow file on this computer.');
+  const script=typeof inline==='string'?path.resolve(cwd,expandedFile):fs.realpathSync(path.resolve(cwd,expandedFile));
   const [{workflowEvent},{MAX_SCRIPT_BYTES}]=await Promise.all([model,toolModel()]);
   if(disposed)throw fail('Application is closing.');
   const stat=typeof inline==='string'?null:fs.statSync(script);
@@ -141,7 +144,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   fs.writeFileSync(path.join(directory,'result.json'),'',{flag:resumeId?'w':'wx',mode:0o600,flush:true});
   let run={id,threadId,after:typeof after==='string'?after:undefined,identity:hash,file:script,cwd,...(args!==undefined?{args}:{}),model:chosenModel,effort,plan:!!plan,access,description:path.basename(script),status:'running',startedAt:Date.now(),sequence:previous ? (previous.sequence??0)+1 : 0,workflowProgress:[],
    origin:origin==='tool'?'tool':'user',transcriptDir:directory,...(typeof taskId==='string'?{taskId}:{}),...(typeof toolUseId==='string'?{toolUseId}:{}),...(typeof scriptPath==='string'?{scriptPath}:{}),...(resumeId?{resumedFrom:resumeId}:{})};
-  runs.set(id,run);fs.writeFileSync(path.join(directory,'origin.json'),JSON.stringify(run));persist(run);emit({kind:'workflow',run});
+  fs.writeFileSync(path.join(directory,'origin.json'),JSON.stringify(run));persist(run);runs.set(id,run);emit({kind:'workflow',run});
   // The run's state in memory comes first: a run folder that can't be written (a full disk, a removed data folder)
   // must not throw out of the runner's message / close handlers in the main process, nor keep a finished run from
   // settling (its notification to the model, Stop's answer).
@@ -155,7 +158,17 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   // CODE_DESKTOP_WORKFLOW_RUNNER: the runner's own bridge core shares the app bridge's state folder; it keeps its threads,
   // usage and generated config apart (the bridges' runner role), so neither process overwrites the other's files and
   // workflow agents never become the user's sessions.
-  const env={...process.env,...(launch.env||{}),...(runnerEnv()||{}),ELECTRON_RUN_AS_NODE:'1',CODE_DESKTOP_WORKFLOW_RUNNER:'1',...(launch.env?.ELECTRON_RUN_AS_NODE||appExecutable(command)?{CODE_DESKTOP_CORE_RUN_AS_NODE:'1'}:{})};for(const key of AGENT_TOOLS_ENV)delete env[key];
+  const coreRunAsNode=getEnvValue(launch.env,'ELECTRON_RUN_AS_NODE',platform)||appExecutable(command)?{CODE_DESKTOP_CORE_RUN_AS_NODE:'1'}:{};
+  const env=(()=>{
+   const layers=[launch.env,runnerEnv(),{ELECTRON_RUN_AS_NODE:'1',CODE_DESKTOP_WORKFLOW_RUNNER:'1',...coreRunAsNode}];
+   if(!windows)return Object.assign({},process.env,...layers);
+   const out=normalizeWinEnv(process.env,platform);
+   for(const layer of layers){if(!layer||typeof layer!=='object')continue;for(const [k,v] of Object.entries(layer))setEnvKey(out,k,v,platform);}
+   return out;
+  })();
+  for(const key of AGENT_TOOLS_ENV)deleteEnvKey(env,key,platform);
+  // Windows: match codex.cjs withPowerShellBypass so workflow agents can run npm/npx/pnpm/yarn/.ps1 under Restricted policy.
+  if(windows&&getEnvValue(env,'PSExecutionPolicyPreference',platform)===undefined)setEnvKey(env,'PSExecutionPolicyPreference','Bypass',platform);
   // Windows: the runner spawns its core with a plain spawn(), which refuses a .cmd (npm's codex.cmd: EINVAL) and finds
   // only .exe on PATH. The core is resolved here as codex.cjs resolves a session's (process-tree.cjs windowsSpawn: PATH ×
   // PATHEXT, a .cmd through cmd.exe /d /s /c), with the environment and folder the runner starts it in; commandOptions
@@ -220,12 +233,12 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
  function storeCompletionNotice(run,text){
   const name=`completion-${run.taskId}.json`;
   if(!idPattern.test(run.id)||!noticeFilePattern.test(name))return null;
-  const file=path.join(root,run.id,name);
+  const file=path.join(root,run.id,name),tmp=`${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try{
-   fs.writeFileSync(file+'.tmp',JSON.stringify(text),{mode:0o600,flush:true});
-   fs.renameSync(file+'.tmp',file);
+   fs.writeFileSync(tmp,JSON.stringify(text),{mode:0o600,flush:true});
+   renameSyncRetry(tmp,file,{platform});
    return file;
-  }catch(error){console.warn('Workflow completion notification not saved:',error.message);return null;}
+  }catch(error){try{fs.rmSync(tmp,{force:true});}catch{}console.warn('Workflow completion notification not saved:',error.message);return null;}
  }
  async function completionNotices(threadId){
   await ready;

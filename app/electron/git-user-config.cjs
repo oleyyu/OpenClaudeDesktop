@@ -15,6 +15,7 @@
 // from the system and global scopes only, and handed back as `-c` arguments. macOS/Linux: nothing is read.
 const { execFile } = require('node:child_process');
 const os = require('node:os');
+const { normalizeWinEnv } = require('./process-tree.cjs');
 
 const CORE_KEYS = ['core.autocrlf', 'core.safecrlf', 'core.eol', 'core.longpaths', 'core.fscache'];
 const PATTERN = `^(${CORE_KEYS.map((key) => key.replace('.', '\\.')).join('|')}|safe\\.directory)$`;
@@ -41,7 +42,8 @@ function parseUserGitConfig(output) {
 
 function readEnvironment() {
   // No inherited GIT_* (GIT_CONFIG_PARAMETERS, GIT_DIR…): the user's own system and global files, as a new shell sees them.
-  return { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), LC_ALL: 'C' };
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(process.platform === 'win32' ? key.toUpperCase().startsWith('GIT_') : key.startsWith('GIT_'))));
+  return normalizeWinEnv({ ...base, LC_ALL: 'C' });
 }
 
 let cached = null;

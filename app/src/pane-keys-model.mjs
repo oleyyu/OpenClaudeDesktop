@@ -37,6 +37,7 @@ export function macChordView(event, { mac = isMacPlatform() } = {}) {
     defaultPrevented: event.defaultPrevented, metaKey: !!event.ctrlKey && !altGraph, ctrlKey: !!event.metaKey,
     getModifierState: (key) => !!event.getModifierState?.(key),
     preventDefault: () => event.preventDefault?.(), stopPropagation: () => event.stopPropagation?.(),
+    stopImmediatePropagation: () => event.stopImmediatePropagation?.(),
   };
 }
 

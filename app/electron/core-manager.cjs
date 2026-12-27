@@ -46,11 +46,25 @@ const { offeredCores, coreById, releaseAsset } = require("./core-registry.mjs");
 const { systemFetch } = require("./system-fetch.cjs");
 const { electronNodeBinary } = require("./electron-node.cjs");
 const { windowsSpawn, resolveWindowsCommand } = require("./process-tree.cjs");
+const { renameSyncRetry } = require("./fs-paths.cjs");
 const { extractCommand } = require("./archive-extract.cjs");
 const { batchPath, batchFile } = require("./batch-file.cjs");
 // Messages reach Settings › Cores as given, so they go through the main-process t() (core names stay as written).
 const { t } = require("./i18n/index.mjs");
 const fail = (source, values) => new Error(t(source, values));
+
+const LOCK_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RM_RETRY_DELAYS = [20, 50, 100, 200, 400];
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
+function rmSyncRetry(target, options = {}, { platform = process.platform, rm = fs.rmSync, wait = sleepSync, delays = RM_RETRY_DELAYS } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return rm(target, options); }
+    catch (error) {
+      if (platform !== "win32" || !LOCK_CODES.has(error?.code) || attempt >= delays.length) throw error;
+      wait(delays[attempt]);
+    }
+  }
+}
 
 // No console window on Windows (windowsHide), where a .cmd (npm's shim of a user-installed agent) also runs through
 // cmd.exe (windowsSpawn); elsewhere the program runs as given.
@@ -207,8 +221,11 @@ function findBinary(dir, name, platform = process.platform) {
 }
 
 function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreChoice = () => {}, deepseekScript = () => null, bridgeScript = () => null,
-  nodeBinary = () => electronNodeBinary(), fetchImpl = (...args) => systemFetch(...args), arch = process.arch, home = os.homedir(), env = process.env, platform = process.platform }) {
+  nodeBinary = () => electronNodeBinary(), fetchImpl = (...args) => systemFetch(...args), arch = process.arch, home = os.homedir(), env = process.env, platform = process.platform,
+  beforeMutate = null, renameSyncImpl = fs.renameSync, rmSyncImpl = fs.rmSync }) {
   const windows = platform === "win32";
+  const renameRetry = (from, to) => renameSyncRetry(from, to, { platform, rename: renameSyncImpl });
+  const rmRetry = (target, opts) => rmSyncRetry(target, opts, { platform, rm: rmSyncImpl });
   const exec = (file, args, options = {}) => run(file, args, options, platform);
   const runnable = (file) => executable(file, platform);
   const coresDir = () => path.join(dataDir(), "cores");
@@ -222,8 +239,10 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     try {
       const value = JSON.parse(fs.readFileSync(path.join(coreDir(id), "manifest.json"), "utf8"));
       if (!validVersion(value.version) || !insideRelative(value.binary)) return null;
-      const binary = path.join(coreDir(id), value.version, value.binary);
-      return (value.runner === "node" ? exists(binary) : runnable(binary)) ? { ...value, path: binary } : null;
+      const folder = value.dir != null ? value.dir : value.version;
+      if (!validVersion(folder)) return null;
+      const binary = path.join(coreDir(id), folder, value.binary);
+      return (value.runner === "node" ? exists(binary) : runnable(binary)) ? { ...value, folder, path: binary } : null;
     } catch { return null; }
   }
   // CODE_DESKTOP_CORE_SYSTEM_PATHS is a PATH-style list (";" on Windows, ":" elsewhere).
@@ -301,13 +320,27 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     let items = [];
     try { items = fs.readdirSync(coreDir(id), { withFileTypes: true }); } catch { return; }
     const current = downloads.get(id)?.work;
+    const active = windows && !current ? manifest(id) : null;
+    const activeFolder = active ? (active.folder ?? active.version) : null;
     for (const item of items) {
       const full = path.join(coreDir(id), item.name);
-      if (item.name === "manifest.json.tmp" && !current) { fs.rmSync(full, { force: true }); continue; }
-      if (!item.name.startsWith(DOWNLOAD_PREFIX) || full === current) continue;
-      const [, pid, time] = item.name.match(/^\.download-(\d+)-(\d+)$/) ?? [];
-      const live = Number(pid) === process.pid ? !!current : !!pid && alive(Number(pid)) && Date.now() - Number(time) < 24 * 3600 * 1000;
-      if (!live) fs.rmSync(full, { recursive: true, force: true });
+      if (item.name === "manifest.json.tmp" && !current) {
+        try { rmRetry(full, { force: true }); } catch {}
+        continue;
+      }
+      if (item.name.startsWith(DOWNLOAD_PREFIX)) {
+        if (full === current) continue;
+        const [, pid, time] = item.name.match(/^\.download-(\d+)-(\d+)$/) ?? [];
+        const live = Number(pid) === process.pid ? !!current : !!pid && alive(Number(pid)) && Date.now() - Number(time) < 24 * 3600 * 1000;
+        if (!live) {
+          try { rmRetry(full, { recursive: true, force: true }); } catch {}
+        }
+        continue;
+      }
+      // Windows: clean up old/uninstalled version folders that were locked by a running .exe on the previous update/uninstall.
+      if (windows && !current && item.isDirectory() && !reservedName(item.name) && !item.name.startsWith(".") && item.name !== activeFolder) {
+        try { rmRetry(full, { recursive: true, force: true }); } catch {}
+      }
     }
   }
   /** Bytes in a file or folder of this core, or 0 when it isn't there. */
@@ -368,7 +401,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
           systemVersion,
           systemVsRelease: systemVersion && asset?.version ? compareVersions(asset.version, systemVersion) : null,
           // size: the downloaded copy alone (not the bridge state or an unfinished download).
-          appInstall: app ? { version: app.version, size: quick ? 0 : folderSize(path.join(coreDir(core.id), app.version)) + folderSize(path.join(coreDir(core.id), "manifest.json")), path: app.path } : null,
+          appInstall: app ? { version: app.version, size: quick ? 0 : folderSize(path.join(coreDir(core.id), app.folder ?? app.version)) + folderSize(path.join(coreDir(core.id), "manifest.json")), path: app.path } : null,
           // The app's copy is older than the release this build pins: install() replaces it in place and keeps the state.
           updateAvailable: !!(app && asset?.version && compareVersions(asset.version, app.version) > 0),
           systemInstall: system,
@@ -463,7 +496,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
       if (asset.keep === "dir") {
         // The whole tree stays (a Node CLI with its files); binaryPath names the entry inside it.
         insideRelease(path.join(unpacked, asset.binaryPath), asset.binaryPath);
-        fs.renameSync(unpacked, staged);
+        renameRetry(unpacked, staged);
         relative = asset.binaryPath;
       } else {
         const found = asset.binaryPath ? path.join(unpacked, asset.binaryPath) : findBinary(unpacked, core.agent.binary, platform);
@@ -477,7 +510,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
         const destination = path.resolve(staged, relative);
         // releaseProblem already refused an agent.binary that isn't a plain file name; checked again before the move.
         if (!plainName(relative) || path.dirname(destination) !== path.resolve(staged)) throw fail("The release’s {path} points outside it.", { path: relative });
-        fs.renameSync(real, destination);
+        renameRetry(real, destination);
       }
       const entry = path.join(staged, relative);
       // A symlinked entry must not lead out of the release (chmod and --version follow it).
@@ -491,16 +524,53 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
       if (!validVersion(asset.version) || path.dirname(path.resolve(target)) !== path.resolve(coreDir(id))) throw fail("This release’s version isn’t a plain version name.");
       // Belt and braces for a file system that folds names some other way: the version folder is never the bridge state.
       if (fs.existsSync(target) && fs.existsSync(stateDir(id)) && fs.statSync(target).ino === fs.statSync(stateDir(id)).ino) throw fail("This release’s version isn’t a plain version name.");
+      if ((fs.existsSync(target) || manifest(id) !== null) && typeof beforeMutate === "function") await beforeMutate(id, "install");
       state.committing = true;
-      if (fs.existsSync(target)) fs.renameSync(target, previous);
-      try { fs.renameSync(staged, target); }
-      catch (error) { if (fs.existsSync(previous) && !fs.existsSync(target)) fs.renameSync(previous, target); throw error; }
-      const record = { version: asset.version, binary: relative, runner: asset.runner ?? "", reported: version, sha256: digest, source: asset.url, installedAt: new Date().toISOString() };
+      let commitFolder = asset.version;
+      let commitTarget = target;
+      if (fs.existsSync(target)) {
+        try {
+          renameRetry(target, previous);
+        } catch (error) {
+          if (!windows || !LOCK_CODES.has(error?.code)) throw error;
+          // Windows: a running .exe locks its same-version folder; stage into a fresh revision folder so commit
+          // succeeds and sweepLeftovers() removes the old locked folder after reconnect/restart.
+          const base = asset.version.slice(0, 48);
+          let slot = `${base}-r${Date.now().toString(36)}`;
+          let seq = 0;
+          while (fs.existsSync(path.join(coreDir(id), slot))) slot = `${base}-r${Date.now().toString(36)}${++seq}`;
+          commitFolder = slot;
+          commitTarget = path.join(coreDir(id), slot);
+        }
+      }
+      try { renameRetry(staged, commitTarget); }
+      catch (error) {
+        if (commitTarget === target && fs.existsSync(previous) && !fs.existsSync(target)) {
+          try { renameRetry(previous, target); } catch {}
+        }
+        throw error;
+      }
+      const record = {
+        version: asset.version,
+        ...(commitFolder !== asset.version ? { dir: commitFolder } : {}),
+        binary: relative,
+        runner: asset.runner ?? "",
+        reported: version,
+        sha256: digest,
+        source: asset.url,
+        installedAt: new Date().toISOString(),
+      };
       fs.writeFileSync(path.join(coreDir(id), "manifest.json.tmp"), JSON.stringify(record, null, 2) + "\n");
-      fs.renameSync(path.join(coreDir(id), "manifest.json.tmp"), path.join(coreDir(id), "manifest.json"));
+      renameRetry(path.join(coreDir(id), "manifest.json.tmp"), path.join(coreDir(id), "manifest.json"));
       // Older downloaded versions go; the bridge state and dot-folders (in-flight downloads) stay.
-      for (const item of fs.readdirSync(coreDir(id), { withFileTypes: true }))
-        if (item.isDirectory() && item.name !== asset.version && !reservedName(item.name) && !item.name.startsWith(".")) fs.rmSync(path.join(coreDir(id), item.name), { recursive: true, force: true });
+      // On Windows a still-running old .exe may lock its version folder: never fail an already-committed update
+      // or skip apply()/reconnect; sweepLeftovers() cleans it up once the old process exits.
+      for (const item of fs.readdirSync(coreDir(id), { withFileTypes: true })) {
+        if (item.isDirectory() && item.name !== commitFolder && !reservedName(item.name) && !item.name.startsWith(".")) {
+          try { rmRetry(path.join(coreDir(id), item.name), { recursive: true, force: true }); }
+          catch (error) { if (!windows || !LOCK_CODES.has(error?.code)) throw error; }
+        }
+      }
       apply();
       progress("done", { version: asset.version });
       return list();
@@ -510,7 +580,8 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
       throw failure;
     } finally {
       downloads.delete(id);
-      fs.rmSync(work, { recursive: true, force: true });
+      try { rmRetry(work, { recursive: true, force: true }); }
+      catch (error) { if (!windows || !LOCK_CODES.has(error?.code)) throw error; }
     }
   }
 
@@ -528,10 +599,21 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
     const core = coreById(id);
     if (!core || !core.agent) throw fail("This core isn’t installed by OpenClaude Desktop.");
     if (downloads.has(id)) throw fail("Wait for the download to finish or cancel it first.");
+    if (typeof beforeMutate === "function") await beforeMutate(id, "uninstall");
+    // Remove manifest.json first so even if a running .exe holds an exclusive lock on its version folder on Windows,
+    // manifest(id) immediately clears, fallback to DeepSeek/system succeeds, and sweepLeftovers() removes the folder later.
+    const manifestFile = path.join(coreDir(id), "manifest.json");
+    if (fs.existsSync(manifestFile)) {
+      try { rmRetry(manifestFile, { force: true }); }
+      catch (error) { if (!windows || !LOCK_CODES.has(error?.code)) throw error; }
+    }
     let items = [];
     try { items = fs.readdirSync(coreDir(id), { withFileTypes: true }); } catch {}
-    for (const item of items)
-      if (removeState || item.name.toLowerCase() !== STATE_DIR) fs.rmSync(path.join(coreDir(id), item.name), { recursive: true, force: true });
+    for (const item of items) {
+      if (!removeState && item.name.toLowerCase() === STATE_DIR) continue;
+      try { rmRetry(path.join(coreDir(id), item.name), { recursive: true, force: true }); }
+      catch (error) { if (!windows || !LOCK_CODES.has(error?.code)) throw error; }
+    }
     try { fs.rmdirSync(coreDir(id)); } catch {}
     // Without any copy left, the choice falls back to the DeepSeek core.
     if (chosen() === id && !usable(core)) { getConfig().core = "deepseek"; save(); }
@@ -602,7 +684,7 @@ function createCoreManager({ dataDir, getConfig, save, emit = () => {}, setCoreC
       try {
         let current = null;
         try { current = fs.readFileSync(file, "utf8"); } catch {}
-        if (current !== body) { fs.writeFileSync(file + ".tmp", body, { mode: 0o755 }); fs.renameSync(file + ".tmp", file); }
+        if (current !== body) { fs.writeFileSync(file + ".tmp", body, { mode: 0o755 }); renameRetry(file + ".tmp", file); }
       } catch {}
     }
     // A shim for an agent no longer installed by the app goes.

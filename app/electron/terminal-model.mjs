@@ -144,13 +144,16 @@ export function isBusyProcess(foreground, shell, idle = null, { platform = globa
 // see would run later). Returns null when acceptable, else the reason.
 
 const SHELL_HOOK_NAMES = /\b(?:PROMPT_COMMAND|PS[0-4]|PROMPT|RPROMPT|RPS1|HISTFILE|HISTCONTROL|histchars|ZDOTDIR|STTY|KEYBOARD_HACK|module_path|fpath|MAILPATH|MAILCHECK|precmd|preexec|chpwd|periodic|zshexit|zshaddhistory|TRAP[A-Z]+|command_not_found_handler?|BASH_ENV|ENV)\b/;
-export function commandProblem(command) {
+export function commandProblem(command, { platform = globalThis.process?.platform } = {}) {
   if (typeof command !== "string" || !command.trim()) return "The command is empty.";
   if (command.length > MAX_COMMAND_CHARS) return "The command is too long.";
   if (/[\r\n]/.test(command)) return "The command must be a single line.";
   if (!/^[\x20-\x7e]+$/.test(command)) return "The command may only contain printable ASCII characters.";
   const line = command.trim();
-  if (/\\$/.test(line)) return "The command ends with a line continuation.";
+  const windows = platform === "win32";
+  // Windows shells (PowerShell / cmd.exe) use `\` as a path separator, never as a line-continuation or quote escape:
+  // PowerShell continues lines with backtick (`) and cmd.exe continues lines with caret (^).
+  if (windows ? /[`^]$/.test(line) : /\\$/.test(line)) return "The command ends with a line continuation.";
   if (/(?:\|\||&&|\||;;|\bthen|\bdo|\belse|\{)\s*$/.test(line) && !/\|\|\s*true$/.test(line)) return "The command ends with an operator and would wait for more input.";
   if (/<<(?!<)/.test(line)) return "Here-documents are not allowed.";
   if (/\btrap\b/.test(line)) return "Trap actions are not allowed.";
@@ -167,17 +170,19 @@ export function commandProblem(command) {
   for (let index = 0; index < line.length; index++) {
     const char = line[index];
     if (single) { if (char === "'") single = false; continue; }
-    if (char === "\\") { index += 1; continue; }
-    if (char === "!") {
+    if (!windows && char === "\\") { index += 1; continue; }
+    if (windows && char === "`") { index += 1; continue; }
+    if (!windows && char === "!") {
       const next = line[index + 1];
       const literal = next === undefined || /[\s=]/.test(next);
       if (!literal) return "History expansion (!) is not allowed. Put the text in single quotes, or use a space after \"!\".";
       continue;
     }
     if (double) { if (char === '"') double = false; continue; }
+    if (windows && char === "^") { index += 1; continue; }
     if (char === "'") single = true;
     else if (char === '"') double = true;
-    else if (char === "`") back = !back;
+    else if (!windows && char === "`") back = !back;
     else if (char === "(") depth += 1;
     else if (char === ")") depth -= 1;
   }

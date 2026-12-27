@@ -15,6 +15,10 @@ import nodeFs from "node:fs";
 import nodeOs from "node:os";
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const fsPaths = require("../fs-paths.cjs");
 
 export const LOCAL_ENGINE = "local-cowork";
 export const LOCAL_ENGINE_VERSION = "0.1.0";
@@ -60,10 +64,12 @@ function safeListDir(fs, dir, limit = 40) {
  * The folder a Cowork turn writes its deliverable into: the sibling `outputs` of the session's `host-cwd`
  * (<userData>/cowork-sessions/<storage>/outputs), or null for any other thread (never a user folder).
  */
-export function coworkOutputsDir(fs, cwd) {
+export function coworkOutputsDir(fs, cwd, { platform = process.platform } = {}) {
   if (typeof cwd !== "string" || !cwd) return null;
-  if (nodePath.basename(cwd) !== "host-cwd") return null;
-  const outputs = nodePath.join(nodePath.dirname(cwd), "outputs");
+  const p = platform === "win32" ? nodePath.win32 : nodePath.posix;
+  const leaf = p.basename(cwd);
+  if (platform === "win32" ? leaf.toLowerCase() !== "host-cwd" : leaf !== "host-cwd") return null;
+  const outputs = p.join(p.dirname(cwd), "outputs");
   try {
     if (fs.statSync(outputs).isDirectory()) return outputs;
   } catch {}
@@ -84,14 +90,30 @@ export function createLocalEngine({ dataDir = defaultDataDir(), notify = () => {
     if (loaded && typeof loaded === "object" && loaded.threads && typeof loaded.threads === "object") db = { seq: Number(loaded.seq) || 0, threads: loaded.threads };
   } catch {}
   const persist = () => {
+    const tmp = storeFile + "." + process.pid + "." + randomId().slice(0, 8) + ".tmp";
     try {
       fs.mkdirSync(dataDir, { recursive: true });
       const text = JSON.stringify(db);
-      const tmp = storeFile + "." + process.pid + ".tmp";
       fs.writeFileSync(tmp, text);
-      fs.renameSync(tmp, storeFile);
-    } catch {}
+      fsPaths.renameSyncRetry(tmp, storeFile, { rename: (a, b) => fs.renameSync(a, b) });
+    } catch {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+    }
   };
+  // Reconcile any persisted inProgress turns left behind by a crash or forced kill so threads never wedge on restart.
+  let reconciled = false;
+  for (const thread of Object.values(db.threads)) {
+    if (!thread || typeof thread !== "object" || !Array.isArray(thread.turns)) continue;
+    for (const turn of thread.turns) {
+      if (turn && turn.status === "inProgress") {
+        turn.status = "interrupted";
+        turn.completedAt = seconds(now());
+        thread.updatedAt = seconds(now());
+        reconciled = true;
+      }
+    }
+  }
+  if (reconciled) persist();
   const runs = new Map(); // threadId -> { turn, cancelled, timers:Set, done:Promise }
   const loaded = new Set();
   const event = (method, params) => { try { notify(method, params); } catch {} };
@@ -272,9 +294,23 @@ export function createLocalEngine({ dataDir = defaultDataDir(), notify = () => {
   }
   const queueChanged = (thread) => event("thread/queue/changed", { threadId: thread.id });
 
-  function cancelRun(thread, turnId) {
+  function cancelRun(thread, turnId, { drain = true } = {}) {
     const run = runs.get(thread.id);
-    if (!run || (turnId && run.turn.id !== turnId)) return false;
+    if (!run) {
+      // Transition any stale persisted inProgress turn so turn/interrupt always unblocks a wedged thread.
+      const stale = Array.isArray(thread.turns) ? thread.turns.at(-1) : null;
+      if (stale && stale.status === "inProgress" && (!turnId || stale.id === turnId)) {
+        stale.status = "interrupted";
+        stale.completedAt = seconds(now());
+        thread.updatedAt = seconds(now());
+        persist();
+        event("turn/completed", { threadId: thread.id, turn: turnView(stale) });
+        if (drain) drainQueue(thread);
+        return true;
+      }
+      return false;
+    }
+    if (turnId && run.turn.id !== turnId) return false;
     run.cancelled = true;
     for (const t of run.timers || []) clearTimeout(t);
     runs.delete(thread.id);
@@ -286,7 +322,7 @@ export function createLocalEngine({ dataDir = defaultDataDir(), notify = () => {
       persist();
       event("turn/completed", { threadId: thread.id, turn: turnView(turn) });
     }
-    drainQueue(thread);
+    if (drain) drainQueue(thread);
     return true;
   }
 
@@ -375,10 +411,15 @@ export function createLocalEngine({ dataDir = defaultDataDir(), notify = () => {
         return {};
       }
       case "thread/delete": {
-        findThread(p.threadId);
-        delete db.threads[p.threadId];
-        loaded.delete(p.threadId);
-        runs.delete(p.threadId);
+        const thread = findThread(p.threadId);
+        const active = runs.get(p.threadId);
+        if (active) {
+          active.cancelled = true;
+          for (const t of active.timers || []) clearTimeout(t);
+          runs.delete(p.threadId);
+        }
+        delete db.threads[thread.id];
+        loaded.delete(thread.id);
         persist();
         return {};
       }
@@ -478,5 +519,5 @@ export function createLocalEngine({ dataDir = defaultDataDir(), notify = () => {
     }
   }
 
-  return { engine: LOCAL_ENGINE, dataDir, storeFile, handle, waitForIdle, thread: (id) => db.threads[id] || null, close: () => { for (const id of [...runs.keys()]) cancelRun(db.threads[id] || {}, null); } };
+  return { engine: LOCAL_ENGINE, dataDir, storeFile, handle, waitForIdle, thread: (id) => db.threads[id] || null, close: () => { for (const id of [...runs.keys()]) cancelRun(db.threads[id] || {}, null, { drain: false }); } };
 }

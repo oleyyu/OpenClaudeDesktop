@@ -11,6 +11,21 @@ const { sideSessionPrompt } = require('./generated/side-session-prompt.mjs');
 const { readBtwPlanState } = require('./btw-plan-state.cjs');
 // 2.42304.0 index.chunk-CFJssAFf.js SD/wD (+ muI2IV6k nwa through DzrvTkKz), scripts/extract-btw-archive.mjs.
 const { hasOpenOwnPullRequest, sharesParentCheckout } = require('./generated/btw-archive.mjs');
+const { sameRealPath } = require('./fs-paths.cjs');
+const { sameWorktreePath } = require('./worktrees.cjs');
+
+function worktreeOriginOf(origins, cwd, options = {}) {
+  if (!origins || typeof origins !== 'object' || typeof cwd !== 'string' || !cwd) return undefined;
+  if (Object.hasOwn(origins, cwd)) return origins[cwd];
+  if ((options.platform ?? process.platform) !== 'win32') return undefined;
+  const key = Object.keys(origins).find(entry => sameWorktreePath(entry, cwd, options));
+  return key === undefined ? undefined : origins[key];
+}
+function sameFolderPath(a, b, options = {}) {
+  if (a === b) return true;
+  if ((options.platform ?? process.platform) !== 'win32') return false;
+  return sameRealPath(a, b, options);
+}
 
 // Host adapter for SD's `e.prs[]` ({state, inherited}). The only PR record a local main process sees is the core's
 // binding for the session itself (codeDesktop.pr {number,url}: the PR this session opened, e.g. the bridge's
@@ -58,7 +73,7 @@ function supportsBtwChildren(owner) {
   return !!info && (coreForEngine(info.engine).id === 'codex' || info.capabilities?.btwChildSessions === true);
 }
 
-function parentRefusal(thread, meta, config) {
+function parentRefusal(thread, meta, config, pathOptions = {}) {
   if (config.archivedThreadIds?.includes(thread.id) || thread.archived) return 'archived_parent';
   if (meta?.surface && meta.surface !== 'code') return 'other_surface';
   if (thread.source?.subAgent || (meta?.spawnedFrom?.sideSession && !meta.lineageDetached)) return 'parent_is_side_session';
@@ -67,8 +82,8 @@ function parentRefusal(thread, meta, config) {
   if (['cwd_not_found', 'cwd_too_long', 'remote_cwd_missing'].includes(thread.errorCategory)) return 'parent_folder_gone';
   if (thread.harnessCwd) return 'claude_entered_worktree';
   // A normal prepared worktree is shared by the /btw child, just as in Uw/Gw.
-  const worktree = thread.worktreePath || config.worktreeOrigins?.[thread.cwd];
-  if (!worktree && meta?.originCwd && meta.originCwd !== thread.cwd) return 'origin_folder_differs';
+  const worktree = thread.worktreePath || worktreeOriginOf(config.worktreeOrigins, thread.cwd, pathOptions);
+  if (!worktree && meta?.originCwd && !sameFolderPath(meta.originCwd, thread.cwd, pathOptions)) return 'origin_folder_differs';
   return null;
 }
 
@@ -83,7 +98,9 @@ const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 51
 function createBtwSessions({ getClient, getConfig, save, decorateThread = (_method, params) => params,
   onThreadCreated = () => {}, onChanged = () => {},
   busy = () => false, reserve = () => () => {}, hasParentLoop = () => false,
-  hasBackgroundWork = async () => false, hasQueuedInput = async () => false, defaultTitle = () => 'Side chat', now = Date.now }) {
+  hasBackgroundWork = async () => false, hasQueuedInput = async () => false, defaultTitle = () => 'Side chat', now = Date.now,
+  platform = process.platform, realpath }) {
+  const pathOptions = { platform, ...(realpath ? { realpath } : {}) };
   // A retry of one UI opening is idempotent; different openings may fork the
   // same *running* parent concurrently. A transport timeout retains its ticket.
   const owners = new WeakMap();
@@ -133,7 +150,7 @@ function createBtwSessions({ getClient, getConfig, save, decorateThread = (_meth
     const { thread: parent } = await owner.request('thread/read', { threadId: parentId, includeTurns: false });
     checkOwner(owner, expected); config = activeParent(parentId);
     if (parent?.id !== parentId) throw new Error('This session has no saved conversation yet. Send a message first.');
-    const refusal = parentRefusal(parent, config.sessionMetadata?.[parentId], config);
+    const refusal = parentRefusal(parent, config.sessionMetadata?.[parentId], config, pathOptions);
     if (refusal) return { status: 'disabled', reason: refusal };
     if (hasParentLoop(parentId)) return { status: 'disabled', reason: 'live_loop' };
     const overrides = threadPermissionParams({ permission, mode: 'code',
@@ -141,7 +158,7 @@ function createBtwSessions({ getClient, getConfig, save, decorateThread = (_meth
     await validateBypassRequest(overrides, getConfig, () => owner.request('configRequirements/read', {}));
     checkOwner(owner, expected); config = activeParent(parentId);
     const metadata = config.sessionMetadata?.[parentId] ?? {};
-    const refusedNow = parentRefusal(parent, metadata, config);
+    const refusedNow = parentRefusal(parent, metadata, config, pathOptions);
     if (refusedNow) return { status: 'disabled', reason: refusedNow };
     if (hasParentLoop(parentId)) return { status: 'disabled', reason: 'live_loop' };
     // No lastTurnId: fork the current saved transcript, including a running
@@ -169,7 +186,7 @@ function createBtwSessions({ getClient, getConfig, save, decorateThread = (_meth
     if (!Object.hasOwn(inherited, 'serviceTier') && Object.hasOwn(result, 'serviceTier')) inherited.serviceTier = result.serviceTier;
     const meta = { ...inherited, additionalFolders: Array.isArray(metadata.additionalFolders) ? [...metadata.additionalFolders] : [], forkedFrom: parentId,
       spawnedFrom: { sessionId: parentId, sideSession: true, userFork: true, btw: true,
-        ...((parent.worktreePath || config.worktreeOrigins?.[parent.cwd]) ? { sharedCheckout: true } : {}) },
+        ...((parent.worktreePath || worktreeOriginOf(config.worktreeOrigins, parent.cwd, pathOptions)) ? { sharedCheckout: true } : {}) },
       btw: { createdAt: now(), openedBy: openedBy(payload.openedBy), permission, ownTurnIds: [], boundaryPending: true } };
     if (metadata.workflowReminders && typeof metadata.workflowReminders === 'object') meta.workflowReminders = { ...metadata.workflowReminders };
     config.threadIds = [child.id, ...config.threadIds];

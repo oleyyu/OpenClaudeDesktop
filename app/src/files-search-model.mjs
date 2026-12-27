@@ -1,4 +1,5 @@
 import { tn } from "../electron/i18n/index.mjs";
+import { isAbsHostPath } from "./host-path-model.mjs";
 
 // Source adapter for the async filename branch of Qh, panes-tile-current.js.
 // The official ready FileIndex branch is immediate; this backend has no index.
@@ -72,7 +73,7 @@ function validateResponse(response, request, workspaceRoot) {
       response.query !== request.query || response.requestedRoot !== workspaceRoot)
     throw new Error("Filename search returned a result for a different request or workspace.");
   if (response.error) return response;
-  if (typeof response.root !== "string" || !response.root.startsWith("/") ||
+  if (typeof response.root !== "string" || !isAbsHostPath(response.root) ||
       !Array.isArray(response.matches)) throw new Error("Filename search returned an invalid response.");
   const seen = new Set(),content=request.mode==='content';
   // B33 (cccc2cf0a Fv): folder rows only answer a filename query that ends in '/'.

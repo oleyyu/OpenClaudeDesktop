@@ -266,7 +266,8 @@ export function corePath(core, value) {
   const descriptor = coreForEngine(asCore(core)?.engine), base = descriptor.home;
   const reported = core && typeof core === "object" ? (typeof core.home === "string" && core.home ? core.home : typeof core.codexHome === "string" && core.codexHome ? core.codexHome : null) : null;
   if (!base || !reported) return value;
-  const home = reported.replace(/^\/Users\/[^/]+(?=\/|$)/, "~").replace(/\/+$/, "");
+  const normalized = reported.replace(/^\\\\\?\\/, "").replace(/\\/g, "/");
+  const home = normalized.replace(/^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\/Users\/[^/]+)(?=\/|$)/i, "~").replace(/\/+$/, "");
   if (home === base) return value;
   return value === base ? home : value.startsWith(`${base}/`) ? `${home}${value.slice(base.length)}` : value;
 }

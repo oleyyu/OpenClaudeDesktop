@@ -10,25 +10,61 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
+const { getEnvValue, deleteEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
+
+const DEFAULT_SECRET_ENV_KEYS = [
+  "DEEPSEEK_API_KEY",
+  "DEEPSEEK_BASE_URL",
+  "CODE_DESKTOP_CODEX_API_KEY",
+  "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY",
+];
+
+/**
+ * Clean environment for an external Windows terminal: strips OpenClaude Desktop's saved core secrets,
+ * CODE_DESKTOP_* and ELECTRON_* variables case-insensitively, and deduplicates colliding case-variants.
+ */
+function scrubbedWindowsEnv(base = process.env, strip = null) {
+  const env = normalizeWinEnv(base || {}, "win32") || {};
+  for (const key of Object.keys(env)) {
+    const val = env[key];
+    if (typeof val !== "string" || val.includes("\0") || /^(?:ELECTRON_|CODE_DESKTOP_)/i.test(key)) {
+      delete env[key];
+    }
+  }
+  const secretKeys = new Set(DEFAULT_SECRET_ENV_KEYS);
+  if (Array.isArray(strip)) {
+    for (const key of strip) if (typeof key === "string" && key) secretKeys.add(key);
+  } else {
+    try {
+      const foreign = require("./codex.cjs").foreignCoreEnv?.();
+      if (foreign && typeof foreign === "object") {
+        for (const key of Object.keys(foreign)) secretKeys.add(key);
+      }
+    } catch { /* standalone or test without codex.cjs */ }
+  }
+  for (const key of secretKeys) deleteEnvKey(env, key, "win32");
+  return env;
+}
 
 /** The launches to try in order, as { file, args, options }. */
-function terminalLaunches(cwd, { platform = process.platform, env = process.env, exists = (file) => { try { fs.lstatSync(file); return true; } catch { return false; } } } = {}) {
+function terminalLaunches(cwd, { platform = process.platform, env = process.env, strip = null, exists = (file) => { try { fs.lstatSync(file); return true; } catch { return false; } } } = {}) {
   if (platform !== "win32") return [{ file: "open", args: ["-a", "Terminal", "--", cwd], options: { timeout: 10000 } }];
   const out = [];
-  const local = env.LOCALAPPDATA || (env.USERPROFILE ? path.win32.join(env.USERPROFILE, "AppData", "Local") : null);
+  const childEnv = scrubbedWindowsEnv(env, strip);
+  const local = getEnvValue(env, "LOCALAPPDATA", "win32") || (getEnvValue(env, "USERPROFILE", "win32") ? path.win32.join(getEnvValue(env, "USERPROFILE", "win32"), "AppData", "Local") : null);
   const alias = local ? path.win32.join(local, "Microsoft", "WindowsApps", "wt.exe") : null;
   // lstat: an App Execution Alias is a reparse point that stat() can't follow.
-  if (alias && exists(alias)) out.push({ file: alias, args: ["-d", "."], options: { cwd, detached: true, stdio: "ignore" } });
-  const comspec = env.ComSpec || env.COMSPEC || path.win32.join(env.SystemRoot || env.SYSTEMROOT || "C:\\Windows", "System32", "cmd.exe");
+  if (alias && exists(alias)) out.push({ file: alias, args: ["-d", "."], options: { cwd, env: childEnv, detached: true, stdio: "ignore" } });
+  const comspec = getEnvValue(env, "ComSpec", "win32") || path.win32.join(getEnvValue(env, "SystemRoot", "win32") || "C:\\Windows", "System32", "cmd.exe");
   // The outer cmd only runs `start` (detached, so it has no console of its own to show); start opens the new console
   // window, whose cmd /K stays at the prompt in cwd. Not windowsHide: its SW_HIDE must not reach that window.
-  out.push({ file: comspec, args: ["/d", "/c", "start", '""', "cmd.exe", "/K"], options: { cwd, detached: true, stdio: "ignore", windowsVerbatimArguments: true } });
+  out.push({ file: comspec, args: ["/d", "/c", "start", '""', "cmd.exe", "/K"], options: { cwd, env: childEnv, detached: true, stdio: "ignore", windowsVerbatimArguments: true } });
   return out;
 }
 
 /** Opens the terminal; resolves once one launch started, rejects with the last error when none could. */
-function openTerminal(cwd, { platform = process.platform, env = process.env, run = execFile, start = spawn, exists } = {}) {
-  const launches = terminalLaunches(cwd, { platform, env, ...(exists ? { exists } : {}) });
+function openTerminal(cwd, { platform = process.platform, env = process.env, strip = null, run = execFile, start = spawn, exists } = {}) {
+  const launches = terminalLaunches(cwd, { platform, env, strip, ...(exists ? { exists } : {}) });
   if (platform !== "win32") {
     const [{ file, args, options }] = launches;
     return new Promise((resolve, reject) => run(file, args, options, (error, stdout, stderr) => (error ? reject(error) : resolve({ stdout, stderr }))));
@@ -41,4 +77,4 @@ function openTerminal(cwd, { platform = process.platform, env = process.env, run
   })), Promise.reject(new Error("No terminal to open.")));
 }
 
-module.exports = { openTerminal, terminalLaunches };
+module.exports = { openTerminal, terminalLaunches, scrubbedWindowsEnv };

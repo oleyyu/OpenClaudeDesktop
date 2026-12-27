@@ -19,16 +19,18 @@
 import { z } from 'zod'
 import { win32 } from 'node:path'
 import { requireSession } from './errors.js'
+import { stripWinExtendedPrefix } from './win-fs.js'
 
 /**
  * A folder as thread/list's cwd filter compares it. Windows paths are case-insensitive and come spelled both ways (the
- * app may send `c:/Users/me/proj`, the session header holds `C:\Users\me\proj`): one key for both, so the sidebar's
- * project still lists its sessions. Elsewhere the exact string, as before.
+ * app may send `c:/Users/me/proj`, the session header holds `C:\Users\me\proj`, or `\\?\C:\...`): one key for all,
+ * so the sidebar's project, config/read and systemPrompt/preview still match its sessions. Elsewhere the exact string.
  */
 export function cwdKey(cwd, platform = process.platform) {
   if (typeof cwd !== 'string' || platform !== 'win32') return cwd
-  const normal = win32.normalize(cwd)
-  const trimmed = normal.length > 3 && /[\\]$/.test(normal) ? normal.slice(0, -1) : normal
+  const normal = win32.normalize(stripWinExtendedPrefix(cwd))
+  const root = win32.parse(normal).root
+  const trimmed = normal.length > root.length && normal.endsWith('\\') ? normal.slice(0, -1) : normal
   return trimmed.toLowerCase()
 }
 

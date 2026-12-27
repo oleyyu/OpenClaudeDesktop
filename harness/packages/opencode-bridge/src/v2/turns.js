@@ -48,6 +48,7 @@ import { LiveAdapterV2, messageIdOfEvent, newMessageId, promptBodyV2, promptInpu
 import { compactionMessageId } from './history.js'
 import { reviewPromptV2 } from './review.js'
 import { childRulesV2 } from './rules.js'
+import { parseJsonBom } from '../win-paths.js'
 
 const seconds = (ms) => Math.floor(ms / 1000)
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -340,7 +341,7 @@ export const THREAD_V2 = {
     if (!dir) return 0
     const safe = String(this.id).replace(/[^A-Za-z0-9_-]/g, '_')
     try {
-      const data = JSON.parse(fs.readFileSync(path.join(dir, 'prompts', `${safe}.json`), 'utf8'))
+      const data = parseJsonBom(fs.readFileSync(path.join(dir, 'prompts', `${safe}.json`), 'utf8'))
       const cats = data?.contextBreakdown?.categories
       if (!isRecord(cats)) return 0
       return Object.values(cats).reduce((sum, entry) => sum + (Number.isFinite(entry?.tokens) && entry.tokens > 0 ? Math.round(entry.tokens) : 0), 0)

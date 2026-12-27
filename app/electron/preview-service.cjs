@@ -44,8 +44,8 @@ const crypto = require("node:crypto");
 const { spawn, execFile } = require("node:child_process");
 // Windows: npm / pnpm / yarn are .cmd shims (spawn needs cmd.exe for them), and a dev server's tree has no process
 // group to signal (taskkill /T /F ends npm → node → vite).
-const { killTree, windowsSpawn } = require("./process-tree.cjs");
-const { pathInside } = require("./fs-paths.cjs");
+const { killTree, windowsSpawn, getEnvValue, setEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
+const { pathInside, decodeTextWithBom } = require("./fs-paths.cjs");
 const { previewTabKeyCommand } = require("./preview-tab-shortcuts.mjs");
 const { closedTabsPerSession, closedTabSessions, beginSyntheticInput, endSyntheticInput } = require("./generated/preview-tab-shortcuts.mjs");
 const scripts = require("./preview-page-scripts.cjs");
@@ -112,6 +112,112 @@ const RECLAIMED_NOTE = "Preview view was reclaimed while hidden, so its earlier 
 const stripAnsi = (text) => String(text).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const push = (list, entry, limit) => { list.push(entry); if (list.length > limit) list.splice(0, list.length - limit); };
+
+/** Merge dev-server env case-insensitively on Windows (deduping Path/PATH, setting UTF-8 Python defaults). */
+function buildServerEnv(baseEnv, configEnv, port, { platform = process.platform } = {}) {
+  if (platform !== "win32") return { ...(baseEnv || {}), FORCE_COLOR: "1", ...(configEnv || {}), PORT: String(port) };
+  const merged = normalizeWinEnv(baseEnv || {}, "win32") || {};
+  for (const key of Object.keys(merged)) {
+    if (/^(?:CODE_DESKTOP_|ELECTRON_)/i.test(key)) delete merged[key];
+  }
+  setEnvKey(merged, "FORCE_COLOR", "1", "win32");
+  if (getEnvValue(merged, "PYTHONUTF8", "win32") === undefined) setEnvKey(merged, "PYTHONUTF8", "1", "win32");
+  if (getEnvValue(merged, "PYTHONIOENCODING", "win32") === undefined) setEnvKey(merged, "PYTHONIOENCODING", "utf-8", "win32");
+  for (const [key, value] of Object.entries(configEnv || {})) {
+    if (typeof value === "string") setEnvKey(merged, key, value, "win32");
+  }
+  setEnvKey(merged, "PORT", String(port), "win32");
+  return merged;
+}
+
+/** Build spawn args for a preview dev server; on Windows locks cmd.exe to trusted host ComSpec and switches to UTF-8. */
+function buildServerSpawnSpec(command, args, { cwd, baseEnv, configEnv, port, platform = process.platform, exists } = {}) {
+  const env = buildServerEnv(baseEnv, configEnv, port, { platform });
+  const spawnOpts = { cwd, env, detached: platform !== "win32", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] };
+  const spawned = windowsSpawn(command, args, spawnOpts, { platform, ...(exists ? { exists } : {}) });
+  if (platform === "win32" && spawned.options?.windowsVerbatimArguments === true && Array.isArray(spawned.args) && spawned.args[0] === "/d" && spawned.args[3] === "/c" && typeof spawned.args[4] === "string") {
+    // Never let untrusted launch.json env.ComSpec hijack the cmd.exe shim wrapper executable.
+    const trustedComSpec = getEnvValue(baseEnv, "ComSpec", "win32")
+      || getEnvValue(process.env, "ComSpec", "win32")
+      || path.win32.join(getEnvValue(baseEnv, "SystemRoot", "win32") || getEnvValue(process.env, "SystemRoot", "win32") || "C:\\Windows", "System32", "cmd.exe");
+    spawned.command = trustedComSpec;
+    if (spawned.args[4].startsWith('"') && spawned.args[4].endsWith('"')) {
+      spawned.args = [...spawned.args.slice(0, 4), `"chcp 65001>nul 2>nul & ${spawned.args[4].slice(1, -1)}"`];
+    }
+  }
+  return spawned;
+}
+
+function defaultWindowsOemEncoding(locale) {
+  const tag = String(locale || (() => { try { return Intl.DateTimeFormat().resolvedOptions().locale; } catch { return ""; } })()).toLowerCase();
+  if (/^zh-(?:tw|hk|mo|hant)/.test(tag)) return "big5";
+  if (/^zh/.test(tag)) return "gb18030";
+  if (/^ja/.test(tag)) return "shift_jis";
+  if (/^ko/.test(tag)) return "euc-kr";
+  if (/^(?:ru|uk|be|bg|sr)/.test(tag)) return "windows-1251";
+  return "windows-1252";
+}
+
+/**
+ * Streaming decoder for Windows dev-server stdout/stderr: decodes valid UTF-8 (handling multi-byte splits across
+ * chunks) and falls back to the Windows locale OEM/ANSI encoding when cmd.exe or native tools emit non-UTF-8 bytes.
+ */
+function createWindowsLogDecoder(onText, { fallbackEncoding = defaultWindowsOemEncoding() } = {}) {
+  const utf8Fatal = new TextDecoder("utf-8", { fatal: true });
+  const utf8Lossy = new TextDecoder("utf-8");
+  let fallback = null;
+  try { fallback = new TextDecoder(fallbackEncoding); } catch { fallback = utf8Lossy; }
+  let pending = Buffer.alloc(0);
+
+  const decodeComplete = (buf) => {
+    if (!buf.length) return "";
+    try { return utf8Fatal.decode(buf); }
+    catch {
+      try { return fallback.decode(buf); } catch { return utf8Lossy.decode(buf); }
+    }
+  };
+  const trailingUtf8Length = (buf) => {
+    const maxCheck = Math.min(3, buf.length);
+    for (let len = 1; len <= maxCheck; len += 1) {
+      const lead = buf[buf.length - len];
+      const expected = (lead & 0xe0) === 0xc0 ? 2 : (lead & 0xf0) === 0xe0 ? 3 : (lead & 0xf8) === 0xf0 ? 4 : 0;
+      if (expected > len) {
+        let validCont = true;
+        for (let i = buf.length - len + 1; i < buf.length; i += 1) {
+          if ((buf[i] & 0xc0) !== 0x80) { validCont = false; break; }
+        }
+        if (validCont) return len;
+      }
+    }
+    return 0;
+  };
+  return {
+    write(chunk) {
+      if (typeof chunk === "string") { onText(chunk); return; }
+      const buf = pending.length ? Buffer.concat([pending, Buffer.from(chunk)]) : Buffer.from(chunk);
+      pending = Buffer.alloc(0);
+      if (!buf.length) return;
+      try { onText(utf8Fatal.decode(buf)); return; } catch { /* check partial UTF-8 tail or OEM bytes */ }
+      const tail = trailingUtf8Length(buf);
+      if (tail > 0) {
+        const prefix = buf.subarray(0, buf.length - tail);
+        try {
+          const decoded = prefix.length ? utf8Fatal.decode(prefix) : "";
+          pending = Buffer.from(buf.subarray(buf.length - tail));
+          if (decoded) onText(decoded);
+          return;
+        } catch { /* prefix itself isn't UTF-8: treat whole buffer as OEM */ }
+      }
+      onText(decodeComplete(buf));
+    },
+    end() {
+      if (!pending.length) return;
+      const tail = pending;
+      pending = Buffer.alloc(0);
+      onText(decodeComplete(tail));
+    },
+  };
+}
 // A file the preview downloaded from the web carries macOS's quarantine flag (Gatekeeper checks it before it opens),
 // as a browser's download would; one the file already has is kept.
 // Windows: Chromium normally marks a download with the Mark of the Web itself; one it didn't mark gets the Internet
@@ -1019,7 +1125,7 @@ function createPreviewService(options = {}) {
     const cached = launchCache.get(cwd);
     if (cached?.key === key) return cached.parsed;
     let text = null;
-    if (stat) { try { text = stat.size > 1 << 20 ? "{}" : fs.readFileSync(file, "utf8"); } catch { text = null; } }
+    if (stat) { try { text = stat.size > 1 << 20 ? "{}" : decodeTextWithBom(fs.readFileSync(file)); } catch { text = null; } }
     const parsed = { ...launch.parseLaunchConfig(text, cwd), file };
     launchCache.set(cwd, { key, parsed });
     return parsed;
@@ -1181,7 +1287,7 @@ function createPreviewService(options = {}) {
   function projectFiles(root) {
     const inside = (name) => { const file = path.resolve(root, name); return launch.insideFolderReal(root, file) ? file : null; };
     return {
-      read: (name) => { const file = inside(name); if (!file) return null; try { const stat = fs.statSync(file); return stat.isFile() && stat.size <= 1 << 20 ? fs.readFileSync(file, "utf8") : null; } catch { return null; } },
+      read: (name) => { const file = inside(name); if (!file) return null; try { const stat = fs.statSync(file); return stat.isFile() && stat.size <= 1 << 20 ? decodeTextWithBom(fs.readFileSync(file)) : null; } catch { return null; } },
       exists: (name) => { const file = inside(name); try { return !!file && fs.statSync(file).isFile(); } catch { return false; } },
     };
   }
@@ -1629,17 +1735,26 @@ function createPreviewService(options = {}) {
       if (halted()) return stopped;
       let child;
       try {
-        const spawned = windowsSpawn(config.command, args, { cwd: config.cwd, env: { ...env, FORCE_COLOR: "1", ...config.env, PORT: String(port) }, detached: process.platform !== "win32", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        const spawned = buildServerSpawnSpec(config.command, args, { cwd: config.cwd, baseEnv: env, configEnv: config.env, port });
         child = spawnProcess(spawned.command, spawned.args, spawned.options);
       } catch (error) {
         return fail("spawn", `Couldn’t start \`${config.command}\`: ${error.message}`);
       }
       server.child = child;
       log(`$ ${[config.command, ...args].join(" ")}`);
-      child.stdout.setEncoding("utf8");
-      child.stderr.setEncoding("utf8");
-      child.stdout.on("data", log);
-      child.stderr.on("data", log);
+      if (process.platform === "win32") {
+        const outDecoder = createWindowsLogDecoder(log);
+        const errDecoder = createWindowsLogDecoder(log);
+        child.stdout.on("data", (chunk) => outDecoder.write(chunk));
+        child.stderr.on("data", (chunk) => errDecoder.write(chunk));
+        child.stdout.on("end", () => outDecoder.end());
+        child.stderr.on("end", () => errDecoder.end());
+      } else {
+        child.stdout.setEncoding("utf8");
+        child.stderr.setEncoding("utf8");
+        child.stdout.on("data", log);
+        child.stderr.on("data", log);
+      }
       let exited = null;
       const exit = new Promise((resolve) => {
         child.once("error", (error) => { exited = { error }; resolve(exited); });
@@ -2210,7 +2325,7 @@ function createPreviewService(options = {}) {
           const config = launch.candidateConfiguration(candidate);
           const file = path.join(entry.cwd, launch.LAUNCH_FILE);
           let text = null;
-          try { text = fs.readFileSync(file, "utf8"); } catch (error) { if (error?.code !== "ENOENT") return { ok: false, reason: "write-failed" }; }
+          try { text = decodeTextWithBom(fs.readFileSync(file)); } catch (error) { if (error?.code !== "ENOENT") return { ok: false, reason: "write-failed" }; }
           if (text === null) {
             fs.mkdirSync(path.dirname(file), { recursive: true });
             if (!launch.insideFolderReal(entry.cwd, path.dirname(file))) return { ok: false, reason: "write-failed" };
@@ -2234,7 +2349,7 @@ function createPreviewService(options = {}) {
         const entry = preview(id);
         const file = path.join(entry.cwd, launch.LAUNCH_FILE);
         let text;
-        try { text = fs.readFileSync(file, "utf8"); } catch { throw new Error("No .claude/launch.json in this folder yet."); }
+        try { text = decodeTextWithBom(fs.readFileSync(file)); } catch { throw new Error("No .claude/launch.json in this folder yet."); }
         // A launch.json that resolves outside the project (a link) is never written through (as preview-use-server).
         if (!launch.insideFolderReal(entry.cwd, file)) throw new Error("The .claude/launch.json in this folder is a link outside the project folder. It wasn’t changed.");
         fs.writeFileSync(file, launch.withAutoVerify(text, p.enabled));
@@ -2332,4 +2447,4 @@ function createPreviewService(options = {}) {
   return { call, forSession, snapshot: (id) => snapshot(preview(id)), dispose, launchInfo, windowClosed, closeWatchersUnder, releaseFolder, reloadFocused, devtools, _launchWatchers: launchWatchers, PARTITION, EPHEMERAL_PARTITION, _previews: previews, _servers: servers };
 }
 
-module.exports = { createPreviewService, previewShortcut, previewErrorPage, previewErrorPageHtml, previewPageAddress, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, BATTERY_REAP_HIDDEN_MS, RECLAIMED_NOTE };
+module.exports = { createPreviewService, previewShortcut, previewErrorPage, previewErrorPageHtml, previewPageAddress, buildServerEnv, buildServerSpawnSpec, createWindowsLogDecoder, defaultWindowsOemEncoding, PARTITION, EPHEMERAL_PARTITION, PRESETS, REAP_HIDDEN_MS, BATTERY_REAP_HIDDEN_MS, RECLAIMED_NOTE };

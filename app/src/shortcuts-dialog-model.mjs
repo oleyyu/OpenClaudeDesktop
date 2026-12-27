@@ -86,8 +86,8 @@ const GENERAL = [
   // (new_session_pane_right and new_session_pane_below, View › Split View's chords: split-view-model.mjs splitShortcut) and the
   // focus_next_pane / focus_previous_pane / close rows.
   { command: "split-open", label: t("Open session in split view"), keys: ["alt+click"] },
-  { command: "split-new-right", label: t("New session on the right"), keys: ["ctrl+cmd+\\"] },
-  { command: "split-new-below", label: t("New session below"), keys: ["ctrl+cmd+-"] },
+  { command: "split-new-right", label: t("New session on the right"), keys: ["ctrl+cmd+\\"], offMac: ["ctrl+alt+\\"] },
+  { command: "split-new-below", label: t("New session below"), keys: ["ctrl+cmd+-"], offMac: ["ctrl+alt+-"] },
   { command: "split-focus-next", label: t("Focus next split view"), keys: ["ctrl+]"] },
   { command: "split-focus-previous", label: t("Focus previous split view"), keys: ["ctrl+["] },
   { command: "split-close", label: t("Close split view"), keys: ["ctrl+cmd+w"], offMac: ["ctrl+alt+w"] },
@@ -103,8 +103,8 @@ const GENERAL = [
   // Ce p (ccd_prompt_jump, `p &&`): jumpPrevPrompt / jumpNextPrompt "cmd+alt+up" / "cmd+alt+down".
   { command: "jump-prev-prompt", label: t("Jump to previous prompt"), keys: ["cmd+alt+up"], offMac: ["alt+up"], promptJumpOnly: true },
   { command: "jump-next-prompt", label: t("Jump to next prompt"), keys: ["cmd+alt+down"], offMac: ["alt+down"], promptJumpOnly: true },
-  // cycleTranscriptMode = "ctrl+o".
-  { command: "transcript-view", label: t("Transcript view"), keys: ["ctrl+o"] },
+  // cycleTranscriptMode = "ctrl+o" on macOS; off macOS, Alt+O avoids colliding with File > Open File… (Ctrl+O).
+  { command: "transcript-view", label: t("Transcript view"), keys: ["ctrl+o"], offMac: ["alt+o"] },
   // V3-w12b-settings-dialogs: 3.6556.2 c518a31cc He General `F = J0($, 71) ? K0($, 71, t(Ae, {}))` between Transcript view
   // (P) and Stop (I). Ae: `shortcut: "cmd+f"` Find, `e ? "cmd+g" : Oe` Find next, `e ? "cmd+shift+g" : ke` Find previous
   // (e = S(), the Mac check; Oe = ["cmd+g", "f3"], ke = ["cmd+shift+g", "shift+f3"]). Bound by the transcript find bar
@@ -319,7 +319,7 @@ function nonMacShortcutCommand(event) {
   if (ctrl && !alt && event.code === "Backslash") return shift ? "expand-pane" : "close-pane";
   if (ctrl && !alt && typedChar(event, "w", "KeyW")) return shift ? null : "close-session";
   if (ctrl && shift && !alt && typedChar(event, "t", "KeyT")) return "reopen-closed";
-  if (plain && event.code === "KeyO") return "transcript-view";
+  if (alt && !ctrl && !shift && event.code === "KeyO") return "transcript-view";
   if (ctrl && shift && !alt && event.code === "KeyB") return "background-tasks";
   if (plain && event.code === "KeyU") return "file-upload";
   if (alt && !ctrl && !shift && (event.key === "ArrowUp" || event.key === "ArrowDown")) return event.key === "ArrowUp" ? "jump-prev-prompt" : "jump-next-prompt";

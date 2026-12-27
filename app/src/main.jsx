@@ -272,7 +272,7 @@ import { withTurnBoxRows } from "./turn-plan-model.mjs"; // turn-plan
 import { panePlanOf } from "./turn-plan-model.mjs"; // P2-13: the Plan pane's list is the floating card's
 import { SourceSettledTurnBox, useSettledWrapUps } from "./source-settled-turn-box.jsx"; // turn-plan
 import { CodeBlockActionsContext, terminalCommandText } from "./code-block-actions.mjs";
-import { runOpensPane } from "./code-block-run-model.mjs";
+import { runOpensPane, terminalUsesPowerShell } from "./code-block-run-model.mjs";
 import { workflowCommandRows } from "./saved-workflow-commands.mjs";
 import { SourceUserText } from "./source-user-text";
 import { sessionCommands, parseSessionCommand, commandRefusal, unsupportedCommand, operationPending, planCommandAction, sideQuestionsSupported, workflowsSupported, workflowEngine, workflowEngineChoice, agentWorkflowPrompt, coreWorkflowCommand, matchCommands, slashListState } from "./session-command-model.mjs";
@@ -435,6 +435,7 @@ import { useFocusRegionNavigation } from "./use-focus-regions.js";
 import { WATCH_RECORD_COPY, useWatchRecord } from "./source-watch-record.jsx";
 import { demonstrationDuration, demonstrationTitle } from "./watch-record-model.mjs";
 import { isMacPlatform, macChordView } from "./pane-keys-model.mjs";
+import { folderName, isInsideHostRoot, pathBasename } from "./host-path-model.mjs";
 import { revealInFileManagerLabel } from "./file-manager-labels.mjs";
 import { watchWinCaption } from "./win-caption.mjs";
 const MAC_KEYS = isMacPlatform();
@@ -2282,11 +2283,28 @@ function App({ side = 0, initialSession = null }) {
   const codeBlockTurn = useRef(null);
   const codeBlockArmed = mode === "code" && !!current && terminalAvailable && !!boot?.connected && !session?.archived;
   const codeBlockCore = coreName(boot?.core);
+  const [terminalBackend, setTerminalBackend] = useState(null);
+  useEffect(() => {
+    if (!terminalAvailable) return undefined;
+    let alive = true;
+    terminalStore().backend().then((info) => { if (alive) setTerminalBackend(info ?? null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [terminalAvailable]);
+  const activeTerminalShell = useMemo(() => {
+    const owner = terminalOwner ? terminalStore().get(terminalOwner) : null;
+    const tab = owner?.tabs?.find((item) => item.id === owner.active) ?? owner?.tabs?.[0] ?? null;
+    return tab?.shell ?? null;
+  }, [terminalOwner, terminalVersion]);
+  const codeBlockPowerShell = terminalUsesPowerShell({
+    shell: activeTerminalShell,
+    backend: terminalBackend,
+    windows: HOST_PLATFORM === "win32",
+  });
   const codeBlockActions = useMemo(() => {
     if (!terminalAvailable) return null;
     const store = terminalStore();
     return {
-      sessionKey: current ?? `home:${workdir}`, powerShell: false,
+      sessionKey: current ?? `home:${workdir}`, powerShell: codeBlockPowerShell,
       inlineRun: store.inlineRun, subscribeInline: store.subscribeInline, runRecord: store.runRecord,
       run: (id, command) => {
         // c11959232 ur (Qo): no run starts while a bash turn's run is going (its output still has to reach the model).
@@ -2305,7 +2323,7 @@ function App({ side = 0, initialSession = null }) {
       },
       bashTurn: codeBlockArmed ? { target: codeBlockCore, run: (id, command) => { void codeBlockTurn.current?.(id, command); } } : null,
     };
-  }, [terminalAvailable, current, workdir, openPaneTile, codeBlockArmed, codeBlockCore, toasts]);
+  }, [terminalAvailable, current, workdir, codeBlockPowerShell, openPaneTile, codeBlockArmed, codeBlockCore, toasts]);
   useEffect(() => terminalStore().onOpened((event) => {
     if (typeof event?.sessionId === "string" && event.sessionId) openPaneTile("terminal", event.sessionId);
   }), [openPaneTile]);
@@ -2447,17 +2465,17 @@ function App({ side = 0, initialSession = null }) {
     try {
       const picked = await call("open-file-dialog", { inside: session && workdir ? workdir : undefined });
       if (!picked?.path) return;
-      if (picked.inside && session) { openFileRef({ path: pathChoices(picked.path, workdir)?.relative || picked.path }); return; }
+      if ((picked.inside || (workdir && isInsideHostRoot(picked.path, workdir))) && session) { openFileRef({ path: pathChoices(picked.path, workdir)?.relative || picked.path }); return; }
       pendingFileOpen.current = picked;
       navigate(null);
       setCwd(picked.folder);
-      toasts?.add(t("Send a message to start a session in {folder}. {file} opens in Files when it starts.", { folder: picked.folder.split("/").pop() || picked.folder, file: picked.path.split("/").pop() }));
+      toasts?.add(t("Send a message to start a session in {folder}. {file} opens in Files when it starts.", { folder: folderName(picked.folder), file: pathBasename(picked.path) || picked.path }));
     } catch (error) { setError(error.message); }
   }
   useEffect(() => {
     const pending = pendingFileOpen.current;
     if (!pending || !current || !workdir || !session) return;
-    if (pending.path !== workdir && !pending.path.startsWith(`${workdir}/`)) return;
+    if (!isInsideHostRoot(pending.path, workdir)) return;
     pendingFileOpen.current = null;
     const timer = setTimeout(() => openFileRef({ path: pathChoices(pending.path, workdir)?.relative || pending.path }), 0);
     return () => clearTimeout(timer);
@@ -4820,7 +4838,9 @@ function App({ side = 0, initialSession = null }) {
   // A reconnect onto a core without side questions closes an open card.
   useEffect(() => { if (!commandContext.sideQuestions) setSideChat(value => value.open ? { open: false, pending: null } : value); }, [commandContext.sideQuestions]);
   useEffect(() => {
-    const toggle = (event) => {
+    const toggle = (raw) => {
+      const event = macChordView(raw);
+      if (!MAC_KEYS && event.code === "Semicolon" && event.key !== ";") event.key = ";";
       if (event.repeat || event.isComposing || !event.metaKey || event.shiftKey || event.altKey || event.ctrlKey || event.key !== ";") return;
       if (!currentRef.current || settings || !splitActiveRef.current) return;
       // G9: in Chat, ⌘; is Chat's side chat (its own btw_side_chat listener, ca2ef848d c0: source-chat-side-chat-v4-adapters.jsx).
@@ -6587,7 +6607,7 @@ function App({ side = 0, initialSession = null }) {
             if(args&&/^(?:[\\/]{2}|[\\/]\?\?[\\/])/.test(args)){notice(t('That’s a network path, so it can’t be added to this session.'),{variant:'danger'});return;}
             const dir=await call('folder',{additional:true,...(args?{path:args,cwd:workdir}:{})});
             if(!dir||sequence!==loadSeq.current)break;
-            const reached=[workdir,...additionalFolders].filter(Boolean).some(root=>dir===root||dir.startsWith(root.endsWith('/')?root:`${root}/`));
+            const reached=[workdir,...additionalFolders].filter(Boolean).some(root=>isInsideHostRoot(dir,root));
             if(reached){notice(t('DeepSeek can already use {path} in this session.',{path:dir}),{variant:'neutral'});break;}
             {const next=[...new Set([...additionalFolders,dir])];setAdditionalFolders(next);if(current)await updateSessionMetadata(current,{additionalFolders:next});}break;
           }
@@ -9911,7 +9931,8 @@ function App({ side = 0, initialSession = null }) {
   incognitoKey.current = () => { if (!current && section === "new") setIncognitoArm(incognitoDraft ? null : { at: historyAt }); else if (isIncognitoSession(current, sessionMetadata)) navigate(null); else startIncognito(); };
   useEffect(() => {
     if (!isIncognitoSurface(mode)) return undefined;
-    const onKey = (e) => {
+    const onKey = (raw) => {
+      const e = macChordView(raw);
       if (e.defaultPrevented || e.isComposing || !e.metaKey || !e.shiftKey || e.altKey || e.ctrlKey || e.code !== "KeyI" || !splitActiveRef.current || settings) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) incognitoKey.current?.();

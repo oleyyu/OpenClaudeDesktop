@@ -14,6 +14,8 @@ import { loadEditorLanguage, cachedEditorLanguage, pendingEditorLanguage, settle
 import { rememberEditorView, restoreEditorView, restoredHistory, restoredFolds, baseLanguageBehavior, detectedIndentation, resetIndentation, editorKeymap, codeFolding, bracketIndentation, bracketJump, autoCloseBrackets, tabIndentation, columnSelection, indentGuides, externalEditorChange, externalEditorUpdate, updateEditorTransactions } from './generated/code-editor-current/wrapper.mjs';
 import { unfoldEditorRange } from './file-editor-folds.mjs';
 import { createFindReveal, runFindReveal } from './file-editor-find.mjs';
+import { fileEditorGoToLineAllowed } from './file-find-model.mjs';
+import { isMacPlatform } from './pane-keys-model.mjs';
 import { useSettledHighlight } from './use-settled-highlight.mjs';
 import { tokenLines, fileHighlightLanguage, fileViewerTooSlow } from './file-preview-model.mjs';
 import { tokenCSS } from './highlight-model.mjs';
@@ -51,7 +53,7 @@ export function SourceFileEditor({ editor, settings, line, endLine, scrollNonce,
   const [showTabHint, setShowTabHint] = useState(false);
   const toasts = useSourceToasts();
   const actions = useRef(null);
-  actions.current = { onGoToLine, onAttachFile, onAttachSelection, onDownload, addComment: comments?.addComment, commentSlots: comments?.slots ?? [] };
+  actions.current = { onGoToLine, findOpen: !!find, onAttachFile, onAttachSelection, onDownload, addComment: comments?.addComment, commentSlots: comments?.slots ?? [] };
   const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot, editor.getSnapshot);
   const host = useRef(null), view = useRef(null), findReveal = useRef(null);
   if (!findReveal.current) findReveal.current = createFindReveal(find);
@@ -95,7 +97,7 @@ export function SourceFileEditor({ editor, settings, line, endLine, scrollNonce,
       EditorState.phrases.of({ 'Selection deleted': t('Selection deleted') }),
       lineBreaks.current.of(EditorState.lineSeparator.of(state.text.includes('\r\n') ? '\r\n' : '\n')),
       EditorView.contentAttributes.of({ 'aria-label': t('File editor'), spellcheck: 'false' }),
-      keymap.of([{ key: 'Ctrl-g', run: () => actions.current.onGoToLine?.() === true },
+      keymap.of([{ key: 'Ctrl-g', run: () => (fileEditorGoToLineAllowed({ mac: isMacPlatform(), findOpen: actions.current.findOpen }) ? actions.current.onGoToLine?.() === true : false) },
         { key: 'Mod-s', run: cm => { if (cm.state.readOnly) return false; void editor.save(); return true; } }, ...editorKeymap, ...historyKeymap]),
       options.current.of(viewOptions(settings, hintId)), marks.current.of([]), search.current.of([]),
       EditorView.domEventHandlers({ blur: () => { void editor.flushAutoSave(); } }),

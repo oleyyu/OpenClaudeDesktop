@@ -1,4 +1,5 @@
 import { appToolCall } from './agent-tool-titles.mjs';
+import { hostBasename, isAbsHostPath } from './host-path-model.mjs';
 
 /**
  * The files a finished SendUserFile call (OpenClaude Desktop's agent tools, agent-tools/files.mjs) sent: its result's
@@ -25,8 +26,8 @@ function presentedFiles(item) {
   const structured = item.result?.structuredContent?.deliverables;
   if (Array.isArray(structured)) return structured;
   const paths = (Array.isArray(item.result?.content) ? item.result.content : []).filter((part) => part?.type === "text" && typeof part.text === "string")
-    .map((part) => part.text.trim()).filter((text) => text.startsWith("/") && !text.includes("\n"));
-  return [...new Set(paths)].map((file) => ({ path: file, title: file.split("/").pop() || file }));
+    .map((part) => part.text.trim()).filter((text) => isAbsHostPath(text) && !text.includes("\n") && !text.includes("\r"));
+  return [...new Set(paths)].map((file) => ({ path: file, title: hostBasename(file) || file }));
 }
 
 /** The deliverables of a `present` call item (codeDesktop.deliverables), a SendUserFile or a present_files call, or null. */

@@ -9,6 +9,7 @@ const { execFile, execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { killTree } = require("./process-tree.cjs");
 
 const EXE = path.join(__dirname, "..", "native", "win-host", "build", "win-host.exe");
 const unpacked = (file = EXE) => file.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked");
@@ -30,22 +31,36 @@ function argsFor(method, params = {}) {
     case "frontmostApp": return ["front"];
     case "cursorPosition": return ["cursor"];
     case "listDisplays": return ["displays"];
-    case "focusWindow": return ["focus", String(params.windowId)];
+    case "focusWindow": return params.windowId !== undefined && params.windowId !== null && params.windowId !== "" ? ["focus", String(params.windowId)] : null;
     case "cursorMove": return ["set-cursor", String(params.x), String(params.y)];
     case "rawType": return ["type", String(params.text ?? "")];
-    case "rawKey": return ["key", String(params.key ?? params.chord ?? "")];
-    case "rawClick": return ["click", String(params.x ?? 0), String(params.y ?? 0), String(params.button ?? "left"), String(params.count ?? 1)];
+    case "rawKey": return ["key", String(params.combo ?? params.key ?? params.chord ?? "")];
+    case "rawClick": {
+      const x = params.screenPt?.x ?? params.x ?? 0;
+      const y = params.screenPt?.y ?? params.y ?? 0;
+      return ["click", String(x), String(y), String(params.button ?? "left"), String(params.count ?? 1)];
+    }
     case "scroll": return ["scroll", String(params.x ?? 0), String(params.y ?? 0), String(params.deltaY ?? params.dy ?? 0)];
     case "drag": {
-      const from = params.from ?? params.start ?? {};
-      const to = params.to ?? params.end ?? {};
+      const pts = Array.isArray(params.points) && params.points.length >= 2 ? params.points : null;
+      const from = (pts ? (pts[0]?.screenPt ?? pts[0]) : null) ?? params.from ?? params.start ?? {};
+      const to = (pts ? (pts[pts.length - 1]?.screenPt ?? pts[pts.length - 1]) : null) ?? params.to ?? params.end ?? {};
       return ["drag", String(from.x ?? params.x1 ?? 0), String(from.y ?? params.y1 ?? 0), String(to.x ?? params.x2 ?? 0), String(to.y ?? params.y2 ?? 0)];
     }
     default: return null;
   }
 }
 
-function createWinHost({ file = findExe(), execFileImpl = execFile, existsSync = fs.existsSync, platform = process.platform } = {}) {
+function createWinHost({
+  file = findExe(),
+  execFileImpl = execFile,
+  spawnImpl = spawn,
+  killTreeImpl = killTree,
+  existsSync = fs.existsSync,
+  platform = process.platform,
+  stopTimeoutMs = 5_000,
+  cancelGraceMs = 500,
+} = {}) {
   let available = null;
   const isAvailable = () => {
     if (available !== null) return available;
@@ -84,41 +99,85 @@ function createWinHost({ file = findExe(), execFileImpl = execFile, existsSync =
   /** Hold the system (or display) awake until the returned stop() is called (the helper blocks on stdin). */
   function holdAwake({ display = false } = {}) {
     if (!isAvailable()) return { stop() {}, active: false };
-    const child = spawn(file, ["wake", "on", ...(display ? ["display"] : [])], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"] });
-    child.on("error", () => {});
-    return { active: true, stop() { try { child.stdin.end(); } catch {} try { child.kill(); } catch {} } };
+    const child = spawnImpl(file, ["wake", "on", ...(display ? ["display"] : [])], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"] });
+    let alive = true;
+    child.on("error", () => { alive = false; });
+    child.on("exit", () => { alive = false; });
+    return {
+      get active() { return alive && child.exitCode === null && !child.killed; },
+      stop() {
+        alive = false;
+        try { child.stdin?.end(); } catch {}
+        try { child.kill(); } catch {}
+      },
+    };
   }
   // --- Dictation (Windows speech recognition, win-host speech-run + System.Speech). One session at a time; the Rust
-  // helper writes events (final phrases, idle, error) to <dir>/events.jsonl and stops when <dir>/control appears.
-  const dict = { session: null, dir: null, child: null, linesSeen: 0, rev: 0, state: "idle", committed: "", partial: "", error: null, locale: null, counter: 0 };
+  // helper writes events (partial/final phrases, idle, error) to <dir>/events.jsonl and stops when <dir>/control appears.
+  const dict = { session: null, dir: null, child: null, active: null, linesSeen: 0, rev: 0, state: "idle", committed: "", partial: "", error: null, locale: null, counter: 0 };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const snapshot = () => ({ state: dict.state, session: dict.session, rev: dict.rev, engine: "sapi",
     text: [dict.committed, dict.partial].filter(Boolean).join(" "), committed: dict.committed, partial: dict.partial, level: 0,
     ...(dict.error ? { error: dict.error } : {}) });
-  function pumpEvents() {
+  const removeDir = (dir) => {
+    if (!dir) return;
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  };
+  const clearSessionTimers = (s) => {
+    if (!s) return;
+    if (s.stopTimer) { clearTimeout(s.stopTimer); s.stopTimer = null; }
+    if (s.cancelTimer) { clearTimeout(s.cancelTimer); s.cancelTimer = null; }
+  };
+  const terminateChild = (child) => {
+    if (!child || child.exitCode !== null || child.killed) return;
+    if (child.pid) {
+      try { killTreeImpl(child.pid, "SIGKILL", { platform }); return; } catch {}
+    }
+    try { child.kill(); } catch {}
+  };
+  function pumpEvents({ finalFlush = false } = {}) {
     if (!dict.dir) return;
     let raw = "";
     try { raw = fs.readFileSync(path.join(dict.dir, "events.jsonl"), "utf8"); } catch { return; }
-    raw = raw.replace(/\uFEFF/g, ""); // PowerShell 5.1 Add-Content -Encoding UTF8 writes a byte order mark
-    const lines = raw.split(/\r?\n/).filter((line) => line.trim());
+    raw = raw.replace(/\uFEFF/g, ""); // Strip any BOM if present
+    const hasTrailingNewline = raw.endsWith("\n");
+    const parts = raw.split(/\r?\n/);
+    if (!hasTrailingNewline && !finalFlush) parts.pop();
+    const lines = parts.filter((line) => line.trim());
     if (lines.length < dict.linesSeen) dict.linesSeen = 0;
+    let nextSeen = dict.linesSeen;
     for (let i = dict.linesSeen; i < lines.length; i++) {
       let event = null;
-      try { event = JSON.parse(lines[i]); } catch { continue; }
-      if (event?.kind === "final" && typeof event.text === "string" && event.text) {
+      try {
+        event = JSON.parse(lines[i]);
+      } catch {
+        // Incomplete trailing JSON line (mid-flush): retry it on the next poll instead of skipping permanently.
+        if (!finalFlush && i === lines.length - 1) break;
+        nextSeen = i + 1;
+        continue;
+      }
+      nextSeen = i + 1;
+      if (event?.kind === "partial" && typeof event.text === "string") {
+        if (dict.partial !== event.text) {
+          dict.partial = event.text;
+          dict.rev += 1;
+        }
+      } else if (event?.kind === "final" && typeof event.text === "string" && event.text) {
         dict.committed = [dict.committed, event.text].filter(Boolean).join(" ");
         dict.partial = "";
         dict.rev += 1;
       } else if (event?.kind === "idle") {
         if (dict.state === "recording" || dict.state === "finishing") dict.state = "idle";
+        dict.partial = "";
         dict.rev += 1;
       } else if (event?.kind === "error") {
         dict.state = "error";
         dict.error = String(event.message || "speech_error");
+        dict.partial = "";
         dict.rev += 1;
       }
     }
-    dict.linesSeen = lines.length;
+    dict.linesSeen = nextSeen;
   }
   async function dictationAvailability(params = {}) {
     const { locales } = await run(["speech-availability"]);
@@ -136,17 +195,68 @@ function createWinHost({ file = findExe(), execFileImpl = execFile, existsSync =
     if (method === "dictationAvailability") return dictationAvailability(params);
     if (method === "dictationDevices") return { devices: [] };
     if (method === "dictationStart") {
-      if (dict.state === "recording" || dict.state === "finishing") await handleDictation("dictationCancel", {});
+      if (dict.state === "recording" || dict.state === "finishing" || dict.active) {
+        await handleDictation("dictationCancel", { immediate: true });
+      }
       const available = await dictationAvailability(params);
-      if (!available.available) throw coded(available.reason || "native_unavailable", available.reason === "no_recognizer" ? "Windows speech recognition has no installed language." : "Windows speech recognition has no recognizer for that language.");
+      if (!available.available) {
+        const reason = available.reason || "native_unavailable";
+        throw coded(reason, reason === "no_recognizer"
+          ? "Windows speech recognition has no installed language."
+          : "Windows speech recognition has no recognizer for that language.");
+      }
       dict.counter += 1;
-      dict.session = (Date.now() % 1_000_000) * 100 + (dict.counter % 100);
-      dict.dir = path.join(os.tmpdir(), `openclaude-dictation-${process.pid}-${dict.session}`);
-      fs.mkdirSync(dict.dir, { recursive: true });
+      const sessionId = (Date.now() % 1_000_000) * 100 + (dict.counter % 100);
+      const dir = path.join(os.tmpdir(), `openclaude-dictation-${process.pid}-${sessionId}`);
+      fs.mkdirSync(dir, { recursive: true });
+      dict.session = sessionId;
+      dict.dir = dir;
       dict.linesSeen = 0; dict.committed = ""; dict.partial = ""; dict.error = null; dict.locale = available.locale;
       dict.state = "recording"; dict.rev += 1;
-      dict.child = spawn(file, ["speech-run", dict.dir, available.locale || ""], { windowsHide: true, stdio: "ignore" });
-      dict.child.on("error", () => {});
+      const child = spawnImpl(file, ["speech-run", dir, available.locale || ""], { windowsHide: true, stdio: "ignore" });
+      const sessionState = { id: sessionId, dir, child, stopTimer: null, cancelTimer: null };
+      dict.child = child;
+      dict.active = sessionState;
+      child.on("error", (err) => {
+        clearSessionTimers(sessionState);
+        if (dict.active === sessionState) {
+          dict.child = null;
+          dict.dir = null;
+          dict.active = null;
+          if (dict.state === "recording" || dict.state === "finishing") {
+            dict.state = "error";
+            dict.error = String(err?.code || err?.message || "speech_failed");
+            dict.partial = "";
+            dict.rev += 1;
+          }
+        }
+        removeDir(dir);
+      });
+      child.on("exit", (code) => {
+        clearSessionTimers(sessionState);
+        if (dict.active === sessionState) {
+          pumpEvents({ finalFlush: true });
+          dict.child = null;
+          dict.dir = null;
+          dict.active = null;
+          if (dict.state === "recording") {
+            dict.state = "error";
+            dict.error = dict.error || (typeof code === "number" && code !== 0 ? `speech_exited_${code}` : "speech_exited");
+            dict.partial = "";
+            dict.rev += 1;
+          } else if (dict.state === "finishing") {
+            if (code === 0 || code === null) {
+              dict.state = "idle";
+            } else {
+              dict.state = "error";
+              dict.error = dict.error || `speech_exited_${code}`;
+            }
+            dict.partial = "";
+            dict.rev += 1;
+          }
+        }
+        removeDir(dir);
+      });
       return { session: dict.session, locale: available.locale, engine: "sapi", rev: dict.rev };
     }
     if (method === "dictationDrain") { pumpEvents(); return snapshot(); }
@@ -162,20 +272,59 @@ function createWinHost({ file = findExe(), execFileImpl = execFile, existsSync =
       return snapshot();
     }
     if (method === "dictationStop") {
+      const s = dict.active;
       if (dict.dir) { try { fs.writeFileSync(path.join(dict.dir, "control"), "stop"); } catch {} }
       if (dict.state === "recording") { dict.state = "finishing"; dict.rev += 1; }
+      if (s && !s.stopTimer) {
+        s.stopTimer = setTimeout(() => {
+          s.stopTimer = null;
+          terminateChild(s.child);
+          if (dict.active === s) {
+            pumpEvents({ finalFlush: true });
+            dict.child = null;
+            dict.dir = null;
+            dict.active = null;
+            if (dict.state === "recording" || dict.state === "finishing") {
+              dict.state = "idle";
+              dict.partial = "";
+              dict.rev += 1;
+            }
+          }
+          removeDir(s.dir);
+        }, stopTimeoutMs);
+        s.stopTimer.unref?.();
+      }
       return { stopped: true };
     }
     if (method === "dictationCancel") {
-      const dir = dict.dir;
+      const s = dict.active;
+      const dir = s?.dir ?? dict.dir;
+      const child = s?.child ?? dict.child;
       if (dir) {
         try { fs.writeFileSync(path.join(dir, "control"), "cancel"); } catch {}
-        // The helper (PowerShell) wakes from its loop on the control file, then the folder can go. Keep the control file
-        // until then, or the helper would wait forever.
-        setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }, 15_000).unref?.();
       }
       pumpEvents();
-      dict.state = "idle"; dict.rev += 1;
+      if (s) clearSessionTimers(s);
+      dict.child = null;
+      dict.dir = null;
+      dict.active = null;
+      dict.state = "idle";
+      dict.partial = "";
+      dict.rev += 1;
+      if (params?.immediate === true) {
+        terminateChild(child);
+        removeDir(dir);
+      } else if (!child || child.exitCode !== null || child.killed) {
+        removeDir(dir);
+      } else {
+        const timer = setTimeout(() => {
+          if (s) s.cancelTimer = null;
+          terminateChild(child);
+          removeDir(dir);
+        }, cancelGraceMs);
+        timer.unref?.();
+        if (s) s.cancelTimer = timer;
+      }
       return { cancelled: true };
     }
     throw coded("unknown_method", `Unknown dictation method: ${method}`);
@@ -192,7 +341,29 @@ function createWinHost({ file = findExe(), execFileImpl = execFile, existsSync =
     if (!args) return JSON.stringify({ ok: false, error: { code: "unsupported_method", message: `win-host has no Windows equivalent for ${method} yet.` } });
     try {
       let result = await run(args);
-      if (method === "probe") result = { ...result, secureInput: false, screenLocked: false, userActivelyTyping: false, accessibility: true };
+      if (method === "probe") {
+        result = {
+          ...result,
+          secureInput: false,
+          screenLocked: false,
+          userActivelyTyping: false,
+          accessibility: false,
+          axTrusted: false,
+          screenCapture: false,
+          computerUseSupported: false,
+          capabilities: {
+            dictation: true,
+            windows: true,
+            displays: true,
+            focus: true,
+            pointer: true,
+            keyboard: true,
+            accessibility: false,
+            screenCapture: false,
+            apps: false,
+          },
+        };
+      }
       if (method === "listWindows") {
         result = Array.isArray(result) ? result : (result?.windows ?? []);
         if (params.bundleId) {

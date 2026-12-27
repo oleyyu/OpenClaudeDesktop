@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import fsPaths from "../fs-paths.cjs";
 
-const { assertLocalPath } = fsPaths;
+const { assertLocalPath, expandHomePath, isAbsoluteHostPath, isInsideRoot, stripWinExtendedPrefix, winPathKey } = fsPaths;
 
 export const group = "files";
 export const native = "SendUserFile";
@@ -21,17 +21,25 @@ export const MAX_FILES = 20;
  * A path the agent names (absolute, ~ or relative to the session folder) as a real file inside that folder. Windows: a
  * UNC or device path is refused before any fs call (fs-paths.cjs remotePathRefused). platform: tests only.
  */
-export function sessionFile(requested, root, { platform = process.platform } = {}) {
+export function sessionFile(requested, root, { platform = process.platform, home = os.homedir(), realpath, stat } = {}) {
   if (typeof requested !== "string" || !requested.trim() || requested.includes("\0")) throw new Error("Each file must be a path.");
-  if (typeof root !== "string" || !path.isAbsolute(root)) throw new Error("This session has no working folder.");
+  if (typeof root !== "string" || !isAbsoluteHostPath(root, { platform })) throw new Error("This session has no working folder.");
   const raw = requested.trim();
-  const expanded = raw === "~" ? os.homedir() : raw.startsWith("~/") ? path.join(os.homedir(), raw.slice(2)) : raw;
-  assertLocalPath(expanded, { base: root, roots: [os.homedir()], platform }, raw);
+  const winStyle = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(root) || /^[\\/]{2}/.test(root));
+  const pApi = winStyle ? path.win32 : path;
+  const expanded = expandHomePath(raw, { home, platform: winStyle ? "win32" : platform === "win32" ? (raw.startsWith("~\\") ? "win32" : process.platform) : platform });
+  assertLocalPath(expanded, { base: root, roots: [home], platform }, raw);
+  const realFn = realpath ?? (platform === "win32" ? (fs.realpathSync.native || fs.realpathSync) : fs.realpathSync);
+  const statFn = stat ?? fs.statSync;
   let real, realRoot;
-  try { realRoot = fs.realpathSync(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
-  try { real = fs.realpathSync(path.resolve(realRoot, expanded)); } catch { throw new Error(`${raw} doesn’t exist.`); }
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new Error(`${raw} is outside the session’s working folder, so it can’t be sent. Copy it into the folder first.`);
-  if (!fs.statSync(real).isFile()) throw new Error(`${raw} is not a file.`);
+  try { realRoot = realFn(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
+  try { real = realFn(pApi.resolve(realRoot, expanded)); } catch { throw new Error(`${raw} doesn’t exist.`); }
+  if (platform === "win32") {
+    realRoot = stripWinExtendedPrefix(realRoot);
+    real = stripWinExtendedPrefix(real);
+  }
+  if (!isInsideRoot(real, realRoot, { platform })) throw new Error(`${raw} is outside the session’s working folder, so it can’t be sent. Copy it into the folder first.`);
+  if (!statFn(real).isFile()) throw new Error(`${raw} is not a file.`);
   return real;
 }
 
@@ -58,8 +66,9 @@ export const tools = [
       const seen = new Set(), deliverables = [];
       for (const entry of list) {
         const file = sessionFile(entry, ctx?.cwd);
-        if (seen.has(file)) continue;
-        seen.add(file);
+        const key = winPathKey(file);
+        if (seen.has(key)) continue;
+        seen.add(key);
         // W14-code r2 R2T-TS8: the byte size, which 3.6556.2's attachment record carries (c289d7154 D: `size` a number,
         // read by cb6930dae Xu's tiles under the tool row).
         let size = null;

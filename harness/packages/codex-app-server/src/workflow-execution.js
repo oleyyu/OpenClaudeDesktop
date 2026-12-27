@@ -1,17 +1,74 @@
 /** Manual workflow runs use the same engine and filesystem resolver as the model tool. */
+import { posix, win32 } from 'node:path';
+import { symbols } from '@deepseek-ai/cordis';
 import { resolveWorkflowSource } from '@deepseek-ai/dsh-tool-workflow';
 import { isWorkflowMemberScope, markWorkflowMemberScope } from './app-tools.js';
+import { winPathKey } from './win-fs.js';
 
 // dsh-workflow-ptc ends a member the user skipped as 'failed' with the
 // 'skipped by user' diagnostic, and members still live when the run settles as
 // 'cancelled' (its own output marks both 'skipped'); the app shows them as Skipped.
 export const agentEndStatus = info => info.outcome === 'completed' ? 'completed' : info.outcome === 'cancelled' || info.error === 'skipped by user' ? 'skipped' : 'failed';
 
-export function createWorkflowExecutions(ctx, notify) {
+/**
+ * Windows-safe `PtcWorkflowEngine.privateSourceFile()`: upstream dsh-workflow-ptc uses `posix.basename` and
+ * `posix.resolve` on Windows backslash paths, causing `privateSourceFile()` to return `undefined` on win32 and
+ * breaking `sessionMirror` workflow script backup and recovery on resume.
+ */
+export function resolvePrivateSourceFile(engine, parent, id, scriptPath, { platform = process.platform } = {}) {
+  if (typeof scriptPath !== 'string' || !scriptPath) return undefined;
+  const pApi = platform === 'win32' ? win32 : posix;
+  const name = pApi.basename(scriptPath);
+  const dirs = typeof engine?.sourceDirectories === 'function' ? engine.sourceDirectories(parent) : [];
+  const sessionDir = dirs?.[0];
+  if (typeof sessionDir !== 'string' || !sessionDir) return undefined;
+  const host = pApi.join(sessionDir, id, name);
+  const mapped = engine?.ctx?.get?.('fs')?.processPathFromHostPath?.(host);
+  if (typeof mapped !== 'string') return undefined;
+  const resolved = pApi.resolve(parent?.session?.header?.cwd ?? '.', scriptPath);
+  if (platform === 'win32') return winPathKey(mapped, { platform }) === winPathKey(resolved, { platform }) ? name : undefined;
+  return mapped === resolved ? name : undefined;
+}
+
+/**
+ * Patch one `workflowEngine` service instance's `privateSourceFile` on Windows; returns idempotent undo.
+ * No-op on non-Windows hosts.
+ */
+export function wrapWorkflowEngineForWindows(engine, { platform = process.platform } = {}) {
+  if (platform !== 'win32') return () => {};
+  const raw = engine?.[symbols.original] ?? engine;
+  if (!raw || typeof raw.privateSourceFile !== 'function') return () => {};
+  const original = raw.privateSourceFile;
+  const hadOwn = Object.hasOwn(raw, 'privateSourceFile');
+  let undone = false;
+  raw.privateSourceFile = function (parent, id, scriptPath) {
+    return resolvePrivateSourceFile(this, parent, id, scriptPath, { platform });
+  };
+  return () => {
+    if (undone) return;
+    undone = true;
+    if (hadOwn) raw.privateSourceFile = original;
+    else delete raw.privateSourceFile;
+  };
+}
+
+export function createWorkflowExecutions(ctx, notify, { platform = process.platform } = {}) {
   const runs = new Map();
   const latest = new Map();
   const activeParents = new Map();
   const sourceConfig = { inputMode: 'claude-code', maxScriptBytes: 524288, workflowDirectories: [] };
+  const enginePatchUndos = [];
+  if (platform === 'win32') {
+    if (typeof ctx?.inject === 'function') {
+      ctx.inject(['workflowEngine'], (inner) => {
+        const undo = wrapWorkflowEngineForWindows(inner.get('workflowEngine'), { platform });
+        enginePatchUndos.push(undo);
+        inner.effect?.(() => undo);
+      });
+    } else if (ctx?.get?.('workflowEngine')) {
+      enginePatchUndos.push(wrapWorkflowEngineForWindows(ctx.get('workflowEngine'), { platform }));
+    }
+  }
   // Headless workflow member agents omit code_desktop / chrome-devtools MCP inheritance (matching workflow-service.cjs).
   const unlistenAgent = typeof ctx?.on === 'function' ? ctx.on('agent/created', ({ agent }) => {
     if (!agent?.ctx) return;
@@ -86,6 +143,6 @@ export function createWorkflowExecutions(ctx, notify) {
       finally { if (runs.get(key) === entry) runs.delete(key); if (latest.get(id) === key) latest.delete(id); }
       return {};
     },
-    async dispose() { unlistenAgent?.(); activeParents.clear(); const entries = [...runs.values()]; runs.clear(); latest.clear(); await Promise.allSettled(entries.map(async entry => { await entry.run.dispose(); await entry.result; })); },
+    async dispose() { unlistenAgent?.(); for (const undo of enginePatchUndos.splice(0).reverse()) { try { undo(); } catch {} } activeParents.clear(); const entries = [...runs.values()]; runs.clear(); latest.clear(); await Promise.allSettled(entries.map(async entry => { await entry.run.dispose(); await entry.result; })); },
   };
 }

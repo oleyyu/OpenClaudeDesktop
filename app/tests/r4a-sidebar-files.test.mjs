@@ -240,7 +240,7 @@ test('files-04 Create file switches to the source after a successful write (offi
   // the viewer's onCreateFile wrapper (viewSource on saved) → the card's create (toast on failure, else re-read).
   once(local('src/source-session.jsx'), ['onCreateFile: sessionId ? () => call("file:save", { cwd, relative: preview.path, text: "", expectedHash: null }) : null,']);
   once(local('electron/main.cjs'), ['const { readEditableFile, writeFile: writeEditedFile } = require("./file-editor.cjs");',
-    '      case "file:save":\n        return writeEditedFile(p.cwd || config.cwd, p.relative, p.text, p.expectedHash);\n']);
+    '      case "file:save":\n        return writeEditedFile(fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId }), p.relative, p.text, p.expectedHash);\n']);
   const { writeFile } = require('../electron/file-editor.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'r4a-files-04-'));
   try {

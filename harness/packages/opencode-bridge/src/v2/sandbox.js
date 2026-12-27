@@ -23,6 +23,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { FAIL_CLOSED_PROFILE, seatbeltProfile } from '../sandbox.js'
+import { renameSyncRetry } from '../win-paths.js'
 
 /** What a session's .sb file holds: its Seatbelt profile, `none` (danger-full-access: no sandbox), read-only without a policy. */
 export const sandboxFileText = (policy) => (policy && typeof policy === 'object' ? seatbeltProfile(policy) ?? 'none' : FAIL_CLOSED_PROFILE)
@@ -31,12 +32,17 @@ export const sandboxFileText = (policy) => (policy && typeof policy === 'object'
 export const safeSessionId = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, '_')
 
 /** Write (atomically) the sandbox file of a session; returns its path. */
-export function writeSandboxV2(sandboxDir, id, policy) {
+export function writeSandboxV2(sandboxDir, id, policy, options) {
   fs.mkdirSync(sandboxDir, { recursive: true })
   const file = path.join(sandboxDir, `${safeSessionId(id)}.sb`)
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   fs.writeFileSync(temp, sandboxFileText(policy))
-  fs.renameSync(temp, file)
+  try {
+    renameSyncRetry(temp, file, options)
+  } catch (error) {
+    try { fs.rmSync(temp, { force: true }) } catch {}
+    throw error
+  }
   return file
 }
 
@@ -51,8 +57,8 @@ export function shellWrapperV2({ shell = '/bin/zsh', sandboxDir, sandboxExec = '
   return [
     '#!/bin/sh',
     '# OpenClaude Desktop: runs OpenCode 2.x\'s shell commands inside the session\'s sandbox (opencode-bridge src/v2/sandbox.js).',
-    // OpenClaude Desktop's tools channel (app-tools.js) is for the code_desktop server only, never the agent's commands.
-    'unset CODE_DESKTOP_AGENT_TOOLS_SOCKET CODE_DESKTOP_AGENT_TOOLS_TOKEN CODE_DESKTOP_AGENT_TOOLS_SERVER',
+    // OpenClaude Desktop's tools and DevTools channels (app-tools.js) are for their MCP servers only, never the agent's commands.
+    'unset CODE_DESKTOP_AGENT_TOOLS_SOCKET CODE_DESKTOP_AGENT_TOOLS_TOKEN CODE_DESKTOP_AGENT_TOOLS_HTTP_URL CODE_DESKTOP_AGENT_TOOLS_SERVER CODE_DESKTOP_DEVTOOLS_MCP_SERVER CODE_DESKTOP_DEVTOOLS_MCP_WS',
     'profile=',
     'if [ -n "$OPENCODE_SESSION_ID" ]; then',
     `  dir=${quoted(sandboxDir)}`,

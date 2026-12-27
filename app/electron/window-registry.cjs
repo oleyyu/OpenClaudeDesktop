@@ -27,6 +27,7 @@
 const nodeFs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
+const { renameSyncRetry } = require("./fs-paths.cjs");
 const { isCoalescableDelta, isStreamDeltaBatch, STREAM_DELTA_BATCH_KIND } = require("./stream-coalescer.cjs");
 
 const MAIN_WINDOW_KEY = "main";
@@ -235,12 +236,16 @@ function createWindowRegistry({ file = null, fs = nodeFs, timers = { setTimeout,
   function write() {
     const destination = target();
     if (!destination || frozen) return false;
+    const temp = `${destination}.${process.pid}.tmp`;
     try {
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.writeFileSync(destination + ".tmp", JSON.stringify(snapshot(), null, 2));
-      fs.renameSync(destination + ".tmp", destination);
+      fs.writeFileSync(temp, JSON.stringify(snapshot(), null, 2));
+      renameSyncRetry(temp, destination, { rename: (from, to) => fs.renameSync(from, to) });
       return true;
-    } catch { return false; }
+    } catch {
+      try { fs.rmSync?.(temp, { force: true }); } catch {}
+      return false;
+    }
   }
   function schedule() {
     if (frozen || !target()) return;

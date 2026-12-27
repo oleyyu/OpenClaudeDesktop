@@ -44,6 +44,7 @@
  * a Mode never runs what the agent's settings forbid.
  */
 import path from 'node:path'
+import { REMOTE_PATH_REASON, isAbsoluteHostPath, isDevicePath, isUncPath, pathInside, remotePathRefused } from './win-paths.js'
 
 export const MODES = Object.freeze(['auto', 'ask', 'acceptEdits', 'plan', 'bypass', 'chat', 'review'])
 const AFTER_PLAN = new Set(['auto', 'ask', 'acceptEdits'])
@@ -153,12 +154,14 @@ export function modeGrantRules(permission, roots = [], { sandboxed = SHELL_SANDB
   return out
 }
 
-/** OpenCode's `~` / `$HOME` expansion of a config permission pattern. */
-function expandHome(pattern, home) {
-  if (!home) return pattern
+/** OpenCode's `~` / `$HOME` expansion of a config permission pattern (Windows also supports `~\` and `%USERPROFILE%`). */
+function expandHome(pattern, home, { platform = process.platform } = {}) {
+  if (!home || typeof pattern !== 'string') return pattern
   if (pattern === '~') return home
   if (pattern.startsWith('~/')) return home + pattern.slice(1)
+  if (platform === 'win32' && pattern.startsWith('~\\')) return home + pattern.slice(1)
   if (pattern.startsWith('$HOME')) return home + pattern.slice(5)
+  if (platform === 'win32' && /^%USERPROFILE%/i.test(pattern)) return home + pattern.slice('%USERPROFILE%'.length)
   return pattern
 }
 
@@ -166,7 +169,7 @@ function expandHome(pattern, home) {
  * A config `permission` value (opencode.json / mimocode.json) as an ordered ruleset (OpenCode's
  * Permission.fromConfig): a string is `{"*": action}`, a tool's string is pattern `*`.
  */
-export function configRules(permission, { home } = {}) {
+export function configRules(permission, { home, platform = process.platform } = {}) {
   const actions = new Set(['allow', 'ask', 'deny'])
   if (typeof permission === 'string') return actions.has(permission) ? [rule('*', permission)] : []
   if (!permission || typeof permission !== 'object' || Array.isArray(permission)) return []
@@ -174,7 +177,7 @@ export function configRules(permission, { home } = {}) {
   for (const [name, value] of Object.entries(permission)) {
     if (typeof value === 'string') { if (actions.has(value)) out.push(rule(name, value)); continue }
     if (!value || typeof value !== 'object') continue
-    for (const [pattern, action] of Object.entries(value)) if (actions.has(action)) out.push(rule(name, action, expandHome(pattern, home)))
+    for (const [pattern, action] of Object.entries(value)) if (actions.has(action)) out.push(rule(name, action, expandHome(pattern, home, { platform })))
   }
   return out
 }
@@ -210,7 +213,7 @@ export function userOverrides(userRules, base) {
  *   userRules: the user's own config rules (configRules); appToolsPrefix: the tool-name prefix of OpenClaude Desktop's own
  *   tools server (app-tools.js appToolsPrefix), allowed in every mode
  */
-export function sessionRules(permission, { readTools, planPaths = [], planDirs = [], deny = [], modeRules = false, roots = [], grants = [], hiddenSkills = [], userRules = [], appToolsPrefix = '' }) {
+export function sessionRules(permission, { readTools, planPaths = [], planDirs = [], deny = [], modeRules = false, roots = [], grants = [], hiddenSkills = [], userRules = [], appToolsPrefix = '', cwd = '', platform = process.platform }) {
   // Without modeRules the same rules in every mode: OpenCode reads a session's ruleset once per prompt
   // loop, so a rule that allowed (or denied) something would outlive a Mode change made mid-turn. Every
   // non-read call asks instead, and the bridge answers from the thread's current mode.
@@ -218,6 +221,56 @@ export function sessionRules(permission, { readTools, planPaths = [], planDirs =
   for (const tool of readTools) rules.push(rule(tool, 'allow'))
   rules.push(...secretRules())
   if (modeRules) rules.push(...modeGrantRules(permission, roots))
+  // Windows: never auto-allow UNC shares or Win32 device paths (prevents Net-NTLMv2 leaks via read/glob/grep/list),
+  // while carving out trusted UNC workspace cwd/roots so read/list/glob/grep, edit, and external_directory keep working.
+  if (platform === 'win32') {
+    const trustedUncRoots = []
+    const extraRootSet = new Set()
+    const seen = new Set()
+    const addUncRoot = (candidate, isExtra) => {
+      if (typeof candidate !== 'string' || !candidate) return
+      if (!isUncPath(candidate, { platform }) || isDevicePath(candidate, { platform }) || /^[\\/]{2}\?(?:[\\/]|$)/.test(candidate)) return
+      const bsRoot = path.win32.normalize(candidate).replace(/\\+$/, '')
+      if (!/^\\\\[^\\]+\\[^\\]+/.test(bsRoot)) return
+      const key = bsRoot.toLowerCase()
+      if (isExtra) extraRootSet.add(key)
+      if (seen.has(key)) return
+      seen.add(key)
+      const fwdRoot = bsRoot.replaceAll('\\', '/')
+      trustedUncRoots.push({ key, bsRoot, fwdRoot, patterns: [bsRoot, `${bsRoot}\\*`, fwdRoot, `${fwdRoot}/*`] })
+    }
+    addUncRoot(cwd, false)
+    for (const root of [...(Array.isArray(roots) ? roots : []), ...(Array.isArray(permission?.extraRoots) ? permission.extraRoots : [])]) {
+      addUncRoot(root, true)
+    }
+    const mode = permission?.mode
+    const editAction = modeRules && ['auto', 'acceptEdits', 'bypass'].includes(mode) ? 'allow' : 'ask'
+    const filePerms = ['read', 'glob', 'grep', 'list', 'edit', 'external_directory']
+    for (const perm of filePerms) {
+      rules.push(rule(perm, 'deny', '\\\\*'), rule(perm, 'deny', '//*'))
+      for (const entry of trustedUncRoots) {
+        if (['read', 'glob', 'grep', 'list'].includes(perm)) {
+          for (const pat of entry.patterns) rules.push(rule(perm, 'allow', pat))
+          if (perm === 'read' && !(modeRules && mode === 'bypass')) {
+            rules.push(
+              rule('read', 'ask', `${entry.bsRoot}\\*.env`),
+              rule('read', 'ask', `${entry.bsRoot}\\*.env.*`),
+              rule('read', 'allow', `${entry.bsRoot}\\*.env.example`),
+              rule('read', 'ask', `${entry.fwdRoot}/*.env`),
+              rule('read', 'ask', `${entry.fwdRoot}/*.env.*`),
+              rule('read', 'allow', `${entry.fwdRoot}/*.env.example`),
+            )
+          }
+        } else if (perm === 'edit') {
+          for (const pat of entry.patterns) rules.push(rule('edit', editAction, pat))
+        } else if (perm === 'external_directory') {
+          const extAction = modeRules && (mode === 'bypass' || (!READ_ONLY_MODES.has(mode) && extraRootSet.has(entry.key))) ? 'allow' : 'ask'
+          for (const pat of entry.patterns) rules.push(rule('external_directory', extAction, pat))
+        }
+      }
+      rules.push(rule(perm, 'deny', '\\\\.\\*'), rule(perm, 'deny', '//./*'), rule(perm, 'deny', '\\\\?\\*'), rule(perm, 'deny', '//?/*'))
+    }
+  }
   // OpenClaude Desktop's own tools (app-tools.js) in every mode: the bridge answers a root's ask for one `once` anyway, and the
   // app asks the user itself where it matters (run_in_terminal, outside sites, workflows). As a rule it also reaches
   // MiMo's background actors, which never ask and would otherwise fail closed. Before the user's own denies and the tool
@@ -242,34 +295,38 @@ export function sessionRules(permission, { readTools, planPaths = [], planDirs =
  * @param {Array<{permission?: string, pattern?: string, action?: string}>} rules
  * @returns {string[]}
  */
-export function allowedExternalDirs(rules) {
+export function allowedExternalDirs(rules, { platform = process.platform } = {}) {
+  const pApi = platform === 'win32' ? path.win32 : path
   const out = []
   for (const entry of Array.isArray(rules) ? rules : []) {
     if (entry?.permission !== 'external_directory' || entry.action !== 'allow' || typeof entry.pattern !== 'string') continue
-    const dir = entry.pattern.replace(/\/\*+$/, '')
-    if (dir !== entry.pattern && path.isAbsolute(dir) && dir !== path.parse(dir).root && !/[*?[\]{}]/.test(dir)) out.push(dir)
+    const dir = entry.pattern.replace(/[\\/]\*+$/, '')
+    if (dir !== entry.pattern && isAbsoluteHostPath(dir, { platform }) && dir !== pApi.parse(dir).root && !/[*?[\]{}]/.test(dir)) out.push(dir)
   }
   return [...new Set(out)]
 }
 
-/** Whether a path lies inside one of the roots (both absolute). */
-export function withinRoots(file, roots) {
-  if (typeof file !== 'string' || !path.isAbsolute(file)) return false
-  const target = path.resolve(file)
-  return roots.some((root) => {
-    if (typeof root !== 'string' || !path.isAbsolute(root)) return false
-    const base = path.resolve(root)
-    return target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
-  })
+/** Whether a path lies inside one of the roots (both absolute; Windows: case- and separator-insensitive, drive-root safe). */
+export function withinRoots(file, roots, { platform = process.platform } = {}) {
+  if (typeof file !== 'string' || !isAbsoluteHostPath(file, { platform })) return false
+  return roots.some((root) => typeof root === 'string' && pathInside(root, file, { platform }))
 }
 
-/** The paths an external_directory ask is about (its patterns end in /*). */
+/** The paths an external_directory or file-tool ask is about (its patterns may end in /* or \*). */
 function externalPaths(request) {
   const out = []
   for (const value of [request?.metadata?.filepath, request?.metadata?.parentDir, ...(request?.metadata?.directories ?? []), ...(request?.patterns ?? [])]) {
-    if (typeof value === 'string' && value) out.push(value.replace(/[\\/]\*$/, ''))
+    if (typeof value === 'string' && value) out.push(value.replace(/[\\/]\*+$/, ''))
   }
   return out
+}
+
+const REMOTE_CHECKED_KINDS = new Set(['external_directory', 'read', 'glob', 'grep', 'list', ...EDIT_TOOLS])
+
+function hasRefusedRemotePath(request, { cwd, roots = [], platform = process.platform }) {
+  if (platform !== 'win32') return false
+  const candidates = [request?.metadata?.filepath, request?.metadata?.parentDir, ...(request?.metadata?.directories ?? []), ...(request?.patterns ?? [])]
+  return candidates.some((value) => typeof value === 'string' && value && remotePathRefused(value, { base: cwd, roots, platform }))
 }
 
 /**
@@ -283,11 +340,11 @@ function externalPaths(request) {
  *   (a workflow runner's agent, whatever approvalPolicy it last sent)
  * @returns {{ action: 'allow' | 'ask' | 'reject', reason?: string }}
  */
-export function decide(permission, request, { tool, readTools, cwd, grants = [], planDirs = [], agentDirs = [], readOnlyTool = false, noUser = false, sandboxed = SHELL_SANDBOXED }) {
-  const decision = decideMode(permission, request, { tool, readTools, cwd, planDirs, agentDirs, readOnlyTool, sandboxed })
+export function decide(permission, request, { tool, readTools, cwd, grants = [], planDirs = [], agentDirs = [], readOnlyTool = false, noUser = false, sandboxed = SHELL_SANDBOXED, platform = process.platform }) {
+  const decision = decideMode(permission, request, { tool, readTools, cwd, planDirs, agentDirs, readOnlyTool, sandboxed, platform })
   // An "Allow for this session" grant answers what would otherwise ask, only in a mode that
   // may act at all (never Plan / chat / review), and never a repeated-call (doom loop) warning.
-  if (decision.action === 'ask' && !READ_ONLY_MODES.has(permission.mode) && request?.permission !== 'doom_loop' && request?.permission !== 'bash_delete' && grantCovers(grants, request)) return { action: 'allow', reason: 'Allowed for this session.' }
+  if (decision.action === 'ask' && !READ_ONLY_MODES.has(permission.mode) && request?.permission !== 'doom_loop' && request?.permission !== 'bash_delete' && grantCovers(grants, request, { platform })) return { action: 'allow', reason: 'Allowed for this session.' }
   // approvalPolicy "never" (Codex: never ask; a Codex-style client such as the OpenClaude Desktop workflow runner, whose agents
   // run unattended and turn every approval down): what would ask is refused with a reason instead of a card. A reject with
   // a message is OpenCode's CorrectedError, which the agent reads and continues from (a bare reject would end its turn).
@@ -298,9 +355,17 @@ export function decide(permission, request, { tool, readTools, cwd, grants = [],
 /** Whether a thread may never put a card in front of a person (approvalPolicy "never"; Bypass allows everything anyway). */
 export const neverAsks = (permission) => permission?.approvalPolicy === 'never' && permission?.mode !== 'bypass'
 
-function decideMode(permission, request, { tool, readTools, cwd, planDirs = [], agentDirs = [], readOnlyTool = false, sandboxed = SHELL_SANDBOXED }) {
+function decideMode(permission, request, { tool, readTools, cwd, planDirs = [], agentDirs = [], readOnlyTool = false, sandboxed = SHELL_SANDBOXED, platform = process.platform }) {
   const mode = permission.mode
   const kind = request?.permission
+  const toolName = tool ?? kind
+  const isEdit = EDIT_TOOLS.has(toolName) || kind === 'edit'
+  // Windows: block UNC shares (\\server\share, //server/share) and Win32 device paths (\\.\..., \\?\...) outside
+  // trusted UNC workspace roots before mode/read auto-allow checks, preventing Net-NTLMv2 credential leaks.
+  if (platform === 'win32' && (REMOTE_CHECKED_KINDS.has(kind) || REMOTE_CHECKED_KINDS.has(toolName))
+    && hasRefusedRemotePath(request, { cwd, roots: permission?.extraRoots ?? [], platform })) {
+    return { action: 'reject', reason: REMOTE_PATH_REASON, remotePath: true }
+  }
   if (mode === 'bypass') return { action: 'allow' }
   if (kind === 'doom_loop') return { action: 'ask', reason: 'The agent repeated the same tool call several times.' }
   // MCP sampling (MiMo mcp/sampling.ts): a connector asks to run a model call on the user's account. It changes no file,
@@ -313,20 +378,18 @@ function decideMode(permission, request, { tool, readTools, cwd, planDirs = [], 
   // and a read-only mode refuses it. Never covered by a session grant (decide).
   if (kind === 'bash_delete') return readOnly ? { action: 'reject', reason: 'This mode cannot change files.' } : { action: 'ask', reason: 'This command permanently deletes files.' }
   const reads = new Set(readTools)
-  const toolName = tool ?? kind
-  const isEdit = EDIT_TOOLS.has(toolName) || kind === 'edit'
   if (kind === 'external_directory') {
     if (!isEdit && toolName !== 'bash' && reads.has(toolName)) return { action: 'allow' }
     // The plan file (outside the workspace in a folder without git): writable in every mode, Plan included.
     const planned = externalPaths(request)
-    if (planned.length && planned.every((file) => withinRoots(file, planDirs))) return { action: 'allow' }
+    if (planned.length && planned.every((file) => withinRoots(file, planDirs, { platform }))) return { action: 'allow' }
     if (readOnly) return toolName === 'bash' ? (sandboxed ? { action: 'allow' } : UNSANDBOXED_READ_ONLY) : { action: 'reject', reason: 'This mode cannot change files.' }
     // agentDirs: the folders the agent itself allows outside the workspace (its external_directory allow rules:
     // `references` folders, skill folders, tool output, its tmp dir), which the bridge's `* → ask` ruleset would
     // otherwise turn into an 'Access outside the workspace' card.
-    const roots = [cwd, ...(permission.extraRoots ?? []), ...agentDirs.filter((dir) => typeof dir === 'string' && path.isAbsolute(dir))]
+    const roots = [cwd, ...(permission.extraRoots ?? []), ...agentDirs.filter((dir) => typeof dir === 'string' && isAbsoluteHostPath(dir, { platform }))]
     const paths = externalPaths(request)
-    if (paths.length && paths.every((file) => withinRoots(file, roots))) return { action: 'allow' }
+    if (paths.length && paths.every((file) => withinRoots(file, roots, { platform }))) return { action: 'allow' }
     return { action: 'ask', reason: `Access outside the workspace: ${paths[0] ?? request?.patterns?.[0] ?? ''}`.trim() }
   }
   if (isEdit) {
@@ -377,19 +440,19 @@ export function sessionGrant(request) {
 }
 
 /** OpenCode's wildcard match (`*` any run, `?` one character, a trailing ` *` also matches nothing). */
-export function wildcardMatch(value, pattern) {
+export function wildcardMatch(value, pattern, { platform = process.platform } = {}) {
   const text = String(value ?? '').replaceAll('\\', '/')
   let source = String(pattern ?? '').replaceAll('\\', '/').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
   if (source.endsWith(' .*')) source = `${source.slice(0, -3)}( .*)?`
-  return new RegExp(`^${source}$`, 's').test(text)
+  return new RegExp(`^${source}$`, platform === 'win32' ? 'si' : 's').test(text)
 }
 
 /** Whether session grants cover every pattern of an ask (same permission). */
-export function grantCovers(grants, request) {
+export function grantCovers(grants, request, { platform = process.platform } = {}) {
   const kind = request?.permission
   if (!kind || !Array.isArray(grants) || !grants.length) return false
   const mine = grants.filter((grant) => grant?.permission === kind)
   if (!mine.length) return false
   const patterns = Array.isArray(request.patterns) && request.patterns.length ? request.patterns : ['*']
-  return patterns.every((value) => mine.some((grant) => grant.patterns.some((pattern) => wildcardMatch(value, pattern))))
+  return patterns.every((value) => mine.some((grant) => grant.patterns.some((pattern) => wildcardMatch(value, pattern, { platform }))))
 }

@@ -30,6 +30,7 @@ use std::process::ExitCode;
 mod win;
 
 fn main() -> ExitCode {
+    win::enable_dpi_awareness();
     let args: Vec<String> = env::args().skip(1).collect();
     let out = dispatch(&args);
     println!("{}", out);
@@ -61,10 +62,15 @@ fn json_str(value: &str) -> String {
 }
 
 fn parse_num(text: &str) -> Result<f64, String> {
-    text.trim().parse::<f64>().map_err(|_| format!("not a number: {text}"))
+    let v = text.trim().parse::<f64>().map_err(|_| format!("not a number: {text}"))?;
+    if !v.is_finite() {
+        return Err(format!("not a finite number: {text}"));
+    }
+    Ok(v)
 }
-fn parse_i64(text: &str) -> Result<i64, String> {
-    text.trim().parse::<i64>().map_err(|_| format!("not a number: {text}"))
+fn parse_coord(text: &str) -> Result<i32, String> {
+    let v = parse_num(text)?;
+    Ok(v.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32)
 }
 fn parse_hwnd(text: &str) -> Result<usize, String> {
     let t = text.trim();
@@ -72,7 +78,7 @@ fn parse_hwnd(text: &str) -> Result<usize, String> {
     v.map_err(|_| format!("not a window handle: {text}"))
 }
 
-// Key chord parsing: "ctrl+shift+a" -> modifier list + key token. Pure, unit-tested.
+// Key chord parsing: "ctrl+shift+a", "ctrl++", "+" -> modifier list + key token. Pure, unit-tested.
 #[derive(Debug, PartialEq)]
 struct Chord {
     ctrl: bool,
@@ -84,17 +90,30 @@ struct Chord {
 
 fn parse_chord(text: &str) -> Chord {
     let mut chord = Chord { ctrl: false, alt: false, shift: false, win: false, key: String::new() };
-    let parts: Vec<&str> = text.split('+').filter(|p| !p.is_empty()).collect();
+    if text == "+" {
+        chord.key = "+".to_string();
+        return chord;
+    }
+    let (mod_slice, explicit_key): (&str, Option<&str>) = if let Some(prefix) = text.strip_suffix("++") {
+        (prefix, Some("+"))
+    } else {
+        (text, None)
+    };
+    let parts: Vec<&str> = mod_slice.split('+').filter(|p| !p.is_empty()).collect();
     for (i, part) in parts.iter().enumerate() {
         let lower = part.to_ascii_lowercase();
-        let last = i + 1 == parts.len();
+        let is_key_slot = explicit_key.is_none() && i + 1 == parts.len();
         match lower.as_str() {
-            "ctrl" | "control" if !last => chord.ctrl = true,
-            "alt" | "option" if !last => chord.alt = true,
-            "shift" if !last => chord.shift = true,
-            "win" | "super" | "cmd" | "meta" if !last => chord.win = true,
-            _ => chord.key = (*part).to_string(),
+            "ctrl" | "control" if !is_key_slot => chord.ctrl = true,
+            "alt" | "option" if !is_key_slot => chord.alt = true,
+            "shift" if !is_key_slot => chord.shift = true,
+            "win" | "super" | "cmd" | "meta" if !is_key_slot => chord.win = true,
+            _ if explicit_key.is_none() => chord.key = (*part).to_string(),
+            _ => {}
         }
+    }
+    if let Some(k) = explicit_key {
+        chord.key = k.to_string();
     }
     if chord.key.is_empty() {
         // A lone "+" or modifier-only string: treat the raw text as the key.
@@ -173,14 +192,14 @@ fn cmd_focus(args: &[String]) -> Result<String, (String, String)> {
 }
 
 fn cmd_set_cursor(args: &[String]) -> Result<String, (String, String)> {
-    let x = parse_i64(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
-    let y = parse_i64(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
+    let x = parse_coord(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))?;
+    let y = parse_coord(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))?;
     win::set_cursor(x, y).map(|_| format!("{{\"x\":{x},\"y\":{y}}}")).map_err(|e| ("input_failed".into(), e))
 }
 
 fn cmd_click(args: &[String]) -> Result<String, (String, String)> {
-    let x = parse_i64(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
-    let y = parse_i64(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
+    let x = parse_coord(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))?;
+    let y = parse_coord(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))?;
     let button = args.get(2).map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| "left".into());
     let count = args.get(3).and_then(|s| s.parse::<u32>().ok()).unwrap_or(1).clamp(1, 3);
     win::click(x, y, &button, count).map(|_| format!("{{\"x\":{x},\"y\":{y},\"button\":{},\"count\":{count}}}", json_str(&button)))
@@ -188,15 +207,15 @@ fn cmd_click(args: &[String]) -> Result<String, (String, String)> {
 }
 
 fn cmd_scroll(args: &[String]) -> Result<String, (String, String)> {
-    let x = parse_i64(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
-    let y = parse_i64(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
-    let dy = parse_i64(need(args, 2, "dy")?).map_err(|e| ("invalid_argument".into(), e))? as i32;
+    let x = parse_coord(need(args, 0, "x")?).map_err(|e| ("invalid_argument".into(), e))?;
+    let y = parse_coord(need(args, 1, "y")?).map_err(|e| ("invalid_argument".into(), e))?;
+    let dy = parse_coord(need(args, 2, "dy")?).map_err(|e| ("invalid_argument".into(), e))?;
     win::scroll(x, y, dy).map(|_| format!("{{\"x\":{x},\"y\":{y},\"dy\":{dy}}}")).map_err(|e| ("input_failed".into(), e))
 }
 
 fn cmd_drag(args: &[String]) -> Result<String, (String, String)> {
     let n = |i: usize, name: &str| -> Result<i32, (String, String)> {
-        parse_i64(need(args, i, name)?).map(|v| v as i32).map_err(|e| ("invalid_argument".into(), e))
+        parse_coord(need(args, i, name)?).map_err(|e| ("invalid_argument".into(), e))
     };
     let (x1, y1, x2, y2) = (n(0, "x1")?, n(1, "y1")?, n(2, "x2")?, n(3, "y2")?);
     win::drag(x1, y1, x2, y2).map(|_| format!("{{\"from\":[{x1},{y1}],\"to\":[{x2},{y2}]}}")).map_err(|e| ("input_failed".into(), e))
@@ -250,7 +269,96 @@ mod tests {
         let c = parse_chord("enter");
         assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (false, false, false, false, "enter"));
         let c = parse_chord("+");
-        assert_eq!(c.key, "+");
+        assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (false, false, false, false, "+"));
+        let c = parse_chord("ctrl++");
+        assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (true, false, false, false, "+"));
+        let c = parse_chord("ctrl+shift++");
+        assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (true, false, true, false, "+"));
+        let c = parse_chord("ctrl+-");
+        assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (true, false, false, false, "-"));
+        let c = parse_chord("ctrl+=");
+        assert_eq!((c.ctrl, c.alt, c.shift, c.win, c.key.as_str()), (true, false, false, false, "="));
+    }
+
+    #[test]
+    fn coord_accepts_floats_and_rejects_non_finite() {
+        assert_eq!(parse_coord("100.6").unwrap(), 101);
+        assert_eq!(parse_coord("-12.4").unwrap(), -12);
+        assert_eq!(parse_coord(" 42 ").unwrap(), 42);
+        assert!(parse_coord("NaN").is_err());
+        assert!(parse_coord("inf").is_err());
+        assert!(parse_coord("abc").is_err());
+    }
+
+    #[test]
+    fn vk_maps_punctuation_and_extended_keys() {
+        assert_eq!(win::vk_for_key("-"), Some(0xBD));
+        assert_eq!(win::vk_for_key("="), Some(0xBB));
+        assert_eq!(win::vk_for_key("+"), Some(0xBB));
+        assert_eq!(win::vk_for_key("/"), Some(0xBF));
+        assert_eq!(win::vk_for_key("\\"), Some(0xDC));
+        assert_eq!(win::vk_for_key("["), Some(0xDB));
+        assert_eq!(win::vk_for_key("]"), Some(0xDD));
+        assert_eq!(win::vk_for_key(";"), Some(0xBA));
+        assert_eq!(win::vk_for_key("'"), Some(0xDE));
+        assert_eq!(win::vk_for_key(","), Some(0xBC));
+        assert_eq!(win::vk_for_key("."), Some(0xBE));
+        assert_eq!(win::vk_for_key("`"), Some(0xC0));
+        assert_eq!(win::vk_for_key("f12"), Some(0x7B));
+        assert_eq!(win::vk_for_key("f24"), Some(0x87));
+        assert!(win::is_extended_vk(0x26)); // Up
+        assert!(win::is_extended_vk(0x2E)); // Delete
+        assert!(win::is_extended_vk(0x24)); // Home
+        assert!(win::is_extended_vk(0x5B)); // LWin
+        assert!(!win::is_extended_vk(b'A' as u16));
+        assert!(!win::is_extended_vk(0x0D)); // Return
+    }
+
+    #[test]
+    fn type_plan_maps_newlines_and_tabs_to_vk() {
+        let plan = win::plan_type_text("a\r\nb\nc\td");
+        assert_eq!(
+            plan,
+            vec![
+                win::TypeStep::Unicode(b'a' as u16),
+                win::TypeStep::Vk(0x0D),
+                win::TypeStep::Unicode(b'b' as u16),
+                win::TypeStep::Vk(0x0D),
+                win::TypeStep::Unicode(b'c' as u16),
+                win::TypeStep::Vk(0x09),
+                win::TypeStep::Unicode(b'd' as u16),
+            ]
+        );
+    }
+
+    #[test]
+    fn scroll_wheel_steps_negates_dy_for_win32_direction() {
+        assert_eq!(win::scroll_wheel_steps(0), (0, 0));
+        // Positive dy scrolls DOWN -> Win32 MOUSEEVENTF_WHEEL expects negative delta.
+        let (steps, delta) = win::scroll_wheel_steps(3);
+        assert_eq!(steps, 3);
+        assert_eq!(delta, -120);
+        // Negative dy scrolls UP -> Win32 MOUSEEVENTF_WHEEL expects positive delta.
+        let (steps_up, delta_up) = win::scroll_wheel_steps(-2);
+        assert_eq!(steps_up, 2);
+        assert_eq!(delta_up, 120);
+    }
+
+    #[test]
+    fn speech_script_has_utf8_bom_async_recognition_and_no_quote_mangling() {
+        let bytes = win::speech_script_bytes(r"C:\Users\张三\AppData\Local\Temp\o'clock", "en-US");
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF], "speech.ps1 must begin with UTF-8 BOM");
+        let text = std::str::from_utf8(&bytes[3..]).expect("valid UTF-8");
+        assert!(text.contains(r"C:\Users\张三\AppData\Local\Temp\o''clock\events.jsonl"), "single quotes escaped and UTF-8 preserved");
+        assert!(text.contains("OPENCLAUDE_SPEECH_EVENTS"));
+        assert!(text.contains("RecognizeAsync("));
+        assert!(text.contains("SpeechHypothesized"));
+        assert!(text.contains("SpeechRecognized"));
+        assert!(text.contains("FileShare]::ReadWrite"));
+        assert!(!text.contains("FromMilliseconds(200)"), "must not restart Recognize() every 200ms");
+        assert!(!text.contains("BabbleTimeout = [TimeSpan]::FromSeconds(0)"), "BabbleTimeout must be finite");
+        assert!(!text.contains("-replace '\\\\', '/'"), "must not mangle backslashes");
+        assert!(!text.contains("-replace '\"', \"'\""), "must not mangle double quotes");
     }
 
     #[test]

@@ -115,9 +115,11 @@ const MAY_HOLD_SECRET = /(^|[._-])(secrets?|credentials?|passwords?|passwd|token
 /** X: whether a file's content may go into an overview prompt. */
 export function readablePath(path) {
   if (typeof path !== "string" || !path) return false;
-  const code = CODE.test(path) && !SECRET_NAMED_CODE.test(path);
-  return !TABLE.test(path) && !CLIENT_CONFIG.test(path)
-    && !path.split("/").some((part) => IMAGE.test(part) || ENV_LIKE.test(part) || (!code && MAY_HOLD_SECRET.test(part)));
+  // Normalize Windows backslashes so segment/pattern secret checks cannot be bypassed on backslash paths.
+  const normalized = path.replace(/\\/g, "/");
+  const code = CODE.test(normalized) && !SECRET_NAMED_CODE.test(normalized);
+  return !TABLE.test(normalized) && !CLIENT_CONFIG.test(normalized)
+    && !normalized.split("/").some((part) => IMAGE.test(part) || ENV_LIKE.test(part) || (!code && MAY_HOLD_SECRET.test(part)));
 }
 
 // ---- the request ---------------------------------------------------------------------------------------------------

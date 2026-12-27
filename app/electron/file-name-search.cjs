@@ -1,7 +1,8 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { electronNodeBinary } = require('./electron-node.cjs');
-const { killTree } = require('./process-tree.cjs');
+const { killTree, normalizeWinEnv, setEnvKey } = require('./process-tree.cjs');
+const { isAbsoluteHostPath } = require('./fs-paths.cjs');
 
 const DEFAULT_LIMITS = Object.freeze({
   maxResults: 50, maxCandidates: 10000, maxEntries: 25000,
@@ -32,11 +33,11 @@ function envelope(request) {
   };
 }
 
-function invalid(request) {
+function invalid(request, platform = process.platform) {
   if (!request || typeof request !== 'object') return 'A search request is required.';
   if (typeof request.scope !== 'string' || !request.scope || request.scope.length > 128 || request.scope.includes('\0')) return 'Invalid search scope.';
   if (typeof request.requestId !== 'string' || !request.requestId || request.requestId.length > 128 || request.requestId.includes('\0')) return 'Invalid request identifier.';
-  if (typeof request.root !== 'string' || !path.isAbsolute(request.root) || request.root.includes('\0') || Buffer.byteLength(request.root) > 4096) return 'An absolute workspace root is required.';
+  if (typeof request.root !== 'string' || !isAbsoluteHostPath(request.root, { platform }) || request.root.includes('\0') || Buffer.byteLength(request.root) > 4096) return 'An absolute workspace root is required.';
   if(request.mode!==undefined&&request.mode!=='content')return 'Invalid search mode.';
   if(request.mode==='content'&&request.options!==undefined&&(!request.options||typeof request.options!=='object'||Object.entries(request.options).some(([key,value])=>!['matchCase','wholeWord','regexp'].includes(key)||typeof value!=='boolean')))return 'Invalid content search options.';
   if (typeof request.query !== 'string' || request.query.length > 256 || request.query.trim().length > (request.mode==='content'?256:64) || /[\0\r\n]/.test(request.query)) return 'A valid single-line search query is required.';
@@ -89,11 +90,14 @@ function createFileNameSearch(options = {}) {
     let child;
     try {
       const runtime = electronNodeBinary();
+      const workerEnv = platform === 'win32'
+        ? setEnvKey(setEnvKey(normalizeWinEnv({ ...process.env }, 'win32'), 'ELECTRON_RUN_AS_NODE', '1', 'win32'), 'NODE_OPTIONS', '', 'win32')
+        : { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' };
       child = spawnWorker(runtime, [path.join(__dirname, 'file-name-search-worker.cjs')], {
         // __dirname may be virtual (inside app.asar). The executable's physical
         // parent always exists; the worker accesses all project paths explicitly.
         cwd: path.dirname(runtime), detached: platform !== 'win32', windowsHide: true,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' },
+        env: workerEnv,
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       });
     } catch {
@@ -127,7 +131,7 @@ function createFileNameSearch(options = {}) {
   }
 
   function search(request) {
-    const problem = invalid(request);
+    const problem = invalid(request, platform);
     if (problem || closed) return Promise.resolve({
       ...envelope(request), generation: ++generation, elapsedMs: 0,
       error: { code: closed ? 'CLOSED' : 'INVALID_REQUEST', message: closed ? 'Filename search is closed.' : problem },

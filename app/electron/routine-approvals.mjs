@@ -23,6 +23,9 @@
 // answers acceptForSession). A Cowork run's session names no scheduledTaskId: its task is the one whose running run it is
 // (local-routines taskOfSession).
 import nodePath from 'node:path';
+import fsPaths from './fs-paths.cjs';
+
+const { realOr, remotePathRefused, stripWinExtendedPrefix } = fsPaths;
 
 export const COMMAND_APPROVAL = 'item/commandExecution/requestApproval';
 export const RULE_CONTENT_LIMIT = 4000;
@@ -38,10 +41,15 @@ const escalationOf = (reason) => (typeof reason === 'string' ? /^Needs ([A-Za-z]
 /** The official key of a rule (muI2IV6k l4): what the page lists and removes by. */
 export const ruleKey = (rule) => `${rule.toolName}\0${rule.ruleContent ?? ''}`;
 
+const sameRuleCwd = (a, b, platform) => {
+  const left = a ?? '', right = b ?? '';
+  return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+};
+
 /** Two host rules approve the same thing: tool, exact command, relative folder and escalation (and the same kind). */
-export function sameRule(a, b) {
+export function sameRule(a, b, { platform = process.platform } = {}) {
   return !!a && !!b && a.toolName === b.toolName && (a.ruleContent ?? null) === (b.ruleContent ?? null)
-    && (a.cwd ?? '') === (b.cwd ?? '') && (a.escalation ?? null) === (b.escalation ?? null) && (a.source ?? null) === (b.source ?? null);
+    && sameRuleCwd(a.cwd, b.cwd, platform) && (a.escalation ?? null) === (b.escalation ?? null) && (a.source ?? null) === (b.source ?? null);
 }
 
 // w13-close-main-process (plan-w13-closeout G6 「VM 引擎计划任务规则的 suggestions 格式」): a Cowork VM run asks with the
@@ -78,7 +86,7 @@ export function storedRule(rule) {
   if (plain(rule) && rule.source === SUGGESTION_RULE) return suggestionRule(rule);
   if (!plain(rule) || rule.toolName !== COMMAND_TOOL || typeof rule.ruleContent !== 'string' || !rule.ruleContent.trim()
     || rule.ruleContent.length > RULE_CONTENT_LIMIT || rule.ruleContent.includes('\0')) return null;
-  if (typeof rule.cwd !== 'string' || rule.cwd.startsWith('/') || rule.cwd.split('/').includes('..') || rule.cwd.includes('\0')) return null;
+  if (typeof rule.cwd !== 'string' || rule.cwd.startsWith('/') || rule.cwd.includes('\\') || /^[A-Za-z]:/.test(rule.cwd) || rule.cwd.split('/').includes('..') || rule.cwd.includes('\0')) return null;
   if (rule.escalation !== undefined && (typeof rule.escalation !== 'string' || !/^[A-Za-z][A-Za-z-]*$/.test(rule.escalation))) return null;
   return { toolName: rule.toolName, ruleContent: rule.ruleContent, cwd: rule.cwd, ...(rule.escalation !== undefined && { escalation: rule.escalation }) };
 }
@@ -87,7 +95,7 @@ export function storedRule(rule) {
  * The host rule a core's approval request asks for, or null when it is not a rememberable command approval.
  * `root` is the session's own folder (main.cjs threadMetadata[threadId].cwd).
  */
-export function routineApprovalRule(request, root, { path = nodePath } = {}) {
+export function routineApprovalRule(request, root, { path = nodePath, platform = process.platform, realpath } = {}) {
   if (!plain(request) || request.method !== COMMAND_APPROVAL) return null;
   // The app's own agent-tool cards (CodexClient.localApproval ids) are answered by their own services.
   if (typeof request.id === 'string' && request.id.startsWith('code-desktop-')) return null;
@@ -102,11 +110,19 @@ export function routineApprovalRule(request, root, { path = nodePath } = {}) {
   if (Array.isArray(params.availableDecisions) && !params.availableDecisions.includes('acceptForSession')) return null;
   const command = params.command;
   if (typeof command !== 'string' || !command.trim() || command.length > RULE_CONTENT_LIMIT || command.includes('\0')) return null;
-  if (typeof root !== 'string' || !path.isAbsolute(root) || typeof params.cwd !== 'string' || !path.isAbsolute(params.cwd)) return null;
-  const relative = path.relative(path.resolve(root), path.resolve(params.cwd));
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null;
+  const effectivePlatform = path === nodePath.win32 ? 'win32' : platform;
+  const p = path === nodePath && effectivePlatform === 'win32' ? nodePath.win32 : path;
+  if (typeof root !== 'string' || !p.isAbsolute(root) || typeof params.cwd !== 'string' || !p.isAbsolute(params.cwd)) return null;
+  if (effectivePlatform === 'win32' && remotePathRefused(params.cwd, { base: root, roots: [root], platform: 'win32' })) return null;
+  const canon = (dir) => {
+    const resolved = p.resolve(effectivePlatform === 'win32' ? stripWinExtendedPrefix(dir) : dir);
+    if (effectivePlatform !== 'win32') return resolved;
+    return p.resolve(stripWinExtendedPrefix(realOr(resolved, realpath ? { realpath } : undefined)));
+  };
+  const relative = p.relative(canon(root), canon(params.cwd));
+  if (relative === '..' || relative.startsWith(`..${p.sep}`) || p.isAbsolute(relative)) return null;
   const escalation = escalationOf(params.reason);
-  return { toolName: COMMAND_TOOL, ruleContent: command, cwd: relative.split(path.sep).join('/'), ...(escalation && { escalation }) };
+  return { toolName: COMMAND_TOOL, ruleContent: command, cwd: relative.split(p.sep).join('/'), ...(escalation && { escalation }) };
 }
 
 /** The Code or Cowork task and its running run that a session is, or null (a continued or finished run, a fork, any other session). */
@@ -134,7 +150,8 @@ export function listedApprovals(task) {
  * routines: the local-routines service (list, rememberApproval); metadata(threadId): the session's sessionMetadata;
  * root(threadId): the session's folder. respond(owner, p) is respond-approval.cjs respondToApproval.
  */
-export function createRoutineApprovals({ routines, metadata, root, path = nodePath }) {
+export function createRoutineApprovals({ routines, metadata, root, path = nodePath, platform = process.platform, realpath }) {
+  const effectivePlatform = path === nodePath.win32 ? 'win32' : platform;
   const context = (request) => {
     const threadId = request?.params?.threadId;
     if (typeof threadId !== 'string') return null;
@@ -148,7 +165,7 @@ export function createRoutineApprovals({ routines, metadata, root, path = nodePa
     if (!found) return null;
     // Once the run's turn is known, only that turn's requests are the run's.
     if (found.run.turnId && request.params.turnId !== found.run.turnId) return null;
-    const rule = routineApprovalRule(request, root(threadId), { path });
+    const rule = routineApprovalRule(request, root(threadId), { path, platform: effectivePlatform, ...(realpath ? { realpath } : {}) });
     return rule && { ...found, rule };
   };
   return {
@@ -156,7 +173,7 @@ export function createRoutineApprovals({ routines, metadata, root, path = nodePa
     receive(event, owner, respond) {
       if (event?.kind !== 'request' || !event.bridgeApproval) return false;
       const hit = context(event);
-      if (!hit || !(hit.task.approvedPermissions ?? []).some((rule) => sameRule(storedRule(rule), hit.rule))) return false;
+      if (!hit || !(hit.task.approvedPermissions ?? []).some((rule) => sameRule(storedRule(rule), hit.rule, { platform: effectivePlatform }))) return false;
       let result;
       try { result = respond(owner, { id: event.id, expected: event.bridgeApproval, decision: 'accept' }); } catch { return false; }
       return result?.ok === true;

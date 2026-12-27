@@ -15,8 +15,10 @@
  * core itself, so one missing from the user's list is put back at the front.
  * The bundles themselves resolve from this installation (the install anchor).
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { renameSyncRetry } from '../packages/codex-app-server/src/win-fs.js'
 
 // dsh-app-boot PROFILE_PNPM_WORKSPACE: what `dsh plugin` profiles start with.
 const PNPM_WORKSPACE = `packages:
@@ -32,14 +34,23 @@ const bundlesOf = (manifest) => (Array.isArray(manifest?.dsh?.profile?.bundles) 
  * Create or repair the user's profile from the template.
  * @param {string} dir - the user's profile directory
  * @param {string} templateDir - this checkout's ./profile
+ * @param {{platform?: string, rename?: Function, wait?: Function, delays?: number[]}} [options]
  * @returns {string} dir
  */
-export function prepareProfile(dir, templateDir) {
+export function prepareProfile(dir, templateDir, options) {
   mkdirSync(dir, { recursive: true })
   for (const file of ['package.json', 'cordis.yml', 'cordis.patch.yml']) {
-    if (!existsSync(join(dir, file))) copyFileSync(join(templateDir, file), join(dir, file))
+    const dest = join(dir, file)
+    if (!existsSync(dest)) {
+      try { copyFileSync(join(templateDir, file), dest, constants.COPYFILE_EXCL) }
+      catch (error) { if (error?.code !== 'EEXIST') throw error }
+    }
   }
-  if (!existsSync(join(dir, 'pnpm-workspace.yaml'))) writeFileSync(join(dir, 'pnpm-workspace.yaml'), PNPM_WORKSPACE)
+  const workspacePath = join(dir, 'pnpm-workspace.yaml')
+  if (!existsSync(workspacePath)) {
+    try { writeFileSync(workspacePath, PNPM_WORKSPACE, { flag: 'wx' }) }
+    catch (error) { if (error?.code !== 'EEXIST') throw error }
+  }
   const manifestPath = join(dir, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const required = bundlesOf(JSON.parse(readFileSync(join(templateDir, 'package.json'), 'utf8')))
@@ -47,9 +58,14 @@ export function prepareProfile(dir, templateDir) {
   const missing = required.filter((name) => !bundles.includes(name))
   if (missing.length > 0) {
     manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: [...missing, ...bundles] } }
-    const temp = `${manifestPath}.${process.pid}.tmp`
+    const temp = `${manifestPath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
     writeFileSync(temp, JSON.stringify(manifest, null, 2) + '\n')
-    renameSync(temp, manifestPath)
+    try {
+      renameSyncRetry(temp, manifestPath, options)
+    } catch (error) {
+      try { rmSync(temp, { force: true }) } catch {}
+      throw error
+    }
   }
   return dir
 }

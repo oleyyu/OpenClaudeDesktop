@@ -13,7 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { writeAtomicText, shouldWriteBackup, writeBackupText } from './store.js'
+import { writeAtomicText, shouldWriteBackup, writeBackupText, renameSyncRetry } from './store.js'
 
 const count = (value) => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0)
 
@@ -247,7 +247,7 @@ export class UsageLedger {
       if (name.endsWith('.jsonl')) {
         // Claimed by a rename first: a writer still appending creates a new file, read next time.
         claimed = path.join(this.inbox, `${name}.${process.pid}.claimed`)
-        try { fs.renameSync(source, claimed) } catch { continue }
+        try { renameSyncRetry(source, claimed) } catch { continue }
       } else if (name.endsWith('.claimed')) {
         if (this.pendingClaimed.has(source)) continue
         const match = /^(.+\.jsonl)\.(\d+)(?:\.\d+)?\.claimed$/.exec(name)
@@ -255,7 +255,7 @@ export class UsageLedger {
         if (ownerPid !== null && (ownerPid === process.pid || processAlive(ownerPid))) continue
         const base = match ? match[1] : name.replace(/\.claimed$/, '')
         claimed = path.join(this.inbox, `${base}.${process.pid}.${Date.now()}${++seq}.claimed`)
-        try { fs.renameSync(source, claimed) } catch { continue }
+        try { renameSyncRetry(source, claimed) } catch { continue }
       } else {
         continue
       }

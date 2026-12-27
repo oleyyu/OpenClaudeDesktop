@@ -69,7 +69,7 @@
 // {ok: true, result} | {ok: false, error: {code, message}} so the reason code survives the IPC boundary.
 // There is deliberately no IPC action that adds a grant.
 const { createNative, coded } = require("./native.cjs");
-const { createGrants, validBundleId } = require("./grants.cjs");
+const { createGrants, validBundleId, bundleIdKey } = require("./grants.cjs");
 const { fit, scaled, frameToWindowLocal, windowLocalToScreen, inFrame, displayCoordFrame, imageToDisplayPoint, displayPointToImage, imageRegionToDisplayRect } = require("./budget.cjs");
 const { actionGate, checkTier } = require("./guards.cjs");
 const { tierFor, allows } = require("./grants.cjs");
@@ -78,7 +78,7 @@ const { execute, deliver } = require("./executor.cjs");
 const { createAxHelper } = require("./ax-helper.cjs");
 const { isDeepStrictEqual } = require("node:util");
 const { normalizeCombo, isSystemCombo, clipboardFlags, mainKeyCount, parseCombo, displayChord, chordProblem } = require("./keys.cjs");
-const { createClipboard, CLIPBOARD_SUB_GATES, PASTE_CHORD } = require("./clipboard.cjs");
+const { createClipboard, CLIPBOARD_SUB_GATES, pasteChordFor } = require("./clipboard.cjs");
 const { createSavePanelGuard, policy: { navigationOnly } } = require("./save-panel.cjs");
 const { createFocusGuard, frontNote } = require("./focus-guard.cjs");
 
@@ -179,7 +179,7 @@ function dragReadback(result) {
  *   through (official executor NG) and input bursts (official beginInputBurst), optional.
  * focusGuard: focus-guard.cjs createFocusGuard() (tests pass one with their own clock); by default one on `native`.
  */
-function createComputerUse({ native = createNative(), axHelper = createAxHelper({ native }), image = null, pointer = null, highlight = null, log = console, wait, decide, selfBundleIds = [], fullControl = createFullControl(), overlayWindowIds = () => [], onDisplaySelected = () => {}, withOwnEscape = (run) => run(), clipboard = null, subGates = {}, clickThrough = null, savePanel = null, focusGuard = null, deniedBundleIds = () => [] } = {}) {
+function createComputerUse({ native = createNative(), axHelper = createAxHelper({ native }), image = null, pointer = null, highlight = null, log = console, wait, decide, selfBundleIds = [], fullControl = createFullControl(), overlayWindowIds = () => [], onDisplaySelected = () => {}, withOwnEscape = (run) => run(), clipboard = null, subGates = {}, clickThrough = null, savePanel = null, focusGuard = null, deniedBundleIds = () => [], platform = process.platform } = {}) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   // Official executor NG: a click / press / release / drag / scroll runs with the app's windows near it letting it through.
   const throughOwnWindows = (points, run) => (typeof clickThrough?.around === "function" ? clickThrough.around(points.filter(Boolean), run) : run());
@@ -259,11 +259,14 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
   const grantsFor = (sessionId) => {
     if (typeof sessionId !== "string" || !sessionId) throw coded("invalid_params", "sessionId is required.");
     // deniedBundleIds: Settings › Computer use › Denied apps (main.cjs config.computerUseDeniedBundleIds), read live.
-    if (!sessions.has(sessionId)) sessions.set(sessionId, createGrants({ refuse: selfBundleIds, denied: deniedBundleIds }));
+    if (!sessions.has(sessionId)) sessions.set(sessionId, createGrants({ refuse: selfBundleIds, denied: deniedBundleIds, platform }));
     return sessions.get(sessionId);
   };
+  const isValidBundleId = (value) => validBundleId(value, platform);
+  const selfKeys = new Set([...(selfBundleIds ?? [])].filter((id) => typeof id === "string").map((id) => bundleIdKey(id, platform)));
+  const isSelfBundleId = (bundleId) => typeof bundleId === "string" && selfKeys.has(bundleIdKey(bundleId, platform));
   const granted = (sessionId, bundleId) => {
-    if (!validBundleId(bundleId)) throw coded("invalid_params", "bundleId is required.");
+    if (!isValidBundleId(bundleId)) throw coded("invalid_params", "bundleId is required.");
     // Official: the Dock is not an app_* target (pressing it activates apps); display-scope + Finder's grant reach it.
     if (DESKTOP_SHELL_PROCESSES.has(bundleId)) throw coded("desktop_shell", DESKTOP_SHELL_REFUSAL);
     if (!grantsFor(sessionId).has(bundleId)) throw coded("app_not_granted", `${bundleId} is not in this session’s granted applications. Call request_access first.`);
@@ -326,7 +329,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
     }
     const probe = await native.call("probe").catch(() => null);
     if (!probe || probe.secureInput === true) return { done: false, reasonCode: probe ? "secure_input_active" : "probe_failed" };
-    const params = { ...PASTE_CHORD, repeat: 1, ...(Number.isInteger(front?.pid) ? { frontPid: front.pid } : {}) };
+    const params = { ...pasteChordFor(platform), repeat: 1, ...(Number.isInteger(front?.pid) ? { frontPid: front.pid } : {}) };
     let pressed;
     try { pressed = await clip.paste(text, () => deliver(() => native.call("hidKey", params), { ...(wait ? { wait } : {}), stopped: displayStopped(sessionId, signal) })); }
     catch (error) { return { done: false, reasonCode: typeof error?.code === "string" ? error.code : "paste_failed" }; }
@@ -488,7 +491,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
      * app_release: forget what this session holds on an app's window (its last screenshot, the live preview's target), or on every window with no bundleId. The grants stay: releasing is not revoking.
      */
     release(sessionId, { bundleId, windowId } = {}) {
-      if (bundleId !== undefined && !validBundleId(bundleId)) throw coded("invalid_params", "bundleId must be a bundle identifier.");
+      if (bundleId !== undefined && !isValidBundleId(bundleId)) throw coded("invalid_params", "bundleId must be a bundle identifier.");
       if (windowId !== undefined && bundleId === undefined) throw coded("invalid_params", "window_id requires app.");
       const wid = checkId(windowId, "windowId");
       const state = windows.get(sessionId);
@@ -960,7 +963,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
         else log.warn?.("[computer-use] prepareForAction failed, continuing to action", error?.message ?? error);
         return [];
       }
-      const hidden = (Array.isArray(answer?.hidden) ? answer.hidden : []).filter((app) => validBundleId(app?.bundleId));
+      const hidden = (Array.isArray(answer?.hidden) ? answer.hidden : []).filter((app) => isValidBundleId(app?.bundleId));
       if (hidden.length) {
         const record = hiddenApps.get(sessionId) ?? { turn: new Map(), pending: new Map() };
         for (const app of hidden) {
@@ -1019,10 +1022,10 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
     async previewHideSet(sessionId, bundleIds = []) {
       if (gates.hideBeforeAction === false || !hideAvailable) return [];
       try {
-        const exempt = [...new Set([...grantsFor(sessionId).allowedBundleIds(), ...bundleIds.filter(validBundleId), ...selfBundleIds])];
+        const exempt = [...new Set([...grantsFor(sessionId).allowedBundleIds(), ...bundleIds.filter(isValidBundleId), ...selfBundleIds])];
         const answer = await native.call("previewHideSet", { exemptBundleIds: exempt,
           ...(Number.isInteger(service.selectedDisplay(sessionId)) ? { displayId: service.selectedDisplay(sessionId) } : {}) });
-        return (Array.isArray(answer?.apps) ? answer.apps : []).filter((app) => validBundleId(app?.bundleId))
+        return (Array.isArray(answer?.apps) ? answer.apps : []).filter((app) => isValidBundleId(app?.bundleId))
           .map((app) => ({ bundleId: app.bundleId, displayName: cleanName(app.name) ?? app.bundleId }));
       } catch (error) {
         log.warn?.(`[computer-use] previewHideSet failed: ${String(error?.message ?? error)}`);
@@ -1088,7 +1091,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
         return { outcome: "unsupported", reasonCode: "unattributed_window", errorKind: "state_conflict",
           message: "The app in front has no bundle identifier, so its abilities can't be checked. Bring a known app to the front." };
       }
-      if (selfBundleIds.includes(bundleId)) {
+      if (isSelfBundleId(bundleId)) {
         // Official V(): this app in front lets the pointer through (the hit test still refuses a point on its own
         // window); keyboard input would land in it, so that is refused.
         if (op !== "type" && op !== "key") return null;
@@ -1146,7 +1149,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
       } else {
         target = found ? { bundleId: found.bundleId, name: found.ownerName || found.bundleId } : { bundleId: DESKTOP_SHELL, name: "Finder" };
       }
-      if (selfBundleIds.includes(target.bundleId)) {
+      if (isSelfBundleId(target.bundleId)) {
         return { outcome: "unsupported", reasonCode: "hit_test_self_intercept", errorKind: "hit_test_self_intercept",
           message: "The click target couldn't be verified: this app's own window is at that point. Take a fresh screenshot and retry." };
       }
@@ -1231,7 +1234,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
       } catch { return null; }
     },
     /** Whether a bundle id is this app's own (never granted; teach access refuses it, official self_app_denied). */
-    isSelfApp: (bundleId) => selfBundleIds.includes(bundleId),
+    isSelfApp: (bundleId) => isSelfBundleId(bundleId),
     /** Make a full-screen screenshot the screen-wide tools' coordinate reference (and its display the selected one). */
     setDisplayReference(sessionId, reference) {
       if (!reference) return;
@@ -1638,7 +1641,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
     grantedAppFor(sessionId, app) {
       if (typeof app !== "string" || !app.trim()) throw coded("bad_args", "app is required: the app's name or bundle identifier.");
       const grants = grantsFor(sessionId), name = app.trim();
-      const bundleId = validBundleId(name) && grants.has(name) ? name : grants.list().find((entry) => String(entry.displayName ?? "").toLowerCase() === name.toLowerCase())?.bundleId;
+      const bundleId = isValidBundleId(name) && grants.has(name) ? name : grants.list().find((entry) => String(entry.displayName ?? "").toLowerCase() === name.toLowerCase())?.bundleId;
       if (!bundleId || !grants.has(bundleId)) {
         return refusal("app_not_granted", "app_not_granted", `"${name}" isn't granted to this session. Call request_access for it first.`);
       }
@@ -1713,7 +1716,7 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
      * its windows goes too (app_release), so nothing keeps pointing at it; the agent has to request_access again.
      */
     revoke({ bundleId, sessionId } = {}) {
-      if (!validBundleId(bundleId)) throw coded("invalid_params", "bundleId is required.");
+      if (!isValidBundleId(bundleId)) throw coded("invalid_params", "bundleId is required.");
       const revoked = [];
       for (const [id, grants] of sessions) {
         if (sessionId !== undefined && id !== sessionId) continue;
@@ -1726,7 +1729,24 @@ function createComputerUse({ native = createNative(), axHelper = createAxHelper(
       try {
         const sessionId = p?.sessionId;
         switch (action) {
-          case "computer-use:probe": return { ok: true, result: await service.probe() };
+          case "computer-use:probe": {
+            const result = await service.probe();
+            if (result?.computerUseSupported === false) {
+              // The native host binary (win-host.exe) answered, so the probe succeeded: report honest unsupported
+              // flags in `result` rather than `{ ok: false }` so Settings › Computer use does not mistake an
+              // unsupported Windows platform for a missing win-host.exe binary that needs rebuilding.
+              return {
+                ok: true,
+                result: {
+                  ...result,
+                  computerUseSupported: false,
+                  reasonCode: result.reasonCode ?? "unsupported_platform",
+                  message: result.message ?? "Computer use is not supported on Windows yet.",
+                },
+              };
+            }
+            return { ok: true, result };
+          }
           case "computer-use:grants": return { ok: true, result: { apps: grantsFor(sessionId).list(), flags: grantsFor(sessionId).flags() } };
           case "computer-use:list-windows": return { ok: true, result: await service.listWindows(sessionId, p) };
           case "computer-use:capture-window": return { ok: true, result: await service.captureWindow(sessionId, p) };

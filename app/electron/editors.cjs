@@ -9,7 +9,39 @@ const path = require("node:path");
 const { execFile } = require("node:child_process");
 
 const { editorLocationURI } = require("./generated/editor-location.cjs");
+const { assertLocalPath, isAbsoluteHostPath, stripWinExtendedPrefix } = require("./fs-paths.cjs");
+const { getEnvValue } = require("./process-tree.cjs");
 const EDITOR_URL_SCHEMES = Object.freeze({vscode:"vscode://",vscodeInsiders:"vscode-insiders://",cursor:"cursor://",windsurf:"windsurf://",zed:"zed://"});
+
+/**
+ * Build an editor deep-link URI for a file at an optional 1-based line and column.
+ * macOS/POSIX keeps `generated/editor-location.cjs` unchanged; Windows normalizes `\` to `/`,
+ * ensures a single leading `/` after `file`, keeps the drive colon unencoded (`vscode://file/C:/...`),
+ * and percent-encodes each path segment (including spaces, `#`, `?`, `%`, `&`, non-ASCII).
+ */
+function buildEditorLocationURI(scheme, target, line, column, { platform = process.platform } = {}) {
+  const rawScheme = String(scheme ?? "").trim();
+  const prefix = rawScheme.endsWith("://") ? rawScheme : `${rawScheme.replace(/:+$/, "")}://`;
+  if (platform !== "win32") return editorLocationURI(prefix, target, line, column);
+  const cleaned = stripWinExtendedPrefix(String(target ?? ""));
+  const slashed = cleaned.replace(/\\/g, "/");
+  const colSuffix = Number.isInteger(column) && column > 0 ? `:${column}` : "";
+  const lineSuffix = Number.isInteger(line) && line > 0 ? `:${line}${colSuffix}` : "";
+  const encodeSegments = (text) => {
+    const encoded = text.split("/").map(encodeURIComponent).join("/");
+    if (decodeURIComponent(encoded) !== text || /["\s<>|^&]/.test(encoded)) {
+      throw new Error("Refusing to build editor URI: path failed encode round-trip");
+    }
+    return encoded;
+  };
+  const drive = /^([A-Za-z]):(.*)$/.exec(slashed);
+  if (drive) {
+    const rest = drive[2] ? encodeSegments(drive[2].startsWith("/") ? drive[2] : `/${drive[2]}`) : "/";
+    return `${prefix}file/${drive[1]}:${rest}${lineSuffix}`;
+  }
+  const normalized = slashed.startsWith("/") ? slashed : `/${slashed}`;
+  return `${prefix}file${encodeSegments(normalized)}${lineSuffix}`;
+}
 
 const EDITORS = Object.freeze([
   { type: "vscode", name: "VS Code", apps: ["Visual Studio Code.app"] },
@@ -43,10 +75,10 @@ const WINDOWS_EXES = Object.freeze({
   sublime: ["@Sublime Text/sublime_text.exe", "@Sublime Text 3/sublime_text.exe"],
 });
 function windowsEditorExe(editor, { home = os.homedir(), exists = fs.existsSync, env = process.env } = {}) {
-  const local = env.LOCALAPPDATA || path.win32.join(home, "AppData", "Local");
+  const local = getEnvValue(env, "LOCALAPPDATA", "win32") || path.win32.join(home, "AppData", "Local");
   for (const entry of WINDOWS_EXES[editor.type] || []) {
     const candidates = entry.startsWith("@")
-      ? [env.ProgramFiles, env["ProgramFiles(x86)"]].filter(Boolean).map((dir) => path.win32.join(dir, entry.slice(1)))
+      ? [getEnvValue(env, "ProgramFiles", "win32"), getEnvValue(env, "ProgramFiles(x86)", "win32")].filter(Boolean).map((dir) => path.win32.join(dir, entry.slice(1)))
       : [path.win32.join(local, entry)];
     const found = candidates.find((file) => exists(file));
     if (found) return found;
@@ -56,8 +88,8 @@ function windowsEditorExe(editor, { home = os.homedir(), exists = fs.existsSync,
 const searchDirs = (home) => ["/Applications", path.join(home, "Applications"), path.join(home, "Applications", "JetBrains Toolbox"), "/Applications/Setapp"];
 
 /** Where an editor's app bundle is, or null. exists: injectable for tests. */
-function editorApp(editor, { home = os.homedir(), exists = fs.existsSync, platform = process.platform } = {}) {
-  if (platform === "win32") return windowsEditorExe(editor, { home, exists });
+function editorApp(editor, { home = os.homedir(), exists = fs.existsSync, platform = process.platform, env = process.env } = {}) {
+  if (platform === "win32") return windowsEditorExe(editor, { home, exists, env });
   for (const dir of searchDirs(home)) for (const app of editor.apps) {
     const candidate = path.join(dir, app);
     if (exists(candidate)) return candidate;
@@ -71,21 +103,23 @@ function installedEditors(options = {}) {
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 }
 
-/** Opens a file or folder in one installed editor; refuses an unknown editor or a path that doesn't exist. */
-async function openInEditor(target, type, { home = os.homedir(), exists = fs.existsSync, run = execFile, line, column, openExternal } = {}) {
+/** Opens a file or folder in one installed editor; refuses an unknown editor, UNC/device paths on Windows, or a missing path. */
+async function openInEditor(target, type, { home = os.homedir(), exists = fs.existsSync, run = execFile, line, column, openExternal, platform = process.platform, env = process.env, roots = [], stat = fs.promises.stat } = {}) {
   const editor = EDITORS.find((entry) => entry.type === type);
   if (!editor) throw new Error("Unknown editor.");
-  if (typeof target !== "string" || !path.isAbsolute(target) || target.includes("\0")) throw new Error("Invalid file path.");
+  if (typeof target !== "string" || !isAbsoluteHostPath(target, { platform }) || target.includes("\0")) throw new Error("Invalid file path.");
+  // Windows: refuse UNC/device paths before fs.promises.stat or spawning an editor touches the network.
+  assertLocalPath(target, { roots, platform }, target);
   let info;
-  try { info = await fs.promises.stat(target); } catch { throw new Error("The file or folder no longer exists."); }
-  const app = editorApp(editor, { home, exists });
+  try { info = await stat(target); } catch { throw new Error("The file or folder no longer exists."); }
+  const app = editorApp(editor, { home, exists, platform, env });
   if (!app) throw new Error("That editor is no longer installed.");
   if (info.isFile() && Number.isInteger(line) && line > 0 && EDITOR_URL_SCHEMES[type]) {
-    const uri = editorLocationURI(EDITOR_URL_SCHEMES[type], target, line, column);
+    const uri = buildEditorLocationURI(EDITOR_URL_SCHEMES[type], target, line, column, { platform });
     await (openExternal ?? require("electron").shell.openExternal)(uri);
     return true;
   }
-  if (process.platform === "win32") {
+  if (platform === "win32") {
     // The editor's own exe with the path: it opens a window of the running editor, or starts it.
     const { spawn } = require("node:child_process");
     await new Promise((resolve, reject) => {
@@ -98,4 +132,4 @@ async function openInEditor(target, type, { home = os.homedir(), exists = fs.exi
   return true;
 }
 
-module.exports = { EDITORS, EDITOR_URL_SCHEMES, editorApp, installedEditors, openInEditor };
+module.exports = { EDITORS, EDITOR_URL_SCHEMES, buildEditorLocationURI, editorApp, installedEditors, openInEditor };

@@ -18,7 +18,7 @@ import './cores-settings.css';
 
 const SETTINGS_LAYER = Object.freeze({ base: 520, z: 520 });
 const mb = bytes => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
-const tail = file => String(file || '').replace(/^\/Users\/[^/]+/, '~');
+const tail = file => String(file || '').replace(/^\/Users\/[^/]+|^[A-Za-z]:\\Users\\[^\\]+/i, '~');
 
 function useNestedDialogMark() {
   useEffect(() => {
@@ -108,11 +108,13 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
   const refreshPacks = useCallback(() => Promise.resolve(desktopCall('extensions', { op: 'list' })).then(result => { setPacks(result.packs); setBundled(result.bundled ?? []); registerCores(result.cores); }, () => {}), [desktopCall]);
   useEffect(() => { void refreshPacks(); }, [refreshPacks]);
   // A newer pack for the running core replaced the files its bridge runs from: restart it on them (at once when
-  // nothing is live, else from the row below, so a running turn isn't cut off).
+  // nothing is live, else from the row below, so a running turn isn't cut off). On Windows, main.cjs may have stopped
+  // the running pack's core before replacing locked files, so a selected disconnected core also reconnects here.
   const importer = useExtensionImport({ desktopCall, onInstalled: (id, cores) => {
     registerCores(cores); void refreshPacks(); void refresh();
-    if (!runningNow(id)) return;
-    if (coreBusy) setPackRestart(id);
+    const stoppedSelected = state?.selected === id && !boot?.connected;
+    if (!runningNow(id) && !stoppedSelected) return;
+    if (coreBusy && !stoppedSelected) setPackRestart(id);
     else void restartRunning(id);
   } });
   // Poll while a download runs: list() carries its progress.
@@ -136,7 +138,7 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
     const done = call('install', { id: core.id });
     setTimeout(() => { void refresh(); }, 50);
     // An update of the running core swapped its files: it restarts on the new version.
-    done.then(next => { if (next?.cores) setState(next); if (restart) return onReconnect?.(); }, failure => setRowErrors(current => ({ ...current, [id]: cleanErrorReason(failure?.message || String(failure)) }))).finally(() => { void refresh(); });
+    done.then(async next => { if (next?.cores) setState(next); if (restart) await onReconnect?.(); }).catch(failure => setRowErrors(current => ({ ...current, [id]: cleanErrorReason(failure?.message || String(failure)) }))).finally(() => { void refresh(); });
   };
   // The copy names the running core's assistant ("Message Codex"): update in place without reloading the window.
   const reloadForAssistant = (next) => { const id = next?.selected; const name = coreById(id)?.assistant || 'DeepSeek'; if (name !== getAssistantName()) setAssistantName(name); };

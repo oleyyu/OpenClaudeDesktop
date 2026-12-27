@@ -8,6 +8,7 @@ const { allows } = require("./grants.cjs");
 
 /** The reason an action must not run now, or null. `op` is a grants.cjs op ("see", "left_click", "type", …). */
 function actionGate(probe, op) {
+  if (probe?.computerUseSupported === false) return "unsupported_platform";
   if (op === "see") return null;
   if (!probe || typeof probe !== "object") return "ax_untrusted_cannot_verify";
   if (op === "drag") {

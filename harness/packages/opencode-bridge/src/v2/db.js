@@ -14,6 +14,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeAtomic } from '../config.js'
+import { parseJsonBom, renameSyncRetry } from '../win-paths.js'
 
 const LOCK_WAIT_MS = 120000
 const LOCK_STALE_MS = 10 * 60000
@@ -33,7 +34,7 @@ export function v2Paths(stateDir) {
   }
 }
 
-const readJson = (file) => { try { const value = JSON.parse(fs.readFileSync(file, 'utf8')); return isRecord(value) ? value : null } catch { return null } }
+const readJson = (file, fsImpl = fs) => { try { const value = parseJsonBom(fsImpl.readFileSync(file, 'utf8')); return isRecord(value) ? value : null } catch { return null } }
 
 /** Whether a process id names a live process (EPERM: alive, someone else's). */
 export function processAlive(pid) {
@@ -48,39 +49,58 @@ export function processAlive(pid) {
  * ahead unlocked. `cancelled()` (the bridge stopped) ends the wait at once, unlocked.
  * @returns {Promise<() => void>} release
  */
-export async function acquireFirstStart(stateDir, { waitMs = LOCK_WAIT_MS, staleMs = LOCK_STALE_MS, pollMs = LOCK_POLL_MS, alive = processAlive, cancelled = () => false, log = () => {} } = {}) {
+export async function acquireFirstStart(stateDir, { waitMs = LOCK_WAIT_MS, staleMs = LOCK_STALE_MS, pollMs = LOCK_POLL_MS, alive = processAlive, cancelled = () => false, log = () => {}, platform = process.platform, fsImpl = fs } = {}) {
   const paths = v2Paths(stateDir)
-  fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 })
+  fsImpl.mkdirSync(paths.dir, { recursive: true, mode: 0o700 })
   const none = () => {}
   const deadline = Date.now() + waitMs
   let logged = false
   for (;;) {
-    if (fs.existsSync(paths.ready) && fs.existsSync(paths.importRecord)) return none
+    if (fsImpl.existsSync(paths.ready) && fsImpl.existsSync(paths.importRecord)) return none
     if (cancelled()) return none
     let fd = null
-    try { fd = fs.openSync(paths.lock, 'wx', 0o600) } catch (error) {
-      if (error?.code !== 'EEXIST') { log(`v2 first-start lock: ${error?.message || error}`); return none }
+    try { fd = fsImpl.openSync(paths.lock, 'wx', 0o600) } catch (error) {
+      const code = error?.code
+      const winContention = platform === 'win32' && (code === 'EPERM' || code === 'EACCES') && (() => {
+        try { if (fsImpl.existsSync(paths.lock)) return true } catch {}
+        try { fsImpl.accessSync(paths.dir, fsImpl.constants?.W_OK ?? fs.constants.W_OK); return true } catch { return false }
+      })()
+      if (code !== 'EEXIST' && !winContention) { log(`v2 first-start lock: ${error?.message || error}`); return none }
     }
     if (fd !== null) {
       const stamp = `${process.pid}:${Date.now()}`
-      try { fs.writeSync(fd, JSON.stringify({ pid: process.pid, stamp }) + '\n') } finally { fs.closeSync(fd) }
-      return () => { if (readJson(paths.lock)?.stamp === stamp) fs.rmSync(paths.lock, { force: true }) }
+      try { fsImpl.writeSync(fd, JSON.stringify({ pid: process.pid, stamp }) + '\n') } finally { fsImpl.closeSync(fd) }
+      return () => { if (readJson(paths.lock, fsImpl)?.stamp === stamp) try { fsImpl.rmSync(paths.lock, { force: true }) } catch {} }
     }
-    const holder = readJson(paths.lock)
+    const holder = readJson(paths.lock, fsImpl)
     let age = 0
-    try { age = Date.now() - fs.statSync(paths.lock).mtimeMs } catch { continue }
+    try { age = Date.now() - fsImpl.statSync(paths.lock).mtimeMs } catch {
+      if (Date.now() > deadline) { log(`v2 first start: still locked by ${holder?.pid ?? '?'} after ${Math.round(waitMs / 1000)} s, starting anyway`); return none }
+      if (!logged) { log(`v2 first start: waiting for ${holder?.pid ?? 'another bridge'}`); logged = true }
+      await wait(pollMs)
+      continue
+    }
     if ((holder && !alive(holder.pid)) || age > staleMs) {
       // Taken over atomically: two waiters may both have read the stale lock. Only the one whose rename wins removes it,
       // and only when what it moved aside is still the lock it judged stale (else another waiter's fresh lock: put back).
-      const aside = `${paths.lock}.stale.${process.pid}.${Date.now()}`
-      try { fs.renameSync(paths.lock, aside) } catch { continue }
-      if (readJson(aside)?.stamp !== holder?.stamp) {
-        try { fs.linkSync(aside, paths.lock) } catch {}
-        fs.rmSync(aside, { force: true })
+      const aside = `${paths.lock}.stale.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`
+      try { renameSyncRetry(paths.lock, aside, { platform, rename: fsImpl.renameSync }) } catch { continue }
+      if (readJson(aside, fsImpl)?.stamp !== holder?.stamp) {
+        let restored = false
+        try { fsImpl.linkSync(aside, paths.lock); restored = true } catch {
+          // On non-NTFS volumes (FAT32/exFAT), hard links fail (EPERM/ENOSYS/EXDEV/ENOTSUP): move the fresh lock back
+          // if no replacement exists so we never silently destroy an active holder's lock.
+          if (!fsImpl.existsSync(paths.lock)) {
+            try { renameSyncRetry(aside, paths.lock, { platform, rename: fsImpl.renameSync }); restored = true } catch {}
+          }
+        }
+        if (restored || fsImpl.existsSync(paths.lock)) {
+          try { if (fsImpl.existsSync(aside)) fsImpl.rmSync(aside, { force: true }) } catch {}
+        }
         continue
       }
       log(`v2 first-start lock of ${holder?.pid ?? 'an unknown process'} is stale: taking it over`)
-      fs.rmSync(aside, { force: true })
+      try { fsImpl.rmSync(aside, { force: true }) } catch {}
       continue
     }
     if (Date.now() > deadline) { log(`v2 first start: still locked by ${holder?.pid ?? '?'} after ${Math.round(waitMs / 1000)} s, starting anyway`); return none }

@@ -12,8 +12,9 @@
 // by mtime+size for the life of the process (a re-list after a change re-reads only what changed); scans run with
 // bounded concurrency (sources three at a time, files eight at a time inside a source).
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import { SOURCES, parseKey, sourceLabel } from './model.mjs';
-import { isExcluded, mapLimit } from './sources/shared.mjs';
+import { caseInsensitiveEnv, isExcluded, mapLimit } from './sources/shared.mjs';
 import * as codex from './sources/codex.mjs';
 import * as claudeCode from './sources/claude-code.mjs';
 import * as dsh from './sources/dsh.mjs';
@@ -46,8 +47,11 @@ const boundedCache = {
 };
 
 function context({ home, env, includeSubagents = false, exclude = [], cache = boundedCache } = {}, warnings = []) {
+  const rawEnv = env || process.env;
   return {
-    home: home || process.env.HOME || '', env: env || process.env, includeSubagents: includeSubagents === true,
+    home: home || process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '') || os.homedir() || '',
+    env: process.platform === 'win32' && rawEnv !== process.env ? caseInsensitiveEnv(rawEnv) : rawEnv,
+    includeSubagents: includeSubagents === true,
     exclude: Array.isArray(exclude) ? exclude.filter(entry => typeof entry === 'string' && entry) : [],
     cache, warn: (source, message) => warnings.push({ source, message: String(message) }),
   };

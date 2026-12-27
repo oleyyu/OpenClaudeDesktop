@@ -14,6 +14,9 @@ export function routeTerminalKey(event,term,writeText,{mac=isMacPlatform()}={}) 
   void Promise.resolve().then(()=>writeText(text)).catch(()=>{});
   return 'copy';
  }
+ // Off macOS, let Ctrl+V / Ctrl+Shift+V skip xterm (which would otherwise emit ^V / \x16 and cancel the DOM event)
+ // so Chromium/Electron fires a native paste event into xterm's textarea with bracketed-paste support intact.
+ if((plainCtrl||(!mac&&event.ctrlKey&&event.shiftKey&&!event.metaKey&&!event.altKey))&&event.code==='KeyV')return 'paste';
  return null;
 }
 // xterm's copy handler runs on its child first; the wrapper supplies the same

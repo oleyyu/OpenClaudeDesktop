@@ -9,7 +9,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFile, spawn } = require("node:child_process");
 const { findAgyBinary } = require("./antigravity-wakeup.cjs");
+const { batchFile, batchPath } = require("./batch-file.cjs");
 const { electronNodeBinary } = require("./electron-node.cjs");
+const { deleteEnvKey, getEnvValue, killTree, normalizeWinEnv, setEnvKey, windowsSpawn } = require("./process-tree.cjs");
 const { loginShellProxy, proxyEnv } = require("./proxy-env.cjs");
 
 const MAX_SCROLLBACK_CHARS = 512 * 1024;
@@ -69,39 +71,128 @@ function isCloudSessionId(id) {
  * - Strips Electron/OpenClaude internal variables AND API-key/ADC overrides because `--remote-agent`
  *   requires personal Google Account OAuth sign-in (GEMINI_API_KEY is explicitly unsupported).
  */
+const MAX_WIN_COMMAND_LINE_CHARS = 32000;
+const MAX_WIN_CMD_LINE_CHARS = 8000;
+const BATCH_FILE_RE = /\.(cmd|bat)[. ]*$/i;
+
+function win32QuoteArg(arg) {
+  const s = String(arg);
+  const hasLopsided = (s[0] !== '"') !== (s[s.length - 1] !== '"');
+  const hasNoQuotes = s[0] !== '"' && s[s.length - 1] !== '"';
+  const quote = s === "" || ((s.includes(" ") || s.includes("\t")) && s.length > 1 && (hasLopsided || hasNoQuotes));
+  let out = quote ? '"' : "";
+  let bs = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (ch === "\\") {
+      bs += 1;
+    } else if (ch === '"') {
+      out += "\\".repeat(bs * 2 + 1) + '"';
+      bs = 0;
+    } else {
+      out += "\\".repeat(bs) + ch;
+      bs = 0;
+    }
+  }
+  out += "\\".repeat(quote ? bs * 2 : bs);
+  if (quote) out += '"';
+  return out;
+}
+
+function measureWinCommandLine(binary, args, env) {
+  if (BATCH_FILE_RE.test(binary)) {
+    const launch = windowsSpawn(binary, args, { env }, { platform: "win32", exists: () => true });
+    return win32QuoteArg(launch.command).length + 1 + launch.args.join(" ").length;
+  }
+  const argv = [binary, ...args];
+  let total = 0;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (i > 0) total += 1;
+    total += win32QuoteArg(argv[i]).length;
+  }
+  return total;
+}
+
+/**
+ * Ensure `[binary, ...args]` fits within Windows CreateProcessW's 32,767-character command-line limit
+ * (or cmd.exe's 8,191-character limit for `.cmd`/`.bat` wrappers, leaving headroom for quoting/escaping).
+ * Unchanged off Windows.
+ */
+function fitWindowsCloudArgs(binary, args, { platform = process.platform, env = process.env, maxCommandLine = MAX_WIN_COMMAND_LINE_CHARS } = {}) {
+  if (platform !== "win32" || !Array.isArray(args)) return args;
+  const limit = BATCH_FILE_RE.test(binary) ? Math.min(maxCommandLine, MAX_WIN_CMD_LINE_CHARS) : maxCommandLine;
+  if (measureWinCommandLine(binary, args, env) <= limit) return args;
+  const idx = args.indexOf("--prompt-interactive");
+  if (idx < 0 || idx + 1 >= args.length || typeof args[idx + 1] !== "string") return args;
+  const prompt = args[idx + 1];
+  const next = [...args];
+  const fits = (len) => {
+    next[idx + 1] = prompt.slice(0, len);
+    return measureWinCommandLine(binary, next, env) <= limit;
+  };
+  let lo = 0;
+  let hi = prompt.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fits(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  // Avoid splitting a UTF-16 surrogate pair.
+  if (lo > 0 && lo < prompt.length) {
+    const code = prompt.charCodeAt(lo - 1);
+    if (code >= 0xd800 && code <= 0xdbff) lo -= 1;
+  }
+  if (lo <= 0) {
+    next.splice(idx, 2);
+    return next;
+  }
+  next[idx + 1] = prompt.slice(0, lo);
+  return next;
+}
+
 function buildCloudEnv(base = process.env, { shellProxy = {}, version = "", strip = [], platform = process.platform } = {}) {
   const env = {};
   const isWin = platform === "win32";
-  const stripped = new Set([
+  const rawStripped = [
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_GEMINI_BASE_URL",
     "AGY_ADC_AUTH",
     ...(Array.isArray(strip) ? strip.filter((k) => typeof k === "string") : []),
-  ]);
-  for (const [key, value] of Object.entries(base || {})) {
+  ];
+  const stripped = new Set(isWin ? rawStripped.map((k) => k.toUpperCase()) : rawStripped);
+  const internalRe = isWin ? /^(?:ELECTRON_|CODE_DESKTOP_)/i : /^(?:ELECTRON_|CODE_DESKTOP_)/;
+  const source = isWin ? normalizeWinEnv(base || {}, "win32") : (base || {});
+  for (const [key, value] of Object.entries(source)) {
     if (typeof value !== "string" || value.includes("\0")) continue;
-    if (/^(?:ELECTRON_|CODE_DESKTOP_)/.test(key) || stripped.has(key)) continue;
+    if (internalRe.test(key) || stripped.has(isWin ? key.toUpperCase() : key)) continue;
     env[key] = value;
   }
   const pathKey = isWin ? (Object.keys(env).find((k) => k.toLowerCase() === "path") || "Path") : "PATH";
   const delimiter = isWin ? ";" : ":";
-  const homeDir = env.HOME || env.USERPROFILE || os.homedir();
+  const homeDir = isWin
+    ? (getEnvValue(env, "USERPROFILE", "win32") || getEnvValue(env, "HOME", "win32") || os.homedir())
+    : (env.HOME || env.USERPROFILE || os.homedir());
   const extra = isWin
     ? [path.win32.join(homeDir, ".local", "bin")]
     : [path.join(homeDir, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const fallbackPath = isWin ? "" : "/usr/bin:/bin:/usr/sbin:/sbin";
   const parts = (env[pathKey] || fallbackPath).split(delimiter).filter(Boolean);
-  env[pathKey] = [...extra.filter((entry) => !parts.includes(entry)), ...parts].join(delimiter);
-  Object.assign(env, proxyEnv(env, shellProxy));
-  env.TERM = "xterm-256color";
-  env.COLORTERM = "truecolor";
-  env.TERM_PROGRAM = "CodeDesktop";
-  env.AGY_CLI_OSC94 = "on";
-  if (version) env.TERM_PROGRAM_VERSION = String(version);
+  const hasPart = isWin
+    ? (entry) => parts.some((p) => p.toLowerCase() === entry.toLowerCase())
+    : (entry) => parts.includes(entry);
+  env[pathKey] = [...extra.filter((entry) => !hasPart(entry)), ...parts].join(delimiter);
+  for (const [k, v] of Object.entries(proxyEnv(env, shellProxy))) {
+    setEnvKey(env, k, v, platform);
+  }
+  setEnvKey(env, "TERM", "xterm-256color", platform);
+  setEnvKey(env, "COLORTERM", "truecolor", platform);
+  setEnvKey(env, "TERM_PROGRAM", "CodeDesktop", platform);
+  setEnvKey(env, "AGY_CLI_OSC94", "on", platform);
+  if (version) setEnvKey(env, "TERM_PROGRAM_VERSION", String(version), platform);
   if (!isWin && !env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = "en_US.UTF-8";
-  delete env.TERM_SESSION_ID;
-  delete env.NO_COLOR;
+  deleteEnvKey(env, "TERM_SESSION_ID", platform);
+  deleteEnvKey(env, "NO_COLOR", platform);
   return env;
 }
 
@@ -113,8 +204,8 @@ function escapeBatchValue(value) {
   return String(value).replace(/%/g, "%%").replace(/[\r\n\0"]/g, "");
 }
 
-function createBridgeDir({ platform = process.platform, execPath: customExecPath = null } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openclaude-agy-cloud-"));
+function createBridgeDir({ platform = process.platform, execPath: customExecPath = null, env = process.env, baseDir = os.tmpdir() } = {}) {
+  const dir = fs.mkdtempSync(path.join(baseDir, "openclaude-agy-cloud-"));
   try { fs.chmodSync(dir, 0o700); } catch {}
   const statusFile = path.join(dir, "status.json");
   const statusTmp = path.join(dir, "status.json.tmp");
@@ -131,10 +222,19 @@ function createBridgeDir({ platform = process.platform, execPath: customExecPath
       'const fs = require("node:fs");',
       `const tmp = ${JSON.stringify(statusTmp)} + "." + process.pid;`,
       `const dst = ${JSON.stringify(statusFile)};`,
+      'const retryCodes = new Set(["EPERM", "EBUSY", "EACCES"]);',
+      'const delays = [20, 50, 100, 200, 400];',
+      'const wait = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };',
       'try {',
       '  const data = fs.readFileSync(0);',
       '  fs.writeFileSync(tmp, data, { mode: 0o600 });',
-      '  fs.renameSync(tmp, dst);',
+      '  for (let i = 0; ; i += 1) {',
+      '    try { fs.renameSync(tmp, dst); break; }',
+      '    catch (err) {',
+      '      if (!retryCodes.has(err && err.code) || i >= delays.length) throw err;',
+      '      wait(delays[i]);',
+      '    }',
+      '  }',
       '} catch {',
       '  try { fs.unlinkSync(tmp); } catch {}',
       '}',
@@ -142,13 +242,14 @@ function createBridgeDir({ platform = process.platform, execPath: customExecPath
     ].join("\n");
     fs.writeFileSync(scriptFile, scriptBody, { mode: 0o700 });
     const nodeBin = customExecPath || electronNodeBinary();
-    const cmdBody = [
+    const cmdLines = [
       "@echo off",
+      "setlocal",
       ...(process.versions?.electron ? ['set "ELECTRON_RUN_AS_NODE=1"'] : []),
       'set "NODE_OPTIONS="',
-      `"${escapeBatchValue(nodeBin)}" "${escapeBatchValue(scriptFile)}"`,
-      "",
-    ].join("\r\n");
+      `${batchPath(nodeBin, env)} ${batchPath(scriptFile, env)}`,
+    ];
+    const cmdBody = batchFile(cmdLines);
     fs.writeFileSync(cmdFile, cmdBody, { mode: 0o700 });
     statusCommand = `"${escapeBatchValue(cmdFile)}"`;
   } else {
@@ -188,9 +289,15 @@ function createBridgeDir({ platform = process.platform, execPath: customExecPath
   return { dir, statusFile, scriptFile, settingsFile, statusCommand };
 }
 
-function runExec(execFileImpl, file, args, options) {
+function runExec(execFileImpl, file, args, options, { platform = process.platform, exists } = {}) {
   return new Promise((resolve) => {
-    execFileImpl(file, args, options, (error, stdout, stderr) => {
+    const launch = windowsSpawn(
+      file,
+      args,
+      { ...(platform === "win32" ? { windowsHide: true } : {}), ...options },
+      { platform, ...(exists ? { exists } : {}) },
+    );
+    execFileImpl(launch.command, launch.args, launch.options, (error, stdout, stderr) => {
       resolve({
         ok: !error,
         code: error?.code ?? 0,
@@ -215,6 +322,9 @@ function createAntigravityCloudService(options = {}) {
     spawnImpl = spawn,
     enableBridge = true,
     onChange = () => {},
+    platform = process.platform,
+    killTreeRun = undefined,
+    exists = undefined,
   } = options;
 
   let modelPromise = null;
@@ -472,7 +582,7 @@ function createAntigravityCloudService(options = {}) {
     cleanupBridge(record);
     if (!enableBridge) return null;
     try {
-      const bridge = createBridgeDir();
+      const bridge = createBridgeDir({ platform, env: baseEnv ?? process.env });
       record.bridge = bridge;
       try {
         record.statusWatcher = fs.watch(bridge.dir, () => readBridgeStatusFile(record));
@@ -557,15 +667,40 @@ function createAntigravityCloudService(options = {}) {
     }
     let strip = [];
     try { strip = typeof stripEnv === "function" ? stripEnv() || [] : []; } catch { strip = []; }
-    return buildCloudEnv(baseEnv ?? process.env, { shellProxy: proxy, version, strip });
+    return buildCloudEnv(baseEnv ?? process.env, { shellProxy: proxy, version, strip, platform });
   }
 
   function stopProc(record, signal = "SIGTERM") {
     const proc = record.proc;
     record.proc = null;
     if (!proc) return;
-    try { proc.kill(signal); } catch {}
     const pid = proc.pid;
+    if (platform === "win32") {
+      if (Number.isInteger(pid) && pid > 0 && proc.allowSigkill !== false) {
+        let killed = false;
+        const finishKill = () => {
+          if (killed) return;
+          killed = true;
+          try { proc.kill(); } catch {}
+        };
+        const timer = setTimeout(finishKill, 500);
+        timer.unref?.();
+        const done = () => { clearTimeout(timer); finishKill(); };
+        const run = (cmd, args, opts) => {
+          if (killTreeRun) {
+            if (killTreeRun.length >= 4) killTreeRun(cmd, args, opts, done);
+            else { killTreeRun(cmd, args, opts, done); done(); }
+          } else {
+            execFile(cmd, args, opts, done);
+          }
+        };
+        if (!killTree(pid, "SIGKILL", { platform: "win32", run })) done();
+      } else {
+        try { proc.kill(); } catch {}
+      }
+      return;
+    }
+    try { proc.kill(signal); } catch {}
     if (Number.isInteger(pid) && pid > 0 && proc.allowSigkill !== false) {
       const target = proc.group ? -pid : pid;
       const timer = setTimeout(() => {
@@ -579,6 +714,7 @@ function createAntigravityCloudService(options = {}) {
     const generation = ++record.generation;
     const size = record.size;
     const cwd = fs.existsSync(os.homedir()) ? os.homedir() : os.tmpdir();
+    const isWin = platform === "win32";
     let pty = forceScript ? { error: "forced" } : loadPty();
 
     const exited = (code, signal) => {
@@ -599,7 +735,14 @@ function createAntigravityCloudService(options = {}) {
     let proc = null;
     if (pty?.module) {
       try {
-        proc = pty.module.spawn(binary, record.args, {
+        let ptyCommand = binary;
+        let ptyArgs = record.args;
+        if (isWin && BATCH_FILE_RE.test(binary)) {
+          const launch = windowsSpawn(binary, record.args, { cwd, env }, { platform: "win32", ...(exists ? { exists } : {}) });
+          ptyCommand = launch.command;
+          ptyArgs = launch.options?.windowsVerbatimArguments ? launch.args.join(" ") : launch.args;
+        }
+        proc = pty.module.spawn(ptyCommand, ptyArgs, {
           name: "xterm-256color",
           cols: size.cols,
           rows: size.rows,
@@ -616,10 +759,10 @@ function createAntigravityCloudService(options = {}) {
       record.backend = "pty";
       record.error = null;
       record.proc = {
-        pid: proc.pid,
+        get pid() { return proc.pid; },
         write: (data) => proc.write(data),
         resize: (c, r) => { try { proc.resize(c, r); } catch {} },
-        kill: (signal) => proc.kill(signal),
+        kill: (signal) => (isWin ? proc.kill() : proc.kill(signal)),
         allowSigkill: pty.module?.allowSigkill !== false,
       };
       proc.onData((data) => {
@@ -631,7 +774,7 @@ function createAntigravityCloudService(options = {}) {
     }
 
     // Fallback to /usr/bin/script on macOS/Linux when node-pty is unavailable.
-    if (process.platform === "win32") {
+    if (isWin) {
       record.backend = "none";
       record.error = pty?.error && pty.error !== "forced"
         ? `Interactive cloud terminal requires node-pty on Windows (${pty.error}).`
@@ -698,7 +841,7 @@ function createAntigravityCloudService(options = {}) {
     if (!force && cachedStatus && now - cachedStatusAt < STATUS_CACHE_MS) {
       return { ...cachedStatus };
     }
-    const binaryPath = findBinary({ env: baseEnv ?? process.env });
+    const binaryPath = findBinary({ env: baseEnv ?? process.env, platform });
     if (!binaryPath) {
       cachedStatus = {
         available: false,
@@ -715,8 +858,8 @@ function createAntigravityCloudService(options = {}) {
     const env = await resolveEnv();
     const model = await getModel();
     const [verRes, loginRes] = await Promise.all([
-      runExec(execFileImpl, binaryPath, ["--version"], { env, timeout: 5000 }),
-      runExec(execFileImpl, binaryPath, ["login", "--status"], { env, timeout: 6000 }),
+      runExec(execFileImpl, binaryPath, ["--version"], { env, timeout: 5000 }, { platform, exists }),
+      runExec(execFileImpl, binaryPath, ["login", "--status"], { env, timeout: 6000 }, { platform, exists }),
     ]);
     const cliVersion = verRes.stdout.trim().split(/\r?\n/).find(Boolean) || null;
     const parsedLogin = model.parseAgyLoginStatus(`${loginRes.stdout}\n${loginRes.stderr}`);
@@ -753,7 +896,7 @@ function createAntigravityCloudService(options = {}) {
   async function startSession(rawParams = {}) {
     const params = asParams(rawParams);
     if (disposed) throw new Error("The app is quitting.");
-    const binary = findBinary({ env: baseEnv ?? process.env });
+    const binary = findBinary({ env: baseEnv ?? process.env, platform });
     if (!binary) throw new Error("Antigravity CLI (agy) is not installed.");
     // Enforce MAX_SESSIONS atomically across concurrent async starts before awaiting anything.
     if (records.size + pendingStarts >= MAX_SESSIONS) {
@@ -857,10 +1000,14 @@ function createAntigravityCloudService(options = {}) {
         lastStatusRaw: "",
       };
       const bridge = setupBridge(record);
-      record.args = model.buildAntigravityRemoteArgs({
-        ...launchOpts,
-        settingsPath: bridge?.settingsFile || "",
-      });
+      record.args = fitWindowsCloudArgs(
+        binary,
+        model.buildAntigravityRemoteArgs({
+          ...launchOpts,
+          settingsPath: bridge?.settingsFile || "",
+        }),
+        { platform, env },
+      );
       record.snapshot = buildSnapshot(record);
       records.set(id, record);
       try {
@@ -1120,7 +1267,7 @@ function createAntigravityCloudService(options = {}) {
     const params = asParams(rawParams);
     if (disposed) throw new Error("The app is quitting.");
     const record = requireRecord(params.id);
-    const binary = findBinary({ env: baseEnv ?? process.env });
+    const binary = findBinary({ env: baseEnv ?? process.env, platform });
     if (!binary) throw new Error("Antigravity CLI (agy) is not installed.");
 
     // Invalidate previous generation & claim a restart token SYNCHRONOUSLY BEFORE any await or SIGTERM
@@ -1185,7 +1332,7 @@ function createAntigravityCloudService(options = {}) {
       ...(typeof params.effort === "string" ? { effort: params.effort } : {}),
       ...(typeof params.permission === "string" ? { permission: params.permission } : {}),
     };
-    record.args = model.buildAntigravityRemoteArgs(nextOpts);
+    record.args = fitWindowsCloudArgs(binary, model.buildAntigravityRemoteArgs(nextOpts), { platform, env });
     record.startedAt = Date.now();
     try {
       startProcess(record, binary, env);
@@ -1331,6 +1478,7 @@ function createAntigravityCloudService(options = {}) {
 module.exports = {
   createAntigravityCloudService,
   buildCloudEnv,
+  fitWindowsCloudArgs,
   clampSize,
   isCloudSessionId,
   createBridgeDir,

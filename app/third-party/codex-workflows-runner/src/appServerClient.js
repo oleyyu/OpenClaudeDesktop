@@ -93,6 +93,11 @@ export class AppServerClient extends EventEmitter {
       this.#closePending(err);
       this.#state = "disconnected";
       this.emit("transport", { stage: "error", error: err });
+      const terminate = typeof this.options.terminate === "function" ? this.options.terminate : null;
+      if (terminate) {
+        try { if (terminate(child, "SIGTERM") !== false) return; }
+        catch (error) { console.warn("Workflow client terminate hook failed:", error?.message ?? error); }
+      }
       try { child.kill(); } catch {}
     };
     for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on("error", pipeFailed);
@@ -134,8 +139,20 @@ export class AppServerClient extends EventEmitter {
     if(child?.pid&&child.exitCode===null&&child.signalCode===null){
       // Local: terminate(child) — the host's own stop (Code Desktop on Windows: the core's whole process tree), in place of SIGTERM.
       const terminate = typeof this.options.terminate === "function" ? this.options.terminate : null;
-      const end = signal => { if (terminate) { try { terminate(child, signal); return; } catch {} } child.kill(signal); };
-      await new Promise(resolve=>{const timer=setTimeout(()=>{end("SIGKILL");},1000);child.once("exit",()=>{clearTimeout(timer);resolve();});end("SIGTERM");});
+      const end = signal => {
+        if (terminate) {
+          try { if (terminate(child, signal) !== false) return; }
+          catch (error) { console.warn("Workflow client terminate hook failed:", error?.message ?? error); }
+        }
+        try { child.kill(signal); } catch {}
+      };
+      await new Promise(resolve=>{
+        let fallback;
+        const done=()=>{clearTimeout(timer);clearTimeout(fallback);resolve();};
+        const timer=setTimeout(()=>{end("SIGKILL");try{child.kill("SIGKILL");}catch{}fallback=setTimeout(done,1000);fallback.unref?.();},1000);
+        child.once("exit",done);
+        end("SIGTERM");
+      });
     }
   }
 

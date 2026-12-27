@@ -25,8 +25,11 @@
  */
 import { execFile, spawn as spawnProcess } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { parseVersion } from '../flavor.js'
+import { isAbsoluteHostPath, parseJsonBom } from '../win-paths.js'
+import { getEnvValue, killTree, npmShimTarget, platformSpawn, resolveWindowsCommand, setEnvKey } from '../win-process.js'
 
 export const CLAUDE_MIN_VERSION = '2.1.248'
 export const CLAUDE_SETUP_URL = 'https://code.claude.com/docs/en/setup'
@@ -40,11 +43,29 @@ const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArr
 
 /** Where Claude Code's installers put `claude` (native installer, its old local install, Homebrew, bun, npm -g prefix). */
 export function knownClaudePaths(home, { platform = process.platform, env = process.env } = {}) {
-  if (platform === 'win32') return [
-    path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'),
-    path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', 'claude.cmd'),
-    path.join(home, '.bun', 'bin', 'claude.exe'), path.join(home, '.npm-global', 'claude.cmd'),
-  ]
+  if (platform === 'win32') {
+    const out = []
+    const appData = getEnvValue(env, 'APPDATA', 'win32') || (home ? path.win32.join(home, 'AppData', 'Roaming') : '')
+    if (home) {
+      out.push(
+        path.win32.join(home, '.local', 'bin', 'claude.exe'),
+        path.win32.join(home, '.claude', 'local', 'claude.exe'),
+      )
+    }
+    if (appData && path.win32.isAbsolute(appData)) {
+      out.push(
+        path.win32.join(appData, 'npm', 'claude.cmd'),
+        path.win32.join(appData, 'npm', 'claude.exe'),
+      )
+    }
+    if (home) {
+      out.push(
+        path.win32.join(home, '.bun', 'bin', 'claude.exe'),
+        path.win32.join(home, '.npm-global', 'claude.cmd'),
+      )
+    }
+    return out
+  }
   return [
     path.join(home, '.local', 'bin', 'claude'), path.join(home, '.claude', 'local', 'claude'),
     '/opt/homebrew/bin/claude', '/usr/local/bin/claude',
@@ -53,8 +74,8 @@ export function knownClaudePaths(home, { platform = process.platform, env = proc
 }
 
 /** Whether a path is an executable file (symlinks followed). */
-export function isExecutable(file) {
-  if (typeof file !== 'string' || !path.isAbsolute(file)) return false
+export function isExecutable(file, { platform = process.platform } = {}) {
+  if (typeof file !== 'string' || !isAbsoluteHostPath(file, { platform })) return false
   try { fs.accessSync(file, fs.constants.X_OK); return fs.statSync(file).isFile() } catch { return false }
 }
 
@@ -86,7 +107,7 @@ export function parseLoginExpiry(value) {
 /** `claude auth status --json` output → {loggedIn: true | false | null, …} (null: it said nothing usable). */
 export function parseAuthStatus(text) {
   let value = null
-  try { value = JSON.parse(String(text ?? '').trim()) } catch {}
+  try { value = parseJsonBom(String(text ?? '').trim()) } catch {}
   if (!isRecord(value)) return { loggedIn: null }
   const pick = (key) => (typeof value[key] === 'string' && value[key] ? value[key] : null)
   return {
@@ -108,14 +129,18 @@ const absoluteLines = (text) => String(text ?? '').split('\n').map((line) => lin
 
 export class ClaudeCode {
   /**
-   * @param {{ env?: Record<string, string | undefined>, configured?: () => string | null, exec?: typeof execFile, spawn?: typeof spawnProcess, executable?: (file: string) => boolean, readHead?: (file: string) => string, log?: (line: string) => void, now?: () => number }} [options]
+   * @param {{ env?: Record<string, string | undefined>, configured?: () => string | null, exec?: typeof execFile, spawn?: typeof spawnProcess, executable?: (file: string) => boolean, readHead?: (file: string) => string, log?: (line: string) => void, now?: () => number, platform?: string, homedir?: () => string, killTree?: typeof killTree, electron?: string | undefined }} [options]
    */
-  constructor({ env = process.env, configured = () => null, exec = execFile, spawn = spawnProcess, executable = isExecutable, readHead = readScriptHead, log = () => {}, now = Date.now } = {}) {
+  constructor({ env = process.env, configured = () => null, exec = execFile, spawn = spawnProcess, executable, readHead = readScriptHead, log = () => {}, now = Date.now, platform = process.platform, homedir = os.homedir, killTree: killTreeImpl = null, electron } = {}) {
     this.env = env
     this.configured = configured
     this.exec = exec
     this.spawn = spawn
-    this.executable = executable
+    this.platform = platform
+    this.homedir = homedir
+    this.killTreeImpl = killTreeImpl
+    this.electron = electron
+    this.executable = executable ?? ((file) => isExecutable(file, { platform }))
     this.readHead = readHead
     this.log = log
     this.now = now
@@ -125,12 +150,22 @@ export class ClaudeCode {
     this.status = null
   }
 
-  home() { return this.env.HOME || process.env.HOME || '' }
+  home() {
+    if (this.platform === 'win32') {
+      return getEnvValue(this.env, 'HOME', 'win32') || getEnvValue(this.env, 'USERPROFILE', 'win32') || process.env.HOME || process.env.USERPROFILE || this.homedir() || ''
+    }
+    return this.env.HOME || process.env.HOME || ''
+  }
 
   run(command, args, { timeout, env } = {}) {
     return new Promise((resolve) => {
       try {
-        this.exec(command, args, { timeout, env: env ?? this.env, maxBuffer: 1 << 20 }, (error, stdout, stderr) => resolve({ error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }))
+        const launch = platformSpawn(command, args, { timeout, env: env ?? this.env, maxBuffer: 1 << 20 }, {
+          platform: this.platform,
+          exists: (file) => this.executable(file),
+          ...(this.electron !== undefined ? { electron: this.electron } : {}),
+        })
+        this.exec(launch.command, launch.args, launch.options, (error, stdout, stderr) => resolve({ error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }))
       } catch (error) { resolve({ error, stdout: '', stderr: '' }) }
     })
   }
@@ -142,23 +177,35 @@ export class ClaudeCode {
    */
   async locate({ fresh = false } = {}) {
     if (!fresh && this.found !== undefined) return this.found
-    const chosen = [[this.configured?.(), 'setting'], [this.env.OPENCODE_CLAUDE_PATH, 'env']].find(([file]) => this.executable(file))
+    const envPath = getEnvValue(this.env, 'OPENCODE_CLAUDE_PATH', this.platform)
+    const chosen = [[this.configured?.(), 'setting'], [envPath, 'env']].find(([file]) => typeof file === 'string' && file && this.executable(file))
     let found = chosen ? { path: chosen[0], source: chosen[1] } : null
     let shellNode = null
-    const shell = this.env.SHELL
-    // One login shell for both (the user's PATH as a terminal has it: nvm, asdf, Homebrew's shellenv), unless a chosen
-    // native claude needs neither.
-    if ((!found || this.isNodeScript(found.path)) && typeof shell === 'string' && path.isAbsolute(shell)) {
-      const answer = await this.run(shell, ['-lc', 'command -v claude; command -v node'], { timeout: SHELL_TIMEOUT_MS })
-      const lines = absoluteLines(answer.stdout)
-      const claude = lines.filter((line) => path.basename(line) === 'claude' && this.executable(line)).at(-1)
-      shellNode = lines.filter((line) => path.basename(line) === 'node' && this.executable(line)).at(-1) ?? null
-      if (!found && claude) found = { path: claude, source: 'shell' }
-      if (answer.error && !lines.length) this.log(`claude lookup in ${shell}: ${answer.error.code ?? answer.error.message}`)
-    }
-    if (!found) {
-      const known = knownClaudePaths(this.home()).find((file) => this.executable(file))
-      if (known) found = { path: known, source: 'known' }
+    if (this.platform === 'win32') {
+      if (!found) {
+        const onPath = resolveWindowsCommand('claude', { env: this.env, exists: (file) => this.executable(file) })
+        if (onPath) found = { path: onPath, source: 'path' }
+      }
+      if (!found) {
+        const known = knownClaudePaths(this.home(), { platform: 'win32', env: this.env }).find((file) => this.executable(file))
+        if (known) found = { path: known, source: 'known' }
+      }
+    } else {
+      const shell = this.env.SHELL
+      // One login shell for both (the user's PATH as a terminal has it: nvm, asdf, Homebrew's shellenv), unless a chosen
+      // native claude needs neither.
+      if ((!found || this.isNodeScript(found.path)) && typeof shell === 'string' && path.isAbsolute(shell)) {
+        const answer = await this.run(shell, ['-lc', 'command -v claude; command -v node'], { timeout: SHELL_TIMEOUT_MS })
+        const lines = absoluteLines(answer.stdout)
+        const claude = lines.filter((line) => path.basename(line) === 'claude' && this.executable(line)).at(-1)
+        shellNode = lines.filter((line) => path.basename(line) === 'node' && this.executable(line)).at(-1) ?? null
+        if (!found && claude) found = { path: claude, source: 'shell' }
+        if (answer.error && !lines.length) this.log(`claude lookup in ${shell}: ${answer.error.code ?? answer.error.message}`)
+      }
+      if (!found) {
+        const known = knownClaudePaths(this.home(), { platform: this.platform, env: this.env }).find((file) => this.executable(file))
+        if (known) found = { path: known, source: 'known' }
+      }
     }
     if (found) found.node = this.nodeFor(found.path, shellNode)
     if (JSON.stringify(found) !== JSON.stringify(this.found ?? null)) this.log(found ? `claude: ${found.path} (${found.source}${found.node ? `, node ${found.node}` : ''})` : 'claude: not found')
@@ -167,17 +214,24 @@ export class ClaudeCode {
   }
 
   isNodeScript(file) {
+    if (this.platform === 'win32' && /\.cmd$/i.test(String(file ?? ''))) {
+      const shim = npmShimTarget(file, { exists: (candidate) => this.executable(candidate) })
+      if (shim) return shim.node === true
+    }
     let head = ''
     try { head = this.readHead(file) } catch {}
     return /^#!.*\bnode\b/.test(head.split('\n')[0] ?? '')
   }
 
-  /** The node an npm-installed `claude` script runs with: beside it, the login shell's, then Homebrew's; null for a native binary. */
+  /** The node an npm-installed `claude` script runs with: beside it, the login shell's / PATH, then Homebrew's; null for a native binary. */
   nodeFor(file, shellNode) {
     if (!this.isNodeScript(file)) return null
-    if (process.platform === 'win32') {
-      const dir = path.dirname(file)
-      return [path.join(dir, 'node.exe'), shellNode, process.execPath].find((candidate) => candidate && this.executable(candidate)) ?? null
+    if (this.platform === 'win32') {
+      const dir = path.win32.dirname(file)
+      const onPath = resolveWindowsCommand('node', { env: this.env, exists: (candidate) => this.executable(candidate) })
+      const electron = this.electron !== undefined ? this.electron : process.versions.electron
+      const fallback = electron ? null : process.execPath
+      return [path.win32.join(dir, 'node.exe'), onPath, shellNode, fallback].find((candidate) => candidate && this.executable(candidate)) ?? null
     }
     const beside = path.join(path.dirname(file), 'node')
     return [beside, shellNode, '/opt/homebrew/bin/node', '/usr/local/bin/node'].find((candidate) => candidate && this.executable(candidate)) ?? null
@@ -187,16 +241,26 @@ export class ClaudeCode {
    * What serve's environment gets for a found claude: OPENCODE_CLAUDE_PATH and its (and node's) folder first on PATH.
    * Nothing when it was not found: v2 then reports "Claude Code is not installed".
    */
-  serveEnv(found = this.found, basePath = this.env.PATH ?? process.env.PATH ?? '') {
+  serveEnv(found = this.found, basePath = getEnvValue(this.env, 'PATH', this.platform) ?? getEnvValue(process.env, 'PATH', this.platform) ?? '') {
     if (!found?.path) return {}
-    const dirs = [path.dirname(found.path), found.node ? path.dirname(found.node) : null].filter(Boolean)
-    const rest = String(basePath).split(path.delimiter).filter((dir) => dir && !dirs.includes(dir))
-    return { OPENCODE_CLAUDE_PATH: found.path, PATH: [...new Set(dirs)].concat(rest).join(path.delimiter) }
+    const pApi = this.platform === 'win32' ? path.win32 : path
+    const dirs = [pApi.dirname(found.path), found.node ? pApi.dirname(found.node) : null].filter(Boolean)
+    const seen = new Set(dirs.map((dir) => (this.platform === 'win32' ? dir.toLowerCase() : dir)))
+    const uniqueDirs = []
+    for (const dir of dirs) {
+      const key = this.platform === 'win32' ? dir.toLowerCase() : dir
+      if (!uniqueDirs.some((item) => (this.platform === 'win32' ? item.toLowerCase() : item) === key)) uniqueDirs.push(dir)
+    }
+    const rest = String(basePath).split(pApi.delimiter).filter((dir) => dir && !seen.has(this.platform === 'win32' ? dir.toLowerCase() : dir))
+    return { OPENCODE_CLAUDE_PATH: found.path, PATH: uniqueDirs.concat(rest).join(pApi.delimiter) }
   }
 
   /** The env a `claude` command of the bridge's own runs with: the same PATH serve gets. */
   commandEnv(found = this.found) {
-    return { ...this.env, ...this.serveEnv(found) }
+    const out = { ...this.env }
+    const add = this.serveEnv(found)
+    for (const [k, v] of Object.entries(add)) setEnvKey(out, k, v, this.platform)
+    return out
   }
 
   /**
@@ -246,7 +310,14 @@ export class ClaudeCode {
   startLogin(found = this.found, { timeout = LOGIN_URL_TIMEOUT_MS } = {}) {
     if (!found?.path) return Promise.reject(new Error('Claude Code was not found'))
     let child
-    try { child = this.spawn(found.path, ['auth', 'login', '--claudeai'], { env: this.commandEnv(found), stdio: ['pipe', 'pipe', 'pipe'] }) } catch (error) { return Promise.reject(error) }
+    try {
+      const launch = platformSpawn(found.path, ['auth', 'login', '--claudeai'], { env: this.commandEnv(found), stdio: ['pipe', 'pipe', 'pipe'] }, {
+        platform: this.platform,
+        exists: (file) => this.executable(file),
+        ...(this.electron !== undefined ? { electron: this.electron } : {}),
+      })
+      child = this.spawn(launch.command, launch.args, launch.options)
+    } catch (error) { return Promise.reject(error) }
     let output = ''
     const exited = new Promise((resolve) => {
       let done = false
@@ -254,7 +325,14 @@ export class ClaudeCode {
       child.on('exit', (code) => settle(code))
       child.on('error', (error) => { output += `\n${error?.message ?? error}`; settle(null) })
     })
-    const stop = () => { try { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM') } catch {} }
+    const stop = () => {
+      try {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        const useTree = this.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0 && (this.killTreeImpl || this.spawn === spawnProcess)
+        if (useTree && (this.killTreeImpl ?? killTree)(child.pid, 'SIGTERM', { platform: this.platform })) return
+        child.kill('SIGTERM')
+      } catch {}
+    }
     const submit = (code) => { child.stdin?.write(`${code}\n`) }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { stop(); reject(new Error(`no sign-in link within ${Math.round(timeout / 1000)} s`)) }, timeout)

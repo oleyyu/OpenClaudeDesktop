@@ -37,8 +37,9 @@ function createMenuBar({ Tray, Menu, nativeImage, app, iconPath, menuModel, getW
     window.focus();
   }
   // rTo: `!await activateQuickEntryWindow() && mainWindow && (restore, show, focus)`.
+  // Windows: a left click on the tray icon restores the main window (via showMain) rather than toggling Quick Entry.
   function click() {
-    if (!quickEntry) { showFallback(); return; }
+    if (platform === "win32" || !quickEntry) { showFallback(); return; }
     Promise.resolve().then(quickEntry).then((shown) => { if (!shown) showFallback(); }, () => showFallback());
   }
 

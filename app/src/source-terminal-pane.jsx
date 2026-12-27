@@ -50,6 +50,7 @@ import {
   terminalError, terminalFont, terminalFontSize, terminalKeyAction, terminalStripTabs, terminalTheme,
 } from "./terminal-pane-model.mjs";
 import { ownerKeyOf, terminalStore } from "./terminal-store.mjs";
+import { isWindowsHost } from "./host-path-model.mjs";
 // w10-trans-terminal-inline-error (3.6556.2 c6bf19e8f Ei → ca41b3815 setInlineError): a failed shell start also reaches
 // the code block run typed into this tab.
 import { terminalInlineErrors } from "./terminal-inline-error-store.mjs";
@@ -290,6 +291,7 @@ export function SourceTerminalPane({
     const term = new Terminal({
       ...optionsRef.current, minimumContrastRatio: MINIMUM_CONTRAST_RATIO, allowProposedApi: true,
       macOptionIsMeta: false, rightClickSelectsWord: false, drawBoldTextInBrightColors: true,
+      ...(isWindowsHost() ? { windowsPty: { backend: "conpty", ...(Number.isInteger(info?.windowsBuild) ? { buildNumber: info.windowsBuild } : {}) } } : {}),
     });
     const commands=installTerminalCommands(term);
     const colorPolicy=installTerminalColorPolicy(term);
@@ -304,7 +306,7 @@ export function SourceTerminalPane({
     term.onData((data) => terminals.input(id, data));
     term.attachCustomKeyEventHandler((event) => {
       const mac=/Mac/.test(navigator.platform);
-      if(routeTerminalKey(event,term,text=>navigator.clipboard.writeText(text)))return false;
+      if(routeTerminalKey(event,term,text=>navigator.clipboard.writeText(text),{mac}))return false;
       if(handleTerminalNavigation(event,term,data=>terminals.input(id,data),{mac,linux:/Linux/.test(navigator.platform),shell:info.shell,commands}))return false;
       const action = terminalKeyAction(event,{bufferType:term.buffer.active.type,mac});
       if (!action) return true;

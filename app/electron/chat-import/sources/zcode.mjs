@@ -30,14 +30,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ItemList, isRecord, makeSession, makeSummary, parseJson } from '../model.mjs';
-import { SESSION_CAPPED_WARNING, closeDatabase, envOf, homeOf, isExcluded, openDatabase, rowBudget, tableColumns, takeMessages, takeRows } from './shared.mjs';
+import { SESSION_CAPPED_WARNING, closeDatabase, envOf, homeOf, isExcluded, localPathFromUrl, openDatabase, rowBudget, tableColumns, takeMessages, takeRows } from './shared.mjs';
 
 export const id = 'zcode';
 export const label = 'ZCode';
 // No local ZCode history to check against: the format comes from the upstream writer and the bridge's reader.
 export const experimental = true;
 
-const expand = (file, home) => (file === '~' ? home : file.startsWith('~/') ? path.join(home, file.slice(2)) : file);
+const expand = (file, home) => (file === '~' ? home : (file.startsWith('~/') || file.startsWith('~\\')) ? path.join(home, file.slice(2)) : file);
 const readJsonSync = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 /** The ZCode data root and session database, as zcode-bridge locate.js zcodePaths finds them. */
@@ -103,9 +103,12 @@ export function activeEntries(entries, revert) {
 
 function filePart(part) {
   const url = String(part.url ?? ''), mime = String(part.mime ?? '');
-  const local = url.startsWith('file://') ? decodeURIComponent(url.slice(7)) : url.startsWith('/') ? url : null;
+  const local = localPathFromUrl(url);
+  const base = local
+    ? (/^[A-Za-z]:[\\/]/.test(local) ? path.win32.basename(local) : path.basename(local))
+    : path.basename(url);
   if (mime.startsWith('image/')) return { image: { mime, ...(url.startsWith('data:') ? { data: url } : local ? { path: local } : { url }) } };
-  return { file: { name: part.filename ?? (path.basename(local ?? url) || 'file'), ...(mime ? { mime } : {}), ...(local ? { path: local } : {}) } };
+  return { file: { name: part.filename ?? (base || 'file'), ...(mime ? { mime } : {}), ...(local ? { path: local } : {}) } };
 }
 
 /** [{info, parts}] (decoded rows, active branch, in order) → { items, model }. */

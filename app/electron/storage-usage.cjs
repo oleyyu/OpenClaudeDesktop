@@ -17,6 +17,8 @@
 const nodeFs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { pathInside } = require('./fs-paths.cjs');
+const { folderKey, sameWorktreePath } = require('./worktrees.cjs');
 
 const DAY = 24 * 60 * 60 * 1000;
 const ENTRY_LIMIT = 2000000;
@@ -30,7 +32,9 @@ const RUN_ID = /^(?:[a-f0-9-]{36}|wf_[a-z0-9-]{6,})$/;
 // settings-pages.cjs webCache: index.chunk cfi (Cache, Code Cache, GPUCache, Dawn*Cache) plus Chromium's other caches.
 const WEB_CACHE = new Set(['Cache', 'Code Cache', 'GPUCache', 'Shared Dictionary', 'Service Worker', 'blob_storage']);
 const webCache = (name) => WEB_CACHE.has(name) || /^Dawn.*Cache$/.test(name);
-const within = (file, root) => file === root || file.startsWith(root + path.sep);
+const within = (file, root, platform = process.platform) => (
+  platform === 'win32' ? pathInside(root, file, { platform }) : (file === root || file.startsWith(root + path.sep))
+);
 
 /** Stopped measuring: the caller's stop() or a newer measure(). */
 class Stopped extends Error { constructor() { super('Stopped measuring.'); this.code = 'stopped'; } }
@@ -39,7 +43,7 @@ class Stopped extends Error { constructor() { super('Stopped measuring.'); this.
  * Walk one root without following symlinks; each regular file's size goes to bucket(segments below the root) (null:
  * not counted). Other measured roots nested inside are skipped. A missing root is empty, not incomplete.
  */
-async function walk(root, { io, skip = [], bucket, scan }) {
+async function walk(root, { io, skip = [], bucket, scan, platform = process.platform }) {
   const totals = new Map();
   const add = (key, size) => { if (key !== null && key !== undefined) totals.set(key, (totals.get(key) || 0) + size); };
   let incomplete = false, files = 0;
@@ -58,7 +62,7 @@ async function walk(root, { io, skip = [], bucket, scan }) {
     for (const entry of entries) {
       scan.visited++;
       const target = path.join(directory, entry.name), next = [...segments, entry.name];
-      if (entry.isSymbolicLink() || skip.some((other) => within(target, other))) continue;
+      if (entry.isSymbolicLink() || skip.some((other) => within(target, other, platform))) continue;
       if (entry.isDirectory()) todo.push({ directory: target, segments: next });
       else if (entry.isFile()) regular.push({ target, next });
     }
@@ -78,7 +82,19 @@ async function walk(root, { io, skip = [], bucket, scan }) {
 }
 
 const sum = (map) => [...map.values()].reduce((total, bytes) => total + bytes, 0);
-const resolveAll = (list) => [...new Set((Array.isArray(list) ? list : []).filter((dir) => typeof dir === 'string' && path.isAbsolute(dir)).map((dir) => path.resolve(dir)))];
+const resolveAll = (list, options = {}) => {
+  const platform = options.platform ?? process.platform;
+  const pApi = platform === 'win32' ? path.win32 : path;
+  const seen = new Set(), out = [];
+  for (const dir of Array.isArray(list) ? list : []) {
+    if (typeof dir !== 'string' || !pApi.isAbsolute(dir)) continue;
+    const key = folderKey(dir, options);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(platform === 'win32' ? pApi.resolve(dir) : path.resolve(dir));
+  }
+  return out;
+};
 
 /** The Code sessions the app lists (open and archived), Cowork sessions excluded. */
 function codeSessions(config) {
@@ -86,11 +102,17 @@ function codeSessions(config) {
   return ids.filter((id) => config?.sessionMetadata?.[id]?.surface !== 'cowork');
 }
 /** The app's worktree folders a session (open or archived) works in, and the rest. */
-function splitWorktrees(config) {
+function splitWorktrees(config, options = {}) {
+  const platform = options.platform ?? process.platform;
   const used = new Set([...(config?.threadIds || []), ...(config?.archivedThreadIds || [])]
-    .map((id) => config?.threadMetadata?.[id]?.cwd).filter((cwd) => typeof cwd === 'string' && cwd).map((cwd) => path.resolve(cwd)));
-  const all = resolveAll(config?.worktreeDirectories);
-  return { used: all.filter((dir) => used.has(dir)), unused: all.filter((dir) => !used.has(dir)) };
+    .map((id) => config?.threadMetadata?.[id]?.cwd).filter((cwd) => typeof cwd === 'string' && cwd).map((cwd) => folderKey(cwd, options)));
+  const all = resolveAll(config?.worktreeDirectories, options);
+  const isUsed = (dir) => {
+    const key = folderKey(dir, options);
+    if (used.has(key)) return true;
+    return platform === 'win32' && [...used].some((cwd) => pathInside(key, cwd, { platform: 'win32' }));
+  };
+  return { used: all.filter(isUsed), unused: all.filter((dir) => !isUsed(dir)) };
 }
 
 /**
@@ -128,14 +150,17 @@ function createStorageUsage(initial) {
       check() { if (mine.stopped || mine.id !== generation) throw new Stopped(); },
       file(size) { progress.files++; progress.bytes += size; report(false); },
     };
-    const userData = path.resolve(deps.userData);
+    const platform = deps.platform ?? process.platform;
+    const pathOpts = { platform, ...(deps.realpath ? { realpath: deps.realpath } : {}) };
+    const pApi = platform === 'win32' ? path.win32 : path;
+    const userData = pApi.resolve(deps.userData);
     const current = config();
-    const { used, unused } = splitWorktrees(current);
-    const worktrees = [...used.map((dir) => ({ dir, used: true })), ...unused.map((dir) => ({ dir, used: false }))].filter(({ dir }) => !within(dir, userData));
+    const { used, unused } = splitWorktrees(current, pathOpts);
+    const worktrees = [...used.map((dir) => ({ dir, used: true })), ...unused.map((dir) => ({ dir, used: false }))].filter(({ dir }) => !within(dir, userData, platform));
     progress.worktreesTotal = worktrees.length;
-    const logRoots = resolveAll(deps.logs).filter((dir) => !within(dir, userData));
+    const logRoots = resolveAll(deps.logs, pathOpts).filter((dir) => !within(dir, userData, platform));
     const worktreeRoots = worktrees.map(({ dir }) => dir);
-    const skipFor = (root) => [...worktreeRoots, ...logRoots, userData].filter((other) => other !== root && within(other, root));
+    const skipFor = (root) => [...worktreeRoots, ...logRoots, userData].filter((other) => !sameWorktreePath(other, root, pathOpts) && within(other, root, platform));
 
     const buckets = { code: new Map(), workflows: new Map(), attachments: new Map(), imports: new Map(), engines: new Map(), app: new Map() };
     const counts = { attachments: 0, imports: 0, runs: new Set() };
@@ -162,7 +187,7 @@ function createStorageUsage(initial) {
         if (webCache(top)) return 'app:web';
         return 'app:other';
       };
-      const user = await walk(userData, { io: io(), skip: skipFor(userData), bucket, scan });
+      const user = await walk(userData, { io: io(), skip: skipFor(userData), bucket, scan, platform });
       incomplete ||= user.incomplete;
       for (const [key, bytes] of user.totals) { const [area, kind] = key.split(':'); put(area, kind, bytes); }
       for (const name of ['workflows', 'attachments', 'imports']) {
@@ -170,14 +195,14 @@ function createStorageUsage(initial) {
       }
       has.engines = buckets.engines.size > 0;
       for (const root of logRoots) {
-        const result = await walk(root, { io: io(), skip: skipFor(root), bucket: () => 'logs', scan });
+        const result = await walk(root, { io: io(), skip: skipFor(root), bucket: () => 'logs', scan, platform });
         incomplete ||= result.incomplete;
         put('app', 'logs', sum(result.totals));
       }
       for (const { dir, used: inUse } of worktrees) {
-        progress.current = path.basename(dir);
+        progress.current = pApi.basename(dir);
         report(true);
-        const result = await walk(dir, { io: io(), skip: skipFor(dir), bucket: () => (inUse ? 'worktrees' : 'unusedWorktrees'), scan });
+        const result = await walk(dir, { io: io(), skip: skipFor(dir), bucket: () => (inUse ? 'worktrees' : 'unusedWorktrees'), scan, platform });
         incomplete ||= result.incomplete;
         if (result.exists) worktreeCount++;
         for (const [key, bytes] of result.totals) put('code', key, bytes);

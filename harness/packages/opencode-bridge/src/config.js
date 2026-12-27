@@ -23,19 +23,26 @@ import { pluginSource, PLUGIN_FILE } from './plugin.js'
 import { shellWrapper } from './sandbox.js'
 import { coreSettingsConfig } from './core-settings.js'
 import { appToolsServer, opencodeAppToolsEntry, opencodeSubagentOverlay, devtoolsServer, devtoolsEnv, opencodeDevtoolsEntry } from './app-tools.js'
+import { parseJsonBom, renameSyncRetry, stripBom } from './win-paths.js'
+import { getEnvValue } from './win-process.js'
 
 export const ROUTE = /^[a-z0-9][a-z0-9-]{0,31}$/
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 
-export function writeAtomic(file, data, mode) {
+export function writeAtomic(file, data, mode, options) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   fs.writeFileSync(temp, data, mode ? { mode } : undefined)
-  fs.renameSync(temp, file)
+  try {
+    renameSyncRetry(temp, file, options)
+  } catch (error) {
+    try { fs.rmSync(temp, { force: true }) } catch {}
+    throw error
+  }
 }
 
 export function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
+  try { return parseJsonBom(fs.readFileSync(file, 'utf8')) } catch { return fallback }
 }
 
 /** The env var a custom provider's key is read from (prefs/model-settings.mjs providerKeyEnv). */
@@ -142,6 +149,7 @@ export function toCodexMcp(value) {
  */
 export function parseJsonc(text) {
   if (typeof text !== 'string') return null
+  text = stripBom(text)
   // Each pass copies strings whole, so a "//" or ", }" inside one is left alone.
   const pass = (source, other) => {
     let out = ''
@@ -239,7 +247,7 @@ export class BridgeConfig {
   /** The wrapper, named like the user's shell: the agent picks that shell's arguments (rc files) by the name. */
   get shellPath() { return this.platform === 'win32' ? null : path.join(this.runtimeDir, 'shell', path.basename(this.userShell())) }
 
-  homeDir() { return this.env.HOME || os.homedir() }
+  homeDir() { return this.env.HOME || (this.platform === 'win32' ? getEnvValue(this.env, 'USERPROFILE', 'win32') : null) || os.homedir() }
 
   /**
    * The `shell` of the user's own OpenCode config, without the bridge's overlay, in the agent's merge order: the global
@@ -273,7 +281,8 @@ export class BridgeConfig {
     const files = [...['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => path.join(globalDir, name)),
       ...(this.env.OPENCODE_CONFIG ? [this.env.OPENCODE_CONFIG] : []), ...['opencode.json', 'opencode.jsonc'].map((name) => path.join(home, '.opencode', name))]
     const out = {}
-    const anchored = (value, dir) => (typeof value === 'string' && /^\.\.?(?:\/|$)/.test(value) ? path.resolve(dir, value) : value)
+    const resolveDir = this.platform === 'win32' ? path.win32.resolve : path.resolve
+    const anchored = (value, dir) => (typeof value === 'string' && /^\.\.?(?:[\\/]|$)/.test(value) ? resolveDir(dir, value) : value)
     for (const file of files) {
       let text
       try { text = fs.readFileSync(file, 'utf8') } catch { continue }
@@ -414,13 +423,15 @@ export class BridgeConfig {
     writeAtomic(path.join(this.configDir, 'plugin', PLUGIN_FILE), pluginSource({ replaceArgs: false }))
     const shell = this.writeShell()
     // The {env:…} references of OpenClaude Desktop's tools server (app-tools.js) resolve in the agent server's environment.
-    const appTools = appToolsServer(this.env) ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}
+    // Workflow runners never mount code_desktop or chrome-devtools, so they must not receive those channel secrets.
+    const ownTools = !this.runnerDir ? appToolsServer(this.env) : null
+    const appTools = ownTools ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}
     return {
       [`${this.flavor.envPrefix}_CONFIG_DIR`]: this.configDir,
       CODE_DESKTOP_OPENCODE_STATE: this.stateDir,
       ...(shell ? { SHELL: shell } : {}),
       ...appTools,
-      ...(appToolsServer(this.env) ? devtoolsEnv(devtoolsServer(this.env)) : {}),
+      ...(ownTools ? devtoolsEnv(devtoolsServer(this.env)) : {}),
     }
   }
 

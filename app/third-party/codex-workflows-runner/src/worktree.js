@@ -14,7 +14,7 @@ import { join } from "node:path";
 const exec = promisify(execFile);
 
 async function git(cwd, args) {
-  const { stdout } = await exec("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await exec("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   return stdout.trim();
 }
 

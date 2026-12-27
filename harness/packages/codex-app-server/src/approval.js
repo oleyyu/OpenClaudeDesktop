@@ -30,9 +30,10 @@
  */
 
 import { realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { permissionHint } from './questions.js'
 import { SHELL_TOOLS } from './jobs.js'
+import { comparableHostPath, isRemotePathRefused, sameHostPath, stripWinExtendedPrefix } from './win-fs.js'
 
 // dsh-sandbox approveEscalation: reason `escalate sandbox to <mode>: <why>`,
 // displayReason.en `Allow this operation with <mode> permissions: <why>`.
@@ -73,10 +74,21 @@ export const UNSANDBOXED_READ_ONLY_REFUSAL = 'This session is read-only, and on 
 
 // Windows: a UNC or device path (\\host\share, //host/share, \\?\UNC\…, \\.\…). Opening one, even to resolve it, makes
 // Windows authenticate to that host as the user (SMB, then WebDAV): the NTLM hash leaves before any check can refuse.
-const UNC_PATH = /^[\\/]{2}/
 // The Harness file tools' path arguments (dsh tool-fs read/write/edit file_path, tool-fs-search glob/grep path and the
-// glob pattern; a grep pattern is a regex, where a leading \\ is an escaped backslash).
-const FILE_TOOL_PATHS = { read: ['file_path'], read_image: ['file_path'], write: ['file_path'], edit: ['file_path'], glob: ['path', 'pattern'], grep: ['path'] }
+// glob pattern; a grep pattern is a regex, where a leading \\ is an escaped backslash; tool-present files[].path;
+// tool-workflow scriptPath/script_path; str_replace_editor path).
+const FILE_TOOL_PATHS = {
+  read: ['file_path'],
+  read_image: ['file_path'],
+  write: ['file_path'],
+  edit: ['file_path'],
+  glob: ['path', 'pattern'],
+  grep: ['path'],
+  str_replace_editor: ['path'],
+  workflow: ['scriptPath', 'script_path'],
+  Workflow: ['scriptPath', 'script_path'],
+  RunWorkflow: ['scriptPath', 'script_path'],
+}
 export const REMOTE_PATH_REFUSAL = 'Network and device paths (\\\\server\\share) aren’t opened from a session on Windows: opening one would sign in to that server with your Windows account. Copy the file into the session folder instead.'
 
 /**
@@ -85,15 +97,23 @@ export const REMOTE_PATH_REFUSAL = 'Network and device paths (\\\\server\\share)
  * @param {{toolName?: string, args?: object, cwd?: string, platform?: string}} input
  */
 export function remotePathArgument({ toolName, args, cwd, platform = process.platform } = {}) {
-  if (platform !== 'win32' || !args || typeof args !== 'object' || !Object.hasOwn(FILE_TOOL_PATHS, toolName)) return null
+  if (platform !== 'win32' || !args || typeof args !== 'object') return null
+  if (toolName === 'present') {
+    const files = Array.isArray(args.files) ? args.files : []
+    for (const entry of files) {
+      const value = typeof entry === 'string' ? entry : entry?.path
+      if (typeof value === 'string' && isRemotePathRefused(value, { cwd, platform })) return value
+    }
+    for (const key of ['file_path', 'path']) {
+      const value = args[key]
+      if (typeof value === 'string' && isRemotePathRefused(value, { cwd, platform })) return value
+    }
+    return null
+  }
+  if (!Object.hasOwn(FILE_TOOL_PATHS, toolName)) return null
   for (const key of FILE_TOOL_PATHS[toolName]) {
     const value = args[key]
-    if (typeof value !== 'string' || !UNC_PATH.test(value.trim())) continue
-    if (typeof cwd === 'string' && UNC_PATH.test(cwd)) {
-      const base = win32.resolve(cwd).toLowerCase(), target = win32.resolve(value.trim()).toLowerCase()
-      if (target === base || target.startsWith(base.endsWith('\\') ? base : `${base}\\`)) continue
-    }
-    return value
+    if (typeof value === 'string' && isRemotePathRefused(value, { cwd, platform })) return value
   }
   return null
 }
@@ -166,12 +186,18 @@ export function reasonFor(request, origin) {
 }
 
 /** `path` is one of `roots` or lies under one ('../' and sibling prefixes do not). */
-export function withinRoots(path, roots) {
-  if (typeof path !== 'string' || !isAbsolute(path)) return false
-  const target = resolve(path)
+export function withinRoots(path, roots, { platform = process.platform } = {}) {
+  if (typeof path !== 'string' || !Array.isArray(roots) || roots.length === 0) return false
+  const pApi = platform === 'win32' ? win32 : posix
+  const rawTarget = platform === 'win32' ? stripWinExtendedPrefix(path) : path
+  if (!pApi.isAbsolute(rawTarget)) return false
+  const target = comparableHostPath(rawTarget, { platform })
   return roots.some((root) => {
-    const base = resolve(root)
-    return target === base || target.startsWith(base.endsWith(sep) ? base : base + sep)
+    if (typeof root !== 'string') return false
+    const rawRoot = platform === 'win32' ? stripWinExtendedPrefix(root) : root
+    if (!pApi.isAbsolute(rawRoot)) return false
+    const base = comparableHostPath(rawRoot, { platform })
+    return target === base || target.startsWith(base.endsWith(pApi.sep) ? base : base + pApi.sep)
   })
 }
 
@@ -184,18 +210,22 @@ export function withinRoots(path, roots) {
  * (never collapsed by text). null for a relative path, or when the missing
  * rest crosses a `..` (Harness refuses to resolve those).
  */
-export async function canonicalTarget(path, resolveReal = realpath) {
-  if (typeof path !== 'string' || !isAbsolute(path)) return null
-  let head = PARENT_SEGMENT.test(path) ? path : resolve(path)
+export async function canonicalTarget(path, resolveReal = realpath, { platform = process.platform } = {}) {
+  if (typeof path !== 'string') return null
+  const pApi = platform === 'win32' ? win32 : posix
+  const clean = (value) => (platform === 'win32' ? stripWinExtendedPrefix(value) : value)
+  const input = clean(path)
+  if (!pApi.isAbsolute(input)) return null
+  let head = PARENT_SEGMENT.test(input) ? input : pApi.resolve(input)
   const rest = []
   for (;;) {
     try {
-      return join(await resolveReal(head), ...rest)
+      return pApi.join(clean(await resolveReal(head)), ...rest)
     } catch {
-      const parent = dirname(head)
-      if (parent === head) return join(head, ...rest)
-      if (basename(head) === '..') return null
-      rest.unshift(basename(head))
+      const parent = pApi.dirname(head)
+      if (parent === head) return pApi.join(head, ...rest)
+      if (pApi.basename(head) === '..') return null
+      rest.unshift(pApi.basename(head))
       head = parent
     }
   }
@@ -206,14 +236,35 @@ export async function canonicalTarget(path, resolveReal = realpath) {
  * OpenClaude Desktop fills with cwd + its added folders), canonical, without cwd.
  * Harness workspace-write has the session cwd as its only root.
  */
-export async function extraRootsOf(writableRoots, cwd, resolveReal = realpath) {
+export async function extraRootsOf(writableRoots, cwd, resolveReal = realpath, { platform = process.platform } = {}) {
   if (!Array.isArray(writableRoots)) return []
-  const roots = await Promise.all(writableRoots
-    .filter((root) => typeof root === 'string' && isAbsolute(root))
+  const pApi = platform === 'win32' ? win32 : posix
+  const clean = (value) => (platform === 'win32' ? stripWinExtendedPrefix(value) : value)
+  const cwdKeys = new Set()
+  if (typeof cwd === 'string' && cwd) {
+    const rawCwd = clean(cwd)
+    if (pApi.isAbsolute(rawCwd)) {
+      cwdKeys.add(comparableHostPath(rawCwd, { platform }))
+      try { cwdKeys.add(comparableHostPath(clean(await resolveReal(rawCwd)), { platform })) } catch {}
+    } else {
+      cwdKeys.add(cwd)
+    }
+  }
+  const resolved = await Promise.all(writableRoots
+    .filter((root) => typeof root === 'string' && pApi.isAbsolute(clean(root)))
     .map(async (root) => {
-      try { return await resolveReal(root) } catch { return resolve(root) }
+      const raw = clean(root)
+      try { return clean(await resolveReal(raw)) } catch { return pApi.resolve(raw) }
     }))
-  return [...new Set(roots)].filter((root) => root !== cwd)
+  const seen = new Set()
+  const roots = []
+  for (const root of resolved) {
+    const key = comparableHostPath(root, { platform })
+    if (!key || cwdKeys.has(key) || seen.has(key)) continue
+    seen.add(key)
+    roots.push(root)
+  }
+  return roots
 }
 
 /**
@@ -226,18 +277,25 @@ export async function extraRootsOf(writableRoots, cwd, resolveReal = realpath) {
  * always ask (their effect is not limited to named paths).
  * @param {{item?: {type: string, changes?: Array<{path: string, kind?: {move_path?: string | null}}>}, args?: {file_path?: unknown}, cwd?: string}} call
  */
-export async function writesInsideRoots({ item, args, cwd } = {}, roots, resolveReal = realpath) {
+export async function writesInsideRoots({ item, args, cwd } = {}, roots, resolveReal = realpath, { platform = process.platform } = {}) {
   if (item?.type !== 'fileChange' || !Array.isArray(roots) || roots.length === 0) return false
+  const pApi = platform === 'win32' ? win32 : posix
+  const clean = (value) => (platform === 'win32' ? stripWinExtendedPrefix(value) : value)
   const spelled = args?.file_path
   if (typeof spelled !== 'string' || !spelled.trim() || PARENT_SEGMENT.test(spelled)) return false
-  if (!isAbsolute(spelled) && !(typeof cwd === 'string' && isAbsolute(cwd))) return false
+  const cleanSpelled = clean(spelled)
+  const cleanCwd = typeof cwd === 'string' ? clean(cwd) : ''
+  if (!pApi.isAbsolute(cleanSpelled) && !(cleanCwd && pApi.isAbsolute(cleanCwd))) return false
   // Without a `..`, resolving by text names the same file the filesystem would.
-  const target = isAbsolute(spelled) ? resolve(spelled) : resolve(cwd, spelled)
+  const target = pApi.isAbsolute(cleanSpelled) ? pApi.resolve(cleanSpelled) : pApi.resolve(cleanCwd, cleanSpelled)
   const changes = Array.isArray(item.changes) ? item.changes : []
-  const describesTarget = (change) => typeof change?.path === 'string' && isAbsolute(change.path) && !PARENT_SEGMENT.test(change.path)
-    && resolve(change.path) === target && change.kind?.move_path == null
+  const describesTarget = (change) => {
+    if (typeof change?.path !== 'string' || PARENT_SEGMENT.test(change.path) || change.kind?.move_path != null) return false
+    const cleanChange = clean(change.path)
+    return pApi.isAbsolute(cleanChange) && sameHostPath(cleanChange, target, { platform })
+  }
   if (changes.length === 0 || !changes.every(describesTarget)) return false
-  return withinRoots(await canonicalTarget(target, resolveReal), roots)
+  return withinRoots(await canonicalTarget(target, resolveReal, { platform }), roots, { platform })
 }
 
 /**
@@ -246,19 +304,24 @@ export async function writesInsideRoots({ item, args, cwd } = {}, roots, resolve
  * thread's cwd or one of the client's extra roots — skips the Ask-mode card. The
  * path is resolved the way writesInsideRoots does (no `..`, canonical through
  * symlinks), so a link out of the workspace still asks. Anything else asks.
- * @param {{permission?: {mode?: string, extraRoots?: string[]}, toolName?: string, args?: {file_path?: unknown}, cwd?: string, root?: string}} call
+ * @param {{permission?: {mode?: string, extraRoots?: string[]}, toolName?: string, args?: {file_path?: unknown}, cwd?: string, root?: string, platform?: string}} call
  *   cwd resolves a relative file_path; root is the workspace (defaults to cwd)
  */
-export async function acceptsEdit({ permission, toolName, args, cwd, root = cwd } = {}, resolveReal = realpath) {
+export async function acceptsEdit({ permission, toolName, args, cwd, root = cwd, platform = process.platform } = {}, resolveReal = realpath) {
   if (permission?.mode !== 'acceptEdits' || !EDIT_TOOLS.has(toolName)) return false
+  const pApi = platform === 'win32' ? win32 : posix
+  const clean = (value) => (platform === 'win32' ? stripWinExtendedPrefix(value) : value)
   const spelled = args?.file_path
   if (typeof spelled !== 'string' || !spelled.trim() || PARENT_SEGMENT.test(spelled)) return false
-  if (!isAbsolute(spelled) && !(typeof cwd === 'string' && isAbsolute(cwd))) return false
-  if (typeof root !== 'string' || !isAbsolute(root)) return false
-  const target = await canonicalTarget(isAbsolute(spelled) ? resolve(spelled) : resolve(cwd, spelled), resolveReal)
+  const cleanSpelled = clean(spelled)
+  const cleanCwd = typeof cwd === 'string' ? clean(cwd) : ''
+  const cleanRoot = typeof root === 'string' ? clean(root) : ''
+  if (!pApi.isAbsolute(cleanSpelled) && !(cleanCwd && pApi.isAbsolute(cleanCwd))) return false
+  if (!cleanRoot || !pApi.isAbsolute(cleanRoot)) return false
+  const target = await canonicalTarget(pApi.isAbsolute(cleanSpelled) ? pApi.resolve(cleanSpelled) : pApi.resolve(cleanCwd, cleanSpelled), resolveReal, { platform })
   let workspace
-  try { workspace = await resolveReal(root) } catch { workspace = resolve(root) }
-  return withinRoots(target, [workspace, ...(Array.isArray(permission.extraRoots) ? permission.extraRoots : [])])
+  try { workspace = clean(await resolveReal(cleanRoot)) } catch { workspace = pApi.resolve(cleanRoot) }
+  return withinRoots(target, [workspace, ...(Array.isArray(permission.extraRoots) ? permission.extraRoots : [])], { platform })
 }
 
 /**
@@ -308,11 +371,11 @@ export class SessionGrants {
  * other sandbox drops them (thread/start and resume send a bare mode).
  * @returns {Promise<boolean>} whether the request carried a mode hint
  */
-export async function updatePermission(permission, params, cwd, resolveReal = realpath) {
+export async function updatePermission(permission, params, cwd, resolveReal = realpath, { platform = process.platform } = {}) {
   if (typeof params.approvalPolicy === 'string') permission.approvalPolicy = params.approvalPolicy
   const sandbox = typeof params.sandbox === 'string' ? params.sandbox : params.sandboxPolicy?.type ? POLICY_SANDBOX[params.sandboxPolicy.type] : undefined
   if (sandbox) permission.sandbox = sandbox
-  if (params.sandboxPolicy?.type === 'workspaceWrite') permission.extraRoots = await extraRootsOf(params.sandboxPolicy.writableRoots, cwd, resolveReal)
+  if (params.sandboxPolicy?.type === 'workspaceWrite') permission.extraRoots = await extraRootsOf(params.sandboxPolicy.writableRoots, cwd, resolveReal, { platform })
   else if (sandbox && sandbox !== 'workspace-write') permission.extraRoots = []
   const hint = permissionHint(params)
   if (!hint) return false
@@ -416,7 +479,7 @@ export async function approvalDecision({ request, askedCalls, permission, item, 
   // A folder the client declared writable needs no card for a file write
   // (Harness workspace-write only knows cwd). Only a recognised sandbox
   // escalation qualifies: any other asker's explicit ask is shown.
-  if (mode && await writesInsideRoots({ item, args, cwd }, permission.extraRoots, resolveReal)) return { kind: 'allow', origin, via: 'extra-root' }
+  if (mode && await writesInsideRoots({ item, args, cwd }, permission.extraRoots, resolveReal, { platform })) return { kind: 'allow', origin, via: 'extra-root' }
   const grantKey = grantKeyFor({ origin, toolName: request.toolName, item, mode })
   if (grants.has(grantKey)) return { kind: 'allow', origin, via: 'session-grant' }
   return { kind: 'ask', origin, mode, reason: unconfined ? UNSANDBOXED_READ_ONLY_REASON : reasonFor(request, origin), grantKey, grantable: grantKey !== null && sessionGrantable({ origin, mode, item }) }
@@ -477,7 +540,7 @@ export function childDecision({ rootPolicy, toolName, platform = process.platfor
 export async function preExecuteDecision({ permission, toolName, args, cwd, platform = process.platform, sandbox = permission?.sandbox }, resolveReal = realpath) {
   if (unsandboxedReadOnly({ platform, sandbox, toolName })) return permission?.approvalPolicy === 'never' ? 'deny' : 'ask'
   if (permission?.approvalPolicy !== 'untrusted' || READ_ONLY_TOOLS.has(toolName) || SESSION_STATE_TOOLS.has(toolName) || isAppTool(toolName)) return 'next'
-  return await acceptsEdit({ permission, toolName, args, cwd }, resolveReal) ? 'next' : 'ask'
+  return await acceptsEdit({ permission, toolName, args, cwd, platform }, resolveReal) ? 'next' : 'ask'
 }
 
 /**

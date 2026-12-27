@@ -3,19 +3,28 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { matchPath, compareMatches, orderFolderQuery } = require('./file-name-matcher.cjs');
 const { userGitConfig, safeDirectoryArgs } = require('./git-user-config.cjs');
+const { pathInside, samePath, stripWinExtendedPrefix } = require('./fs-paths.cjs');
+const { normalizeWinEnv } = require('./process-tree.cjs');
 
 const FALLBACK_EXCLUDES = new Set(['.git', 'node_modules', '.DS_Store']);
 const vanished = error => ['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code);
-const inside = (root, candidate) => candidate === root || candidate.startsWith(root + path.sep);
+const realpathNative = (value) => {
+  if (process.platform !== 'win32') return fs.realpathSync(value);
+  return stripWinExtendedPrefix((fs.realpathSync.native || fs.realpathSync)(value));
+};
+const inside = (root, candidate) => process.platform === 'win32'
+  ? pathInside(root, candidate)
+  : candidate === root || candidate.startsWith(root + path.sep);
 const failure = (code, message) => Object.assign(new Error(message), { code });
 
 function gitEnvironment() {
-  return {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(process.platform === 'win32' ? key.toUpperCase().startsWith('GIT_') : key.startsWith('GIT_'))));
+  return normalizeWinEnv({
+    ...base,
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1',
     GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C',
-  };
+  });
 }
 
 // Windows: the user's own system/global safe.directory entries (git-user-config.cjs; the environment above keeps
@@ -66,7 +75,7 @@ function safeRegularFile(root, relative, identity, limits, directory = false) {
       if (info.isSymbolicLink() || info.dev !== identity.dev) return false;
       if (i < parts.length - 1 || directory ? !info.isDirectory() : !info.isFile()) return false;
     }
-    return inside(root, fs.realpathSync(current));
+    return inside(root, realpathNative(current));
   } catch (error) { if (vanished(error)) return false; throw error; }
 }
 
@@ -119,11 +128,11 @@ function enumerateFilesystem(root, identity, limits, output, add) {
     try {
       const before = fs.lstatSync(directory);
       if (before.isSymbolicLink() || !before.isDirectory() || before.dev !== identity.dev) continue;
-      if (fs.realpathSync(directory) !== directory || !inside(root, directory)) continue;
+      if (!samePath(realpathNative(directory), directory) || !inside(root, directory)) continue;
       handle = fs.opendirSync(directory, { bufferSize: 32, encoding: 'buffer' });
       // Detect ordinary concurrent replacements before consuming its entries.
       const after = fs.lstatSync(directory);
-      if (after.isSymbolicLink() || before.ino !== after.ino || before.dev !== after.dev || fs.realpathSync(directory) !== directory)
+      if (after.isSymbolicLink() || before.ino !== after.ino || before.dev !== after.dev || !samePath(realpathNative(directory), directory))
         throw failure('WORKSPACE_CHANGED', 'A workspace directory changed while being enumerated.');
       output.scanned.directories++;
       let entry;
@@ -165,7 +174,7 @@ async function run(request, limits) {
     scanned: { candidates: 0, entries: 0, directories: 0 },
   };
   try {
-    const root = fs.realpathSync(request.root), identity = fs.lstatSync(root);
+    const root = realpathNative(request.root), identity = fs.lstatSync(root);
     output.root = root;
     if (!identity.isDirectory()) throw failure('INVALID_ROOT', 'The workspace root is not a directory.');
     if (root === path.parse(root).root) throw failure('ROOT_TOO_BROAD', 'Choose a project directory, not the filesystem root.');
@@ -219,7 +228,7 @@ async function run(request, limits) {
     }
     }
     const finalRoot = fs.lstatSync(root);
-    if (finalRoot.isSymbolicLink() || finalRoot.ino !== identity.ino || finalRoot.dev !== identity.dev || fs.realpathSync(request.root) !== root)
+    if (finalRoot.isSymbolicLink() || finalRoot.ino !== identity.ino || finalRoot.dev !== identity.dev || !samePath(realpathNative(request.root), root))
       throw failure('WORKSPACE_CHANGED', 'The workspace root changed during filename search.');
     output.truncationReasons = [...new Set(output.truncationReasons)];
     output.warnings = [...new Set(output.warnings)];

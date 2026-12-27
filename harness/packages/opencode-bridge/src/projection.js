@@ -108,7 +108,9 @@ function durationOf(state) {
 }
 
 function changesOf(tool, input, metadata, cwd, askDiff, api = 'v1') {
-  const abs = (file) => (typeof file === 'string' && file && !path.isAbsolute(file) && cwd ? path.resolve(cwd, file) : file)
+  const abs = (file) => (typeof file === 'string' && file
+    ? (path.isAbsolute(file) ? (process.platform === 'win32' ? path.resolve(file) : file) : (cwd ? path.resolve(cwd, file) : file))
+    : file)
   // OpenCode 2.x's FileDiff.Info: {file (relative to the location, or absolute outside it), patch, status}.
   if (api === 'v2' && Array.isArray(metadata?.files) && metadata.files.length) {
     return metadata.files.filter((file) => typeof file?.file === 'string').map((file) => ({
@@ -1256,12 +1258,16 @@ export class Projector {
    */
   planTextV2(turn) {
     if (this.planTexts.has(turn.id)) return this.planTexts.get(turn.id)
-    const segment = `${path.sep}.opencode${path.sep}plan${path.sep}`
+    const isPlanPath = (file) => {
+      if (typeof file !== 'string') return false
+      if (process.platform === 'win32') return path.win32.isAbsolute(file) && /[\\/]\.opencode[\\/]plan[\\/]/i.test(file)
+      return path.isAbsolute(file) && file.includes(`${path.sep}.opencode${path.sep}plan${path.sep}`)
+    }
     let text = ''
     for (const item of [...turn.items].reverse()) {
       if (text || item.type !== 'fileChange' || item.status !== 'completed') continue
       for (const change of item.changes ?? []) {
-        if (typeof change?.path !== 'string' || !path.isAbsolute(change.path) || !change.path.includes(segment)) continue
+        if (!isPlanPath(change?.path)) continue
         try { text = fs.readFileSync(change.path, 'utf8') } catch {}
         if (text) break
       }

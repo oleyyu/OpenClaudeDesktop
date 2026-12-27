@@ -40,7 +40,19 @@ import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { coreCoworkMetadata, coworkFolders, coworkStoragePaths, coworkProtectedRoots, coworkWritableRoots } from './core-cowork.mjs';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('../fs-paths.cjs');
+const pathApi = (platform = process.platform) => (platform === 'win32' ? nodePath.win32 : nodePath.posix);
+const stripPrefix = (value, platform = process.platform) => (platform === 'win32' ? fsPaths.stripWinExtendedPrefix(value) : value);
+const trimTrailingSep = (dir, platform = process.platform) => {
+  if (platform !== 'win32') return dir.length > 1 ? dir.replace(/\/+$/, '') : dir;
+  const norm = nodePath.win32.normalize(dir);
+  const root = nodePath.win32.parse(norm).root;
+  return norm.length > root.length ? norm.replace(/[\\/]+$/, '') : norm;
+};
 
 // index.chunk-DNPOm2Zc.js XK, word for word.
 export const PROTECTED_HOST_ROOTS = Object.freeze(['/etc', '/private/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/boot', '/dev', '/proc', '/sys', '/run', '/var/run', '/private/var/run', '/var/backups', '/var/spool', '/var/mail', '/var/db', '/private/var/db', '/System', '/Library', '/Applications']);
@@ -55,6 +67,18 @@ export function windowsProtectedRoots(env = process.env) {
   }
   return [...new Set(roots.map(root => root.toLowerCase()))];
 }
+// Windows counterpart of ZK's /Users and /home: %SystemDrive%\Users (and a non-C: Users parent holding home).
+export function windowsProtectedParents(env = process.env, homes = []) {
+  const drive = String(env.SystemDrive || 'C:').replace(/[\\/]+$/, '');
+  const parents = [`${drive}/Users`];
+  for (const homeDir of [homes].flat()) {
+    if (typeof homeDir !== 'string' || !homeDir) continue;
+    const form = listForm(homeDir);
+    const matched = /^([a-zA-Z]:\/Users)(?:\/[^/]+)?$/i.exec(form);
+    if (matched) parents.push(matched[1]);
+  }
+  return [...new Set(parents.map(root => root.toLowerCase()))];
+}
 // index.chunk-DNPOm2Zc.js ZK, word for word (two patterns: a per-user temporary root, a Windows drive's temp folder).
 export const PROTECTED_PARENTS = Object.freeze(['/home', '/Users', '/root', '/var/root', '/private/var/root', '/Volumes', '/mnt', '/media', '/net', '/var', '/private/var', '/opt', '/var/log', '/private/var/log', '/var/lib', '/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', /^\/(?:private\/)?var\/folders\/[^/]+\/[^/]+\/[^/]+$/i, /^\/?[a-z]:\/te?mp$/i]);
 // index.chunk-DNPOm2Zc.js nq, word for word: system folders that stay protected under another volume's root.
@@ -64,8 +88,10 @@ export const DARWIN_SYSTEM_INTERNALS = Object.freeze(['/.vol', '/.file', '/.nofo
 export const DARWIN_SYSTEM_ANCESTORS = Object.freeze(['/System/Volumes', '/System']);
 // index.chunk-jPKPzV-P.js vni (credential_dir / persistence_dir / claude_config_dir) and bni, under the home folder.
 export const HOME_PROTECTED_DIRS = Object.freeze(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.claude', '.config/gcloud', '.config/gh', 'Library/Keychains', 'Library/LaunchAgents', 'Library/LaunchDaemons', 'Library/Application Support', 'Library/Cookies', '.config/powershell']);
-// Their Windows counterparts (saved credentials, DPAPI keys, certificates, PowerShell history), added on Windows only.
-export const WINDOWS_HOME_PROTECTED_DIRS = Object.freeze(['AppData/Roaming/Microsoft/Credentials', 'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect', 'AppData/Roaming/Microsoft/SystemCertificates', 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine']);
+// Their Windows counterparts (AppData\Local & AppData\Roaming cover Startup persistence, browser profiles, credentials,
+// DPAPI keys, certificates, PSReadLine without overflowing carveGrant; Documents\WindowsPowerShell & Documents\PowerShell
+// protect Windows PowerShell 5.1/7 $PROFILE locations), added on Windows only.
+export const WINDOWS_HOME_PROTECTED_DIRS = Object.freeze(['AppData/Local', 'AppData/Roaming', 'Documents/WindowsPowerShell', 'Documents/PowerShell']);
 // Local counterpart of vni's claude_config_dir (~/.claude): the connected core's own config and credentials folder
 // (Codex's ~/.codex: auth.json, config.toml). Not an official entry; this host's core keeps its secrets there.
 export const HOME_CORE_DIRS = Object.freeze(['.codex']);
@@ -149,7 +175,8 @@ const trimSlash = dir => dir.length > 1 ? dir.replace(/\/+$/, '') : dir;
 
 /** The path as the protected lists see it: absolute, normalized, without the data volume's firmlinked prefix. */
 function listForm(dir) {
-  const resolved = trimSlash(nodePath.posix.normalize(String(dir).replaceAll('\\', '/')));
+  const clean = fsPaths.stripWinExtendedPrefix(String(dir));
+  const resolved = trimSlash(nodePath.posix.normalize(clean.replaceAll('\\', '/')));
   return resolved.toLowerCase().startsWith(DATA_VOLUME) ? resolved.slice(DATA_VOLUME.length - 1) : resolved;
 }
 const keyOf = (dir, platform) => caseless(platform) ? dir.toLowerCase() : dir;
@@ -179,7 +206,8 @@ export function protectedRoot(dir, { home = nodeOs.homedir(), platform = process
   if (DARWIN_SYSTEM_ANCESTORS.some(root => same(form, root, 'darwin'))) return DARWIN_SYSTEM_ANCESTORS[0];
   const internal = DARWIN_SYSTEM_INTERNALS.find(root => sameOrInside(form, root, 'darwin'));
   if (internal) return internal;
-  for (const homeDir of [...new Set([home].flat().filter(value => typeof value === 'string' && value))]) {
+  const homes = [...new Set([home].flat().filter(value => typeof value === 'string' && value))];
+  for (const homeDir of homes) {
     const base = listForm(homeDir);
     const sub = [...homeProtectedDirs(platform), ...HOME_CORE_DIRS].map(rel => `${base}/${rel}`).find(root => sameOrInside(form, root, platform));
     if (sub) return sub;
@@ -190,7 +218,9 @@ export function protectedRoot(dir, { home = nodeOs.homedir(), platform = process
   // the official $ni roots, has no ZK).
   const host = (platform === 'win32' ? windowsProtectedRoots() : PROTECTED_HOST_ROOTS).find(root => sameOrInside(form, root, platform));
   if (host) return host;
-  const parent = !parents ? null : PROTECTED_PARENTS.find(root => typeof root === 'string' ? same(form, root, 'darwin') : root.test(form));
+  const parent = !parents ? null
+    : (PROTECTED_PARENTS.find(root => typeof root === 'string' ? same(form, root, 'darwin') : root.test(form))
+      ?? (platform === 'win32' ? windowsProtectedParents(process.env, homes).find(root => same(form, root, 'win32')) : undefined));
   if (parent) return typeof parent === 'string' ? parent : form;
   // nq (anything inside) and ZK (the folder itself) under another volume's root.
   const volume = volumeRest(form);
@@ -218,7 +248,7 @@ export function lexicalRefusal(dir, { userData, sessionStorageDirs = [], home = 
   return null;
 }
 
-const isUnc = (dir, platform) => platform === 'win32' && /^[\\/]{2}/.test(dir);
+const isUnc = (dir, platform) => fsPaths.isUncPath(dir, { platform });
 
 /**
  * pickAndValidateMountFolder's checks for one folder (O-19/O-20/O-21). Returns { ok: true, canonical } or
@@ -230,26 +260,32 @@ export async function judgeFolder(dir, { userData, sessionStorageDirs = [], home
   pathKind = null, vouched = false, mode = 'picker' } = {}) {
   if (typeof dir !== 'string' || !dir || CONTROL.test(dir)) return refusal('invalid', MESSAGES.missing, { path: String(dir ?? '') });
   if (isUnc(dir, platform)) return refusal('unc', MESSAGES.unc);
-  const expanded = dir === '~' || dir.startsWith('~/') ? nodePath.join(home, dir.slice(1)) : dir;
-  if (!nodePath.isAbsolute(expanded)) return refusal('invalid', MESSAGES.relative);
-  const normal = nodePath.normalize(expanded);
+  const p = pathApi(platform);
+  const expanded = fsPaths.expandHomePath(dir, { home, platform });
+  if (isUnc(expanded, platform)) return refusal('unc', MESSAGES.unc);
+  if (!p.isAbsolute(expanded)) return refusal('invalid', MESSAGES.relative);
+  const normal = p.normalize(expanded);
+  if (isUnc(normal, platform)) return refusal('unc', MESSAGES.unc);
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
   let canonical;
-  try { canonical = await fs.realpath(normal); } catch { return refusal('missing', MESSAGES.missing, { path: normal }); }
+  try { canonical = stripPrefix(await realFn(normal), platform); } catch { return refusal('missing', MESSAGES.missing, { path: normal }); }
   if (CONTROL.test(canonical)) return refusal('invalid', MESSAGES.missing, { path: normal });
+  // Symlink / directory junction resolving to a UNC share or device path must be rejected before stat/pathKind.
+  if (isUnc(canonical, platform)) return refusal('unc', MESSAGES.unc);
   const kind = typeof pathKind === 'function' ? await pathKind(canonical) : 'local';
   if (!vouched && kind && kind !== 'local' && kind !== 'cloud-sync')
     return kind === 'network-drive' ? refusal('network_drive', MESSAGES.networkDrive, { path: normal }) : refusal('unc', MESSAGES.unc);
   const stat = await fs.stat(canonical).catch(() => null);
   if (!stat?.isDirectory()) return stat ? refusal('not_directory', MESSAGES.notDirectory, { path: normal }) : refusal('missing', MESSAGES.missing, { path: normal });
   let homes = [home];
-  try { homes = [...new Set([home, await fs.realpath(home)])]; } catch {}
+  try { homes = [...new Set([home, stripPrefix(await realFn(home), platform)])]; } catch {}
   let userDataReal = userData;
-  if (userData) try { userDataReal = await fs.realpath(nodePath.resolve(userData)); } catch {}
+  if (userData) try { userDataReal = stripPrefix(await realFn(p.resolve(userData)), platform); } catch {}
   // Le's order: Cowork's session storage, then the app's data, then a protected location; each on both spellings.
   const spellings = [...new Set([normal, canonical])];
   const storage = [...sessionStorageDirs, ...(userData ? [...coworkProtectedRoots(userData), ...coworkProtectedRoots(userDataReal)] : [])];
   if (spellings.some(candidate => insideAny(candidate, storage, platform))) return refusal('session_storage', mode === 'tool' ? MESSAGES.sessionStorageTool : MESSAGES.sessionStorage);
-  if (userData && spellings.some(candidate => insideAny(candidate, [nodePath.resolve(userData), userDataReal], platform))) return refusal('user_data', MESSAGES.userData);
+  if (userData && spellings.some(candidate => insideAny(candidate, [p.resolve(userData), userDataReal], platform))) return refusal('user_data', MESSAGES.userData);
   for (const candidate of spellings) {
     const root = protectedRoot(candidate, { home: homes, platform });
     if (root) return refusal('protected_path', mode === 'tool' ? MESSAGES.protectedTool : MESSAGES.protected, { path: normal, root });
@@ -260,7 +296,7 @@ export async function judgeFolder(dir, { userData, sessionStorageDirs = [], home
 /** index.chunk-BtY4LlaK.js pr: what the consent dialog says about a folder's reach ('disk' | 'home' | 'contains_home' | null). */
 export function folderReach(dir, { home = nodeOs.homedir(), platform = process.platform } = {}) {
   const form = listForm(dir);
-  if (nodePath.parse(form).root === form) return 'disk';
+  if (platform === 'win32' ? /^[a-z]:$/i.test(form) : nodePath.posix.parse(form).root === form) return 'disk';
   const base = listForm(home);
   if (same(base, form, platform)) return 'home';
   return sameOrInside(base, form, platform) ? 'contains_home' : null;
@@ -316,8 +352,9 @@ export function trustConsentDialog(dir, { home, platform, t = text => text } = {
  */
 export function createTrustedFolders({ file, fs = nodeFs.promises, platform = process.platform, limit = TRUSTED_FOLDERS_LIMIT } = {}) {
   let chain = Promise.resolve();
+  const p = pathApi(platform);
   const exclusive = work => { const run = chain.then(work, work); chain = run.catch(() => {}); return run; };
-  const clean = folders => [...new Set((Array.isArray(folders) ? folders : []).filter(dir => typeof dir === 'string' && dir && !CONTROL.test(dir) && nodePath.isAbsolute(dir)).map(dir => trimSlash(nodePath.normalize(dir))))];
+  const clean = folders => [...new Set((Array.isArray(folders) ? folders : []).filter(dir => typeof dir === 'string' && dir && !CONTROL.test(dir) && !isUnc(dir, platform) && p.isAbsolute(dir)).map(dir => trimTrailingSep(p.normalize(dir), platform)))];
   const read = async () => {
     try { const value = JSON.parse(await fs.readFile(file, 'utf8')); return clean(Array.isArray(value) ? value : value?.folders); }
     catch { return []; }
@@ -327,7 +364,7 @@ export function createTrustedFolders({ file, fs = nodeFs.promises, platform = pr
     const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
     try {
       await fs.writeFile(temp, `${JSON.stringify({ version: 1, folders }, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-      await fs.rename(temp, file);
+      await fsPaths.renameRetry(temp, file, { platform, rename: (a, b) => fs.rename(a, b) });
     } catch (error) { await fs.rm(temp, { force: true }).catch(() => {}); throw error; }
     return folders;
   };
@@ -356,10 +393,13 @@ export function sessionGrants(meta, options) {
   const cowork = coreCoworkMetadata(meta);
   if (!cowork) return [];
   const storage = opts.userData ? [coworkStoragePaths(opts.userData, cowork.storage).root] : [];
-  return coworkFolders(cowork.folders).filter(dir => !lexicalRefusal(dir, { ...opts, sessionStorageDirs: storage }));
+  return coworkFolders(cowork.folders, { platform: opts.platform }).filter(dir => !isUnc(dir, opts.platform) && !lexicalRefusal(dir, { ...opts, sessionStorageDirs: storage }));
 }
 
-const spellingsOf = values => [...new Set([values].flat().filter(value => typeof value === 'string' && value).map(value => nodePath.resolve(value)))];
+const spellingsOf = (values, platform = process.platform) => {
+  const p = pathApi(platform);
+  return [...new Set([values].flat().filter(value => typeof value === 'string' && value).map(value => p.resolve(stripPrefix(value, platform))))];
+};
 
 /**
  * The protected location a connected folder's insides never hand over that dir is, or is inside, or null: the official
@@ -370,7 +410,7 @@ const spellingsOf = values => [...new Set([values].flat().filter(value => typeof
 export function carvedRoot(dir, { home = nodeOs.homedir(), userData, platform = process.platform } = {}) {
   if (typeof dir !== 'string' || !dir) return null;
   const form = listForm(dir);
-  const data = spellingsOf(userData).find(root => sameOrInside(form, listForm(root), platform));
+  const data = spellingsOf(userData, platform).find(root => sameOrInside(form, listForm(root), platform));
   return data ?? protectedRoot(form, { home, platform, parents: false });
 }
 
@@ -378,8 +418,9 @@ export function carvedRoot(dir, { home = nodeOs.homedir(), userData, platform = 
 function holdsCarve(dir, { home = nodeOs.homedir(), userData, platform = process.platform } = {}) {
   const form = listForm(dir);
   const below = root => { const value = listForm(root); return !same(value, form, platform) && sameOrInside(value, form, platform); };
-  const homeRoots = spellingsOf(home).flatMap(base => [...homeProtectedDirs(platform), ...HOME_CORE_DIRS, ...homeProtectedFiles(platform)].map(rel => `${listForm(base)}/${rel}`));
-  if ([...DARWIN_SYSTEM_INTERNALS, ...PROTECTED_HOST_ROOTS, ...homeRoots, ...spellingsOf(userData)].some(below)) return true;
+  const homeRoots = spellingsOf(home, platform).flatMap(base => [...homeProtectedDirs(platform), ...HOME_CORE_DIRS, ...homeProtectedFiles(platform)].map(rel => `${listForm(base)}/${rel}`));
+  const hostRoots = platform === 'win32' ? windowsProtectedRoots() : PROTECTED_HOST_ROOTS;
+  if ([...DARWIN_SYSTEM_INTERNALS, ...hostRoots, ...homeRoots, ...spellingsOf(userData, platform)].some(below)) return true;
   // nq under another volume's root: every folder above a volume container or a volume root holds some.
   if (VOLUME_CONTAINERS.some(container => sameOrInside(container, form, 'darwin'))) return true;
   const volume = volumeOf(form);
@@ -387,20 +428,24 @@ function holdsCarve(dir, { home = nodeOs.homedir(), userData, platform = process
 }
 
 /** The real path of dir, or of its nearest existing ancestor with the rest appended. */
-async function realForm(dir, fs) {
+async function realForm(dir, fs, platform = process.platform) {
+  if (isUnc(dir, platform)) return dir;
+  const p = pathApi(platform);
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
   const missing = [];
-  for (let at = nodePath.resolve(dir); ; at = nodePath.dirname(at)) {
-    try { return nodePath.join(await fs.realpath(at), ...missing.reverse()); }
-    catch { if (nodePath.dirname(at) === at) return nodePath.resolve(dir); missing.push(nodePath.basename(at)); }
+  for (let at = p.resolve(stripPrefix(dir, platform)); ; at = p.dirname(at)) {
+    try { return stripPrefix(p.join(stripPrefix(await realFn(at), platform), ...missing.reverse()), platform); }
+    catch { if (p.dirname(at) === at) return p.resolve(stripPrefix(dir, platform)); missing.push(p.basename(at)); }
   }
 }
 
 /** The home folder and the app's data, each with its real path, for carvedRoot / carveGrant. */
 async function carveContext(options = {}) {
-  const fs = options.fs ?? nodeFs.promises, opts = optionsOf(options);
-  const real = async value => { try { return [value, await fs.realpath(value)]; } catch { return [value]; } };
+  const fs = options.fs ?? nodeFs.promises, opts = optionsOf(options), p = pathApi(opts.platform);
+  const realFn = opts.platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
+  const real = async value => { try { return [value, stripPrefix(await realFn(value), opts.platform)]; } catch { return [value]; } };
   // w13-coworkui-settings: a moved storage root (and the roots files were copied from) is carved like the app's data.
-  return { fs, platform: opts.platform, home: spellingsOf(await real(opts.home)), userData: opts.userData ? spellingsOf([...await real(nodePath.resolve(opts.userData)), ...coworkProtectedRoots(opts.userData)]) : [] };
+  return { fs, platform: opts.platform, home: spellingsOf(await real(opts.home), opts.platform), userData: opts.userData ? spellingsOf([...await real(p.resolve(opts.userData)), ...coworkProtectedRoots(opts.userData)], opts.platform) : [] };
 }
 
 /**
@@ -413,9 +458,12 @@ async function carveContext(options = {}) {
  */
 export async function carveGrant(grant, options = {}) {
   const ctx = options.platform && Array.isArray(options.home) && Array.isArray(options.userData) && options.fs ? options : await carveContext(options);
-  const { fs } = ctx, limit = options.limit ?? CARVE_LIMIT, depthLimit = options.depth ?? CARVE_DEPTH;
+  if (typeof grant !== 'string' || !grant || isUnc(grant, ctx.platform)) return [];
+  const { fs } = ctx, p = pathApi(ctx.platform), limit = options.limit ?? CARVE_LIMIT, depthLimit = options.depth ?? CARVE_DEPTH;
+  const realFn = ctx.platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
   let start;
-  try { start = await fs.realpath(nodePath.resolve(grant)); } catch { return []; }
+  try { start = stripPrefix(await realFn(p.resolve(grant)), ctx.platform); } catch { return []; }
+  if (isUnc(start, ctx.platform)) return [];
   if ([grant, start].some(dir => carvedRoot(dir, ctx) || protectedRoot(dir, { home: ctx.home, platform: ctx.platform }))) return [];
   const out = [];
   let overflow = false;
@@ -426,7 +474,7 @@ export async function carveGrant(grant, options = {}) {
     let entries;
     try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-      if (entry.isDirectory() && !CONTROL.test(entry.name)) await walk(nodePath.join(dir, entry.name), depth + 1);
+      if (entry.isDirectory() && !CONTROL.test(entry.name)) await walk(p.join(dir, entry.name), depth + 1);
   };
   await walk(start, 0);
   return overflow ? [] : out;
@@ -456,13 +504,10 @@ export async function sessionWritableFolders(meta, options = {}) {
   return coworkFolders(folders);
 }
 
-/** The real path of dir, or of its nearest existing ancestor with the rest appended (synchronous realForm). */
-function realFormSync(dir) {
-  const missing = [];
-  for (let at = nodePath.resolve(dir); ; at = nodePath.dirname(at)) {
-    try { return nodePath.join(nodeFs.realpathSync(at), ...missing.reverse()); }
-    catch { if (nodePath.dirname(at) === at) return nodePath.resolve(dir); missing.push(nodePath.basename(at)); }
-  }
+/** The real path of dir, or of its nearest existing ancestor with the rest appended (synchronous realForm; Windows uses realpathSync.native for 8.3 expansion). */
+function realFormSync(dir, platform = process.platform, fsModule = nodeFs) {
+  if (isUnc(dir, platform)) return dir;
+  return fsPaths.realFormSync(dir, { platform, fsModule });
 }
 
 /**
@@ -471,10 +516,14 @@ function realFormSync(dir) {
  * that folder's writable root (the sandbox checks real paths), so it is judged and approved like any other folder.
  */
 export const folderMountSatisfied = (meta, dir, options) => {
-  if (typeof dir !== 'string' || !nodePath.isAbsolute(dir)) return false;
-  const opts = optionsOf(options), carve = { ...opts, userData: options?.userData ? [options.userData, ...coworkProtectedRoots(options.userData)] : undefined };
-  const grants = sessionGrants(meta, options), normal = nodePath.normalize(dir), real = realFormSync(normal);
-  const realGrants = grants.map(grant => realFormSync(grant));
+  const opts = optionsOf(options), p = pathApi(opts.platform);
+  // Reject UNC/device paths BEFORE any realpathSync call (prevents outbound SMB/NTLM hash leaks on Windows).
+  if (typeof dir !== 'string' || !dir || isUnc(dir, opts.platform) || !p.isAbsolute(dir)) return false;
+  const carve = { ...opts, userData: options?.userData ? [options.userData, ...coworkProtectedRoots(options.userData)] : undefined };
+  const grants = sessionGrants(meta, options), normal = p.normalize(dir);
+  const real = realFormSync(normal, opts.platform, options?.fsSync ?? nodeFs);
+  if (isUnc(real, opts.platform)) return false;
+  const realGrants = grants.map(grant => realFormSync(grant, opts.platform, options?.fsSync ?? nodeFs));
   return !carvedRoot(normal, carve) && !carvedRoot(real, carve) && insideAny(normal, grants, opts.platform) && insideAny(real, realGrants, opts.platform);
 };
 
@@ -484,11 +533,15 @@ export const folderMountSatisfied = (meta, dir, options) => {
  * For the file-tool guard (w13-coworkfn-tools / approvals) and add-to-session.
  */
 export async function protectedSubpathRefusal(meta, dir, options = {}) {
-  if (typeof dir !== 'string' || !nodePath.isAbsolute(dir)) return null;
+  const opts = optionsOf(options), p = pathApi(opts.platform);
+  // Reject UNC/device paths BEFORE any realpath call (prevents outbound SMB/NTLM hash leaks on Windows).
+  if (typeof dir !== 'string' || !dir || isUnc(dir, opts.platform) || !p.isAbsolute(dir)) return null;
   const grants = sessionGrants(meta, options);
   if (!grants.length) return null;
-  const ctx = await carveContext(options), normal = nodePath.normalize(dir);
-  const spellings = [...new Set([normal, await realForm(normal, ctx.fs)])];
+  const ctx = await carveContext(options), normal = p.normalize(dir);
+  const real = await realForm(normal, ctx.fs, ctx.platform);
+  if (isUnc(real, ctx.platform)) return null;
+  const spellings = [...new Set([normal, real])];
   const cowork = coreCoworkMetadata(meta), own = cowork && options.userData ? coworkStoragePaths(options.userData, cowork.storage) : null;
   if (own && spellings.some(candidate => insideAny(candidate, [own.hostCwd, own.outputs], ctx.platform))) return null;
   if (!spellings.some(candidate => insideAny(candidate, grants, ctx.platform))) return null;
@@ -558,10 +611,12 @@ export function createCoworkFolderService({ userData, dialog = null, window = ()
     const cowork = coreCoworkMetadata(meta);
     if (!cowork) throw new Error(t(MESSAGES.unknownSession));
     const given = typeof p.path === 'string' && p.path ? p.path : null;
+    // Reject UNC/device paths BEFORE protectedSubpathRefusal / folderMountSatisfied touch the filesystem.
+    if (given && isUnc(given, platform)) return { ok: false, error: say(refusal('unc', MESSAGES.unc)) };
     // A protected location inside one of the session's folders is never satisfied nor added (official fri).
     const carved = given ? await protectedSubpathRefusal(meta, given, judgeOptions) : null;
     if (carved) return { ok: false, error: say(carved) };
-    if (given && folderMountSatisfied(meta, given, judgeOptions)) return { ok: true, folderPath: nodePath.normalize(given) };
+    if (given && folderMountSatisfied(meta, given, judgeOptions)) return { ok: true, folderPath: pathApi(platform).normalize(given) };
     const chosen = given ?? await pick(MESSAGES.addTitle, MESSAGES.addMessage);
     if (!chosen) return { ok: false };
     const storage = coworkStoragePaths(userData, cowork.storage).root;
@@ -602,7 +657,7 @@ export function createCoworkFolderService({ userData, dialog = null, window = ()
           if (typeof p.path !== 'string' || !p.path) throw new Error(t('Choose a folder.'));
           return { folders: await store.remove(p.path) };
         }
-        case 'is-trusted': return typeof p.path === 'string' && nodePath.isAbsolute(p.path) ? store.covers(nodePath.normalize(p.path)) : false;
+        case 'is-trusted': return typeof p.path === 'string' && !isUnc(p.path, platform) && pathApi(platform).isAbsolute(p.path) ? store.covers(pathApi(platform).normalize(p.path)) : false;
         case 'add-to-session': return addToSession(p, ctx);
         case 'draft-set': return draftSet(p);
         case 'defaults': return [];

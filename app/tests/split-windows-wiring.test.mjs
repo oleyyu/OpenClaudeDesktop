@@ -51,7 +51,7 @@ test('File › New Window emits new-window for the menu window (no accelerator: 
 
 test('main.cjs routes through the window registry: any main window is trusted, events dispatch per window, menus reach their window', () => {
   const main = read('electron/main.cjs');
-  assert.match(main, /const windowRegistry = createWindowRegistry\(\{ file: \(\) => path\.join\(app\.getPath\("userData"\), OPEN_WINDOWS_FILE\), BrowserWindow \}\);/);
+  assert.match(main, /const windowRegistry = createWindowRegistry\(\{\s*file: \(\) => path\.join\(app\.getPath\("userData"\), OPEN_WINDOWS_FILE\),\s*BrowserWindow\b/);
   assert.match(main, /if \(windowRegistry\.isMainSender\(e\)\) return "primary";/);
   assert.match(main, /const sent = windowRegistry\.dispatch\(e\);/);
   assert.doesNotMatch(main, /win\.webContents\.send\("desktop:event"/, 'no event goes to one hard-wired window');

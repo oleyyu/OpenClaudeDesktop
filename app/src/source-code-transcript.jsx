@@ -85,6 +85,7 @@ import { TranscriptLiveScopeContext } from "./generated/transcript-rows/turn-mar
 import { chapterStore, chaptersByAnchor, seedChapterTitle, sessionChapterState } from "./session-chapters-model.mjs";
 import { useChapterStoreState } from "./source-chapters.jsx";
 import { localMediaUrl } from './local-media-url.mjs';
+import { isAbsHostPath, isWindowsPath, joinHostPath, toFileUrl } from './host-path-model.mjs';
 
 const NO_CHAPTERS = Object.freeze([]);
 const NO_TASKS = Object.freeze([]);
@@ -99,7 +100,8 @@ export function containedImageSource(path, cwd = null) {
   const value = typeof path === "string" ? path : "";
   if (!value) return null;
   if (/^(?:https?:|data:image\/)/i.test(value)) return value;
-  const absolute = value.startsWith("/") ? value : cwd ? `${cwd.replace(/\/$/, "")}/${value}` : null;
+  const win = isWindowsPath(value, { windows: false }) || (typeof cwd === "string" && isWindowsPath(cwd, { windows: false }));
+  const absolute = isAbsHostPath(value, { windows: win }) ? value : cwd ? joinHostPath(cwd, value, { windows: win }) : null;
   // U-2: the claude-media:// URL main mints for the file (src/local-media-url.mjs); file:// is never loaded by the page.
   return absolute ? localMediaUrl(absolute) : null;
 }
@@ -109,7 +111,7 @@ export function containedImageSource(path, cwd = null) {
 // check is added: cc43287c9 LV's `Dg` (shared-28 XM) only expands `~` and joins a relative path to the root, refusing
 // malformed / UNC / device paths, which loadSessionImage refuses below.
 export function fileUrlOf(absolute) {
-  return `file://${String(absolute).split("/").map((segment) => encodeURIComponent(segment)).join("/")}`;
+  return toFileUrl(absolute);
 }
 
 /**
@@ -121,7 +123,9 @@ export function fileUrlOf(absolute) {
  */
 export function loadSessionImage(path, cwd = null, ImageClass = globalThis.Image) {
   const value = typeof path === "string" ? path : "";
-  if (!value || /^(?:[a-z][a-z0-9+.-]*:)/i.test(value) || value.includes("\0") || value.split(/[\\/]+/).includes("..")) return Promise.resolve(null);
+  const disallowedScheme = /^(?:[a-z][a-z0-9+.-]*:)/i.test(value) && !/^[A-Za-z]:[\\/]/.test(value);
+  const uncOrDevice = /^(?:[\\/]{2}|[\\/]\?\?[\\/])/.test(value);
+  if (!value || disallowedScheme || uncOrDevice || value.includes("\0") || value.split(/[\\/]+/).includes("..")) return Promise.resolve(null);
   const src = containedImageSource(value, cwd);
   if (!src) return Promise.resolve(null);
   if (typeof ImageClass !== "function") return Promise.resolve(src);

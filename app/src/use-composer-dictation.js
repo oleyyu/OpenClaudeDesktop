@@ -18,6 +18,7 @@ import {
   POLL_MS,
   SILENCE_TIMEOUT_MS,
   dictationLocale,
+  dictationShortcutTargetBlocked,
   disablesDictation,
   matchesDictationShortcut,
   parseDictationShortcut,
@@ -43,6 +44,8 @@ const isMacPlatform = () => typeof navigator !== "undefined" && /mac/i.test(navi
 export function useComposerDictation({ editorRef, enabled = true, shortcutActive = true, call = desktopCall }) {
   const [prefs, setPrefs] = useState(() => readDictationPrefs(storage()));
   const [availability, setAvailability] = useState(null);
+  const availabilityRef = useRef(null);
+  availabilityRef.current = availability;
   const [status, setStatus] = useState("idle");
   const [level, setLevel] = useState(0);
   const [guidance, setGuidance] = useState(null); // { reason } while the mic-guidance popover is open
@@ -259,9 +262,14 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
       }
       if (!parsedShortcut || event.repeat) return;
       if (!matchesDictationShortcut(event, parsedShortcut)) return;
+      const st = statusRef.current;
+      if (st !== "recording" && st !== "connecting") {
+        const avail = availabilityRef.current;
+        if (!avail || (!avail.available && disablesDictation(avail.reason))) return;
+        if (dictationShortcutTargetBlocked(event.target, { isMac: isMacPlatform(), parsed: parsedShortcut, editorNode: node, status: st })) return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      const st = statusRef.current;
       if (st === "recording" || st === "connecting") {
         stop();
         return;

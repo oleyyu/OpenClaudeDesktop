@@ -1,4 +1,4 @@
-import { pathBasename } from "./host-path-model.mjs";
+import { pathBasename, sameHostPath } from "./host-path-model.mjs";
 // "@" file mentions inside a plain textarea (2.2553.1 c099c328d :3320-3360
 // ccd-files options, :8772-8786 mention insertion, :8211 renderedText
 // serialization; shared-frame :13107-13300 dropdown geometry). The textarea
@@ -107,7 +107,7 @@ export function sessionMentionMatches(sessions = [], { current = null, query = "
   const needle = String(query ?? "").trim().toLowerCase();
   const limit = needle ? SESSION_MENTION_LIMIT : SESSION_MENTION_BROWSE_LIMIT;
   const roster = (Array.isArray(sessions) ? sessions : [])
-    .filter((session) => typeof session?.id === "string" && session.id && session.id !== current && !archived(session) && sessionMentionTitle(session) !== "" && (!folder || session.cwd === folder))
+    .filter((session) => typeof session?.id === "string" && session.id && session.id !== current && !archived(session) && sessionMentionTitle(session) !== "" && (!folder || sameHostPath(session.cwd, folder)))
     .sort((a, b) => sessionTime(b) - sessionTime(a));
   const out = [];
   for (const session of roster) {

@@ -2,8 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import cron from './schedule-service.cjs';
+import fsPaths from './fs-paths.cjs';
 import { APPROVAL_LIMIT, sameRule, storedRule } from './routine-approvals.mjs';
 import { judgeFolder } from './cowork-runtime/folder-policy.mjs';
+
+const { samePath, sameRealPath, pathInside, pathInsideReal, isAbsoluteHostPath } = fsPaths;
 
 // w13-coworkfn-schedtools (cwf-28, O-32): a task the scheduled-tasks tools create is stored under the taskId the model
 // names (3.6556.2 asar index.chunk-jPKPzV-P.js Hea / Uea: "Kebab-case identifier … Used as the directory name and storage
@@ -26,14 +29,21 @@ export const FOLDER_GRANT_LIMIT = 16;
 const FOLDER_PATH_LIMIT = 1024;
 /** The folders a Cowork task's run session gets: its working folder (unless it is the task's scratch folder) and its grant. */
 // A Cowork task saved without a folder works in its scratch folder under <userData>/scheduled-tasks: not a folder the user chose.
-export function isScratchCwd(task, dataDir) {
-  const scratch = dataDir ? path.join(dataDir, 'scheduled-tasks') : null;
-  return !!task && task.kind !== 'code' && typeof task.cwd === 'string' && !!scratch && (task.cwd === scratch || task.cwd.startsWith(scratch + path.sep));
+export function isScratchCwd(task, dataDir, { platform = process.platform, realpath } = {}) {
+  const pathApi = platform === 'win32' ? path.win32 : path.posix;
+  const scratch = dataDir ? pathApi.join(dataDir, 'scheduled-tasks') : null;
+  if (!task || task.kind === 'code' || typeof task.cwd !== 'string' || !scratch) return false;
+  if (platform !== 'win32') return task.cwd === scratch || task.cwd.startsWith(scratch + path.sep);
+  return pathInside(scratch, task.cwd, { platform }) || pathInsideReal(scratch, task.cwd, { platform, ...(realpath ? { realpath } : {}) });
 }
-export function routineFolders(task, dataDir) {
+export function routineFolders(task, dataDir, options = {}) {
   if (!task || task.kind === 'code') return [];
-  const cwd = typeof task.cwd === 'string' && task.cwd && !isScratchCwd(task, dataDir) ? [task.cwd] : [];
-  return [...new Set([...cwd, ...(Array.isArray(task.folders) ? task.folders : [])])];
+  const cwd = typeof task.cwd === 'string' && task.cwd && !isScratchCwd(task, dataDir, options) ? [task.cwd] : [];
+  const list = [...cwd, ...(Array.isArray(task.folders) ? task.folders : [])];
+  if ((options.platform ?? process.platform) !== 'win32') return [...new Set(list)];
+  const out = [];
+  for (const dir of list) if (!out.some(seen => sameRealPath(seen, dir, options))) out.push(dir);
+  return out;
 }
 
 // w13-close-cowork-ui (coworkui-scheduled-01, E59): a Cowork task's instructions folder, as the official scheduler keeps
@@ -64,7 +74,7 @@ async function writeTaskFile(dataDir, task) {
 /** Ita: remove a task's instructions folder. True when it was removed. */
 export async function removeTaskFiles(dataDir, id) {
   const dir = taskFilesDir(dataDir, id);
-  if (!dir || path.dirname(dir) !== path.join(dataDir, 'scheduled-tasks')) return false;
+  if (!dir || !samePath(path.dirname(dir), path.join(dataDir, 'scheduled-tasks'))) return false;
   let stat;
   try { stat = await fs.lstat(dir); } catch { return false; }
   if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
@@ -145,8 +155,13 @@ export function jitterSecondsForTask(task, { now = Date.now(), maxMinutes = DISP
 // consent a task's new folders need when the renderer grants them (main.cjs, folder-policy.mjs createRoutineFolderConsent);
 // a model's create_scheduled_task already showed them on its card, and a run's "always" answered its own card.
 export function createLocalRoutines({ getState, commit, launch, dataDir, approveFolder, confirmFolders = null,
-  captureOptions, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, jitterMaxMinutes = DISPATCH_JITTER_MAX_MINUTES }) {
+  captureOptions, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, jitterMaxMinutes = DISPATCH_JITTER_MAX_MINUTES,
+  platform = process.platform, realpath }) {
   let timer, disposed = false, started = false;
+  const pathOpts = { platform, ...(realpath ? { realpath } : {}) };
+  const sameDir = (a, b) => (platform === 'win32' ? sameRealPath(a, b, pathOpts) : a === b);
+  const sameDirResolved = (a, b) => (platform === 'win32' ? sameRealPath(a, b, pathOpts) : a === b || a === path.resolve(b));
+  const hasDir = (list, dir) => list.some(entry => sameDir(entry, dir));
   // Official _pendingJitterTimeouts: an on-time cron occurrence waits its jitter here; the task keeps its stored
   // deadline (the occurrence) until the delayed dispatch, so a restart during the wait records it as missed.
   const jitters = new Map();
@@ -158,7 +173,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const jitterSeconds = jitterOf(task);
     // bugcheck-20261206 #41: the page shows a scratch cwd as no folder (source-routines.jsx); the cwd itself stays for the
     // scheduled-tasks tools' "Runs in".
-    return { ...copy(task), jitterSeconds, ...(isScratchCwd(task, dataDir) && { scratchFolder: true }),
+    return { ...copy(task), jitterSeconds, ...(isScratchCwd(task, dataDir, pathOpts) && { scratchFolder: true }),
       ...(Number.isFinite(task.nextRunAt) && task.cron && jitterSeconds ? { nextRunAt: task.nextRunAt + jitterSeconds * 1000 } : {}) };
   };
   const rows = () => Array.isArray(getState()) ? getState() : [];
@@ -362,8 +377,8 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     taken();
     let cwd = previous?.cwd;
     if (p.folder) {
-      if (typeof p.folder !== 'string' || !path.isAbsolute(p.folder)) throw new Error('Choose a directory.');
-      cwd = p.folder === previous?.cwd ? previous.cwd : approveFolder(p.folder);
+      if (typeof p.folder !== 'string' || !isAbsoluteHostPath(p.folder, { platform })) throw new Error('Choose a directory.');
+      cwd = previous?.cwd && sameDir(p.folder, previous.cwd) ? previous.cwd : approveFolder(p.folder);
       if (!(await fs.stat(cwd)).isDirectory()) throw new Error('Choose a directory.');
     } else if (!cwd || (p.folder === null && previous && kind === 'cowork')) {
       // A new task without a folder, or a Cowork task whose folder was removed (folder: null): back to its scratch folder.
@@ -380,12 +395,12 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const enabled = p.enabled ?? (rescheduled ? !!expression || fireAt !== null : current?.enabled ?? true);
     // R4g-routines RT6: a task moved to another folder loses its Always allowed rules (official update: `r.moved&&(n.approvedPermissions=void 0)`).
     const { sourceBranch: _branch, ...kept } = current ?? {};
-    if (current && current.cwd !== cwd) delete kept.approvedPermissions;
+    if (current && !sameDir(current.cwd, cwd)) delete kept.approvedPermissions;
     // Official update clears the jitter fire when the cron, fireAt, folder or disableJitter changes or the task is
     // disabled; any other edit keeps the waiting occurrence. The folder counts only when it really moved (gLi returns
     // a place only when host or cwd differ), so the Code/Cowork forms resending the same folder keep the wait.
     const keepPending = current && jitters.has(id) && enabled && (current.cron ?? null) === (expression || null) && (current.fireAt ?? null) === fireAt
-      && current.cwd === cwd && (p.disableJitter === undefined || p.disableJitter === !!current.disableJitter);
+      && sameDir(current.cwd, cwd) && (p.disableJitter === undefined || p.disableJitter === !!current.disableJitter);
     if (current && !keepPending) clearJitter(id);
     const value = { ...kept, id, kind, name, prompt, description: description.trim(), cwd, cron: expression || null, fireAt, options,
       ...(kind === 'code' ? { useWorktree, ...(useWorktree && branch ? { sourceBranch: branch } : {}) } : {}),
@@ -404,7 +419,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const task = rows().find(value => value.id === id), stored = storedRule(rule);
     if (!task || !stored) return false;
     const rules = Array.isArray(task.approvedPermissions) ? task.approvedPermissions : [];
-    if (rules.some(value => sameRule(storedRule(value), stored)) || rules.length >= APPROVAL_LIMIT) return false;
+    if (rules.some(value => sameRule(storedRule(value), stored, { platform })) || rules.length >= APPROVAL_LIMIT) return false;
     replace(id, value => ({ ...value, approvedPermissions: [...(Array.isArray(value.approvedPermissions) ? value.approvedPermissions : []), { ...stored, approvedAt: now() }] }));
     return true;
   }
@@ -434,24 +449,25 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const granted = [], rejected = [];
     for (const dir of folders) {
       const judged = await judgeFolder(dir, { userData: dataDir });
-      if (judged.ok) { if (!granted.includes(judged.canonical)) granted.push(judged.canonical); }
+      if (judged.ok) { if (!hasDir(granted, judged.canonical)) granted.push(judged.canonical); }
       else rejected.push({ path: dir, message: judged.message });
     }
     // Re-read after I/O: the task may have been deleted meanwhile.
     const current = rows().find(value => value.id === id);
     if (!current) throw new Error('Scheduled task not found.');
     const before = Array.isArray(current.folders) ? current.folders : [];
-    let next = [...new Set(addOnly ? [...before, ...granted] : granted)];
+    let next = [];
+    for (const dir of addOnly ? [...before, ...granted] : granted) if (!hasDir(next, dir)) next.push(dir);
     if (next.length > FOLDER_GRANT_LIMIT) return { granted: [], rejected, consentUnavailable: true };
-    const added = next.filter(dir => !before.includes(dir));
+    const added = next.filter(dir => !hasDir(before, dir));
     if (added.length && typeof confirm === 'function') {
       let allowed = false;
       try { allowed = (await confirm({ name: current.name || taskIdName(current.id), folders: added })) === true; } catch { allowed = false; }
       if (!allowed) {
-        next = next.filter(dir => before.includes(dir));
+        next = next.filter(dir => hasDir(before, dir));
         if (!rows().some(value => value.id === id)) throw new Error('Scheduled task not found.');
         if (next.length !== before.length) replace(id, value => ({ ...value, folders: next, updatedAt: now() }));
-        return { granted: granted.filter(dir => before.includes(dir)), rejected, declined: true };
+        return { granted: granted.filter(dir => hasDir(before, dir)), rejected, declined: true };
       }
       if (!rows().some(value => value.id === id)) throw new Error('Scheduled task not found.');
     }
@@ -471,7 +487,7 @@ export function createLocalRoutines({ getState, commit, launch, dataDir, approve
     const task = find(id);
     const before = Array.isArray(task.folders) ? task.folders : [];
     if (folder !== undefined && folder !== null && typeof folder !== 'string') throw new Error('Choose a folder to remove.');
-    const next = folder == null ? [] : before.filter(dir => dir !== folder && dir !== path.resolve(folder));
+    const next = folder == null ? [] : before.filter(dir => !sameDirResolved(dir, folder));
     if (next.length !== before.length) replace(id, value => ({ ...value, folders: next, updatedAt: now() }));
     return find(id);
   }

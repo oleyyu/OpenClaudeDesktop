@@ -17,6 +17,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { coreSupports, coreById } = require("./core-registry.mjs");
+const { renameSyncRetry } = require("./fs-paths.cjs");
+const { setEnvKey, deleteEnvKey } = require("./process-tree.cjs");
 
 const METHOD_NOT_FOUND = -32601;
 const USER_PATCH_EXAMPLE = `# Your own patches for the OpenClaude Desktop DeepSeek core profile.
@@ -101,8 +103,10 @@ function createHarnessProfile({ app, shell, dialog, getConfig = () => undefined,
   }
   function writeAtomic(file, text) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + ".tmp", text);
-    fs.renameSync(file + ".tmp", file);
+    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(temp, text);
+    try { renameSyncRetry(temp, file); }
+    catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
   }
 
   /** The overlay files the next core spawn applies, in order. */
@@ -120,10 +124,10 @@ function createHarnessProfile({ app, shell, dialog, getConfig = () => undefined,
   /** Bring process.env in line with the overlays and C5's core env; true when the patch list changed. */
   function syncEnv() {
     const list = patchList();
-    if (list.length) env.CODE_DESKTOP_CORE_PATCHES = list.join(path.delimiter);
-    else delete env.CODE_DESKTOP_CORE_PATCHES;
-    for (const key of appliedEnvKeys) if (!managedEnv.has(key)) { delete env[key]; appliedEnvKeys.delete(key); }
-    for (const [key, value] of managedEnv) { env[key] = value; appliedEnvKeys.add(key); }
+    if (list.length) setEnvKey(env, "CODE_DESKTOP_CORE_PATCHES", list.join(path.delimiter));
+    else deleteEnvKey(env, "CODE_DESKTOP_CORE_PATCHES");
+    for (const key of appliedEnvKeys) if (!managedEnv.has(key)) { deleteEnvKey(env, key); appliedEnvKeys.delete(key); }
+    for (const [key, value] of managedEnv) { setEnvKey(env, key, value); appliedEnvKeys.add(key); }
     const signature = list.join("\n");
     const changed = lastPatchList !== null && lastPatchList !== signature;
     lastPatchList = signature;

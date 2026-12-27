@@ -10,7 +10,9 @@
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const path = require("node:path");
-const { killTree } = require("./process-tree.cjs");
+const { killTree, normalizeWinEnv } = require("./process-tree.cjs");
+
+const isCmdShell = (program) => /(^|[\\/])cmd(\.exe)?$/i.test(String(program || ""));
 
 const LINE_MAX = 500;
 const BATCH_MAX = 3000;
@@ -180,11 +182,29 @@ function createMonitorService({ deliver, emit = () => {}, env = () => process.en
     record.batcher = batcher;
     let child;
     try {
-      const environment = env();
+      let environment = env();
+      if (windows && environment && typeof environment === "object") {
+        environment = normalizeWinEnv(environment, "win32");
+        for (const key of Object.keys(environment)) {
+          if (/^(?:CODE_DESKTOP_|ELECTRON_)/i.test(key)) delete environment[key];
+        }
+      }
       const program = shellFor(environment);
+      const isCmd = windows && isCmdShell(program);
+      if (isCmd && /[\r\n]/.test(String(command || ""))) {
+        throw new Error("Multi-line commands aren’t supported when cmd.exe is the monitor shell; install PowerShell or pass a single-line command.");
+      }
       // windowsHide: no console window for the shell on Windows (ignored elsewhere); detached gives it its own group
-      // off Windows, where kill() signals that group.
-      child = spawnProcess(program, shellArgs(program, command), { cwd, env: environment, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsHide: true });
+      // off Windows, where kill() signals that group. For cmd.exe, windowsVerbatimArguments prevents libuv from
+      // MSVC-escaping `"` into `\"` (cmd.exe /d /s /c starts with `chcp ...`, not `"`, so internal quotes stay intact).
+      child = spawnProcess(program, shellArgs(program, command), {
+        cwd,
+        env: environment,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: !windows,
+        windowsHide: true,
+        ...(isCmd ? { windowsVerbatimArguments: true } : {}),
+      });
     } catch (error) { throw new Error(`The monitor couldn’t start: ${error?.message || error}`); }
     record.child = child;
     child.stdout?.setEncoding?.("utf8");

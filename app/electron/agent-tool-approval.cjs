@@ -31,7 +31,9 @@ function shellLine(command, args = []) {
 
 // launch.json env variables that change which program runs or what it loads before its own code: a harmless-looking
 // `npm run dev` with PATH=./.bin:… or NODE_OPTIONS=--require ./x.js runs something else. The approval names them.
-const RISKY_ENV = /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|SHELL|PYTHONSTARTUP|PYTHONPATH|PYTHONHOME|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|GIT_EXEC_PATH|GIT_CONFIG_GLOBAL|ELECTRON_RUN_AS_NODE|(?:npm|NPM)_config_\w+|DYLD_\w+|LD_\w+)$/;
+// Case-insensitive so Windows mixed-case variants (Path, node_options, ComSpec, electron_run_as_node) never bypass
+// warnings, and includes Windows execution/loader hijack variables.
+const RISKY_ENV = /^(?:PATH|PATHEXT|COMSPEC|PSMODULEPATH|PSEXECUTIONPOLICYPREFERENCE|SYSTEMROOT|WINDIR|APPDATA|LOCALAPPDATA|USERPROFILE|DOTNET_STARTUP_HOOKS|COR_ENABLE_PROFILING|COR_PROFILER|COR_PROFILER_PATH|CORECLR_ENABLE_PROFILING|CORECLR_PROFILER|CORECLR_PROFILER_PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|SHELL|PYTHONSTARTUP|PYTHONPATH|PYTHONHOME|PYTHONUTF8|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|GIT_EXEC_PATH|GIT_CONFIG_GLOBAL|ELECTRON_RUN_AS_NODE|NPM_CONFIG_\w+|DYLD_\w+|LD_\w+)$/i;
 /** A launch configuration's env for an approval: KEY=value lines (capped), how many more, and the risky names. */
 function launchEnvSummary(env) {
   const entries = env && typeof env === "object" && !Array.isArray(env) ? Object.entries(env).filter(([key, value]) => typeof key === "string" && key && typeof value === "string") : [];
@@ -141,7 +143,7 @@ function approvalCopy(request = {}, { t, assistant, session = null }) {
   }
   if (request.kind === "open-path") {
     const file = typeof request.path === "string" ? request.path : "";
-    const name = file.split("/").pop() || file;
+    const name = (process.platform === "win32" || /^[A-Za-z]:[\\/]/.test(file) ? file.split(/[\\/]/).pop() : file.split("/").pop()) || file;
     return {
       message: request.action === "editor" ? t("Let {assistant} open {file} in {editor}?", { ...values, file: name, editor: typeof request.editor === "string" && request.editor ? request.editor : t("your editor") }) : t("Let {assistant} show {file} in Finder?", { ...values, file: name }),
       detail: withSession(file, session, t),
@@ -150,7 +152,7 @@ function approvalCopy(request = {}, { t, assistant, session = null }) {
   }
   if (request.kind === "notebook-edit") {
     const file = typeof request.path === "string" ? request.path : "";
-    const name = file.split("/").pop() || file;
+    const name = (process.platform === "win32" || /^[A-Za-z]:[\\/]/.test(file) ? file.split(/[\\/]/).pop() : file.split("/").pop()) || file;
     return {
       message: request.mode === "delete" ? t("Let {assistant} delete a cell in {file}?", { ...values, file: name }) : request.mode === "insert" ? t("Let {assistant} add a cell to {file}?", { ...values, file: name }) : t("Let {assistant} edit {file}?", { ...values, file: name }),
       detail: withSession([file, request.cellId ? t("Cell {cell}", { cell: request.cellId }) : "", request.mode === "delete" ? "" : typeof request.source === "string" ? request.source.slice(0, 1500) : ""].filter(Boolean).join("\n\n"), session, t),

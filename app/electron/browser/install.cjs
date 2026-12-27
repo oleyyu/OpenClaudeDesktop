@@ -14,10 +14,12 @@ const { execFileSync } = require("node:child_process");
 const { HOST_NAME, EXTENSION_ID } = require("./protocol.cjs");
 const { electronNodeBinary } = require("../electron-node.cjs");
 const { batchPath, batchValue, batchFile } = require("../batch-file.cjs");
+const { getEnvValue } = require("../process-tree.cjs");
+const { sameHostPath, stripBom } = require("../fs-paths.cjs");
 
 const HOST_SCRIPT = path.join(__dirname, "native-host.cjs");
 
-const appDataDir = (env = process.env) => path.join(env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "OpenClaude Desktop");
+const appDataDir = (env = process.env) => path.join(getEnvValue(env, "APPDATA", "win32") || path.join(os.homedir(), "AppData", "Roaming"), "OpenClaude Desktop");
 /**
  * Google Chrome's per-user host folder. A Chrome started with --user-data-dir=X reads X/NativeMessagingHosts instead.
  * Windows: the folder the manifest is kept in (the registry points Chrome at it).
@@ -37,6 +39,72 @@ const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const cmdQuote = (value, env) => batchPath(value, env);
 const REGISTRY_KEY = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`;
 const reg = (args) => execFileSync("reg", args, { windowsHide: true, stdio: "ignore" });
+
+function parseRegDefaultValue(output) {
+  for (const line of String(output || "").split(/\r?\n/)) {
+    const match = /\bREG_(?:EXPAND_)?SZ\s+(.+)$/i.exec(line);
+    if (match) return match[1].trim();
+  }
+  return null;
+}
+
+function decodeWindowsRegOutput(buffer) {
+  if (typeof buffer === "string") return buffer;
+  if (!buffer || !buffer.length) return "";
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer); } catch {}
+  const locale = (() => { try { return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase(); } catch { return ""; } })();
+  const enc = /^zh-(?:tw|hk|mo|hant)/.test(locale) ? "big5"
+    : /^zh/.test(locale) ? "gb18030"
+    : /^ja/.test(locale) ? "shift_jis"
+    : /^ko/.test(locale) ? "euc-kr"
+    : /^(?:ru|uk|be|bg|sr)/.test(locale) ? "windows-1251"
+    : "windows-1252";
+  try { return new TextDecoder(enc).decode(buffer); } catch { return buffer.toString("utf8"); }
+}
+
+function toPowerShellRegistryPath(key) {
+  const raw = String(key || "").replace(/^Registry::/i, "");
+  const expanded = raw
+    .replace(/^HKCU\\/i, "HKEY_CURRENT_USER\\")
+    .replace(/^HKLM\\/i, "HKEY_LOCAL_MACHINE\\")
+    .replace(/^HKCR\\/i, "HKEY_CLASSES_ROOT\\")
+    .replace(/^HKU\\/i, "HKEY_USERS\\")
+    .replace(/^HKCC\\/i, "HKEY_CURRENT_CONFIG\\");
+  return `Registry::${expanded}`;
+}
+
+function queryRegistryDefaultPath(key, { expectedPath = "", registryQuery = null, exec = execFileSync } = {}) {
+  if (typeof registryQuery === "function") {
+    try {
+      const raw = registryQuery(["query", key, "/ve"]);
+      if (raw === null || raw === undefined) return null;
+      const text = Buffer.isBuffer(raw) || raw instanceof Uint8Array ? decodeWindowsRegOutput(raw) : String(raw);
+      return parseRegDefaultValue(text) ?? (text.trim() || null);
+    } catch { return null; }
+  }
+  let raw;
+  try {
+    raw = exec("reg", ["query", key, "/ve"], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+  const value = parseRegDefaultValue(decodeWindowsRegOutput(raw));
+  if (value && expectedPath && sameHostPath(value, expectedPath, { platform: "win32" })) return value;
+  // Non-ASCII path on an incompatible OEM code page (e.g. Chinese username on English CP437 where reg.exe prints "??"):
+  // fall back to PowerShell UTF-8 registry lookup so Unicode paths verify accurately.
+  if (expectedPath && !/^[\x00-\x7f]*$/.test(expectedPath)) {
+    try {
+      const escapedPsPath = toPowerShellRegistryPath(key).replace(/'/g, "''");
+      const ps = exec("powershell.exe", [
+        "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+        `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $v = (Get-ItemProperty -LiteralPath '${escapedPsPath}' -ErrorAction SilentlyContinue).'(default)'; if ($null -ne $v) { [Console]::Out.Write($v) }`,
+      ], { windowsHide: true, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+      const trimmed = String(ps || "").trim();
+      if (trimmed) return trimmed;
+    } catch {}
+  }
+  return value;
+}
 
 /**
  * @param {object} [options]
@@ -78,7 +146,14 @@ function installNativeHost({ platform = process.platform, manifestDir = chromeMa
   const manifestPath = path.join(manifestDir, `${HOST_NAME}.json`);
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
   // HKCU only (this user, no elevation); a failure is the install's failure, since Chrome can't find the host without it.
-  if (windows) registry(["add", REGISTRY_KEY, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"]);
+  if (windows) {
+    try {
+      registry(["add", REGISTRY_KEY, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"]);
+    } catch (error) {
+      try { fs.unlinkSync(manifestPath); } catch {}
+      throw error;
+    }
+  }
   return { manifestPath, launcherPath, manifest, ...(windows ? { registryKey: REGISTRY_KEY } : {}) };
 }
 
@@ -87,12 +162,14 @@ function uninstallNativeHost({ platform = process.platform, manifestDir = chrome
   if (platform === "win32") { try { registry(["delete", REGISTRY_KEY, "/f"]); } catch {} }
 }
 
-function getNativeHostStatus({ manifestDir = chromeManifestDir(), launcherPath = defaultLauncherPath() } = {}) {
+function getNativeHostStatus({ platform = process.platform, manifestDir = chromeManifestDir(platform), launcherPath = defaultLauncherPath(platform), registryQuery = null } = {}) {
+  const windows = platform === "win32";
   const manifestPath = path.join(manifestDir, `${HOST_NAME}.json`);
   let manifest = null;
   let installed = false;
+  let registryPath = null;
   try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest = JSON.parse(stripBom(fs.readFileSync(manifestPath, "utf8")));
     const targetPath = typeof manifest?.path === "string" ? manifest.path : "";
     const origins = Array.isArray(manifest?.allowed_origins) ? manifest.allowed_origins : [];
     installed = manifest?.name === HOST_NAME
@@ -102,7 +179,18 @@ function getNativeHostStatus({ manifestDir = chromeManifestDir(), launcherPath =
   } catch {
     installed = false;
   }
-  return { installed, manifestPath, launcherPath, extensionId: EXTENSION_ID, hostName: HOST_NAME };
+  if (windows && installed) {
+    registryPath = queryRegistryDefaultPath(REGISTRY_KEY, { expectedPath: manifestPath, registryQuery });
+    installed = !!registryPath && sameHostPath(registryPath, manifestPath, { platform: "win32" });
+  }
+  return {
+    installed,
+    manifestPath,
+    launcherPath,
+    extensionId: EXTENSION_ID,
+    hostName: HOST_NAME,
+    ...(windows ? { registryKey: REGISTRY_KEY, registryPath } : {}),
+  };
 }
 
 function defaultExtensionDir() {
@@ -116,7 +204,7 @@ function defaultExtensionDir() {
   return candidates[0];
 }
 
-module.exports = { installNativeHost, uninstallNativeHost, getNativeHostStatus, defaultExtensionDir, chromeManifestDir, defaultLauncherPath, HOST_SCRIPT, REGISTRY_KEY };
+module.exports = { installNativeHost, uninstallNativeHost, getNativeHostStatus, defaultExtensionDir, chromeManifestDir, defaultLauncherPath, parseRegDefaultValue, toPowerShellRegistryPath, queryRegistryDefaultPath, HOST_SCRIPT, REGISTRY_KEY };
 
 if (require.main === module) {
   if (process.argv.includes("--uninstall")) {

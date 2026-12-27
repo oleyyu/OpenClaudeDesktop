@@ -1,5 +1,6 @@
 import { changePath, changeKind, changePreview } from "./file-tool-model.mjs";
 import { parseUnifiedDiff } from "./diff-model.js";
+import { isAbsHostPath, isWindowsPath, relativeTo } from "./host-path-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // The per-turn edits card (2.2553.1 approval-current.js:54158-54188 v8/Ipe, :54299-54517 Vpe 'turn_edits_card'):
@@ -42,9 +43,16 @@ export function turnEdits(items, { activeTurnId = null, activeTurnIds = null } =
 // is plain file contents (add/delete) becomes a whole-file hunk. Paths inside cwd are made relative to it so the pane's
 // open/attach actions resolve them against the workspace. Pure; '' when nothing is showable.
 function relativePath(path, cwd) {
-  if (typeof cwd !== "string" || !cwd.startsWith("/") || !path.startsWith("/")) return path.replace(/^\.\//, "");
-  const root = cwd.replace(/\/+$/, "");
-  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  if (typeof path !== "string") return "";
+  if (typeof cwd === "string" && cwd && isAbsHostPath(cwd) && isAbsHostPath(path)) {
+    const win = isWindowsPath(cwd, { windows: false }) || isWindowsPath(path, { windows: false });
+    const rel = relativeTo(cwd, path, { windows: win });
+    if (rel) return rel;
+    return win ? path.replace(/\\/g, "/") : path;
+  }
+  const win = isWindowsPath(path, { windows: false }) || (typeof cwd === "string" && isWindowsPath(cwd, { windows: false }));
+  const cleaned = win ? path.replace(/\\/g, "/") : path;
+  return cleaned.replace(/^\.\//, "");
 }
 // Hunks per change object: transcript items are immutable, so a streaming session re-derives only new edits.
 const hunkCache = new WeakMap();

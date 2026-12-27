@@ -1,22 +1,49 @@
 import path from 'node:path';
 import { itemDeliverables } from '../src/deliverable-records.mjs';
 import { sessionSurface } from './surface-policy.mjs';
+import fsPaths from './fs-paths.cjs';
 
-export function recordArtifactItem(config, threadId, item, now = Date.now()) {
+const { isAbsoluteHostPath, sameHostPath } = fsPaths;
+
+// Fallback for present_files text blocks carrying Windows drive paths (C:\...) when structuredContent.deliverables
+// was dropped by a bridge core (and before renderer deliverable-records.mjs also handles Windows drive prefixes).
+function windowsPresentedFallback(item) {
+  if (item?.type !== 'mcpToolCall' && item?.type !== 'dynamicToolCall') return null;
+  const toolName = item?.tool || item?.name || '';
+  if (toolName !== 'present_files' && !toolName.endsWith('__present_files')) return null;
+  if (Array.isArray(item.result?.structuredContent?.deliverables)) return null;
+  const paths = (Array.isArray(item.result?.content) ? item.result.content : [])
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text.trim())
+    .filter((text) => /^[A-Za-z]:[\\/]/.test(text) && !text.includes('\n'));
+  if (!paths.length) return null;
+  return [...new Set(paths)].map((file) => ({ path: file, title: file.split(/[\\/]/).pop() || file }));
+}
+
+export function recordArtifactItem(config, threadId, item, now = Date.now(), { platform = process.platform } = {}) {
   if (!item || item.status !== 'completed' || item.error || item.result?.isError || !['chat', 'cowork'].includes(sessionSurface(threadId, config.sessionMetadata))) return false;
   const cwd = config.threadMetadata?.[threadId]?.cwd;
-  if (!cwd || !path.isAbsolute(cwd)) return false;
+  if (!cwd || !isAbsoluteHostPath(cwd, { platform })) return false;
+  const winStyle = platform === 'win32' && (process.platform === 'win32' || /^[A-Za-z]:/.test(cwd) || /^[\\/]{2}/.test(cwd));
+  const pApi = winStyle ? path.win32 : path;
   const records = { ...config.localArtifacts };
   let changed = false;
-  const files = [...(itemDeliverables(item) ?? []), ...(Array.isArray(item.codeDesktop?.artifacts) ? item.codeDesktop.artifacts : [])];
+  const deliverables = itemDeliverables(item) ?? windowsPresentedFallback(item) ?? [];
+  const files = [...deliverables, ...(Array.isArray(item.codeDesktop?.artifacts) ? item.codeDesktop.artifacts : [])];
   if (item.type === 'fileChange') for (const entry of item.changes ?? []) files.push({ path: entry.path, deleted: entry.kind?.type === 'delete' });
   for (const file of files) {
     if (typeof file?.path !== 'string' || !file.path.trim() || file.path.includes('\0')) continue;
-    const absolute = path.resolve(cwd, file.path), key = JSON.stringify([threadId, absolute]), previous = records[key];
+    const absolute = pApi.resolve(cwd, file.path);
+    let key = JSON.stringify([threadId, absolute]);
+    let previous = records[key];
+    if (!previous && platform === 'win32') {
+      const existingKey = Object.keys(records).find((candidate) => records[candidate]?.threadId === threadId && sameHostPath(records[candidate]?.path, absolute, { platform }));
+      if (existingKey) { key = existingKey; previous = records[existingKey]; }
+    }
     if (previous && previous.updatedAtMs > now) continue;
     if (file.deleted) { records[key] = { ...previous, key, threadId, path: absolute, itemId: item.id, deleted: true, updatedAtMs: now }; changed = true; continue; }
     if (previous?.itemId === item.id && previous.description === (file.description ?? '')) continue;
-    records[key] = { ...previous, key, threadId, deleted: false, path: absolute, title: previous?.title || file.title || path.basename(absolute), description: file.description ?? '', itemId: item.id,
+    records[key] = { ...previous, key, threadId, deleted: false, path: absolute, title: previous?.title || file.title || pApi.basename(absolute), description: file.description ?? '', itemId: item.id,
       createdAtMs: previous?.createdAtMs ?? now, updatedAtMs: now };
     changed = true;
   }
@@ -56,11 +83,13 @@ export async function backfillArtifacts(config, request, indexed = new Set()) {
   return { records: artifactRows(config), incomplete: failed.length > 0 };
 }
 
-export async function readArtifact(config, key, readFile, { force = false } = {}) {
+export async function readArtifact(config, key, readFile, { force = false, platform = process.platform } = {}) {
   const record = artifactRows(config).find(record => record.key === key);
   if (!record) throw new Error('Artifact not found.');
   const root = config.threadMetadata?.[record.threadId]?.cwd;
-  if (typeof root !== 'string' || !path.isAbsolute(root)) throw new Error('The session working directory is not available yet.');
-  const file = await readFile(root, path.relative(root, record.path), { force: force === true });
-  return { file, root, fullPath: record.path, displayPath: path.relative(root, record.path), title: record.title };
+  if (typeof root !== 'string' || !isAbsoluteHostPath(root, { platform })) throw new Error('The session working directory is not available yet.');
+  const winStyle = platform === 'win32' && (process.platform === 'win32' || /^[A-Za-z]:/.test(root) || /^[\\/]{2}/.test(root));
+  const pApi = winStyle ? path.win32 : path;
+  const file = await readFile(root, pApi.relative(root, record.path), { force: force === true });
+  return { file, root, fullPath: record.path, displayPath: pApi.relative(root, record.path), title: record.title };
 }

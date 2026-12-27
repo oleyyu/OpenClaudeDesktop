@@ -48,12 +48,26 @@ import path from "node:path"
 
 const STATE = process.env.CODE_DESKTOP_OPENCODE_STATE || ""
 const REPLACE_ARGS = ${replaceArgs === true}
+const REMOTE_PATH = "Network (UNC) and Windows device paths (\\\\\\\\server\\\\share, \\\\\\\\.\\\\...) are blocked outside the workspace."
+const SHELL_SECRET_ENV = [
+  "CODE_DESKTOP_AGENT_TOOLS_SOCKET",
+  "CODE_DESKTOP_AGENT_TOOLS_TOKEN",
+  "CODE_DESKTOP_AGENT_TOOLS_HTTP_URL",
+  "CODE_DESKTOP_AGENT_TOOLS_SERVER",
+  "CODE_DESKTOP_DEVTOOLS_MCP_SERVER",
+  "CODE_DESKTOP_DEVTOOLS_MCP_WS",
+]
+const SHELL_SECRET_SET = new Set(SHELL_SECRET_ENV)
+const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"])
+const RETRY_DELAYS = [20, 50, 100, 200, 400]
+const pauseSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch {} }
+const stripBom = (text) => (typeof text === "string" && text.charCodeAt(0) === 0xfeff ? text.slice(1) : String(text || ""))
 const safe = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_")
 const file = (kind, id) => path.join(STATE, "runtime", kind, safe(id) + ".json")
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 function read(id) {
   if (!STATE || !id) return null
-  try { return JSON.parse(fs.readFileSync(file("sessions", id), "utf8")) } catch { return null }
+  try { return JSON.parse(stripBom(fs.readFileSync(file("sessions", id), "utf8"))) } catch { return null }
 }
 async function waitFor(id, ms) {
   const end = Date.now() + ms
@@ -63,14 +77,89 @@ async function waitFor(id, ms) {
     await sleep(40)
   }
 }
+function renameRetrySync(from, to) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { fs.renameSync(from, to); return }
+    catch (error) {
+      if (process.platform !== "win32" || !RETRY_CODES.has(error && error.code) || attempt >= RETRY_DELAYS.length) throw error
+      pauseSync(RETRY_DELAYS[attempt])
+    }
+  }
+}
 function write(kind, id, value) {
   if (!STATE || !id) return
+  let temp = null
   try {
     fs.mkdirSync(path.join(STATE, "runtime", kind), { recursive: true })
     const target = file(kind, id)
-    fs.writeFileSync(target + ".tmp", JSON.stringify(value))
-    fs.renameSync(target + ".tmp", target)
-  } catch {}
+    temp = target + "." + process.pid + "." + Math.random().toString(36).slice(2) + ".tmp"
+    fs.writeFileSync(temp, JSON.stringify(value))
+    renameRetrySync(temp, target)
+    temp = null
+  } catch {
+    if (temp) try { fs.rmSync(temp, { force: true }) } catch {}
+  }
+}
+function scrubShellSecrets(target) {
+  if (!target || typeof target !== "object") return
+  if (process.platform === "win32") {
+    for (const key of Object.keys(target)) if (SHELL_SECRET_SET.has(key.toUpperCase())) target[key] = ""
+    for (const key of Object.keys(process.env)) if (SHELL_SECRET_SET.has(key.toUpperCase())) target[key] = ""
+  }
+  for (const key of SHELL_SECRET_ENV) target[key] = ""
+}
+function stripWinPrefix(value) {
+  if (typeof value !== "string" || !value) return ""
+  const unc = /^[\\\\/]{2}\\?[\\\\/]UNC[\\\\/](.*)$/i.exec(value)
+  if (unc) return "\\\\\\\\" + unc[1]
+  const drv = /^[\\\\/]{2}\\?[\\\\/]([A-Za-z]:(?:[\\\\/].*)?)$/.exec(value)
+  if (drv) return drv[1]
+  return value
+}
+function normPath(value) {
+  if (typeof value !== "string" || !value) return ""
+  if (process.platform === "win32") {
+    const clean = stripWinPrefix(value).replace(/\\//g, "\\\\")
+    const norm = path.win32.resolve(clean)
+    const root = path.win32.parse(norm).root
+    const trimmed = norm.length > root.length && norm.endsWith("\\\\") ? norm.slice(0, -1) : norm
+    return trimmed.toLowerCase()
+  }
+  return path.resolve(value)
+}
+function isDevicePath(value) {
+  if (process.platform !== "win32" || typeof value !== "string") return false
+  if (/^[\\\\/]{2}\\.(?:[\\\\/]|$)/.test(value)) return true
+  if (/^[\\\\/]{2}\\?(?:[\\\\/]|$)/.test(value)) {
+    if (/^[\\\\/]{2}\\?[\\\\/]UNC(?:[\\\\/]|$)/i.test(value)) return false
+    if (/^[\\\\/]{2}\\?[\\\\/][A-Za-z]:(?:[\\\\/]|$)/.test(value)) return false
+    return true
+  }
+  return false
+}
+function isUncPath(value) {
+  return process.platform === "win32" && typeof value === "string" && /^[\\\\/]{2}/.test(value)
+}
+function insideDir(target, dir) {
+  if (typeof target !== "string" || !target || typeof dir !== "string" || !dir) return false
+  const t = normPath(target)
+  const d = normPath(dir)
+  if (!t || !d) return false
+  if (t === d) return true
+  const sep = process.platform === "win32" ? "\\\\" : path.sep
+  return t.startsWith(d.endsWith(sep) ? d : d + sep)
+}
+function remotePathRefused(value, cwd, roots) {
+  if (process.platform !== "win32" || typeof value !== "string" || !value) return false
+  const clean = value.replace(/[\\\\/]\\*+$/, "")
+  if (isDevicePath(clean)) return true
+  if (/^[\\\\/]{2}\\?(?:[\\\\/]|$)/.test(clean)) return true
+  const cleanBase = typeof cwd === "string" && cwd && !isDevicePath(cwd) ? stripWinPrefix(cwd) : ""
+  const resolved = cleanBase ? path.win32.resolve(cleanBase, clean) : clean
+  if (isDevicePath(resolved)) return true
+  if (!isUncPath(clean) && !isUncPath(resolved)) return false
+  const trusted = [cwd, ...(Array.isArray(roots) ? roots : [])].filter((root) => typeof root === "string" && root && isUncPath(stripWinPrefix(root)) && !isDevicePath(root))
+  return !trusted.some((root) => insideDir(resolved, root))
 }
 function interpolate(text, vars) {
   return text.replace(/\\{\\{([a-z][a-z0-9_]*)\\}\\}/g, (match, name) => (typeof vars[name] === "string" ? vars[name] : match))
@@ -85,10 +174,14 @@ function paramsFor(table, model) {
 }
 
 const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "patch", "multiedit", "notebook_edit"])
-// The files an edit tool call would change (absolute); an apply_patch names them in its headers.
-function editTargets(args, cwd) {
+const FILE_TOOLS = new Set(["read", "glob", "grep", "list", "view_image", ...EDIT_TOOLS])
+// The raw file/dir arguments of a file tool call (before resolve, so UNC/device prefixes stay inspectable).
+function rawFileTargets(args, tool) {
   const out = []
-  for (const key of ["filePath", "file_path", "path", "notebook_path"]) if (args && typeof args[key] === "string" && args[key]) out.push(args[key])
+  for (const key of ["filePath", "file_path", "path", "directory", "dir", "cwd", "root", "notebook_path"]) {
+    if (args && typeof args[key] === "string" && args[key]) out.push(args[key])
+  }
+  if (tool === "glob" && args && typeof args.pattern === "string" && args.pattern) out.push(args.pattern)
   const patch = args && (args.patchText || args.patch_text || args.patch)
   if (typeof patch === "string") {
     for (const line of patch.split("\\n")) {
@@ -96,11 +189,20 @@ function editTargets(args, cwd) {
       if (match) out.push(match[1].trim())
     }
   }
-  return out.map((file) => path.resolve(cwd || "/", file))
+  return out
+}
+// The files an edit tool call would change (absolute); an apply_patch names them in its headers.
+function editTargets(args, cwd) {
+  const pApi = process.platform === "win32" ? path.win32 : path
+  return rawFileTargets(args).map((file) => pApi.resolve(cwd || (process.platform === "win32" ? "C:\\\\" : "/"), file))
 }
 function inPlanFolder(file, guard) {
-  if (guard.planSegment && file.includes(guard.planSegment)) return true
-  return (guard.planDirs || []).some((dir) => file === dir || file.startsWith(dir + path.sep))
+  const target = normPath(file)
+  if (guard.planSegment) {
+    const seg = process.platform === "win32" ? String(guard.planSegment).replace(/\\//g, "\\\\").toLowerCase() : guard.planSegment
+    if (target.includes(seg)) return true
+  }
+  return (guard.planDirs || []).some((dir) => insideDir(target, dir))
 }
 
 export const CodeDesktop = async () => ({
@@ -120,14 +222,14 @@ export const CodeDesktop = async () => ({
     }
     if (config && typeof config.instructions === "string" && config.instructions) output.system.push(config.instructions)
     if (id) {
-      const previous = (() => { try { return JSON.parse(fs.readFileSync(file("prompts", id), "utf8")) } catch { return {} } })()
+      const previous = (() => { try { return JSON.parse(stripBom(fs.readFileSync(file("prompts", id), "utf8"))) } catch { return {} } })()
       write("prompts", id, { ...previous, at: Date.now(), model: input.model ? (input.model.providerID || "") + "/" + (input.model.id || "") : null, default: before, final: output.system.slice(), custom: Boolean(config && config.systemPrompt) })
     }
   },
   "session.llm.request": async (input) => {
     const id = input && input.sessionID
     if (!id || !Array.isArray(input.systemPrompt)) return
-    const previous = (() => { try { return JSON.parse(fs.readFileSync(file("prompts", id), "utf8")) } catch { return {} } })()
+    const previous = (() => { try { return JSON.parse(stripBom(fs.readFileSync(file("prompts", id), "utf8"))) } catch { return {} } })()
     write("prompts", id, { ...previous, sent: input.systemPrompt.slice(), sentAt: Date.now() })
   },
   "chat.params": async (input, output) => {
@@ -146,6 +248,17 @@ export const CodeDesktop = async () => ({
       if (tools && typeof tools.prefix === "string" && input.tool.startsWith(tools.prefix) && typeof tools.session === "string") {
         if (REPLACE_ARGS) output.args = { ...output.args, ${SESSION_ARG}: tools.session }
         else output.args.${SESSION_ARG} = tools.session
+      }
+    }
+    if (process.platform === "win32" && input && output && FILE_TOOLS.has(input.tool) && output.args && typeof output.args === "object") {
+      const cfg = read(input.sessionID)
+      const cwd = (cfg && ((cfg.editGuard && cfg.editGuard.cwd) || cfg.cwd)) || ""
+      const roots = (cfg && cfg.sandbox && cfg.sandbox.roots) || []
+      if (rawFileTargets(output.args, input.tool).some((target) => remotePathRefused(target, cwd, roots))) {
+        output.cancel = true
+        output.cancelReason = REMOTE_PATH
+        if (!REPLACE_ARGS) throw new Error(REMOTE_PATH)
+        return
       }
     }
     if (!input || !EDIT_TOOLS.has(input.tool) || !output) return
@@ -200,6 +313,7 @@ export const CodeDesktop = async () => ({
     output.context.push(instructions)
   },
   "shell.env": async (input, output) => {
+    if (output && output.env && typeof output.env === "object") scrubShellSecrets(output.env)
     const id = input && input.sessionID
     const config = id ? await waitFor(id, 3000) : null
     const sandbox = config && config.sandbox

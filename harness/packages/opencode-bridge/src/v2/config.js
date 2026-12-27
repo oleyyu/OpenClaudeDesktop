@@ -46,6 +46,7 @@ import { storedCoreSettings } from '../core-settings.js'
 import { DEFAULT_DEVTOOLS_NAME, appToolsServer, devtoolsServer, devtoolsEnv } from '../app-tools.js'
 import { PLUGIN_ENTRY, PLUGIN_ID, pluginSourceV2 } from './plugin.js'
 import { shellWrapperV2 } from './sandbox.js'
+import { isWindowsStylePath, pathKey, realFormSync, sameRealHostPath } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 /** Keys whose values v2 concatenates across documents instead of taking the last one. */
@@ -186,12 +187,14 @@ export function mergeV2(target, source, { whole = false } = {}) {
  * that is neither absolute nor ~/ (config/variable.ts resolves the rest against the file's folder, so `{file:key.txt}`
  * would read an empty key next to the copy).
  */
-export function anchorConfig(config, dir) {
+export function anchorConfig(config, dir, { platform = process.platform } = {}) {
   if (!isRecord(config)) return {}
-  const relative = (value) => typeof value === 'string' && /^\.\.?(?:\/|$)/.test(value)
-  const anchor = (value) => (relative(value) ? path.resolve(dir, value) : value)
+  const win = platform === 'win32' || isWindowsStylePath(dir)
+  const pApi = win ? path.win32 : path
+  const relative = (value) => typeof value === 'string' && /^\.\.?(?:[\\/]|$)/.test(value)
+  const anchor = (value) => (relative(value) ? pApi.resolve(dir, value) : value)
   const files = (value) => {
-    if (typeof value === 'string') return value.replace(/\{file:([^}]+)\}/g, (token, file) => (file.startsWith('~/') || path.isAbsolute(file) ? token : `{file:${path.resolve(dir, file)}}`))
+    if (typeof value === 'string') return value.replace(/\{file:([^}]+)\}/g, (token, file) => (file === '~' || file.startsWith('~/') || (win && file.startsWith('~\\')) || pApi.isAbsolute(file) ? token : `{file:${pApi.resolve(dir, file)}}`))
     if (Array.isArray(value)) return value.map(files)
     if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, files(item)]))
     return value
@@ -216,7 +219,11 @@ const selects = (selector, id) => selector === '*' || (selector.endsWith('.*') ?
  */
 export function pluginIdOf(target) {
   if (typeof target !== 'string' || !target) return null
-  if (path.isAbsolute(target) || target.startsWith('file:')) return path.basename(target.replace(/\/+$/, '')) === PLUGIN_ID ? PLUGIN_ID : null
+  if (path.isAbsolute(target) || isWindowsStylePath(target) || target.startsWith('file:')) {
+    const trimmed = target.replace(/[\\/]+$/, '')
+    const base = isWindowsStylePath(trimmed) ? path.win32.basename(trimmed) : path.basename(trimmed)
+    return base === PLUGIN_ID ? PLUGIN_ID : null
+  }
   if (/^(?:\.|~)/.test(target)) return null
   return /^(@[^/@]+\/[^@]+|[^@]+)/.exec(target)?.[1] ?? null
 }
@@ -232,10 +239,22 @@ export function pluginIdOf(target) {
  * drops the documents without a path (OPENCODE_CONFIG_CONTENT, the bridge's again).
  * @returns {{ config: object, plugins: Array<{target: string, id: string | null, options: object}>, documents: number }}
  */
-export function mergeConfigEntries(entries, { exclude = [], content = true } = {}) {
-  const skip = new Set(exclude.filter(Boolean))
+export function mergeConfigEntries(entries, { exclude = [], content = true, platform = process.platform } = {}) {
+  const skip = new Set()
+  for (const file of exclude) {
+    if (typeof file !== 'string' || !file) continue
+    skip.add(pathKey(file, { platform }))
+    const real = realFormSync(file, { platform })
+    if (real) skip.add(pathKey(real, { platform }))
+  }
+  const excluded = (file) => {
+    if (!file || !skip.size) return false
+    if (skip.has(pathKey(file, { platform }))) return true
+    const real = realFormSync(file, { platform })
+    return Boolean(real) && skip.has(pathKey(real, { platform }))
+  }
   const documents = (Array.isArray(entries) ? entries : []).filter((entry) => entry?.type === 'document' && isRecord(entry.info)
-    && !(entry.path && skip.has(entry.path)) && (content || entry.path))
+    && !excluded(entry.path) && (content || entry.path))
   let config = {}
   const plugins = []
   const key = (plugin) => plugin.id ?? plugin.target
@@ -288,7 +307,7 @@ export class BridgeConfigV2 extends BridgeConfig {
     const file = this.env.OPENCODE_CONFIG
     if (typeof file !== 'string' || !file.trim()) return null
     const resolved = path.resolve(file)
-    return resolved === this.configPath ? null : resolved
+    return sameRealHostPath(resolved, this.configPath, { platform: this.platform }) ? null : resolved
   }
 
   /** The user's own OPENCODE_CONFIG_CONTENT (the bridge's replaces it in serve's environment), parsed. */
@@ -377,7 +396,7 @@ export class BridgeConfigV2 extends BridgeConfig {
       try { value = parseJsonc(fs.readFileSync(user, 'utf8')) } catch {}
       // A copy (0600) of their file, keys they wrote in it literally included; v2 watches only the bridge's file, so
       // an edit of theirs applies at the bridge's next rewrite (README).
-      if (isRecord(value)) config = mergeV2(anchorConfig(value, path.dirname(user)), config)
+      if (isRecord(value)) config = mergeV2(anchorConfig(value, path.dirname(user), { platform: this.platform }), config)
     }
     if (this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA) {
       try { const extra = JSON.parse(this.env.CODE_DESKTOP_OPENCODE_CONFIG_EXTRA); if (isRecord(extra)) config = mergeV2(config, extra) } catch {}
@@ -431,14 +450,16 @@ export class BridgeConfigV2 extends BridgeConfig {
     writeAtomic(this.configPath, JSON.stringify(this.overlay(), null, 2) + '\n', 0o600)
     this.writePlugin()
     // The {env:…} references of OpenClaude Desktop's tools server (app-tools.js) resolve in serve's environment.
-    const appTools = appToolsServer(this.env) ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}
+    // Workflow runners never mount code_desktop or chrome-devtools, so they must not receive those channel secrets.
+    const ownTools = !this.runnerDir ? appToolsServer(this.env) : null
+    const appTools = ownTools ? { CODE_DESKTOP_AGENT_TOOLS_SOCKET: this.env.CODE_DESKTOP_AGENT_TOOLS_SOCKET, CODE_DESKTOP_AGENT_TOOLS_TOKEN: this.env.CODE_DESKTOP_AGENT_TOOLS_TOKEN } : {}
     return {
       OPENCODE_CONFIG: this.configPath,
       OPENCODE_CONFIG_CONTENT: JSON.stringify(this.content()),
       CODE_DESKTOP_OPENCODE_STATE: this.stateDir,
       ...(shell ? { SHELL: shell } : {}),
       ...appTools,
-      ...(appToolsServer(this.env) && !this.runnerDir ? devtoolsEnv(devtoolsServer(this.env)) : {}),
+      ...(ownTools ? devtoolsEnv(devtoolsServer(this.env)) : {}),
     }
   }
 

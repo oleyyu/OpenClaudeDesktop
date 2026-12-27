@@ -19,17 +19,21 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathInside, pathKey, stripWinExtendedPrefix } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** The Git worktree holding `cwd` (the folder with a `.git` entry, a directory or a linked worktree's file), else null. */
-export function gitWorktreeRoot(cwd, fsImpl = fs) {
+export function gitWorktreeRoot(cwd, fsImpl = fs, { platform = process.platform } = {}) {
   if (typeof cwd !== 'string' || !cwd) return null
+  const pApi = platform === 'win32' ? path.win32 : path
+  const realFn = platform === 'win32' ? (fsImpl.realpathSync?.native ?? fsImpl.realpathSync) : fsImpl.realpathSync
   let dir
-  try { dir = fsImpl.realpathSync(cwd) } catch { return null }
+  try { dir = realFn(cwd) } catch { return null }
+  if (platform === 'win32') dir = stripWinExtendedPrefix(dir)
   for (;;) {
-    try { fsImpl.statSync(path.join(dir, '.git')); return dir } catch {}
-    const parent = path.dirname(dir)
+    try { fsImpl.statSync(pApi.join(dir, '.git')); return dir } catch {}
+    const parent = pApi.dirname(dir)
     if (parent === dir) return null
     dir = parent
   }
@@ -60,25 +64,26 @@ export function restorePlan(messages, messageID) {
  * @param {string[]} [input.expectedFiles]
  * @returns {Promise<{files: string[], restored?: string[], refused?: 'newFiles'}>}
  */
-export async function restoreFilesV2({ api, readMessages, sessionID, messageID, cwd, dryRun = false, expectedFiles = null, fsImpl = fs }) {
-  const root = gitWorktreeRoot(cwd, fsImpl)
+export async function restoreFilesV2({ api, readMessages, sessionID, messageID, cwd, dryRun = false, expectedFiles = null, fsImpl = fs, platform = process.platform }) {
+  const pApi = platform === 'win32' ? path.win32 : path
+  const root = gitWorktreeRoot(cwd, fsImpl, { platform })
   if (!root) return { files: [] }
   const plan = restorePlan(await readMessages(api, sessionID), messageID)
   if (!plan) throw Object.assign(new Error('That turn has nothing to rewind to.'), { invalidParams: true })
-  const files = plan.map((file) => path.resolve(root, file))
+  const files = plan.map((file) => pApi.resolve(root, file))
   if (dryRun || !files.length) return { files }
   if (Array.isArray(expectedFiles)) {
-    const seen = new Set(expectedFiles.filter((file) => typeof file === 'string'))
-    const extra = files.filter((file) => !seen.has(file))
-    if (extra.length) return { refused: 'newFiles', files: [...extra, ...files.filter((file) => seen.has(file))] }
+    const seen = new Set(expectedFiles.filter((file) => typeof file === 'string').map((file) => pathKey(file, { platform })))
+    const extra = files.filter((file) => !seen.has(pathKey(file, { platform })))
+    if (extra.length) return { refused: 'newFiles', files: [...extra, ...files.filter((file) => seen.has(pathKey(file, { platform })))] }
   }
   const base = `/api/session/${encodeURIComponent(sessionID)}`
   const session = await api.get(base).catch(() => null)
   if (isRecord(session?.revert)) throw Object.assign(new Error('An earlier rewind of this session is still open. Try again in a moment.'), { busy: true })
   const staged = await api.post(`${base}/revert/stage`, { messageID, files: true })
   const changed = (Array.isArray(staged?.files) ? staged.files : [])
-    .map((entry) => (typeof entry?.file === 'string' && entry.file ? path.resolve(root, entry.file) : null))
-    .filter((file) => file && (file === root || file.startsWith(root + path.sep)))
+    .map((entry) => (typeof entry?.file === 'string' && entry.file ? pApi.resolve(root, entry.file) : null))
+    .filter((file) => file && pathInside(root, file, { platform }))
   // What the stage wrote: each file's bytes and mode, or null where the restore removed it.
   const wrote = changed.map((file) => {
     try { return { file, bytes: fsImpl.readFileSync(file), mode: fsImpl.statSync(file).mode } } catch { return { file, bytes: null } }
@@ -86,7 +91,7 @@ export async function restoreFilesV2({ api, readMessages, sessionID, messageID, 
   await api.delete(`${base}/revert`)
   for (const { file, bytes, mode } of wrote) {
     if (bytes === null) { try { fsImpl.rmSync(file, { force: true }) } catch {} ; continue }
-    fsImpl.mkdirSync(path.dirname(file), { recursive: true })
+    fsImpl.mkdirSync(pApi.dirname(file), { recursive: true })
     fsImpl.writeFileSync(file, bytes, mode ? { mode } : undefined)
   }
   return { files, restored: changed }

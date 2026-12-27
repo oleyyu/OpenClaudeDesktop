@@ -11,6 +11,7 @@ import { SourceSessionErrorBoundary } from './source-session-error-boundary.jsx'
 import { useCodeThemes } from './code-theme-store.mjs';
 import { MINIMUM_CONTRAST_RATIO, isTerminalToggle, terminalFont, terminalFontSize, terminalLinkBlocked, terminalTheme } from './terminal-pane-model.mjs';
 import { installTerminalCopyEvent, routeTerminalKey } from './terminal-event-routing.mjs';
+import { isWindowsHost } from './host-path-model.mjs';
 import { ANTIGRAVITY_CLOUD_DEFAULT_LABEL, resolveCloudComposerModel } from '../electron/antigravity-cloud-model.mjs';
 import { SourceFindBar } from './source-find-bar.jsx';
 import { SourceComposer } from './source-composer.jsx';
@@ -562,6 +563,7 @@ export function CloudTerminalPane({
           fontFamily: terminalFont(appearance.codeFont),
           fontSize: terminalFontSize(appearance.rootFontPx),
           theme: resolvedThemeRef.current,
+          ...(isWindowsHost() ? { windowsPty: { backend: 'conpty' } } : {}),
         });
 
         fitAddon = new mods.FitAddon();

@@ -35,9 +35,15 @@
 import nodeFs from 'node:fs';
 import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { coworkInstructions, surfaceInstructions } from '../surface-policy.mjs';
 import { LOCAL_CORE_ENGINE, VM_ENGINE } from './engine-policy.mjs';
 import { t } from '../i18n/index.mjs';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('../fs-paths.cjs');
+const pathApi = (platform = process.platform) => (platform === 'win32' ? nodePath.win32 : nodePath.posix);
+const stripPrefix = (value, platform = process.platform) => (platform === 'win32' ? fsPaths.stripWinExtendedPrefix(value) : value);
 
 export const COWORK_STORAGE_DIR = 'cowork-sessions';
 export const STORAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,22 +65,27 @@ const STORAGE_ERRNO = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS', 
 // root is the canonical folder the files were copied to, previous the roots they were copied from, whose files stay
 // ("Your existing files will remain in {previousLocation}") and stay protected like the current root.
 export const COWORK_FILES_POINTER = 'cowork-files-root.json';
-const usableRoot = value => typeof value === 'string' && value && !value.includes('\0') && nodePath.isAbsolute(value);
+const usableRoot = (value, platform = process.platform) => typeof value === 'string' && value && !value.includes('\0') && pathApi(platform).isAbsolute(value);
 /** The pointer's { root, previous } (read synchronously, as each root lookup does), or null without a usable one. */
-export function readCoworkFilesPointer(userData, { fs = nodeFs } = {}) {
+export function readCoworkFilesPointer(userData, { fs = nodeFs, platform = process.platform } = {}) {
+  const p = pathApi(platform);
   try {
-    const value = JSON.parse(fs.readFileSync(nodePath.join(nodePath.resolve(userData), COWORK_FILES_POINTER), 'utf8'));
-    if (!usableRoot(value?.root)) return null;
-    return { root: nodePath.resolve(value.root), previous: (Array.isArray(value.previous) ? value.previous : []).filter(usableRoot).map(dir => nodePath.resolve(dir)) };
+    const value = JSON.parse(fs.readFileSync(p.join(p.resolve(userData), COWORK_FILES_POINTER), 'utf8'));
+    if (!usableRoot(value?.root, platform)) return null;
+    return { root: p.resolve(value.root), previous: (Array.isArray(value.previous) ? value.previous : []).filter(dir => usableRoot(dir, platform)).map(dir => p.resolve(dir)) };
   } catch { return null; }
 }
 /** The default root, <userData>/cowork-sessions. */
-export const defaultCoworkStorageRoot = userData => nodePath.join(nodePath.resolve(userData), COWORK_STORAGE_DIR);
-export const coworkStorageRoot = userData => readCoworkFilesPointer(userData)?.root ?? defaultCoworkStorageRoot(userData);
+export const defaultCoworkStorageRoot = (userData, { platform = process.platform } = {}) => {
+  const p = pathApi(platform);
+  return p.join(p.resolve(userData), COWORK_STORAGE_DIR);
+};
+export const coworkStorageRoot = (userData, options) => readCoworkFilesPointer(userData, options)?.root ?? defaultCoworkStorageRoot(userData, options);
 /** Every root Cowork's storage has had: the current one, the default one and the ones files were copied from. */
-export function coworkStorageRoots(userData) {
-  const pointer = readCoworkFilesPointer(userData);
-  return [...new Set([pointer?.root ?? defaultCoworkStorageRoot(userData), defaultCoworkStorageRoot(userData), ...(pointer?.previous ?? [])])];
+export function coworkStorageRoots(userData, options) {
+  const pointer = readCoworkFilesPointer(userData, options);
+  const def = defaultCoworkStorageRoot(userData, options);
+  return [...new Set([pointer?.root ?? def, def, ...(pointer?.previous ?? [])])];
 }
 /** An entry Cowork itself keeps in a storage root (a session folder) or one a file system adds (.DS_Store, .localized). */
 const coworkEntry = name => STORAGE_ID.test(name) || name.startsWith('.');
@@ -84,11 +95,12 @@ const coworkEntry = name => STORAGE_ID.test(name) || name.startsWith('.');
  * closed) are protected whole; a root that is a user's folder too (Change once took ~/Documents itself) protects only the
  * session folders in it, so the user's other folders there stay usable — the current root and a previous one alike.
  */
-export function coworkProtectedRoots(userData, { fs = nodeFs } = {}) {
-  return [...new Set(coworkStorageRoots(userData).flatMap(root => {
+export function coworkProtectedRoots(userData, { fs = nodeFs, platform = process.platform } = {}) {
+  const p = pathApi(platform);
+  return [...new Set(coworkStorageRoots(userData, { fs, platform }).flatMap(root => {
     let names;
     try { names = fs.readdirSync(root); } catch { return [root]; }
-    return names.every(coworkEntry) ? [root] : names.filter(name => STORAGE_ID.test(name)).map(name => nodePath.join(root, name));
+    return names.every(coworkEntry) ? [root] : names.filter(name => STORAGE_ID.test(name)).map(name => p.join(root, name));
   }))];
 }
 /** Whether root still holds a Cowork session folder (or can't be told: missing or unreadable). */
@@ -99,30 +111,35 @@ function holdsCoworkFiles(root, fs) {
  * Points the storage at root (the official JJ = btn after the copy): written to a temporary file, then renamed over the
  * pointer, the old root joining previous. Throws when the write fails (the caller retries once, as migrate does).
  */
-export async function writeCoworkFilesPointer(userData, root, { fs = nodeFs.promises } = {}) {
-  if (!usableRoot(root)) throw new Error('Invalid Cowork files folder.');
-  const base = nodePath.resolve(userData), file = nodePath.join(base, COWORK_FILES_POINTER), next = nodePath.resolve(root);
-  const current = coworkStorageRoots(userData);
+export async function writeCoworkFilesPointer(userData, root, { fs = nodeFs.promises, platform = process.platform } = {}) {
+  const p = pathApi(platform);
+  if (!usableRoot(root, platform)) throw new Error('Invalid Cowork files folder.');
+  const base = p.resolve(userData), file = p.join(base, COWORK_FILES_POINTER), next = p.resolve(root);
+  const current = coworkStorageRoots(userData, { platform });
   // A previous root that no longer holds any session folder (emptied by the user) has nothing left to protect: it leaves
   // the list (bugcheck #32), so a folder once used for the files is not refused forever.
-  const previous = current.filter(dir => dir !== next && dir !== defaultCoworkStorageRoot(userData) && holdsCoworkFiles(dir, nodeFs));
+  const defaultRoot = defaultCoworkStorageRoot(userData, { platform });
+  const previous = current.filter(dir => !fsPaths.sameHostPath(dir, next, { platform }) && !fsPaths.sameHostPath(dir, defaultRoot, { platform }) && holdsCoworkFiles(dir, nodeFs));
   const temporary = `${file}.${randomUUID()}.tmp`;
   await fs.writeFile(temporary, `${JSON.stringify({ root: next, previous }, null, 2)}\n`, { mode: 0o600 });
-  try { await fs.rename(temporary, file); } catch (error) { await fs.rm(temporary, { force: true }).catch(() => {}); throw error; }
+  try { await fsPaths.renameRetry(temporary, file, { platform, rename: (a, b) => fs.rename(a, b) }); } catch (error) { await fs.rm(temporary, { force: true }).catch(() => {}); throw error; }
   return next;
 }
 
 /** The session's storage paths; storageId is the UUID createCoworkStorage made. */
-export function coworkStoragePaths(userData, storageId) {
+export function coworkStoragePaths(userData, storageId, { platform = process.platform } = {}) {
   if (typeof storageId !== 'string' || !STORAGE_ID.test(storageId)) throw new Error('Unknown Cowork session storage.');
-  const root = nodePath.join(coworkStorageRoot(userData), storageId);
-  return { id: storageId, root, outputs: nodePath.join(root, 'outputs'), hostCwd: nodePath.join(root, 'host-cwd'), claude: nodePath.join(root, '.claude') };
+  const p = pathApi(platform);
+  const root = p.join(coworkStorageRoot(userData, { platform }), storageId);
+  return { id: storageId, root, outputs: p.join(root, 'outputs'), hostCwd: p.join(root, 'host-cwd'), claude: p.join(root, '.claude') };
 }
 
 /** Whether dir is Cowork's own storage (or inside it): never a folder to grant (O-20, w13-coworkfn-folders). */
-export function insideCoworkStorage(dir, userData) {
-  const resolved = nodePath.resolve(String(dir));
-  return coworkProtectedRoots(userData).some(root => resolved === root || resolved.startsWith(root + nodePath.sep));
+export function insideCoworkStorage(dir, userData, { platform = process.platform } = {}) {
+  if (typeof dir !== 'string' || !dir) return false;
+  const p = pathApi(platform);
+  const resolved = p.resolve(stripPrefix(String(dir), platform));
+  return coworkProtectedRoots(userData, { platform }).some(root => fsPaths.pathInside(root, resolved, { platform }));
 }
 
 /**
@@ -131,45 +148,68 @@ export function insideCoworkStorage(dir, userData) {
  * reports it (its real path), so a root is matched by its real path too. Reads no session data: the folder is the
  * app's own (createCoworkStorage), made before the session's thread exists.
  */
-export function coworkHostCwdStorage(dir, userData, { fs = nodeFs } = {}) {
-  if (!usableRoot(dir)) return null;
-  const hostCwd = nodePath.resolve(dir), root = nodePath.dirname(hostCwd), id = nodePath.basename(root);
-  if (nodePath.basename(hostCwd) !== 'host-cwd' || !STORAGE_ID.test(id)) return null;
-  const base = nodePath.dirname(root);
-  const real = folder => { try { return fs.realpathSync(folder); } catch { return folder; } };
-  return coworkStorageRoots(userData).some(candidate => candidate === base || real(candidate) === base) ? id : null;
+export function coworkHostCwdStorage(dir, userData, { fs = nodeFs, platform = process.platform } = {}) {
+  const p = pathApi(platform);
+  if (typeof dir !== 'string' || !dir || dir.includes('\0') || fsPaths.isDevicePath(dir, { platform })) return null;
+  const cleanDir = stripPrefix(dir, platform);
+  if (!p.isAbsolute(cleanDir) || fsPaths.isUncPath(cleanDir, { platform }) || fsPaths.remotePathRefused(cleanDir, { platform })) return null;
+  const hostCwd = p.resolve(cleanDir), root = p.dirname(hostCwd), rawId = p.basename(root);
+  const leaf = p.basename(hostCwd);
+  if (platform === 'win32' ? leaf.toLowerCase() !== 'host-cwd' : leaf !== 'host-cwd') return null;
+  const id = platform === 'win32' ? rawId.toLowerCase() : rawId;
+  if (!STORAGE_ID.test(id)) return null;
+  const base = p.dirname(root);
+  if (fsPaths.isUncPath(base, { platform }) || fsPaths.remotePathRefused(base, { platform })) return null;
+  const real = folder => {
+    const fn = platform === 'win32' ? (fs.realpathSync?.native || fs.realpathSync) : fs.realpathSync;
+    try { return stripPrefix(fn(folder), platform); } catch { return stripPrefix(folder, platform); }
+  };
+  const baseReal = real(base);
+  const roots = coworkStorageRoots(userData, { fs, platform }).map(candidate => stripPrefix(candidate, platform));
+  return roots.some(candidate => {
+    const candidateReal = real(candidate);
+    return fsPaths.sameHostPath(candidate, base, { platform })
+      || fsPaths.sameHostPath(candidateReal, base, { platform })
+      || fsPaths.sameHostPath(candidate, baseReal, { platform })
+      || fsPaths.sameHostPath(candidateReal, baseReal, { platform });
+  }) ? id : null;
 }
 
 // One app-owned folder: created 0700 when missing, never a link, and its real path is its parent's real path + name.
 // keepMode: a folder the user chose for the files (a moved root) keeps its own mode, as the official leaves a custom
 // root's (index.chunk-jPKPzV-P.js Etn chmods only the home and fallback roots).
-async function ownedDir(dir, parentReal, fs, { fresh = false, keepMode = false } = {}) {
+async function ownedDir(dir, parentReal, fs, { fresh = false, keepMode = false, platform = process.platform } = {}) {
+  const p = pathApi(platform);
   try { await fs.mkdir(dir, { mode: 0o700 }); }
   catch (error) { if (fresh || error?.code !== 'EEXIST') throw error; }
   const stat = await fs.lstat(dir);
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(STORAGE_NOT_OWNED);
-  const real = await fs.realpath(dir);
-  if (real !== nodePath.join(parentReal, nodePath.basename(dir))) throw new Error(STORAGE_NOT_OWNED);
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
+  const real = stripPrefix(await realFn(dir), platform);
+  const expected = p.join(stripPrefix(parentReal, platform), p.basename(dir));
+  if (!fsPaths.sameHostPath(real, expected, { platform })) throw new Error(STORAGE_NOT_OWNED);
   if (!keepMode) await fs.chmod(dir, 0o700);
   return real;
 }
 
 /** Creates a new session's storage; returns coworkStoragePaths(userData, id). */
-export async function createCoworkStorage(userData, { fs = nodeFs.promises, id = randomUUID() } = {}) {
-  const paths = coworkStoragePaths(userData, id);
+export async function createCoworkStorage(userData, { fs = nodeFs.promises, id = randomUUID(), platform = process.platform } = {}) {
+  const p = pathApi(platform);
+  const paths = coworkStoragePaths(userData, id, { platform });
   // The default root sits in the app data folder; a moved root's parent is wherever the user put it.
-  const base = coworkStorageRoot(userData), moved = base !== defaultCoworkStorageRoot(userData);
+  const base = coworkStorageRoot(userData, { platform }), moved = !fsPaths.sameHostPath(base, defaultCoworkStorageRoot(userData, { platform }), { platform });
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
   let rootReal;
   try {
-    const parentReal = await fs.realpath(moved ? nodePath.dirname(base) : nodePath.resolve(userData));
-    const baseReal = await ownedDir(base, parentReal, fs, { keepMode: moved });
-    rootReal = await ownedDir(paths.root, baseReal, fs, { fresh: true });
+    const parentReal = stripPrefix(await realFn(moved ? p.dirname(base) : p.resolve(userData)), platform);
+    const baseReal = await ownedDir(base, parentReal, fs, { keepMode: moved, platform });
+    rootReal = await ownedDir(paths.root, baseReal, fs, { fresh: true, platform });
   } catch (error) {
     // A root that is gone or can't be written: say where to fix it (Settings › Cowork files), not the errno.
     if (STORAGE_ERRNO.has(error?.code)) throw Object.assign(new Error(t(COWORK_FILES_UNAVAILABLE, { path: base })), { code: 'COWORK_FILES_UNAVAILABLE', cause: error });
     throw error;
   }
-  for (const dir of [paths.outputs, paths.hostCwd, paths.claude]) await ownedDir(dir, rootReal, fs, { fresh: true });
+  for (const dir of [paths.outputs, paths.hostCwd, paths.claude]) await ownedDir(dir, rootReal, fs, { fresh: true, platform });
   return paths;
 }
 
@@ -177,21 +217,35 @@ export async function createCoworkStorage(userData, { fs = nodeFs.promises, id =
  * Removes a session's storage (<root>/<storageId>): only a valid storage id, only a real folder directly under the
  * storage root (never a link), recursively. Missing is fine. Returns true when it removed something.
  */
-export async function removeCoworkStorage(userData, storageId, { fs = nodeFs.promises } = {}) {
+export async function removeCoworkStorage(userData, storageId, { fs = nodeFs.promises, platform = process.platform } = {}) {
   if (typeof storageId !== 'string' || !STORAGE_ID.test(storageId)) return false;
-  const { root } = coworkStoragePaths(userData, storageId);
+  const p = pathApi(platform);
+  const { root } = coworkStoragePaths(userData, storageId, { platform });
   const stat = await fs.lstat(root).catch(() => null);
   if (!stat) return false;
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(STORAGE_NOT_OWNED);
-  const parentReal = await fs.realpath(nodePath.dirname(root));
-  if (await fs.realpath(root) !== nodePath.join(parentReal, storageId)) throw new Error(STORAGE_NOT_OWNED);
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
+  const parentReal = stripPrefix(await realFn(p.dirname(root)), platform);
+  const rootReal = stripPrefix(await realFn(root), platform);
+  if (!fsPaths.sameHostPath(rootReal, p.join(parentReal, storageId), { platform })) throw new Error(STORAGE_NOT_OWNED);
   await fs.rm(root, { recursive: true, force: true });
   return true;
 }
 
 /** Absolute, distinct folder paths (the folder grant itself is w13-coworkfn-folders' judgeFolder). */
-export const coworkFolders = folders => [...new Set((Array.isArray(folders) ? folders : [])
-  .filter(folder => typeof folder === 'string' && folder && !folder.includes('\0') && nodePath.isAbsolute(folder)).map(folder => nodePath.resolve(folder)))];
+export const coworkFolders = (folders, { platform = process.platform } = {}) => {
+  const p = pathApi(platform);
+  const seen = new Set(), out = [];
+  for (const folder of Array.isArray(folders) ? folders : []) {
+    if (typeof folder !== 'string' || !folder || folder.includes('\0') || !p.isAbsolute(folder)) continue;
+    const resolved = p.resolve(folder);
+    const key = fsPaths.winPathKey(resolved, { platform });
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(resolved);
+  }
+  return out;
+};
 
 /** The session's writable roots: its host-cwd, its outputs folder and the connected folders. */
 export const coworkWritableRoots = ({ storage, folders = [] }) => [...new Set([storage.hostCwd, storage.outputs, ...coworkFolders(folders)])];

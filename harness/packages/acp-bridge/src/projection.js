@@ -20,7 +20,7 @@
  *   session_info_update      thread/name/updated
  */
 
-import { basename, isAbsolute, resolve } from 'node:path'
+import { basename, isAbsolute, resolve, win32 as win32Path } from 'node:path'
 import { fileDiff, unifiedDiff } from './diff.js'
 
 const nowSeconds = (ms) => Math.floor((ms ?? Date.now()) / 1000)
@@ -44,9 +44,14 @@ export function planSteps(entries) {
   return (Array.isArray(entries) ? entries : []).map((entry) => ({ step: String(entry?.content ?? ''), status: PLAN_STATUS[entry?.status] ?? 'pending' }))
 }
 
+const isAbsPath = (value) => isAbsolute(value) || /^[A-Za-z]:[\\/]/.test(value) || /^\\\\[^\\]/.test(value)
+
 /** A ThreadItem's ACP diff blocks → Codex FileUpdateChange[]. */
 export function changesOf(content, locations, cwd, kind, rawInput) {
-  const absolute = (path) => (typeof path === 'string' && path && !isAbsolute(path) && cwd ? resolve(cwd, path) : path)
+  const absolute = (p) => {
+    if (typeof p !== 'string' || !p || isAbsPath(p) || !cwd) return p
+    return /^[A-Za-z]:[\\/]/.test(cwd) || /^\\\\[^\\]/.test(cwd) ? win32Path.resolve(cwd, p) : resolve(cwd, p)
+  }
   const diffs = (Array.isArray(content) ? content : []).filter((block) => block?.type === 'diff' && typeof block.path === 'string')
   if (diffs.length) {
     return diffs.map((diff) => {
@@ -775,7 +780,13 @@ export class ThreadProjector {
       const call = this.calls.get(item.id)?.call
       const diffs = (call?.content ?? []).filter((block) => block?.type === 'diff')
       if (diffs.length) for (const diff of diffs) parts.push(fileDiff(diff.path, diff.oldText ?? null, diff.newText ?? ''))
-      else for (const change of item.changes) if (change.diff) parts.push(change.kind?.type === 'add' ? fileDiff(change.path, null, change.diff) : `diff --git a${change.path} b${change.path}\n--- a${change.path}\n+++ b${change.path}\n${change.diff}`)
+      else for (const change of item.changes) if (change.diff) {
+        if (change.kind?.type === 'add') parts.push(fileDiff(change.path, null, change.diff))
+        else {
+          const slash = change.path.startsWith('/') ? '' : '/'
+          parts.push(`diff --git a${slash}${change.path} b${slash}${change.path}\n--- a${slash}${change.path}\n+++ b${slash}${change.path}\n${change.diff}`)
+        }
+      }
     }
     turn.diff = parts.filter(Boolean).join('')
     notes.push({ method: 'turn/diff/updated', params: { threadId: this.threadId, turnId: turn.id, diff: turn.diff } })

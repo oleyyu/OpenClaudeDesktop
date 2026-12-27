@@ -18,10 +18,8 @@ import '../packages/codex-app-server/src/sse-trace.js'
 import { existsSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadLayeredEnv, loadProfileDirectory, StartupError } from '@deepseek-ai/dsh-app-boot'
-import { runProfile } from '@deepseek-ai/dsh/profile-boot'
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { packageManager, prepareProfile } from './profile.mjs'
+import { installWinDshModuleHooks } from '../packages/codex-app-server/src/win-dsh-patches.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const installAnchor = join(root, 'package.json')
@@ -35,6 +33,20 @@ if (args.includes('--version') || args.includes('-V')) {
   process.stdout.write(`code-desktop-deepseek-core ${pkg.version ?? '0.0.0'}\n`)
   process.exit(0)
 }
+
+// Windows only: register synchronous ESM/CJS load hooks before importing @deepseek-ai/dsh-* or
+// @modelcontextprotocol/client so vendored Windows runtime bugs are mitigated without mutating node_modules.
+if (process.platform === 'win32') installWinDshModuleHooks()
+
+const [
+  { loadLayeredEnv, loadProfileDirectory, StartupError },
+  { runProfile },
+  { resolveDshHome },
+] = await Promise.all([
+  import('@deepseek-ai/dsh-app-boot'),
+  import('@deepseek-ai/dsh/profile-boot'),
+  import('@deepseek-ai/dsh-home-paths'),
+])
 
 // Overlays after the app-owned profile (Settings › Harness): OpenClaude Desktop sets
 // CODE_DESKTOP_CORE_PATCHES to <userData>/harness/overlay.patch.yml and

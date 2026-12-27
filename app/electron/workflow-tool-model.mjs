@@ -5,8 +5,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import fsPaths from "./fs-paths.cjs";
 import { parseClaudeWorkflowScript } from "../third-party/codex-workflows-runner/src/claude-metadata.js";
 import { compileWorkflowBody, parseWorkflowJavaScript, walkWorkflowJavaScript } from "../third-party/codex-workflows-runner/src/workflow-compiler.js";
+
+const { samePath, sameRealPath, stripWinExtendedPrefix } = fsPaths;
 
 export const WORKFLOW_TOOL = "Workflow";
 export const MAX_SCRIPT_BYTES = 524288;
@@ -268,10 +271,11 @@ export const NONDETERMINISTIC = "Workflow scripts must be deterministic: Date.no
 
 // --- Saved workflows (Claude: ~/.claude/workflows, then every .claude/workflows from the farthest project folder to
 // the nearest; later wins by meta.name). Only .js files of at most 512 KB with valid meta.
-function gitRoot(start) {
-  for (let dir = start, depth = 0; depth < 64; depth++) {
-    if (fs.existsSync(path.join(dir, ".git"))) return dir;
-    const parent = path.dirname(dir);
+function gitRoot(start, { pathApi = path, exists = fs.existsSync, platform = process.platform } = {}) {
+  const initial = platform === "win32" ? stripWinExtendedPrefix(start) : start;
+  for (let dir = pathApi.resolve(initial), depth = 0; depth < 64; depth++) {
+    if (exists(pathApi.join(dir, ".git"))) return dir;
+    const parent = pathApi.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
@@ -284,15 +288,21 @@ export function workflowFolders(extra) {
   const own = (Array.isArray(extra) ? extra : []).filter((entry) => typeof entry === "string" && /^\.[\w.-]+\/workflows$/.test(entry));
   return [...new Set([...own, CLAUDE_WORKFLOW_FOLDER])];
 }
-const folderPath = (dir, folder) => path.join(dir, ...folder.split("/"));
+const folderPath = (dir, folder, pathApi = path) => pathApi.join(dir, ...folder.split("/"));
 /** The project workflow folders, nearest first: cwd upward, never the home folder itself, stopping at the git root. */
-export function projectWorkflowDirs(cwd, home, folders = [CLAUDE_WORKFLOW_FOLDER]) {
-  const out = [], root = gitRoot(cwd), stop = home ? path.resolve(home) : null;
-  for (let dir = path.resolve(cwd), depth = 0; depth < 64; depth++) {
-    if (stop && dir === stop) break;
-    for (const folder of folders) out.push(folderPath(dir, folder));
-    if (root && dir === root) break;
-    const parent = path.dirname(dir);
+export function projectWorkflowDirs(cwd, home, folders = [CLAUDE_WORKFLOW_FOLDER], { platform = process.platform, exists = fs.existsSync, realpath } = {}) {
+  const pathApi = platform === "win32" ? path.win32 : path;
+  const match = (a, b) => (platform === "win32"
+    ? sameRealPath(a, b, { platform, ...(realpath ? { realpath } : {}) })
+    : samePath(a, b, { platform }));
+  const out = [], root = gitRoot(cwd, { pathApi, exists, platform });
+  const stop = home ? pathApi.resolve(platform === "win32" ? stripWinExtendedPrefix(home) : home) : null;
+  const start = pathApi.resolve(platform === "win32" ? stripWinExtendedPrefix(cwd) : cwd);
+  for (let dir = start, depth = 0; depth < 64; depth++) {
+    if (stop && match(dir, stop)) break;
+    for (const folder of folders) out.push(folderPath(dir, folder, pathApi));
+    if (root && match(dir, root)) break;
+    const parent = pathApi.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }

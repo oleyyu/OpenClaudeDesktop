@@ -12,6 +12,8 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 const { hostPath } = require("./host-path.cjs");
+const { samePath, sameRealPath, pathInside, realFormSync, remotePathRefused, assertLocalPath, renameSyncRetry, isAbsoluteHostPath, expandHomePath } = require("./fs-paths.cjs");
+const { getEnvValue, setEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
 const os = require("node:os");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
@@ -19,7 +21,7 @@ const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 const run = (file, args, options = {}) => execFileAsync(file, args, { windowsHide: true, ...options });
 const worktrees = require("./worktrees.cjs");
-const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, coreError } = require("./codex.cjs");
+const { CodexClient, stopAllCodexClients, resolveCore, setCoreChoice, setCodexLaunch, codexBinary, deepseekCoreScript, bridgeScript, nodeBinary, coreError, stripEnvKeys } = require("./codex.cjs");
 const { createCorePool } = require("./core-pool.cjs");
 const { createForeignDeleteQueue } = require("./foreign-delete-queue.cjs");
 const { createCoreManager } = require("./core-manager.cjs");
@@ -143,19 +145,78 @@ const observedThreadCwds = new Set();
 // pick may make the session folder (main 'folder' with a path).
 const recentFolderPaths = new Set();
 let detectedProjects = null;
-function workspaceQueryRoot(cwd) {
+function lookupWorktreeMap(map, cwd) {
+  if (!map || typeof map !== "object" || typeof cwd !== "string" || !cwd) return undefined;
+  if (Object.hasOwn(map, cwd)) return map[cwd];
+  if (process.platform !== "win32") return undefined;
+  const key = Object.keys(map).find((entry) => worktrees.sameWorktreePath(entry, cwd));
+  return key !== undefined ? map[key] : undefined;
+}
+function matchesKnownPath(list, target) {
+  if (typeof target !== "string" || !target) return null;
+  for (const candidate of list) {
+    if (typeof candidate !== "string" || !candidate) continue;
+    if (candidate === target) return candidate;
+    if (process.platform === "win32" && (samePath(candidate, target) || sameRealPath(candidate, target))) return candidate;
+  }
+  return null;
+}
+function workspaceQueryRoot(cwd, { includeRecent = false } = {}) {
   const requested = typeof cwd === "string" && cwd ? cwd : config.cwd;
   const known = [config.cwd, ...approvedWorkspaceRoots, ...observedThreadCwds,
-    ...Object.values(config.threadMetadata || {}).map(meta => meta?.cwd)];
-  if (!known.includes(requested)) throw new Error("Unknown workspace directory.");
-  return requested;
+    ...Object.values(config.threadMetadata || {}).map(meta => meta?.cwd),
+    ...(includeRecent ? recentFolderPaths : [])].filter((value) => typeof value === "string" && value);
+  if (remotePathRefused(requested, { roots: known })) throw new Error("Unknown workspace directory.");
+  const matched = matchesKnownPath(known, requested);
+  if (!matched) throw new Error("Unknown workspace directory.");
+  return matched;
+}
+function authorizedFileRoots(sessionId = null) {
+  const roots = [
+    config?.cwd,
+    ...approvedWorkspaceRoots,
+    ...observedThreadCwds,
+    ...Object.values(config?.threadMetadata || {}).map((meta) => meta?.cwd),
+  ];
+  const addSession = (meta) => {
+    if (!meta || typeof meta !== "object") return;
+    if (Array.isArray(meta.additionalFolders)) roots.push(...meta.additionalFolders);
+    if (Array.isArray(meta.cowork?.folders)) roots.push(...meta.cowork.folders);
+    if (typeof meta.cowork?.storage === "string" && meta.cowork.storage) {
+      try {
+        const storage = require("./cowork-runtime/core-cowork.mjs").coworkStoragePaths(app.getPath("userData"), meta.cowork.storage);
+        if (storage?.hostCwd) roots.push(storage.hostCwd);
+        if (storage?.outputs) roots.push(storage.outputs);
+      } catch {}
+    }
+  };
+  if (typeof sessionId === "string" && config?.sessionMetadata?.[sessionId]) addSession(config.sessionMetadata[sessionId]);
+  else for (const meta of Object.values(config?.sessionMetadata || {})) addSession(meta);
+  return roots.filter((value) => typeof value === "string" && value && isAbsoluteHostPath(value));
+}
+function fileWorkspaceRoot(cwd, { sessionId = null, allowSubdir = false } = {}) {
+  const requested = typeof cwd === "string" && cwd ? cwd : config.cwd;
+  if (typeof requested !== "string" || !isAbsoluteHostPath(requested) || requested.includes("\0")) {
+    throw new Error("Unknown workspace directory.");
+  }
+  const roots = authorizedFileRoots(sessionId);
+  if (remotePathRefused(requested, { roots })) throw new Error("Unknown workspace directory.");
+  const exact = matchesKnownPath(roots, requested);
+  if (exact) return exact;
+  if (allowSubdir) {
+    const realRequested = realFormSync(requested);
+    for (const root of roots) {
+      if (pathInside(root, requested) || pathInside(realFormSync(root), realRequested)) return realRequested;
+    }
+  }
+  throw new Error("Unknown workspace directory.");
 }
 // A worktree session compares against the branch it was created from; every
 // other local session uses the inferred default (official baseIsResolvedDefault).
 function sessionBaseBranch(sessionId, cwd) {
   const fromSession = sessionId && config.sessionMetadata?.[sessionId]?.baseBranch;
   if (typeof fromSession === "string" && fromSession) return fromSession;
-  const fromWorktree = config.worktreeBases?.[cwd];
+  const fromWorktree = lookupWorktreeMap(config.worktreeBases, cwd);
   return typeof fromWorktree === "string" && fromWorktree ? fromWorktree : undefined;
 }
 // One `gh` lookup cache per app run. A Finder/Dock launch lacks the login shell's PATH (Homebrew's gh), its proxy
@@ -164,13 +225,13 @@ let pullRequestLookupInstance = null;
 function pullRequestLookup() {
   if (pullRequestLookupInstance) return pullRequestLookupInstance;
   const { createPullRequestLookup } = require("./git-pull-request.cjs");
-  const { loginShellVariables, loginShellProxy, proxyEnv } = require("./proxy-env.cjs");
+  const { loginShellVariables, loginShellProxy, applyProxyEnv } = require("./proxy-env.cjs");
   pullRequestLookupInstance = createPullRequestLookup({ env: async () => {
     const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]).catch(() => ({}));
     const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
-    const env = { ...process.env, ...proxyEnv(process.env, proxy) };
-    for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !env[key]) env[key] = shell[key];
-    env.PATH = hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
+    const env = applyProxyEnv(normalizeWinEnv({ ...process.env }), proxy);
+    for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !getEnvValue(env, key)) setEnvKey(env, key, shell[key]);
+    setEnvKey(env, "PATH", hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", getEnvValue(process.env, "PATH")]));
     return env;
   } });
   return pullRequestLookupInstance;
@@ -180,15 +241,15 @@ let githubIssuesInstance = null;
 function githubIssues() {
   if (githubIssuesInstance) return githubIssuesInstance;
   const { createGithubIssues } = require("./github-issues.cjs");
-  const { loginShellVariables, loginShellProxy, proxyEnv } = require("./proxy-env.cjs");
+  const { loginShellVariables, loginShellProxy, applyProxyEnv } = require("./proxy-env.cjs");
   githubIssuesInstance = createGithubIssues({
     identity: (cwd) => require("./git-status.cjs").repoIdentity(cwd, { home: os.homedir() }),
     env: async () => {
       const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]).catch(() => ({}));
       const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
-      const env = { ...process.env, ...proxyEnv(process.env, proxy) };
-      for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !env[key]) env[key] = shell[key];
-      env.PATH = hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
+      const env = applyProxyEnv(normalizeWinEnv({ ...process.env }), proxy);
+      for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR"]) if (shell[key] && !getEnvValue(env, key)) setEnvKey(env, key, shell[key]);
+      setEnvKey(env, "PATH", hostPath([shell.PATH, "/opt/homebrew/bin", "/usr/local/bin", getEnvValue(process.env, "PATH")]));
       return env;
     },
   });
@@ -198,6 +259,8 @@ const { recordActivity, readableLedger, ledgerStats, statsShape, statsCoreKey, k
 const { workspaceGitStatus, workspaceGitDiff, workspaceGitComparison, workspaceGitCommits, workspaceGitBranches, workspaceGitImage, workspaceGitFilePatch, workspaceGitFileText } = require("./git-status.cjs");
 const { porcelainEntries, wouldBranchSwitchConflict } = require("./branch-switch.cjs");
 app.setName("OpenClaude Desktop");
+// Windows 10/11 portable zip: register explicit AppUserModelId so Action Center toast notifications display reliably.
+if (process.platform === "win32" && typeof app.setAppUserModelId === "function") app.setAppUserModelId("local.code-desktop");
 // The installed 0.3 keeps its own data folder beside 0.2's "OpenClaude Desktop", so going back to an installed 0.2 finds
 // its sessions as it left them (the two UIs store some things differently).
 if (process.env.CODE_DESKTOP_DATA)
@@ -436,7 +499,7 @@ const { menuZoomLevel, settleWindowZoom, applyWindowZoom, archiveParentCascade }
 const {windowBackground,trafficLightPosition,scaleTrafficLights,zoomLevelAfter,clampZoomFactor,ZOOM_HINT_KEY,zoomFactorHint,platformChrome,windowsTitleBarOverlay,windowsOverlayHeight} = require("./window-chrome.cjs");
 const { preferredSystemLanguages } = require("./system-languages.cjs");
 const {contextMenuTemplate,externalLink} = require("./context-menu.cjs");
-const {DEFAULT_WINDOW_SIZE,WINDOW_STATE_FILE,loadWindowState,windowStateBounds,restoreWindowState,trackWindowState,windowStateFile,cascadeWindowState,forgetWindowState,placeOnDisplays,positionWindowState} = require("./window-state.cjs");
+const {DEFAULT_WINDOW_SIZE,WINDOW_STATE_FILE,normalWindowBounds,loadWindowState,windowStateBounds,restoreWindowState,trackWindowState,windowStateFile,cascadeWindowState,forgetWindowState,placeOnDisplays,positionWindowState} = require("./window-state.cjs");
 // The pane windows open at a quit come back at the next launch (popout-restore.cjs; Claude Desktop's popout restore).
 const popoutRestore = require("./popout-restore.cjs");
 // Every main window (File › New Window, a session's "Open in new window", split view inside each): event routing,
@@ -536,15 +599,19 @@ const agentToolApproval = createAgentToolApproval({ dialog, t: (source, values) 
 // R4g-mcp MA-2: the built-in visualize tools (agent-tools/visualize.mjs, official GrowthBook 3444158716) are on by D35 (unset reads as on).
 // computer-use: Settings › System › Computer use (config.agentComputerUse; W14-code r4 shell r4-shared-11, E95: unset reads
 // as off, as c71860c77 Zt `v = g && (t.chicagoEnabled ?? !1)`; a saved true / false is kept).
-const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ?config?.agentComputerUse === true : group === "browser" ? config?.agentBrowser !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
+const agentToolGroupEnabled = (group) => group === "past-chats" ? config?.chatMemory?.referenceChats !== false : group === "computer-use" ? process.platform === "darwin" && config?.agentComputerUse === true : group === "browser" ? config?.agentBrowser !== false : group === "workflow" ? (() => { try { return workflowSettings().enabled && currentWorkflowEngine() === "codeDesktop"; } catch { return false; } })() : group === "visualize" ? config?.agentVisualize !== false : group !== "preview" || config?.agentPreview !== false;
 // R4g-mcp MA-4: the MCP App bridge (desktop:call mcp-app:*): the built-in visualize server directly, the core's servers
 // through Codex's mcpServerStatus/list and mcpServer/resource/read (or a core reporting "mcpApps"); other cores: core_unsupported.
 const mcpAppsHost = require("./mcp-apps-host.cjs").createMcpAppsHost({ client: () => client, session: agentToolSession,
   visualizeEnabled: () => agentToolGroupEnabled("visualize"), ownServerName: () => agentTools.SERVER_NAME, log: console,
   coreSupportsMcpApps: (info) => coreForEngine(info?.engine).id === "codex" || coreSupports(info, "mcpApps") });
 // Computer use (desktop:call computer-use:*): per-session grants gate window lists and captures (electron/computer-use/).
-// The app's own bundle id (its Info.plist) is never granted, so its windows stay out of every capture.
+// The app's own bundle id (its Info.plist on macOS, executable stem on Windows) is never granted, so its windows stay out of every capture.
 const computerUseSelfBundleIds = (() => {
+  if (process.platform === "win32") {
+    const stem = path.basename(process.execPath, path.extname(process.execPath)).toLowerCase();
+    return [...new Set([stem, "openclaude desktop"].filter(Boolean))];
+  }
   try {
     const plist = fs.readFileSync(path.join(path.dirname(process.execPath), "..", "Info.plist"), "utf8");
     const id = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
@@ -968,6 +1035,9 @@ function rememberCodexWebSearch(identity, mode) {
   codexWebSearchModes.set(identity, mode);
   while (codexWebSearchModes.size > 1000) codexWebSearchModes.delete(codexWebSearchModes.keys().next().value);
 }
+const clientLaunchArgs = (owner) => Array.isArray(owner?.launchArgs) ? owner.launchArgs
+  : Array.isArray(owner?.connection?.launchArgs) ? owner.connection.launchArgs
+  : Array.isArray(owner?.child?.spawnargs) ? owner.child.spawnargs : [];
 function codexWebSearchOn(owner, session = null) {
   let codex = false;
   try { codex = coreForEngine(owner?.serverInfo?.engine).kind === "native"; } catch { codex = false; }
@@ -976,7 +1046,7 @@ function codexWebSearchOn(owner, session = null) {
   if (typeof mode === "string") return mode !== "disabled";
   // A session not recorded (another program's thread, a fork): the launch flags (a custom model endpoint launches
   // with web_search="disabled", prefs/codex-provider.mjs).
-  const args = Array.isArray(owner?.child?.spawnargs) ? owner.child.spawnargs : [];
+  const args = clientLaunchArgs(owner);
   return !args.some((arg) => typeof arg === "string" && /^web_search\s*=\s*"?disabled"?$/.test(arg));
 }
 const agentTools = createAgentToolsHost({
@@ -1076,7 +1146,13 @@ function cleanupCoreSwitch(prevCore, nextCore) {
 const monitorService = require("./monitor-service.cjs").createMonitorService({
   deliver: (threadId, notification) => sessionBelongsToCore(threadId) ? workflowToolService?.notice(threadId, { notification }) : false,
   emit: (event) => emit(event),
-  env: () => { const env = { ...process.env }; for (const key of [...coreSecretEnvKeys(), "CODE_DESKTOP_AGENT_TOOLS_TOKEN", "CODE_DESKTOP_AGENT_TOOLS_SOCKET", "CODE_DESKTOP_AGENT_TOOLS_SERVER"]) delete env[key]; return env; },
+  env: () => {
+    const env = normalizeWinEnv({ ...process.env });
+    return stripEnvKeys(env, {
+      names: [...coreSecretEnvKeys(), "CODE_DESKTOP_AGENT_TOOLS_TOKEN", "CODE_DESKTOP_AGENT_TOOLS_SOCKET", "CODE_DESKTOP_AGENT_TOOLS_SERVER"],
+      prefixes: ["CODE_DESKTOP_", "ELECTRON_"],
+    });
+  },
   currentCore: () => activeCoreId(),
   ...(process.env.CODE_DESKTOP_TERMINAL_SHELL ? { shell: process.env.CODE_DESKTOP_TERMINAL_SHELL } : {}),
 });
@@ -1135,14 +1211,17 @@ agentTools.provide("sessions", (session) => ({
 const EDITOR_URL_SCHEMES = { vscode: "vscode", vscodeInsiders: "vscode-insiders", cursor: "cursor", windsurf: "windsurf", zed: "zed" };
 agentTools.provide("host", () => ({
   editors: () => require("./editors.cjs").installedEditors(),
-  reveal: async (target) => { shell.showItemInFolder(target); return true; },
+  reveal: async (target) => { assertLocalPath(target, { roots: authorizedFileRoots() }, target); shell.showItemInFolder(target); return true; },
   openInEditor: async (target, type, { line = null, column = null } = {}) => {
+    const editors = require("./editors.cjs");
     const scheme = EDITOR_URL_SCHEMES[type];
-    if (line && scheme && require("./editors.cjs").installedEditors().some((editor) => editor.type === type)) {
-      await shell.openExternal(`${scheme}://file${encodeURI(target)}:${line}${column ? `:${column}` : ""}`);
+    const hasLine = Number.isInteger(line) && line > 0;
+    if (hasLine && scheme && editors.installedEditors().some((editor) => editor.type === type)) {
+      assertLocalPath(target, { roots: authorizedFileRoots() }, target);
+      await shell.openExternal(editors.buildEditorLocationURI(scheme, target, line, column));
       return { line: true };
     }
-    await require("./editors.cjs").openInEditor(target, type);
+    await editors.openInEditor(target, type, { ...(hasLine ? { line, column } : {}), roots: authorizedFileRoots() });
     return { line: line ? false : undefined };
   },
 }));
@@ -1317,7 +1396,7 @@ const AGENT_TOKEN_KEY = `mcp_servers.${agentTools.SERVER_NAME}.env.CODE_DESKTOP_
 // read the key themselves.
 function coreTakesAgentTools(owner) {
   if (coreForEngine(owner?.serverInfo?.engine).kind !== "native") return true;
-  const args = Array.isArray(owner?.child?.spawnargs) ? owner.child.spawnargs : [];
+  const args = clientLaunchArgs(owner);
   return args.some((arg) => typeof arg === "string" && arg.startsWith(`mcp_servers.${agentTools.SERVER_NAME}.command=`));
 }
 // Codex's request_user_input works in Default mode too (codex-default-questions.cjs), so it needs no AskUserQuestion.
@@ -1431,8 +1510,16 @@ const modelSettings = createModelSettings({ getConfig: () => config, getClient: 
 const localEnvironment = require("./local-environment.cjs").createLocalEnvironment({ app,
   managedKeys: () => { let tools = {}; try { tools = agentTools.launchEnv() ?? {}; } catch { tools = {}; } return [...coreSecretEnvKeys(), ...Object.keys(tools)]; } });
 require("./codex.cjs").setLocalEnvironment(() => localEnvironment.launchEnv());
+async function stopCoreForMutation(id) {
+  if (typeof id !== "string" || !id) return;
+  corePool?.invalidate?.(id);
+  if (process.platform !== "win32") return;
+  if (client && activeCoreId(client) === id) {
+    try { await client.stopAndWait(); } catch {}
+  }
+}
 // Settings › Cores: which agent core runs, and the official releases this app downloads (core-manager.cjs).
-const coreManager = createCoreManager({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(), emit, setCoreChoice, deepseekScript: deepseekCoreScript, bridgeScript, nodeBinary });
+const coreManager = createCoreManager({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(), emit, setCoreChoice, deepseekScript: deepseekCoreScript, bridgeScript, nodeBinary, beforeMutate: (id) => stopCoreForMutation(id) });
 const corePoolEnabled = () => !process.env.CODEX_BINARY && !process.env.CODE_DESKTOP_CORE && process.env.CODE_DESKTOP_DISABLE_CORE_POOL !== "1";
 const isOnBatteryPower = () => { try { return powerMonitor.isOnBatteryPower(); } catch { return false; } };
 const corePool = createCorePool({
@@ -1482,7 +1569,9 @@ function scheduleCorePrewarm() {
 }
 // Extension Packs (extension-packs.cjs): imported agent cores, registered with core-registry.mjs. A change re-points
 // codex.cjs (coreManager.apply) and tells the renderer, which registers the same descriptors.
+const stagedExtensionPacks = new Map();
 const extensionPacks = createExtensionPacks({ dataDir: () => app.getPath("userData"), getConfig: () => config, save: () => save(),
+  beforeMutate: (id) => stopCoreForMutation(id),
   onChange: () => { coreManager.apply(); corePool.invalidateAll(); emit({ kind: "extensions", cores: extensionPacks.descriptors() }); } });
 const customCommands = createCustomCommands({ app, shell, dialog, getConfig: () => config, emit: (e) => emit(e), getWindow: () => win, knownCwd: (cwd) => workspaceQueryRoot(cwd) });
 // Sidebar metadata snapshot returned by every sidebar-state mutation.
@@ -1509,7 +1598,7 @@ function mirrorSections(task) {
 // OS launchers behind one seam so isolated GUI suites can intercept them the
 // way they intercept shell.openPath; production always runs the real command.
 // macOS: open -a Terminal; Windows: Windows Terminal, else a new cmd.exe console, at the folder (open-terminal.cjs).
-const externalOpeners = { terminal: (cwd) => require("./open-terminal.cjs").openTerminal(cwd) };
+const externalOpeners = { terminal: (cwd) => require("./open-terminal.cjs").openTerminal(cwd, { strip: coreSecretEnvKeys() }) };
 globalThis.codeDesktopExternalOpeners = externalOpeners;
 const allowed = new Set([
   // Codex goals (ThreadGoalSet/Get/ClearParams {threadId, …}): /goal and the goal strip, for a known session only.
@@ -1645,9 +1734,11 @@ function stagingDirectory() {
 // be absolute and a regular file; nothing is read beyond stat.
 async function inspectAttachments(paths) {
   if (!Array.isArray(paths) || paths.length > 64) throw new Error("Choose at most 64 files.");
+  const roots = authorizedFileRoots();
   const out = [];
   for (const candidate of paths) {
-    if (typeof candidate !== "string" || !path.isAbsolute(candidate) || candidate.includes("\0")) continue;
+    if (typeof candidate !== "string" || !isAbsoluteHostPath(candidate) || candidate.includes("\0")) continue;
+    if (remotePathRefused(candidate, { roots })) continue;
     let stat;
     try { stat = await fs.promises.stat(candidate); } catch { continue; }
     // A folder chip (Add › Add folder) kept in a persisted draft comes back as a folder (stageFiles marks isDirectory).
@@ -2193,8 +2284,10 @@ function cancelScheduledSave() {
 function save() {
   cancelScheduledSave();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath + ".tmp", JSON.stringify(config, null, 2));
-  fs.renameSync(configPath + ".tmp", configPath);
+  const temp = `${configPath}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(config, null, 2));
+  try { renameSyncRetry(temp, configPath); }
+  catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
 }
 function scheduleSave(delayMs = isOnBatteryPower() ? SAVE_DEBOUNCE_BATTERY_MS : SAVE_DEBOUNCE_AC_MS) {
   if (saveTimer !== null) return;
@@ -2514,7 +2607,7 @@ function contextMenuAction(item, contents, params) {
   const click = {
     "replace": () => contents.replaceMisspelling(value),
     "learn-spelling": () => contents.session.addWordToSpellCheckerDictionary(value),
-    "look-up": () => contents.showDefinitionForSelection(),
+    "look-up": () => { if (process.platform === "darwin") contents.showDefinitionForSelection(); },
     // Eb: http(s) only, through the same opener as the renderer's external links.
     "open-link": () => { if (externalLink(value)) shell.openExternal(new URL(value).href).catch(() => {}); },
     "copy-text": () => clipboard.writeText(value),
@@ -2526,11 +2619,26 @@ function contextMenuAction(item, contents, params) {
   }[action];
   return { ...rest, click };
 }
+// WebContents.showDefinitionForSelection() is macOS-only (@platform darwin); filter out "look-up" and collapse
+// any orphaned separators on non-macOS hosts so right-clicking selected text never shows a dead menu item.
+function platformContextMenuTemplate(template, platform = process.platform) {
+  if (platform === "darwin") return template;
+  const out = [];
+  for (const item of Array.isArray(template) ? template : []) {
+    if (item?.action === "look-up") continue;
+    if (item?.type === "separator") {
+      if (!out.length || out[out.length - 1]?.type === "separator") continue;
+    }
+    out.push(item);
+  }
+  while (out.length && out[out.length - 1]?.type === "separator") out.pop();
+  return out;
+}
 function attachContextMenu(window) {
   const contents = window.webContents;
   contents.on("context-menu", (_event, params) => {
     if (window.isDestroyed() || !window.isVisible()) return;
-    const template = contextMenuTemplate(params, { allowDevTools: !app.isPackaged });
+    const template = platformContextMenuTemplate(contextMenuTemplate(params, { allowDevTools: !app.isPackaged }));
     if (!template.length) return;
     const menu = Menu.buildFromTemplate(template.map((item) => contextMenuAction(item, contents, params)));
     if (openContextMenu && !openContextMenu.window.isDestroyed()) openContextMenu.menu.closePopup(openContextMenu.window);
@@ -2615,8 +2723,10 @@ function saveBtwPopouts(entries) {
   const list = popoutRestore.popoutSnapshot(entries, { kinds: BTW_POPOUT_KINDS }).flatMap((item) => views.has(item.sessionId) ? [{ ...item, view: views.get(item.sessionId) }] : []);
   try {
     if (!list.length) { fs.rmSync(file, { force: true }); return; }
-    fs.writeFileSync(file + ".tmp", JSON.stringify({ version: 1, popouts: list }, null, 2));
-    fs.renameSync(file + ".tmp", file);
+    const temp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify({ version: 1, popouts: list }, null, 2));
+    try { renameSyncRetry(temp, file); }
+    catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
   } catch { /* best effort */ }
 }
 function takeBtwPopouts(exists) {
@@ -2655,19 +2765,23 @@ async function openPopout({ sessionId, pane, position, bounds: requestedBounds =
   const cwd = config.threadMetadata[sessionId]?.cwd;
   if (typeof cwd !== "string" || !path.isAbsolute(cwd)) throw new Error("The session working directory is not available yet.");
   const wantsPosition = position && Number.isFinite(position.x) && Number.isFinite(position.y);
-  const parentBounds = owner && !owner.isDestroyed() ? owner.getBounds() : { x: 0, y: 0, ...DEFAULT_WINDOW_SIZE };
+  const parentBounds = normalWindowBounds(owner) ?? { x: 0, y: 0, ...DEFAULT_WINDOW_SIZE };
   // cd377abb5 _i: the side chat window opens at the floating panel's screen rect (initialBounds).
   const opened = requestedBounds && [requestedBounds.x, requestedBounds.y, requestedBounds.width, requestedBounds.height].every(Number.isFinite) ? requestedBounds : null;
   const restored = restore?.bounds && Number.isFinite(restore.bounds.x) && Number.isFinite(restore.bounds.y) ? restore.bounds : opened;
   const minimum = pane === "side-chat" ? SIDE_CHAT_MIN_SIZE : POPOUT_MIN_SIZE;
   // cd377abb5 Q/Vn: a popout opens at 900x700 (defaultWidth/defaultHeight) and keeps a 400x320 minimum.
   const size = restored ? { width: Math.max(minimum.width, Math.round(restored.width)), height: Math.max(minimum.height, Math.round(restored.height)) } : { ...POPOUT_DEFAULT_SIZE };
+  const desiredOrigin = restored ? { x: Math.round(restored.x), y: Math.round(restored.y) }
+    : wantsPosition ? { x: Math.round(position.x), y: Math.round(position.y) }
+    : { x: Math.round(parentBounds.x + (parentBounds.width - size.width) / 2), y: Math.round(parentBounds.y + (parentBounds.height - size.height) / 2) };
+  const placedOrigin = restored ? desiredOrigin : placeOnDisplays({ ...desiredOrigin, ...size }, screen);
   const window = new BrowserWindow({
     ...size,
     minWidth: minimum.width,
     minHeight: minimum.height,
-    x: Math.round(restored ? restored.x : wantsPosition ? position.x : parentBounds.x + (parentBounds.width - size.width) / 2),
-    y: Math.round(restored ? restored.y : wantsPosition ? position.y : parentBounds.y + (parentBounds.height - size.height) / 2),
+    x: Math.round(placedOrigin.x),
+    y: Math.round(placedOrigin.y),
     title: "OpenClaude Desktop",
     titleBarStyle: "hiddenInset",
     // A new pane window opens at the main window's zoom (CNr gives every
@@ -2722,7 +2836,7 @@ function savePopoutsForRelaunch() {
   for (const { window, sessionId } of windowRegistry.sessionPopouts()) {
     if (!sessionId || !liveContents(window)) continue;
     let bounds = null, displayBounds = null;
-    try { bounds = window.isMaximized?.() || window.isFullScreen?.() ? window.getNormalBounds() : window.getBounds(); } catch { bounds = null; }
+    try { bounds = normalWindowBounds(window); } catch { bounds = null; }
     try { displayBounds = bounds ? (screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay()).bounds : null; } catch { displayBounds = null; }
     entries.push({ sessionId, pane: popoutRestore.SESSION_PANE, alwaysOnTop: windowRegistry.getState(window, "alwaysOnTop") === true, bounds, displayBounds });
   }
@@ -2730,7 +2844,7 @@ function savePopoutsForRelaunch() {
     const window = entry.window;
     if (!window || window.isDestroyed() || entry.docked) continue;
     let bounds = null, displayBounds = null, ownerKey = null;
-    try { bounds = window.isMaximized?.() || window.isFullScreen?.() ? window.getNormalBounds() : window.getBounds(); } catch { bounds = null; }
+    try { bounds = normalWindowBounds(window); } catch { bounds = null; }
     try { displayBounds = bounds ? (screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay()).bounds : null; } catch { displayBounds = null; }
     try { const owner = entry.ownerId !== null ? BrowserWindow.fromId(entry.ownerId) : null; ownerKey = owner ? windowRegistry.keyOf(owner) : null; } catch { ownerKey = null; }
     // TR3: a /btw popout ("session" tile) is saved apart, with its view.
@@ -2777,8 +2891,9 @@ function fileSearchRoot(sessionId, homeWorkspace) {
     else {
       const known = [config.cwd, ...approvedWorkspaceRoots,
         ...[...config.threadIds, ...config.archivedThreadIds]
-          .map(id => config.threadMetadata[id]?.cwd)];
-      cwd = known.find(value => typeof value === "string" && value === homeWorkspace);
+          .map(id => config.threadMetadata[id]?.cwd)].filter((value) => typeof value === "string" && value);
+      if (remotePathRefused(homeWorkspace, { roots: known })) throw new Error("Unknown home workspace. Choose a folder first.");
+      cwd = matchesKnownPath(known, homeWorkspace);
       if (!cwd) throw new Error("Unknown home workspace. Choose a folder first.");
     }
   }
@@ -2835,7 +2950,7 @@ function createMainWindow({ key = MAIN_WINDOW_KEY, layout = null, from = null, p
   const stored = loadWindowState(stateFile, screen);
   // position: a session torn off the sidebar opens at the cursor (window-open, positionWindowState).
   const saved = position && !fs.existsSync(stateFile) ? positionWindowState(stored, position, screen)
-    : from && !from.isDestroyed() && !fs.existsSync(stateFile) ? cascadeWindowState(stored, from.getBounds(), screen) : stored;
+    : from && !from.isDestroyed() && !fs.existsSync(stateFile) ? cascadeWindowState(stored, normalWindowBounds(from), screen) : stored;
   // A window after the first opens once its page has painted (no blank frame); an automated offscreen launch
   // (CODE_DESKTOP_OFFSCREEN_LAUNCH) keeps those extra windows hidden.
   const deferShow = windowRegistry.mainWindows().length > 0;
@@ -3000,7 +3115,7 @@ async function openSessionPopout({ sessionId = null, from = win, position = null
   let frame = null;
   if (restored) frame = { x: Math.round(restored.x), y: Math.round(restored.y), ...size };
   else if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) frame = placeOnDisplays({ x: Math.round(position.x), y: Math.round(position.y), ...size }, screen);
-  else if (from && !from.isDestroyed()) { const parent = from.getBounds(); frame = { x: Math.round(parent.x + (parent.width - size.width) / 2), y: Math.round(parent.y + (parent.height - size.height) / 2), ...size }; }
+  else if (from && !from.isDestroyed()) { const parent = normalWindowBounds(from); if (parent) frame = placeOnDisplays({ x: Math.round(parent.x + (parent.width - size.width) / 2), y: Math.round(parent.y + (parent.height - size.height) / 2), ...size }, screen); }
   const window = new BrowserWindow({
     ...size,
     ...(frame ? { x: Math.round(frame.x), y: Math.round(frame.y) } : {}),
@@ -3136,8 +3251,20 @@ app.whenReady().then(async () => {
   } catch {
     config = {};
   }
-  const workspace = path.join(app.getPath("documents"), "OpenClaude Desktop");
-  fs.mkdirSync(workspace, { recursive: true });
+  let workspace = path.join(app.getPath("documents"), "OpenClaude Desktop");
+  try {
+    fs.mkdirSync(workspace, { recursive: true });
+  } catch (error) {
+    console.warn(`Could not create default workspace ${workspace}:`, error?.message ?? error);
+    const fallback = path.join(app.getPath("userData"), "workspace");
+    try {
+      fs.mkdirSync(fallback, { recursive: true });
+      workspace = fallback;
+    } catch (fallbackError) {
+      console.warn(`Could not create fallback workspace ${fallback}:`, fallbackError?.message ?? fallbackError);
+      workspace = os.homedir();
+    }
+  }
   config = {
     cwd: workspace,
     // shared-7 xh bi("userThemeMode","auto"): new profiles follow the system.
@@ -3232,6 +3359,9 @@ app.whenReady().then(async () => {
   // local-projects create / update / open actions approve it, so its sessions resume before the project is opened again.
   for (const project of Array.isArray(config.localProjects) ? config.localProjects : [])
     if (typeof project?.cwd === "string" && path.isAbsolute(project.cwd) && fs.existsSync(project.cwd)) { approvedWorkspaceRoots.add(project.cwd); observedThreadCwds.add(project.cwd); }
+  for (const row of Array.isArray(config.localRoutines) ? config.localRoutines : [])
+    for (const dir of [row?.cwd, ...(Array.isArray(row?.folders) ? row.folders : [])])
+      if (typeof dir === "string" && dir && isAbsoluteHostPath(dir) && !remotePathRefused(dir) && fs.existsSync(dir)) approvedWorkspaceRoots.add(dir);
   // The agent tools channel is up before the first core spawns (connect() runs on the renderer's init); every core
   // then gets its variables, and a Codex child the -c overrides (codex.cjs setAgentToolsLaunch).
   previewService = createPreviewService({
@@ -3257,16 +3387,14 @@ app.whenReady().then(async () => {
     setKeepCookies: (enabled) => { if (!config) return; if (enabled) config.previewKeepCookies = true; else delete config.previewKeepCookies; save(); },
     broadcast: (event) => { windowRegistry.broadcast(event); },
     spawnEnv: async () => {
-      const { loginShellVariables, loginShellProxy, proxyEnv } = require("./proxy-env.cjs");
+      const { loginShellVariables, loginShellProxy, applyProxyEnv } = require("./proxy-env.cjs");
       // Fixture launches (CODEX_BINARY) never run the user's rc files, as codex.cjs.
       const shell = process.env.CODEX_BINARY ? {} : await loginShellVariables(["PATH"]).catch(() => ({}));
       const proxy = process.env.CODEX_BINARY ? {} : await loginShellProxy().catch(() => ({}));
-      const env = { ...process.env, ...proxyEnv(process.env, proxy) };
-      env.PATH = hostPath([shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]);
+      const env = applyProxyEnv(normalizeWinEnv({ ...process.env }), proxy);
+      setEnvKey(env, "PATH", hostPath([shell.PATH, path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", getEnvValue(process.env, "PATH")]));
       // No app secrets or internals reach a dev server (the search key and every other CODE_DESKTOP_* variable included).
-      for (const key of coreSecretEnvKeys()) delete env[key];
-      for (const key of Object.keys(env)) if (key.startsWith("CODE_DESKTOP_") || key.startsWith("ELECTRON_")) delete env[key];
-      return env;
+      return stripEnvKeys(env, { names: coreSecretEnvKeys(), prefixes: ["CODE_DESKTOP_", "ELECTRON_"] });
     },
   });
   windowRegistry.onWindowClosed((window) => previewService?.windowClosed(window));
@@ -3370,6 +3498,17 @@ app.whenReady().then(async () => {
       // The recorded options carry the tools and instructions of the session's last message; the turn gets the current
       // ones (Tools menu, Settings › Instructions), so a change since then isn't undone by a background turn.
       next={...next};
+      // w13-coworkfn-approvals (R2:10, O-41): background turns of a Cowork session on an unsandboxed core also clamp to Ask.
+      {
+        const cowork = await import("./cowork-runtime/core-cowork.mjs");
+        const coworkCore = cowork.coreCoworkMetadata(config.sessionMetadata?.[threadId]);
+        if (coworkCore) {
+          const clamped = require("./cowork-runtime/approval-policy.mjs").clampCoworkRequest("turn/start", next, { sandboxed: require("./core-registry.mjs").coreSandboxed(owner.serverInfo ?? null), networkAccess });
+          if (clamped) emit({ kind: "permission-mode-clamped", threadId, permissionMode: clamped });
+          const folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
+          cowork.decorateCoworkTurn(next, { storage: cowork.coworkStoragePaths(app.getPath("userData"), coworkCore.storage), folders: await folderPolicy.sessionWritableFolders(config.sessionMetadata[threadId], { userData: app.getPath("userData") }), networkAccess });
+        }
+      }
       if(owner.serverInfo?.capabilities?.toolSelection===true){const hint=next.codeDesktop&&typeof next.codeDesktop==="object"?next.codeDesktop:{};next.codeDesktop={...hint,tools:normalizeSelection(config.threadTools[threadId])};}
       require("./cowork-runtime/prompt-budget.mjs").applyCoworkPromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo})??require("./cowork-runtime/prompt-budget.mjs").applySurfacePromptBudget("turn/start",next,{metadata:config.sessionMetadata,core:owner.serverInfo}); // keep the session's prompt budget on background turns
       instructionsService.decorate("turn/start",next);
@@ -3730,6 +3869,11 @@ app.whenReady().then(async () => {
           applyCodexPermissions("turn/start", next, { profile: effectiveProfile(config.codexPermissionProfile, codexConfig?.default_permissions), workspaceWrite: codexConfig?.sandbox_workspace_write ?? null });
           // A Chat session stays read-only, as its turns do (surface-policy.mjs enforceChatReadOnly).
           (await import("./surface-policy.mjs")).enforceChatReadOnly("turn/start", next, { metadata: config.sessionMetadata });
+          // A Cowork session on an unsandboxed core clamps to Ask on thread/settings/update too (O-41).
+          if (require("./cowork-runtime/core-cowork.mjs").coreCoworkMetadata(config.sessionMetadata?.[next.threadId])) {
+            const clamped = require("./cowork-runtime/approval-policy.mjs").clampCoworkRequest("turn/start", next, { sandboxed: require("./core-registry.mjs").coreSandboxed(owner.serverInfo ?? null), networkAccess: config.sandboxNetworkAccess === true });
+            if (clamped) emit({ kind: "permission-mode-clamped", threadId: next.threadId, permissionMode: clamped });
+          }
           return owner.request(p.method, next);
         }
         // The DeepSeek bridge shows the model its `workflow` tool only while Dynamic workflows is on
@@ -3882,26 +4026,35 @@ app.whenReady().then(async () => {
           config.stats[params.threadId] ??= { messages: 0, ids: [] };
           config.stats[params.threadId].model = params.model;
         }
-        // w13-coworkfn-engine (cwf-05/06/08, O-6/O-15): a Cowork session on the connected core runs in its own storage
-        // (<userData>/cowork-sessions/<id>: host-cwd its cwd, outputs its deliverables); host-cwd, outputs and its folders
-        // are the sandbox's writable roots, recomputed every turn, and its system prompt names them (core-cowork.mjs).
+        // w13-coworkfn-engine (cwf-05/06/08, O-6/O-15) & w13-coworkfn-approvals (cwf-33, O-41): a Cowork session on
+        // the connected core runs in its own storage (<userData>/cowork-sessions/<id>) and clamps permission requests
+        // across all COWORK_CLAMP_METHODS (thread/start, thread/resume, turn/start, codeDesktop/thread/permissions,
+        // codeDesktop/commands/execute) when the core has no command sandbox.
         let coworkStart = null;
-        if (["thread/start", "turn/start"].includes(p.method)) {
+        const { COWORK_CLAMP_METHODS, clampCoworkRequest } = require("./cowork-runtime/approval-policy.mjs");
+        if (COWORK_CLAMP_METHODS.includes(p.method)) {
           const cowork = await import("./cowork-runtime/core-cowork.mjs");
-          const coworkCore = p.method === "turn/start" && typeof params.threadId === "string" && config.threadIds.includes(params.threadId) ? cowork.coreCoworkMetadata(config.sessionMetadata?.[params.threadId]) : null;
-          // w13-coworkfn-folders (cwf-19/20/21, O-17~O-21): codeDesktop.coworkFolders never reaches a core; a new Cowork
-          // session's folders (named, drafts, else the renderer's cwd) each pass folder-policy.mjs judgeFolder first, and
-          // every turn's writable roots come from the session's granted folders, re-checked, protected insides carved out.
+          const coworkSession = p.method !== "thread/start" && typeof params.threadId === "string" && config.threadIds.includes(params.threadId) ? cowork.coreCoworkMetadata(config.sessionMetadata?.[params.threadId]) : null;
+          const coworkCore = p.method === "turn/start" ? coworkSession : null;
           const folderPolicy = await import("./cowork-runtime/folder-policy.mjs");
-          const coworkFolderGrants = folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) });
+          const coworkFolderGrants = p.method === "thread/start" ? folderPolicy.coworkFolderService({ userData: app.getPath("userData"), dialog, window: () => win, t: (text, values) => i18n.t(text, values) }) : null;
           const startFolders = p.method === "thread/start" ? await coworkFolderGrants.takeStartFolders(params, { cowork: requestedSurface === "cowork" }) : null;
-          // w13-coworkfn-approvals (cwf-33, O-41): on a core with no command sandbox a Cowork session only asks; a turn that asked for more says so (approval-policy.mjs clampCoworkRequest).
-          if ((p.method === "thread/start" && requestedSurface === "cowork") || coworkCore) { const clamped = require("./cowork-runtime/approval-policy.mjs").clampCoworkRequest(p.method, params, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null), networkAccess: config.sandboxNetworkAccess === true }); if (clamped) emit({ kind: "permission-mode-clamped", threadId: params.threadId, permissionMode: clamped }); }
+          if ((p.method === "thread/start" && requestedSurface === "cowork") || coworkSession) {
+            const clamped = clampCoworkRequest(p.method, params, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null), networkAccess: config.sandboxNetworkAccess === true });
+            if (clamped) emit({ kind: "permission-mode-clamped", threadId: params.threadId, permissionMode: clamped });
+          }
           if (p.method === "thread/start" && requestedSurface === "cowork") {
             coworkStart = await cowork.createCoworkStorage(app.getPath("userData"));
             coworkStart.folders = cowork.decorateCoworkStart(params, { storage: coworkStart, folders: startFolders }).folders;
             for (const dir of coworkStart.folders) approvedWorkspaceRoots.add(dir);
           } else if (coworkCore) cowork.decorateCoworkTurn(params, { storage: cowork.coworkStoragePaths(app.getPath("userData"), coworkCore.storage), folders: await folderPolicy.sessionWritableFolders(config.sessionMetadata[params.threadId], { userData: app.getPath("userData") }), networkAccess: config.sandboxNetworkAccess === true });
+          else if (coworkSession && p.method === "thread/resume") {
+            if (params.permissions !== undefined && params.sandbox === undefined) { delete params.permissions; params.sandbox = "workspace-write"; }
+          } else if (coworkSession && (p.method === "codeDesktop/thread/permissions" || p.method === "codeDesktop/commands/execute") && params.sandboxPolicy?.type === "workspaceWrite") {
+            const storage = cowork.coworkStoragePaths(app.getPath("userData"), coworkSession.storage);
+            const folders = await folderPolicy.sessionWritableFolders(config.sessionMetadata[params.threadId], { userData: app.getPath("userData") });
+            params.sandboxPolicy = { ...params.sandboxPolicy, writableRoots: cowork.coworkWritableRoots({ storage, folders }) };
+          }
         }
         // A resumed Cowork session keeps its own prompt: what this resume adds to the developer instructions (project text, memory, the
         // user's instructions) used to replace it on the core. Decorated as its thread/start was, and finished below (keepCoworkResume).
@@ -4044,13 +4197,13 @@ app.whenReady().then(async () => {
           for (const turn of turns ?? []) for (const item of turn.items ?? []) artifactIndex.recordArtifactItem(config, result.thread.id, item, (turn.completedAt ?? metadata.updatedAt ?? Date.now() / 1000) * 1000);
           if (typeof metadata.cwd === "string") observedThreadCwds.add(metadata.cwd);
           // A session started inside a prepared worktree remembers its creation base.
-          const base = p.method === "thread/start" && typeof metadata.cwd === "string" ? config.worktreeBases[metadata.cwd] : undefined;
+          const base = p.method === "thread/start" && typeof metadata.cwd === "string" ? lookupWorktreeMap(config.worktreeBases, metadata.cwd) : undefined;
           if (base && !config.sessionMetadata[result.thread.id]?.baseBranch) {
             config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], baseBranch: base };
             configDirty = true;
           }
           // ...and the repository the worktree was cut from (getAll originCwd for the Recent folders list).
-          const originCwd = p.method === "thread/start" && typeof metadata.cwd === "string" ? config.worktreeOrigins?.[metadata.cwd] : undefined;
+          const originCwd = p.method === "thread/start" && typeof metadata.cwd === "string" ? lookupWorktreeMap(config.worktreeOrigins, metadata.cwd) : undefined;
           if (typeof originCwd === "string" && originCwd && !config.sessionMetadata[result.thread.id]?.originCwd) {
             config.sessionMetadata[result.thread.id] = { ...config.sessionMetadata[result.thread.id], originCwd };
             configDirty = true;
@@ -4383,7 +4536,10 @@ app.whenReady().then(async () => {
         const extDir = browserInstall.defaultExtensionDir();
         const manifestFile = path.join(extDir, "manifest.json");
         if (fs.existsSync(manifestFile)) shell.showItemInFolder(manifestFile);
-        else await shell.openPath(extDir);
+        else {
+          const error = await shell.openPath(extDir);
+          if (error) throw new Error(error);
+        }
         return { ok: true, extensionDir: extDir };
       }
       throw new Error(`Unknown chrome-bridge action: ${action}`);
@@ -4994,7 +5150,17 @@ app.whenReady().then(async () => {
           if (typeof p.patch?.ultracode === "boolean") patch.ultracode = p.patch.ultracode || undefined;
           Object.assign(patch, require('./sidebar-read-state.cjs').sidebarReadStatePatch(p.patch, { automatic: p.automatic === true }));
           if (p.patch?.customGroupId === null || config.customGroups.some(group => group.id === p.patch?.customGroupId)) patch.customGroupId = p.patch.customGroupId;
-          if (Array.isArray(p.patch?.additionalFolders)) patch.additionalFolders = [...new Set(p.patch.additionalFolders.filter(dir => typeof dir === "string" && path.isAbsolute(dir) && fs.existsSync(dir)))];
+          if (Array.isArray(p.patch?.additionalFolders)) {
+            const roots = authorizedFileRoots(p.id);
+            const valid = [];
+            for (const dir of [...new Set(p.patch.additionalFolders)]) {
+              if (typeof dir !== "string" || !isAbsoluteHostPath(dir) || dir.includes("\0")) continue;
+              if (remotePathRefused(dir, { roots })) continue;
+              const stat = await fs.promises.stat(dir).catch(() => null);
+              if (stat?.isDirectory()) valid.push(dir);
+            }
+            patch.additionalFolders = valid;
+          }
           // The session's own model and effort, picked in it (the Settings / Home model stays the default for new ones).
           for (const [key, max] of [["model", 256], ["effort", 64]]) {
             if (p.patch?.[key] === null) patch[key] = undefined;
@@ -5068,7 +5234,7 @@ app.whenReady().then(async () => {
       // B29 suggested-task backlog (asar LocalSessions getTaskBacklog / dismissTaskBacklogItem / fileBackgroundTasksForLater):
       // Home lists a folder's put-away spawn_task suggestions; a folder that no longer exists lists nothing.
       case "task-backlog-list": {
-        if (typeof p.cwd !== "string" || !path.isAbsolute(p.cwd)) return [];
+        if (typeof p.cwd !== "string" || !isAbsoluteHostPath(p.cwd) || remotePathRefused(p.cwd, { roots: authorizedFileRoots() })) return [];
         const limit = Number.isSafeInteger(p.limit) && p.limit > 0 ? Math.min(p.limit, 20) : 20;
         const items = await taskBacklog().list(p.cwd, limit);
         if (!items.length || !fs.existsSync(p.cwd)) return [];
@@ -5087,7 +5253,7 @@ app.whenReady().then(async () => {
         // sk: every filing goes to the session's folder (a worktree session's: the repository it came from,
         // sessionMetadata.originCwd), and only a task aimed at that folder (no cwd, or the session's own cwd / origin)
         // is filed; a suggestion for another repository is not put in this one's backlog.
-        const originCwd = config.sessionMetadata?.[p.sessionId]?.originCwd || (typeof sessionCwd === "string" && config.worktreeOrigins?.[sessionCwd]) || undefined;
+        const originCwd = config.sessionMetadata?.[p.sessionId]?.originCwd || (typeof sessionCwd === "string" && lookupWorktreeMap(config.worktreeOrigins, sessionCwd)) || undefined;
         const folder = originCwd || sessionCwd;
         if (typeof folder !== "string" || !path.isAbsolute(folder)) return 0;
         const own = new Set([sessionCwd, originCwd].filter((dir) => typeof dir === "string" && dir).map((dir) => taskBacklogFolderKey(dir)));
@@ -5188,7 +5354,7 @@ app.whenReady().then(async () => {
       }
       case "workspace-git-branches": return workspaceGitBranches(workspaceQueryRoot(p.cwd));
       case "workspace-info": {
-        const cwd = p.cwd || config.cwd;
+        const cwd = workspaceQueryRoot(p.cwd, { includeRecent: true });
         try {
           const [branch, branches, originHead] = await Promise.all([
             run("git", ["-C", cwd, "branch", "--show-current"]),
@@ -5206,9 +5372,13 @@ app.whenReady().then(async () => {
           // B29 rY/nY (pE hostGit): a folder inside a repository (a .git entry up the tree) whose git cannot run reports
           // why, so the composer can say 'Git is required to use a worktree.' instead of hiding the option.
           const unavailable = worktrees.gitUnavailable(error);
-          const inRepository = typeof cwd === "string" && (() => { for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
-            if (fs.existsSync(path.join(dir, ".git"))) return true;
-            if (path.dirname(dir) === dir) return false; } })();
+          let inRepository = false;
+          if (typeof cwd === "string") {
+            for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+              if (await fs.promises.access(path.join(dir, ".git")).then(() => true, () => false)) { inRepository = true; break; }
+              if (path.dirname(dir) === dir) break;
+            }
+          }
           return { isRepo: false, branch: "", branches: [], ...(unavailable && inRepository ? { gitUnavailable: unavailable.reason, ...(unavailable.message ? { gitError: unavailable.message } : {}) } : {}) };
         }
       }
@@ -5529,16 +5699,43 @@ app.whenReady().then(async () => {
         if (p.op === "pick") {
           const chosen = extensionPacks.pickOverride();
           if (chosen) return chosen;
-          const result = await dialog.showOpenDialog(win, { title: "Import extension pack", buttonLabel: "Import", properties: ["openFile", "openDirectory"], filters: [{ name: "Extension Pack", extensions: ["zip"] }] });
+          // Electron on Windows forces openFile + openDirectory into folder-only (FOS_PICKFOLDERS), hiding .zip files.
+          const winMode = process.platform === "win32" ? (p.mode === "folder" ? "folder" : "file") : null;
+          const dialogOptions = winMode === "folder"
+            ? { title: "Import extension pack folder", buttonLabel: "Import", properties: ["openDirectory"] }
+            : winMode === "file"
+              ? { title: "Import extension pack", buttonLabel: "Import", properties: ["openFile"], filters: [{ name: "Extension Pack", extensions: ["zip"] }] }
+              : { title: "Import extension pack", buttonLabel: "Import", properties: ["openFile", "openDirectory"], filters: [{ name: "Extension Pack", extensions: ["zip"] }] };
+          const result = await dialog.showOpenDialog(win, dialogOptions);
           return result.canceled ? null : result.filePaths[0] ?? null;
         }
-        if (p.op === "inspect") return extensionPacks.inspect(p.path);
-        if (p.op === "discard") return extensionPacks.discard(p.token);
+        if (p.op === "inspect") {
+          const inspected = await extensionPacks.inspect(p.path);
+          if (inspected?.token && typeof inspected.id === "string") {
+            stagedExtensionPacks.set(inspected.token, { id: inspected.id, replaces: Boolean(inspected.replaces) });
+            while (stagedExtensionPacks.size > 64) stagedExtensionPacks.delete(stagedExtensionPacks.keys().next().value);
+          }
+          return inspected;
+        }
+        if (p.op === "discard") {
+          stagedExtensionPacks.delete(p.token);
+          return extensionPacks.discard(p.token);
+        }
         // Installing or removing a pack can change the chosen core's assistant name (a pack core appears, renames,
         // or goes away): the menus follow at once, as after a `cores` select.
         const renamed = (result) => { if (i18n.getAssistantName() !== chosenAssistant()) { i18n.setAssistantName(chosenAssistant()); installAppMenu(); } return result; };
-        if (p.op === "install") return renamed({ ...await extensionPacks.install(p.token), cores: extensionPacks.descriptors() });
-        if (p.op === "remove") return renamed({ ...extensionPacks.remove(p.id), cores: extensionPacks.descriptors() });
+        if (p.op === "install") {
+          const staged = stagedExtensionPacks.get(p.token);
+          stagedExtensionPacks.delete(p.token);
+          if (process.platform === "win32" && staged?.id && (staged.replaces || extensionPacks.descriptors().some((core) => core.id === staged.id) || activeCoreId(client) === staged.id)) {
+            await stopCoreForMutation(staged.id);
+          }
+          return renamed({ ...await extensionPacks.install(p.token), cores: extensionPacks.descriptors() });
+        }
+        if (p.op === "remove") {
+          if (typeof p.id === "string") await stopCoreForMutation(p.id);
+          return renamed({ ...extensionPacks.remove(p.id), cores: extensionPacks.descriptors() });
+        }
         throw new Error("Unsupported extension pack operation.");
       }
       // Per-session tools (prefs/tool-profiles.mjs): the core's list, and one session's turned-off set, which the
@@ -5596,9 +5793,17 @@ app.whenReady().then(async () => {
         if (p?.op === "finish" && done?.path) shell.showItemInFolder(path.join(done.path, "conversations.json"));
         return done;
       }
-      case "reveal-folder":
-        await shell.openPath(p.cwd || config.cwd);
+      case "reveal-folder": {
+        const target = typeof p.cwd === "string" && p.cwd ? p.cwd : config.cwd;
+        if (typeof target !== "string" || !isAbsoluteHostPath(target) || target.includes("\0")) throw new Error("Unknown workspace directory.");
+        assertLocalPath(target, { roots: authorizedFileRoots() }, target);
+        let stat;
+        try { stat = await fs.promises.stat(target); } catch { throw new Error("The session folder no longer exists."); }
+        if (!stat.isDirectory()) throw new Error("The session folder no longer exists.");
+        const error = await shell.openPath(target);
+        if (error) throw new Error(error);
         return true;
+      }
       case "reveal-tool-file": {
         // c856385e2:1181–1315 Finder action. Resolve symlinks and scope to
         // server-known session cwd; the renderer cannot authorize a root.
@@ -5744,7 +5949,7 @@ app.whenReady().then(async () => {
           const seen = new Set(data.map((entry) => entry.id));
           for (const match of Array.isArray(found?.data) ? found.data : []) {
             if (!listed(match?.thread) || seen.has(match.thread.id)) continue;
-            if (params.cwd && match.thread.cwd !== params.cwd) continue;
+            if (params.cwd && !samePath(match.thread.cwd, params.cwd)) continue;
             seen.add(match.thread.id);
             data.push(row(match.thread, text(match.snippet).slice(0, 300) || null));
           }
@@ -5796,12 +6001,18 @@ app.whenReady().then(async () => {
       // Official getInstalledEditors / openInEditor (editors.cjs): the code editors on this Mac, and one opening a file
       // or folder. The path must be absolute and exist; the editor must be one of the known, installed ones.
       case "installed-editors": return require("./editors.cjs").installedEditors();
-      case "open-in-editor": return require("./editors.cjs").openInEditor(p.path, p.type, {line:p.line});
+      case "open-in-editor": {
+        const roots = authorizedFileRoots(p.sessionId);
+        if (typeof p.path !== "string" || !isAbsoluteHostPath(p.path) || p.path.includes("\0")) throw new Error("Invalid file path.");
+        assertLocalPath(p.path, { roots }, p.path);
+        return require("./editors.cjs").openInEditor(p.path, p.type, { line: p.line, roots });
+      }
       case "open-terminal": {
         // Official "Open in → Terminal" (c80a67939 Open in submenu). The folder
-        // must be an absolute existing directory; nothing else is passed to open.
-        const cwd = typeof p.cwd === "string" && p.cwd ? p.cwd : config.cwd;
-        if (!path.isAbsolute(cwd) || cwd.includes("\0")) throw new Error("Unknown workspace directory.");
+        // must be a known local directory; nothing else is passed to open.
+        const cwd = workspaceQueryRoot(p.cwd);
+        if (!isAbsoluteHostPath(cwd) || cwd.includes("\0")) throw new Error("Unknown workspace directory.");
+        assertLocalPath(cwd, { roots: authorizedFileRoots() }, cwd);
         let stat;
         try { stat = await fs.promises.stat(cwd); } catch { throw new Error("The session folder no longer exists."); }
         if (!stat.isDirectory()) throw new Error("The session folder no longer exists.");
@@ -5944,7 +6155,7 @@ app.whenReady().then(async () => {
         // reported), never a renderer-supplied path: these origins become folders 'folder' accepts as a Recent pick.
         const sessions = (Array.isArray(p.sessions) ? p.sessions : []).filter((session) => known.has(session?.id)).slice(0, 2000).flatMap((session) => {
           const recorded = config.threadMetadata?.[session.id]?.cwd;
-          const cwd = typeof session.cwd === "string" && (session.cwd === recorded || observedThreadCwds.has(session.cwd)) ? session.cwd : recorded;
+          const cwd = typeof session.cwd === "string" && (samePath(session.cwd, recorded) || [...observedThreadCwds].some((dir) => samePath(dir, session.cwd))) ? session.cwd : recorded;
           return typeof cwd === "string" && cwd ? [{ id: session.id, cwd }] : [];
         });
         const result = await sessionFolders(sessions, { config, scratchRoot: path.join(app.getPath("userData"), "workspaces"), run });
@@ -5969,21 +6180,27 @@ app.whenReady().then(async () => {
         // A Recent folder pick (cc43287c9 FZ P → onSelectFolder, the same path as a browsed folder; shared-75
         // ccd-session-store persists selectedFolder): one of the listed folders becomes the remembered session folder.
         if(!p.additional && typeof p.path === "string") {
-          const known = recentFolderPaths.has(p.path) || [config.cwd, ...approvedWorkspaceRoots, ...observedThreadCwds, ...Object.values(config.threadMetadata || {}).map(meta => meta?.cwd)].includes(p.path);
-          if(!known || !path.isAbsolute(p.path)) throw new Error("Unknown workspace directory.");
-          const stat = await fs.promises.stat(p.path).catch(() => null);
+          const candidates = [...recentFolderPaths, config.cwd, ...approvedWorkspaceRoots, ...observedThreadCwds, ...Object.values(config.threadMetadata || {}).map(meta => meta?.cwd)].filter((value) => typeof value === "string" && value);
+          if (!isAbsoluteHostPath(p.path) || p.path.includes("\0") || remotePathRefused(p.path, { roots: candidates })) throw new Error("Unknown workspace directory.");
+          const matched = matchesKnownPath(candidates, p.path);
+          if(!matched) throw new Error("Unknown workspace directory.");
+          const stat = await fs.promises.stat(matched).catch(() => null);
           if(!stat?.isDirectory()) throw new Error(i18n.t("That folder no longer exists."));
           await fileSearch.cancelAll();
-          if (p.surface === 'cowork' || p.surface === 'chat') config.surfaceFolders = { ...config.surfaceFolders, [p.surface]: p.path };
-          else config.cwd = p.path;
-          approvedWorkspaceRoots.add(p.path);
+          if (p.surface === 'cowork' || p.surface === 'chat') config.surfaceFolders = { ...config.surfaceFolders, [p.surface]: matched };
+          else config.cwd = matched;
+          approvedWorkspaceRoots.add(matched);
           save();
-          return p.path;
+          return matched;
         }
         if(p.additional && typeof p.path === "string") {
-          const expanded=(p.path.startsWith("~/")||(process.platform==="win32"&&p.path.startsWith("~\\")))?path.join(os.homedir(),p.path.slice(2)):p.path;
-          const absolute=path.resolve(workspaceQueryRoot(p.cwd),expanded);
-          const real=await fs.promises.realpath(absolute);
+          if (p.path.includes("\0")) throw new Error("Choose a directory.");
+          const expanded = expandHomePath(p.path);
+          const base = workspaceQueryRoot(p.cwd);
+          const absolute = path.resolve(base, expanded);
+          assertLocalPath(absolute, { base }, absolute);
+          const real = await fs.promises.realpath(absolute);
+          assertLocalPath(real, { base }, real);
           if(!(await fs.promises.stat(real)).isDirectory())throw new Error("Choose a directory.");
           approvedWorkspaceRoots.add(real);
           return real;
@@ -6013,9 +6230,11 @@ app.whenReady().then(async () => {
       case "open-file-dialog": {
         const r = await dialog.showOpenDialog(win, { title: i18n.t("Open File"), properties: ["openFile"], defaultPath: typeof p.inside === "string" && path.isAbsolute(p.inside) ? p.inside : config.cwd });
         if (r.canceled || !r.filePaths?.[0]) return null;
-        const file = await fs.promises.realpath(r.filePaths[0]);
-        const inside = typeof p.inside === "string" && path.isAbsolute(p.inside) ? await fs.promises.realpath(p.inside).catch(() => p.inside) : null;
-        if (inside && file.startsWith(inside.endsWith(path.sep) ? inside : inside + path.sep)) return { path: file, folder: inside, inside: true };
+        const file = process.platform === "win32" ? realFormSync(r.filePaths[0]) : await fs.promises.realpath(r.filePaths[0]);
+        const inside = typeof p.inside === "string" && path.isAbsolute(p.inside)
+          ? (process.platform === "win32" ? realFormSync(p.inside) : await fs.promises.realpath(p.inside).catch(() => p.inside))
+          : null;
+        if (inside && pathInside(inside, file)) return { path: file, folder: inside, inside: true };
         const folder = path.dirname(file);
         await fileSearch.cancelAll();
         config.cwd = folder;
@@ -6044,7 +6263,11 @@ app.whenReady().then(async () => {
       case "session-permission": {
         if (typeof p.threadId !== "string" || !config.threadIds.includes(p.threadId)) throw new Error("Unknown session.");
         if (!["auto", "ask", "acceptEdits", "plan", "bypass"].includes(p.permission) || !["code", "chat", "cowork"].includes(p.mode)) throw new Error("Choose a valid permission mode.");
-        workflowToolService?.setPermission(p.threadId, { permission: p.permission, mode: p.mode });
+        const isCowork = p.mode === "cowork" || config.sessionMetadata?.[p.threadId]?.surface === "cowork";
+        const effectivePermission = isCowork
+          ? require("./cowork-runtime/approval-policy.mjs").clampCoworkPermission(p.permission, { sandboxed: require("./core-registry.mjs").coreSandboxed(client?.serverInfo ?? null) })
+          : p.permission;
+        workflowToolService?.setPermission(p.threadId, { permission: effectivePermission, mode: p.mode });
         return true;
       }
       case "attachments:stage": return stageAttachment(p);
@@ -6071,7 +6294,7 @@ app.whenReady().then(async () => {
         denied: async (dir) => !!folderPolicy.protectedRoot(dir, { home: [home, await fs.promises.realpath(home).catch(() => home)], platform: process.platform }), home,
         configDirs: [process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), process.env.CODEX_HOME || path.join(home, ".codex")] }).run(p, { config, save, emitConfig }); }
       case "files":
-        return listFiles(p.cwd || config.cwd, p.relative || "", {
+        return listFiles(fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId, allowSubdir: true }), p.relative || "", {
           includeChild: p.includeChild,
         });
       case "files:content-search":
@@ -6087,20 +6310,20 @@ app.whenReady().then(async () => {
           ...(action === "files:content-search" ? {mode:"content",options:p.options} : {}),
         });
       case "files:watch":
-        return filesWatch.set(e.sender, { watchId: p.watchId, cwd: p.cwd || config.cwd, dirs: p.dirs });
+        return filesWatch.set(e.sender, { watchId: p.watchId, cwd: fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId }), dirs: p.dirs });
       case "files:search:cancel": {
         if (typeof p.requestId !== "string" || !p.requestId || p.requestId.length > 128)
           throw new Error("Invalid search request identifier.");
         return fileSearch.cancel(fileSearchScope(e.sender, p.pane), p.requestId);
       }
       case "file:edit-read":
-        return readEditableFile(p.cwd || config.cwd, p.relative);
+        return readEditableFile(fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId }), p.relative);
       case "file:save":
-        return writeEditedFile(p.cwd || config.cwd, p.relative, p.text, p.expectedHash);
+        return writeEditedFile(fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId }), p.relative, p.text, p.expectedHash);
       case "file:document-bytes":
       case "file": {
         // Files pane viewer: classified results (files.cjs); force re-reads a binary file as text.
-        const root = p.cwd || config.cwd;
+        const root = fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId, allowSubdir: true });
         const readOptions = { force: p.force === true, documentBytes: action === 'file:document-bytes', allowOutside: true };
         const result = await readFile(root, p.relative, readOptions);
         // B32: a file outside the working folder but inside one of the session's added folders (the outside-root
@@ -6133,12 +6356,12 @@ app.whenReady().then(async () => {
         return sessionPathGone({ sessionId: p.sessionId, root, sessionFolders: Array.isArray(added) ? added : [], filePath: p.path });
       }
       case "file:reveal-session": {
-        const root = typeof p.cwd === "string" && path.isAbsolute(p.cwd) ? p.cwd : fileSearchRoot(p.sessionId);
+        const root = typeof p.sessionId === "string" && p.sessionId ? fileSearchRoot(p.sessionId) : fileWorkspaceRoot(p.cwd, { allowSubdir: true });
         return sessionFileAccess.revealSessionFile({ root, filePath: p.path, showItemInFolder: (target) => shell.showItemInFolder(target) });
       }
       // B32 (cd2efac6e tp → suggestFolderForSessionFile): the folder the outside-root card offers to add, or null.
       case "file:folder-offer": {
-        const root = typeof p.cwd === "string" && path.isAbsolute(p.cwd) ? p.cwd : fileSearchRoot(p.sessionId);
+        const root = typeof p.sessionId === "string" && p.sessionId ? fileSearchRoot(p.sessionId) : fileWorkspaceRoot(p.cwd);
         const added = typeof p.sessionId === "string" ? config.sessionMetadata?.[p.sessionId]?.additionalFolders : null;
         const folder = await sessionFileAccess.suggestFolderForFile({ root, sessionFolders: Array.isArray(added) ? added : [], filePath: p.path });
         // home: the card shows the folder with it as "~" (fe(tp, homePath)).
@@ -6146,7 +6369,7 @@ app.whenReady().then(async () => {
       }
       // B13: the HTML preview frame of the text the viewer shows (file-preview-frame.cjs), and its release.
       case "file:preview-frame":
-        return filePreviewFrames.register({ root: p.cwd || config.cwd, relative: p.relative, text: p.text });
+        return filePreviewFrames.register({ root: fileWorkspaceRoot(p.cwd, { sessionId: p.sessionId }), relative: p.relative, text: p.text });
       case "file:preview-frame-release":
         return filePreviewFrames.release(p.url);
       case 'image:read': return imageOperations.read(p);
@@ -6233,6 +6456,10 @@ app.whenReady().then(async () => {
     platform:process.platform,showMain:showMainWindow});
   menuBar.update();
   void restorePopouts().catch((error) => console.warn("Pane windows:", error?.message ?? error));
+}).catch((error) => {
+  console.error("OpenClaude Desktop startup failed:", error);
+  try { dialog.showErrorBox("OpenClaude Desktop failed to start", error?.message || String(error)); } catch {}
+  app.exit(1);
 });
 // index.chunk-ChZ67Jhw.js installQuitSessionGuard: a quit while a session has a running turn, workflow or background
 // commands first asks (Quit anyway / Wait for DeepSeek / Cancel; background commands alone: Quit anyway / Cancel,
@@ -6282,6 +6509,7 @@ installShutdownHandler(app, {
     antigravityWakeUp?.dispose();
     menuBar?.dispose();
     voiceHotkeys?.dispose();
+    composerDictationService?.dispose?.();
     if (quickEntryAccelerator) { try { globalShortcut.unregister(quickEntryAccelerator); } catch {} quickEntryAccelerator = null; }
     quickEntry?.dispose();
     // Dev servers get TERM, a moment to exit, then KILL for what is left of their process group (preview-service.cjs).

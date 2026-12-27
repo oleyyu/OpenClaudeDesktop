@@ -8,6 +8,8 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { basename } from 'node:path'
+import { pathKey } from './win-paths.js'
+import { getEnvValue, platformSpawn } from './win-process.js'
 
 export const FLAVORS = Object.freeze({
   opencode: Object.freeze({
@@ -80,24 +82,31 @@ export function parseVersion(text) {
  * The answer is cached per binary path and mtime.
  * @returns {Promise<{ api: 'v1' | 'v2', version: string | null, source: string }>}
  */
-export async function detectApi(flavor, binary, { env = process.env, runner = '', nodeBinary = process.execPath, log = () => {}, exec = execFile } = {}) {
-  const forced = env.CODE_DESKTOP_OPENCODE_API
+export async function detectApi(flavor, binary, { env = process.env, runner = '', nodeBinary = process.execPath, log = () => {}, exec = execFile, platform = process.platform, exists, electron } = {}) {
+  const forced = getEnvValue(env, 'CODE_DESKTOP_OPENCODE_API', platform)
   if (API_OVERRIDES.has(forced)) return { api: forced, version: null, source: 'env' }
   if (!binary) return { api: 'v1', version: null, source: 'default' }
   let mtime = null
   try { mtime = fs.statSync(binary).mtimeMs } catch {}
-  const cached = apiCache.get(binary)
+  const cacheKey = platform === 'win32' ? pathKey(binary, { platform: 'win32' }) : binary
+  const cached = apiCache.get(cacheKey)
   if (cached && mtime !== null && cached.mtime === mtime) return { api: cached.api, version: cached.version, source: 'cache' }
   const command = runner === 'node' ? nodeBinary : binary
   const args = runner === 'node' ? [binary, '--version'] : ['--version']
-  const output = await new Promise((resolve) => exec(command, args, { timeout: 15000 }, (error, stdout, stderr) => resolve({ error, text: `${stdout ?? ''}${stderr ?? ''}` })))
+  const spawnEnv = env === process.env ? process.env : { ...process.env, ...env }
+  const launch = platformSpawn(command, args, { env: spawnEnv, timeout: 15000 }, {
+    platform,
+    ...(exists ? { exists } : {}),
+    ...(electron !== undefined ? { electron } : {}),
+  })
+  const output = await new Promise((resolve) => exec(launch.command, launch.args, launch.options, (error, stdout, stderr) => resolve({ error, text: `${stdout ?? ''}${stderr ?? ''}` })))
   const version = parseVersion(output.text)
   if (!version) {
     log(`${flavor?.name ?? 'agent'} --version gave no version (${output.error?.message ?? (output.text.trim().slice(0, 200) || 'no output')}): using the 1.x API`)
     return { api: 'v1', version: null, source: 'default' }
   }
   const api = version.major >= 2 ? 'v2' : 'v1'
-  if (mtime !== null) apiCache.set(binary, { mtime, api, version: version.text })
+  if (mtime !== null) apiCache.set(cacheKey, { mtime, api, version: version.text })
   log(`${flavor?.name ?? 'agent'} ${version.text}: ${api} API`)
   return { api, version: version.text, source: 'version' }
 }

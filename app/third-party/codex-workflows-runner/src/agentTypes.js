@@ -10,9 +10,10 @@
 //     narrow the agent's tools (toolNarrowing.js), and an unknown type is reported
 //     with the available names.
 
+import { realpathSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join, parse } from "node:path";
+import nodePath, { basename, join } from "node:path";
 
 // Local: an agent() configuration mistake (unknown agentType, a bad name, a worktree that can't be set up). The
 // runtime rethrows it instead of turning it into a null result, as Claude does.
@@ -42,17 +43,40 @@ const BUILT_IN = {
 
 const exists = async (path) => { try { await stat(path); return true; } catch { return false; } };
 
+const stripWinPrefix = (value) => {
+  if (typeof value !== "string" || !value) return "";
+  const unc = /^[\\/]{2}\?[\\/]UNC[\\/](.*)$/i.exec(value);
+  if (unc) return "\\\\" + unc[1];
+  const drive = /^[\\/]{2}\?[\\/]([A-Za-z]:(?:[\\/].*)?)$/.exec(value);
+  return drive ? drive[1] : value;
+};
+const realOr = (value, realpath = realpathSync.native) => {
+  try { return realpath(value); } catch { return value; }
+};
+const sameDir = (a, b, { platform = process.platform, realpath = realpathSync.native } = {}) => {
+  if (!a || !b) return false;
+  const p = platform === "win32" ? nodePath.win32 : nodePath.posix;
+  const norm = (value) => {
+    const resolved = p.resolve(platform === "win32" ? stripWinPrefix(value) : value);
+    return platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  if (norm(a) === norm(b)) return true;
+  return platform === "win32" && norm(realOr(a, realpath)) === norm(realOr(b, realpath));
+};
+
 // Project agent folders, closest first: cwd and its parents up to the git root (inclusive), never the home folder
 // (that is the user scope) or the filesystem root.
-async function projectAgentDirs(cwd) {
-  const home = homedir(), dirs = [];
-  let dir = cwd;
+export async function projectAgentDirs(cwd, { home = homedir(), platform = process.platform, exists: hasPath = exists, realpath = realpathSync.native } = {}) {
+  const p = platform === "win32" ? nodePath.win32 : nodePath;
+  const stop = home ? p.resolve(platform === "win32" ? stripWinPrefix(home) : home) : null;
+  const dirs = [];
+  let dir = p.resolve(platform === "win32" ? stripWinPrefix(cwd) : cwd);
   for (;;) {
-    if (dir === home) break;
-    const parent = parse(dir).dir;
+    if (stop && sameDir(dir, stop, { platform, realpath })) break;
+    const parent = p.parse(dir).dir;
     if (!parent || parent === dir) break;
-    dirs.push(join(dir, ".claude", "agents"));
-    if (await exists(join(dir, ".git"))) break;
+    dirs.push(p.join(dir, ".claude", "agents"));
+    if (await hasPath(p.join(dir, ".git"))) break;
     dir = parent;
   }
   return dirs;
@@ -138,7 +162,10 @@ async function readScope(dir) {
 
 /** Every agent type visible from `cwd`: name -> definition (project closest first, then user, then built-in). */
 export async function agentRegistry(cwd = process.cwd()) {
-  if (cache.has(cwd)) return cache.get(cwd);
+  const key = process.platform === "win32"
+    ? nodePath.win32.resolve(stripWinPrefix(cwd)).toLowerCase()
+    : nodePath.resolve(cwd);
+  if (cache.has(key)) return cache.get(key);
   const pending = (async () => {
     const registry = new Map();
     const scopes = [...await projectAgentDirs(cwd), join(homedir(), ".claude", "agents")];
@@ -146,8 +173,8 @@ export async function agentRegistry(cwd = process.cwd()) {
     for (const [name, definition] of Object.entries(BUILT_IN)) if (!registry.has(name)) registry.set(name, { ...definition, source: "built-in" });
     return registry;
   })();
-  cache.set(cwd, pending);
-  pending.catch(() => cache.delete(cwd));
+  cache.set(key, pending);
+  pending.catch(() => cache.delete(key));
   return pending;
 }
 

@@ -4,10 +4,16 @@
 // directory scans run with bounded concurrency behind a per-file mtime+size cache owned by catalog.mjs.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { StringDecoder } from 'node:string_decoder';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('../../fs-paths.cjs');
 
 export const isZstdPath = file => /\.(zst|zstd)$/.test(file);
 
@@ -288,20 +294,73 @@ export async function cachedSummary(ctx, file, compute, stat) {
   return value;
 }
 
-/** Whether `file` lies under any of the excluded paths (exact file or a directory prefix). */
-export function isExcluded(file, exclude) {
+/** Whether `file` lies under any of the excluded paths (exact file or a directory prefix; case-insensitive and `\\?\`-stripped on Windows). */
+export function isExcluded(file, exclude, { platform = process.platform } = {}) {
   if (!file || !Array.isArray(exclude) || !exclude.length) return false;
-  const target = path.resolve(file);
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const cleanFile = platform === 'win32' ? fsPaths.stripWinExtendedPrefix(String(file)) : String(file);
+  const target = p.resolve(cleanFile);
   return exclude.some(entry => {
     if (typeof entry !== 'string' || !entry) return false;
-    const base = path.resolve(entry);
-    return target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
+    const cleanEntry = platform === 'win32' ? fsPaths.stripWinExtendedPrefix(entry) : entry;
+    const base = p.resolve(cleanEntry);
+    return fsPaths.pathInside(base, target, { platform });
   });
 }
 
+// Structured-cloned process.env inside worker_threads loses Windows' case-insensitive Proxy; wrap cloned objects on win32.
+const winEnvCache = new WeakMap();
+export function caseInsensitiveEnv(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  if (winEnvCache.has(raw)) return winEnvCache.get(raw);
+  const byLower = new Map();
+  for (const key of Object.keys(raw)) byLower.set(key.toLowerCase(), key);
+  const proxy = new Proxy(raw, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string') {
+        if (Object.hasOwn(target, prop)) return target[prop];
+        const actual = byLower.get(prop.toLowerCase());
+        return actual !== undefined ? target[actual] : undefined;
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+    has(target, prop) {
+      if (typeof prop === 'string') return Object.hasOwn(target, prop) || byLower.has(prop.toLowerCase());
+      return Reflect.has(target, prop);
+    },
+  });
+  winEnvCache.set(raw, proxy);
+  return proxy;
+}
+
+/**
+ * Convert a `file://` URL or an absolute local path (POSIX or Windows drive path) into a local path, or null.
+ * Uses `fileURLToPath` so Windows `file:///C:/Users/...` becomes `C:\Users\...` instead of `/C:/Users/...`, and
+ * never throws `URIError` on unescaped `%`.
+ */
+export function localPathFromUrl(url, { platform = process.platform } = {}) {
+  if (typeof url !== 'string' || !url) return null;
+  if (/^file:\/\//i.test(url)) {
+    const winDrive = /^file:\/\/\/[A-Za-z]:[\\/]/i.test(url);
+    try {
+      return fileURLToPath(url, { windows: platform === 'win32' || winDrive });
+    } catch {
+      let stripped = url.slice(7);
+      try { stripped = decodeURIComponent(stripped); } catch { /* keep raw if malformed % */ }
+      if (/^\/[A-Za-z]:[\\/]/.test(stripped)) return stripped.slice(1).replace(/\//g, '\\');
+      return stripped || null;
+    }
+  }
+  if (url.startsWith('/') || /^[A-Za-z]:[\\/]/.test(url)) return url;
+  return null;
+}
+
 /** Home and environment of a call (tests pass a temp home and a clean env). */
-export const homeOf = ctx => ctx?.home || process.env.HOME || '';
-export const envOf = ctx => ctx?.env || process.env;
+export const homeOf = ctx => ctx?.home || process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '') || os.homedir() || '';
+export const envOf = (ctx, { platform = process.platform } = {}) => {
+  const raw = ctx?.env || process.env;
+  return platform === 'win32' && raw !== process.env ? caseInsensitiveEnv(raw) : raw;
+};
 export const CONCURRENCY = 8;
 
 /** Unique existing directories (by resolved path), in order. */

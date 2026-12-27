@@ -68,7 +68,7 @@ export function agentProgram(env = process.env, adapter = null, { platform = pro
 }
 
 /** Which adapter drives this agent, or null when nothing identifies it. */
-export function detectAdapter(env = process.env) {
+export function detectAdapter(env = process.env, deps = {}) {
   const explicit = env.CODE_DESKTOP_ACP_AGENT || env.CODE_DESKTOP_CORE_ID
   if (explicit && adapterById(explicit)) return adapterById(explicit)
   const binary = env.CODE_DESKTOP_AGENT_BINARY
@@ -85,10 +85,11 @@ export function detectAdapter(env = process.env) {
     const byFolder = ADAPTERS.find((adapter) => resolved.split(path.sep).includes(adapter.id) && resolved.includes(`${path.sep}cores${path.sep}${adapter.id}${path.sep}`))
     if (byFolder) return byFolder
     try {
-      const program = agentProgram(env)
-      const [file, args] = program.runner === 'node' ? [program.node, [binary, '--help']] : [binary, ['--help']]
-      const launch = platformSpawn(file, args, { timeout: 10000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, NO_COLOR: '1' } })
-      const text = execFileSync(launch.command, launch.args, launch.options)
+      const program = agentProgram(env, null, deps)
+      const { command: file, args } = commandLine(program, ['--help'])
+      const launch = platformSpawn(file, args, { timeout: 10000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, NO_COLOR: '1' } }, deps)
+      const execImpl = deps.execFileSync ?? execFileSync
+      const text = execImpl(launch.command, launch.args, launch.options)
       const byHelp = ADAPTERS.find((adapter) => adapter.helpPattern.test(text))
       if (byHelp) return byHelp
     } catch {}

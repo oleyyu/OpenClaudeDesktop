@@ -33,13 +33,17 @@ import { readMessages, toV1Session } from './history.js'
 import { restoreFilesV2 as restoreFilesPlan } from './restore-files.js'
 import { newSessionId } from './live.js'
 import { BROWSER_SKILL_V2, browserGroupOffV2, isKernelBrowserSkillV2, sessionRulesV2 } from './rules.js'
+import { expandHomePath, pathInside, sameRealHostPath, stripWinExtendedPrefix } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const DIRS_TTL_MS = 60000
 // How long thread/move waits for v2 to report the session in its new folder (an idle session moves at once).
 const MOVE_WAIT_MS = 15000
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const realpath = (value) => { try { return fs.realpathSync(value) } catch { return value } }
+const realpath = (value) => {
+  try { return process.platform === 'win32' ? stripWinExtendedPrefix(fs.realpathSync.native(value)) : fs.realpathSync(value) }
+  catch { return value }
+}
 
 export const BRIDGE_V2 = {
   /**
@@ -57,7 +61,7 @@ export const BRIDGE_V2 = {
     return sessionRulesV2({
       home: this.homeDir(), dataDir: this.dataDir(), externalDirs, appToolsPrefix: this.appTools && session ? appToolsPrefix(this.appTools) : '',
       tools, flavor: this.flavor, skills, userRules, noUser: neverAsks(permission) || workflowAgent, workflowAgent,
-      appTools: this.appTools, devtools: this.devtools, appToolsSession: session,
+      appTools: this.appTools, devtools: this.devtools, appToolsSession: session, cwd,
     })
   },
 
@@ -205,11 +209,12 @@ export const BRIDGE_V2 = {
     const asked = typeof params?.cwd === 'string' ? params.cwd.trim() : ''
     if (!asked || asked.includes('\0')) throw invalidParams('Name a folder.')
     const home = this.homeDir()
-    const wanted = asked === '~' ? home : asked.startsWith('~/') ? path.join(home, asked.slice(2)) : path.resolve(from, asked)
+    const expanded = expandHomePath(asked, { home })
+    const wanted = expanded !== asked ? expanded : path.resolve(from, asked)
     let destination
-    try { destination = fs.realpathSync(wanted) } catch { throw invalidParams(`${asked} doesn’t exist.`) }
+    try { destination = process.platform === 'win32' ? stripWinExtendedPrefix(fs.realpathSync.native(wanted)) : fs.realpathSync(wanted) } catch { throw invalidParams(`${asked} doesn’t exist.`) }
     if (!fs.statSync(destination).isDirectory()) throw invalidParams(`${asked} isn’t a folder.`)
-    if (destination === realpath(from)) return { thread: (live ?? await this.openThread(id)).threadObject(), moved: false }
+    if (sameRealHostPath(destination, from)) return { thread: (live ?? await this.openThread(id)).threadObject(), moved: false }
     if (live && (live.activeTurn || live.busy)) throw new RpcError(-32600, 'Wait for the current turn to finish before moving the session.')
     const api = await this.v2Api()
     const route = `/api/session/${encodeURIComponent(id)}`
@@ -243,7 +248,7 @@ export const BRIDGE_V2 = {
   /** Whether v2 has the session in `destination` now. */
   async movedV2(api, route, destination) {
     const info = toV1Session(await api.get(route))
-    return typeof info.directory === 'string' && realpath(info.directory) === destination
+    return typeof info.directory === 'string' && sameRealHostPath(info.directory, destination)
   },
 
   /** DELETE every move still waiting in the session's inbox (GET …/inbox, type 'move'); false when that failed. */
@@ -264,7 +269,7 @@ export const BRIDGE_V2 = {
   historyStoreV2() {
     const { dir } = v2Paths(this.stateDir)
     const home = this.homeDir()
-    const shown = dir === home || dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir
+    const shown = pathInside(home, dir) ? `~${dir.slice(home.length)}` : dir
     return { historyLocation: shown, sessionStore: { database: path.relative(this.stateDir, dir) } }
   },
 

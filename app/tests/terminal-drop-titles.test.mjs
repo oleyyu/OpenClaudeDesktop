@@ -31,7 +31,7 @@ test('a path the terminal cannot be given safely refuses the whole drop', () => 
   assert.equal(terminalDropText(['/Volumes/Disk/.vol/1/2'], '/bin/zsh'), null);
   assert.equal(quoteShellPath('/Users/me/x', 'pwsh.exe'), null, 'PowerShell takes only a drive path');
   assert.equal(quoteShellPath('C:\\Users\\me', 'pwsh.exe'), "'C:/Users/me'");
-  assert.equal(quoteShellPath("C:\\it's", 'cmd.exe', { windows: true }), "'C:\\it''s'");
+  assert.equal(quoteShellPath("C:\\it's", 'cmd.exe', { windows: true }), '"C:\\it\'s"');
   assert.equal(quoteShellPath('/x', 'cmd.exe', { windows: true }), null);
 });
 

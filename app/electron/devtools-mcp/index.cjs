@@ -15,6 +15,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createCdpProxy } = require("./cdp-proxy.cjs");
 const { electronNodeBinary } = require("../electron-node.cjs");
+const { deleteEnvKey, setEnvKey } = require("../process-tree.cjs");
+const { stripBom } = require("../fs-paths.cjs");
 
 const SERVER_NAME = "chrome-devtools";
 const CODEX_SERVER_NAME = "chrome_devtools";
@@ -33,7 +35,7 @@ function resolveServerScript({ resourcesPath = process.resourcesPath, repoRoot =
   for (const harness of [resourcesPath && path.join(resourcesPath, "harness"), path.join(repoRoot, "harness")].filter(Boolean)) {
     const script = path.join(harness, BIN);
     try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(harness, "node_modules", "chrome-devtools-mcp", "package.json"), "utf8"));
+      const pkg = JSON.parse(stripBom(fs.readFileSync(path.join(harness, "node_modules", "chrome-devtools-mcp", "package.json"), "utf8")));
       if (pkg.version === VERSION && fs.statSync(script).isFile()) return script;
     } catch { /* next */ }
   }
@@ -48,12 +50,16 @@ function resolveServerScript({ resourcesPath = process.resourcesPath, repoRoot =
  * @param {boolean} [options.runAsNode]
  * @param {string|null} [options.script]    tests: the server entry
  */
-function createDevtoolsMcp({ previewService, enabled = () => true, logger = console, command = electronNodeBinary(), runAsNode = !!process.versions.electron, script = undefined } = {}) {
+function createDevtoolsMcp({ previewService, enabled = () => true, logger = console, command = electronNodeBinary(), runAsNode = !!process.versions.electron, script = undefined, platform = process.platform } = {}) {
   const serverScript = script === undefined ? resolveServerScript() : script;
   let proxy = null, endpoint = null, starting = null;
+  const isEnabled = () => { try { return enabled?.() !== false; } catch { return false; } };
   if (!serverScript) logger.warn?.(`chrome-devtools-mcp ${VERSION} isn’t installed (harness/node_modules): sessions won’t get the chrome-devtools server.`);
 
-  /** Starts the proxy once (lazily); resolves with its endpoint, or null when there is nothing to serve. */
+  /** Starts the proxy once (lazily); resolves with its endpoint, or null when there is nothing to serve.
+   *  The proxy itself refuses connections while `!isEnabled()` (cdp-proxy.cjs), and `serverDefinition()` / `launchEnv()` /
+   *  `codexArgs()` / `wrapLaunch()` withhold the endpoint and token until Preview is enabled, so starting once during
+   *  launch preparation lets the user enable Preview later without a restart and without leaking WS secrets while off. */
   function start() {
     if (endpoint || !serverScript || !previewService?.devtools) return Promise.resolve(endpoint);
     starting ??= (async () => {
@@ -69,9 +75,9 @@ function createDevtoolsMcp({ previewService, enabled = () => true, logger = cons
     try { proxy?.stop(); } catch { /* stopped */ }
     proxy = null; endpoint = null;
   }
-  /** {name, command, args, env} once the proxy listens, else null. */
+  /** {name, command, args, env} once the proxy listens and preview tools are enabled, else null. */
   function serverDefinition() {
-    if (!endpoint || !serverScript) return null;
+    if (!isEnabled() || !endpoint || !serverScript) return null;
     return {
       name: SERVER_NAME,
       command,
@@ -93,7 +99,11 @@ function createDevtoolsMcp({ previewService, enabled = () => true, logger = cons
   function wrapLaunch(launch) {
     return () => {
       const base = launch() ?? {};
-      return { ...base, env: { ...(base.env ?? {}), ...launchEnv() }, codexArgs: [...(Array.isArray(base.codexArgs) ? base.codexArgs : []), ...codexArgs()] };
+      const nextEnv = { ...(base.env ?? {}) };
+      const added = launchEnv();
+      if (added[ENV_KEY]) setEnvKey(nextEnv, ENV_KEY, added[ENV_KEY], platform);
+      else deleteEnvKey(nextEnv, ENV_KEY, platform);
+      return { ...base, env: nextEnv, codexArgs: [...(Array.isArray(base.codexArgs) ? base.codexArgs : []), ...codexArgs()] };
     };
   }
   return { start, stop, serverDefinition, launchEnv, codexArgs, wrapLaunch, get endpoint() { return endpoint; }, get proxy() { return proxy; }, serverScript };

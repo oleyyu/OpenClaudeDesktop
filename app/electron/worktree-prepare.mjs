@@ -13,7 +13,10 @@
 // keeps the original error as `cause`; routine-error-category.mjs reads both to pick the official failure category.
 import nodeFs from 'node:fs';
 import nodePath from 'node:path';
+import fsPaths from './fs-paths.cjs';
 import worktreesModule from './worktrees.cjs';
+
+const { stripWinExtendedPrefix } = fsPaths;
 
 /** Where in the preparation a failure happened (non-enumerable, so the error's shape is otherwise unchanged). */
 function markStage(error, stage) {
@@ -118,8 +121,13 @@ export async function createWorktree(run, { cwd, branch, prefix, location, direc
  * @returns {Promise<string | null>} the new worktree's folder
  */
 export async function prepareWorktree(p = {}, { run, config, save, emit, approvedWorkspaceRoots, prefix, now = Date.now,
-  worktrees = worktreesModule, fs = nodeFs, path = nodePath } = {}) {
-  const cwd = atStage('cwd', () => fs.realpathSync(p.cwd || config.cwd));
+  worktrees = worktreesModule, fs = nodeFs, path = nodePath, platform = process.platform } = {}) {
+  const realpathSync = (target) => {
+    const fn = platform === 'win32' ? (fs.realpathSync?.native ?? fs.realpathSync) : fs.realpathSync;
+    const resolved = fn(target);
+    return platform === 'win32' ? stripWinExtendedPrefix(resolved) : resolved;
+  };
+  const cwd = atStage('cwd', () => realpathSync(p.cwd || config.cwd));
   if (typeof p.branch !== 'string' || p.branch.startsWith('-'))
     throw markStage(new Error('Invalid branch.'), 'branch');
   // The window that asked shows each step (the renderer listens for its own token).
@@ -128,12 +136,18 @@ export async function prepareWorktree(p = {}, { run, config, save, emit, approve
   const created = await createWorktree(run, { cwd, branch: p.branch, prefix, location: config.worktreeLocation,
     directory: config.worktreeDirectory, onPhase, now, worktrees, fs, path, skipWithoutCommits: p.skipWithoutCommits === true });
   if (created === null) return null;
-  const dest = created.path;
+  let dest = created.path;
+  if (platform === 'win32') { try { dest = realpathSync(dest); } catch {} }
   approvedWorkspaceRoots.add(dest);
   // Inside the repository (the default .code/worktrees): kept out of the main checkout's status.
   await worktrees.excludeWorktreeRoot(run, cwd, created.base).catch(() => null);
   atStage('register', () => {
-    config.worktreeDirectories = [...new Set([...(config.worktreeDirectories || []), dest])]; save();
+    const same = worktrees.sameWorktreePath ?? worktreesModule.sameWorktreePath;
+    const existing = Array.isArray(config.worktreeDirectories) ? config.worktreeDirectories : [];
+    config.worktreeDirectories = platform === 'win32'
+      ? (existing.some((entry) => same(entry, dest, { platform })) ? existing : [...existing, dest])
+      : [...new Set([...existing, dest])];
+    save();
     // Persist the real creation base so the session's comparison never silently falls back to the inferred default branch.
     // (A routine's branch that did not resolve started from HEAD: no recorded base, R4i-routines RI2.)
     if (p.branch && !(p.skipWithoutCommits === true && created.start === 'HEAD')) { config.worktreeBases[dest] = p.branch; save(); }

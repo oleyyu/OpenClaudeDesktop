@@ -14,7 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { detectApi, detectFlavor, withApi } from '../src/flavor.js'
 import { Bridge } from '../src/index.js'
-import { npmShimTarget, resolveWindowsCommand } from '../src/win-process.js'
+import { npmShimTarget, onParentGone, resolveWindowsCommand } from '../src/win-process.js'
 
 const args = process.argv.slice(2)
 if (args[0] !== 'app-server') {
@@ -58,8 +58,9 @@ const bridge = new Bridge({
   flavor, binary, runner, nodeBinary,
   version: env.CODE_DESKTOP_AGENT_VERSION || '', detectedVersion: detected.version, stateDir, env, log,
 })
-const stop = async () => { await bridge.shutdown().catch(() => {}); process.exit(0) }
+let stopping = false
+const stop = async () => { if (stopping) return; stopping = true; await bridge.shutdown().catch(() => {}); process.exit(0) }
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
-process.stdin.on('end', stop)
+onParentGone(process.stdin, () => { void stop() })
 bridge.start()

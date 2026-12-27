@@ -29,7 +29,7 @@
 //            shapes, one file each; a session also in a database is read from the database.
 import path from 'node:path';
 import { ItemList, isRecord, makeSession, makeSummary, parseJson, textOfBlocks } from '../model.mjs';
-import { SESSION_CAPPED_WARNING, closeDatabase, envOf, findFiles, homeOf, isExcluded, listDir, openDatabase, readJsonFile, rowBudget, takeMessages, takeRows } from './shared.mjs';
+import { SESSION_CAPPED_WARNING, closeDatabase, envOf, findFiles, homeOf, isExcluded, listDir, localPathFromUrl, openDatabase, readJsonFile, rowBudget, takeMessages, takeRows } from './shared.mjs';
 
 export const id = 'opencode';
 export const label = 'OpenCode';
@@ -259,9 +259,13 @@ export async function read(target, ctx = {}) {
 
 // ---- 1.x message/part → items ------------------------------------------------------------------------------------
 function filePart(part) {
-  const mime = part.mime ?? '';
-  if (/^image\//.test(mime)) return { image: { mime, ...(String(part.url ?? '').startsWith('data:') ? { data: part.url } : { url: part.url }) } };
-  return { file: { name: part.filename ?? path.basename(String(part.url ?? 'file')), mime: mime || undefined, ...(String(part.url ?? '').startsWith('file://') ? { path: decodeURI(part.url.slice(7)) } : {}) } };
+  const url = String(part.url ?? ''), mime = part.mime ?? '';
+  const local = localPathFromUrl(url);
+  if (/^image\//.test(mime)) return { image: { mime, ...(url.startsWith('data:') ? { data: url } : local ? { path: local } : { url: part.url }) } };
+  const base = local
+    ? (/^[A-Za-z]:[\\/]/.test(local) ? path.win32.basename(local) : path.basename(local))
+    : path.basename(String(part.url ?? 'file'));
+  return { file: { name: part.filename ?? (base || 'file'), mime: mime || undefined, ...(local ? { path: local } : {}) } };
 }
 function toolItems(list, part, ts) {
   const state = isRecord(part.state) ? part.state : {};

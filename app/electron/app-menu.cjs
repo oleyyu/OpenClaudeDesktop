@@ -23,7 +23,7 @@ const SEPARATOR = Object.freeze({ type: "separator" });
 // src/shortcuts-dialog-model.mjs nonMacShortcutCommand).
 const IS_MAC = process.platform === "darwin";
 const rendererOwned = (event, mac = IS_MAC) => event?.triggeredByAccelerator === true && (mac ? event.metaKey : event.ctrlKey) === true;
-const dispatch = (emit, payload) => (_item, window, event) => { if (!rendererOwned(event)) emit(payload, window); };
+const dispatch = (emit, payload, mac = IS_MAC) => (_item, window, event) => { if (!rendererOwned(event, mac)) emit(payload, window); };
 // hNr(n, "ctrl") for the Split View items: their ⌃ chords are matched by the renderer (source-split-view.jsx,
 // official OR), so a click that came through its own accelerator with ⌃ held is not dispatched twice.
 const rendererOwnedCtrl = (event) => event?.triggeredByAccelerator === true && event.ctrlKey === true;
@@ -121,12 +121,12 @@ function areaLabel(label) {
 // open chat or task like a session view). Zxi (Reopen Closed Session) needs EM(): Sessions area only.
 const NEW_ITEM_LABELS = Object.freeze({ chats: "New Chat", tasks: "New Task", sessions: "New Session" });
 const CLOSE_TARGET_LABELS = Object.freeze({ chat: "Close Chat", task: "Close Task", page: "Close Page" });
-function fileMenuItems({ closePane, session = { open: false }, reopenClosed = { available: false, enabled: false }, newWindow = true, sideChat, items = AREA_ITEMS.Sessions, closeMenuTarget = null, otherFocused = false, emit }) {
+function fileMenuItems({ closePane, session = { open: false }, reopenClosed = { available: false, enabled: false }, newWindow = true, sideChat, items = AREA_ITEMS.Sessions, closeMenuTarget = null, otherFocused = false, emit, mac = IS_MAC }) {
   const sessions = items === AREA_ITEMS.Sessions;
   // Qxi `if(!_bi()||ko())return;` / Zxi `…||ko()?[]:`: with another window focused ⌘W is Close Window, no Reopen.
   if (otherFocused) [session, closeMenuTarget, closePane, reopenClosed] = [{ open: false }, null, false, { available: false, enabled: false }];
   const closeWindow = (accelerator = "CmdOrCtrl+W") => ({ label: t("Close Window"), accelerator, role: "close" });
-  const closeSession = (_item, window, event) => emit({ kind: "close-session", ...(rendererOwned(event) ? { accelerator: true } : {}) }, window);
+  const closeSession = (_item, window, event) => emit({ kind: "close-session", ...(rendererOwned(event, mac) ? { accelerator: true } : {}) }, window);
   const closeTarget = sessions ? null : CLOSE_TARGET_LABELS[closeMenuTarget] ?? null;
   const close = sessions && session.open
     ? [{ label: t("Close Session"), accelerator: "CmdOrCtrl+W", click: closeSession }, closeWindow("CmdOrCtrl+Shift+W")]
@@ -137,7 +137,7 @@ function fileMenuItems({ closePane, session = { open: false }, reopenClosed = { 
         : [closeWindow(), { ...closeWindow("CmdOrCtrl+Shift+W"), visible: false, acceleratorWorksWhenHidden: true }];
   const reopen = sessions && reopenClosed.available
     ? [{ label: t("Reopen Closed Session"), accelerator: "CmdOrCtrl+Shift+T", registerAccelerator: true, enabled: reopenClosed.enabled === true,
-      click: dispatch(emit, { kind: "reopen-closed" }) }]
+      click: dispatch(emit, { kind: "reopen-closed" }, mac) }]
     : [];
   const codeOnly = sessions ? [
     // ⇧⌘N is Claude Desktop's "New session with current settings" (2.2553.1 palette new_code_session_from_current).
@@ -231,10 +231,10 @@ function goMenuItems({ canGoBack, canGoForward, areas = [], items = AREA_ITEMS.S
     ...areaItemsList,
     SEPARATOR,
     // SSi `n=e&&!ko()`: Previous/Next are disabled while another window is focused (W12b menu-ko).
-    { label: t(previous), accelerator: mac ? "Command+Shift+[" : "Ctrl+Shift+[", ...(otherFocused ? { enabled: false } : {}), click: dispatch(emit, { kind: "cycle-session", delta: -1 }) },
-    { label: t(next), accelerator: mac ? "Command+Shift+]" : "Ctrl+Shift+]", ...(otherFocused ? { enabled: false } : {}), click: dispatch(emit, { kind: "cycle-session", delta: 1 }) },
+    { label: t(previous), accelerator: mac ? "Command+Shift+[" : "Ctrl+Shift+[", ...(otherFocused ? { enabled: false } : {}), click: dispatch(emit, { kind: "cycle-session", delta: -1 }, mac) },
+    { label: t(next), accelerator: mac ? "Command+Shift+]" : "Ctrl+Shift+]", ...(otherFocused ? { enabled: false } : {}), click: dispatch(emit, { kind: "cycle-session", delta: 1 }, mac) },
     SEPARATOR,
-    { label: t("Search…"), accelerator: mac ? "Command+Shift+K" : "Ctrl+Shift+K", click: dispatch(emit, { kind: "open-search" }) },
+    { label: t("Search…"), accelerator: mac ? "Command+Shift+K" : "Ctrl+Shift+K", click: dispatch(emit, { kind: "open-search" }, mac) },
   ];
 }
 // index.chunk-ChZ67Jhw.js dNr replaces the zoom roles: Actual Size (id
@@ -279,7 +279,7 @@ function paneMenuItems({ panes, closePane }, emit, otherFocused = false, mac = I
   const live = !otherFocused;
   const pane = (kind, show, hide, accelerator) => {
     const { enabled, open } = panes[kind];
-    return { label: live && enabled && open ? hide : show, ...(accelerator ? { accelerator } : {}), enabled: live && enabled, click: dispatch(emit, { kind: "toggle-pane", pane: kind }) };
+    return { label: live && enabled && open ? hide : show, ...(accelerator ? { accelerator } : {}), enabled: live && enabled, click: dispatch(emit, { kind: "toggle-pane", pane: kind }, mac) };
   };
   // bNr's order: Terminal, Changes, Preview, Files, Side Chat, the page item (Session Rail), then Close Pane.
   return [
@@ -294,7 +294,7 @@ function paneMenuItems({ panes, closePane }, emit, otherFocused = false, mac = I
     // W14-code fr2-20: 3.6556.2 jPKPzV-P `...r.pageItem?[a({show:_Ti(r.pageItem.showLabel),hide:_Ti(r.pageItem.hideLabel),
     // name:…},null,Q_.PageItem,r.pageItem)]:[]` — the renderer's labels (Show/Hide Session Rail), no accelerator.
     ...(panes.pageItem ? [pane("pageItem", panes.pageItem.showLabel, panes.pageItem.hideLabel)] : []),
-    { label: t("Close Pane"), accelerator: "CmdOrCtrl+\\", enabled: live && closePane.enabled, click: dispatch(emit, { kind: "close-pane" }) },
+    { label: t("Close Pane"), accelerator: "CmdOrCtrl+\\", enabled: live && closePane.enabled, click: dispatch(emit, { kind: "close-pane" }, mac) },
   ];
 }
 // pNr: _Nr opens the View submenu with the sidebar item built by gNr. On
@@ -309,10 +309,10 @@ function paneMenuItems({ panes, closePane }, emit, otherFocused = false, mac = I
 // menu; locally Toggle Developer Tools stays in View for unpackaged builds.
 function viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevTools, state, splitState, otherFocused = false, emit, mac = IS_MAC }) {
   return [
-    { label: t("Command Palette…"), accelerator: "CmdOrCtrl+K", click: dispatch(emit, { kind: "open-search", toggle: true }) },
+    { label: t("Command Palette…"), accelerator: "CmdOrCtrl+K", click: dispatch(emit, { kind: "open-search", toggle: true }, mac) },
     { label: sidebarOpen ? t("Hide Sidebar") : t("Show Sidebar"), accelerator: "CmdOrCtrl+B",
       // Windows / Linux: the renderer takes Ctrl+B itself (shortcuts-dialog-model.mjs), so its accelerator is not dispatched twice.
-      click: mac ? () => emit({ kind: "toggle-sidebar" }) : dispatch(emit, { kind: "toggle-sidebar" }) },
+      click: mac ? () => emit({ kind: "toggle-sidebar" }) : dispatch(emit, { kind: "toggle-sidebar" }, mac) },
     SEPARATOR,
     ...paneMenuItems(state, emit, otherFocused, mac),
     SEPARATOR,
@@ -323,7 +323,8 @@ function viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevToo
     // W14-code r2-shared-07: 3.6556.2 jPKPzV-P uTi `lTi("CmdOrCtrl+R")` = {label:"Reload" (m3GfpKD1WX), accelerator, click:dTi},
     // not the reload role: dTi reloads the focused preview (zhi/xli: its page or chrome focused, then Bhi → g1), else the
     // app (X3n). main.cjs menuEmit {kind:"reload"} does the same with preview-service reloadFocused.
-    { label: t("Reload"), accelerator: "CmdOrCtrl+R", click: (_item, window) => emit({ kind: "reload" }, window) },
+    // Windows / Linux: bind F5 (matching shortcuts-dialog-model.mjs offMac ["f5"]) so Ctrl+R stays free for Composer prompt history search.
+    { label: t("Reload"), accelerator: mac ? "CmdOrCtrl+R" : "F5", click: (_item, window) => emit({ kind: "reload" }, window) },
     ...(allowDevTools ? [{ role: "toggleDevTools", ...roleLabel("Toggle Developer Tools") }] : []),
     SEPARATOR,
     { label: fullScreen ? t("Exit Full Screen") : t("Enter Full Screen"), accelerator: mac ? "Control+Command+F" : "F11", click: (_item, window) => emit({ kind: "toggle-full-screen" }, window) },
@@ -334,13 +335,21 @@ function viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevToo
 // {kind:"split-view", command} for that window. 3.6556.2 gTi(e,t,n): every item is `enabled:t&&i` with mTi's
 // t = `EM()&&!ko()` (W12b menu-ko: disabled while another window is focused).
 // Windows / Linux: ⌃⌘ is Ctrl+Alt (official new_session_pane_right / _below non-mac rows; src/split-view-model.mjs).
+// Registering native Ctrl+Alt+<key> menu accelerators on Windows interferes with AltGr typing on European layouts, so
+// off macOS those renderer-owned items show their accelerator hint with registerAccelerator: false.
 function splitViewSubmenu(state, emit, otherFocused = false, mac = IS_MAC) {
-  const item = (label, command, enabled, accelerator) => ({ label, ...(accelerator ? { accelerator } : {}), enabled: !otherFocused && enabled === true, click: splitDispatch(emit, command) });
+  const item = (label, command, enabled, accelerator, registerAccelerator) => ({
+    label,
+    ...(accelerator ? { accelerator } : {}),
+    ...(registerAccelerator === false ? { registerAccelerator: false } : {}),
+    enabled: !otherFocused && enabled === true,
+    click: splitDispatch(emit, command),
+  });
   return {
     label: t("Split View"),
     submenu: [
-      item(t("New Session on the Right"), "new-right", state.newRight, mac ? "Control+Command+\\" : "Ctrl+Alt+\\"),
-      item(t("New Session Below"), "new-below", state.newBelow, mac ? "Control+Command+-" : "Ctrl+Alt+-"),
+      item(t("New Session on the Right"), "new-right", state.newRight, mac ? "Control+Command+\\" : "Ctrl+Alt+\\", mac ? undefined : false),
+      item(t("New Session Below"), "new-below", state.newBelow, mac ? "Control+Command+-" : "Ctrl+Alt+-", mac ? undefined : false),
       SEPARATOR,
       item(t("Focus Next Split View"), "focus-next", state.split, "Control+]"),
       item(t("Focus Previous Split View"), "focus-previous", state.split, "Control+["),
@@ -350,7 +359,7 @@ function splitViewSubmenu(state, emit, otherFocused = false, mac = IS_MAC) {
       item(t("Move Split View Up"), "move-up", state.moveUp),
       item(t("Move Split View Down"), "move-down", state.moveDown),
       SEPARATOR,
-      item(t("Close Split View"), "close", state.split, mac ? "Control+Command+W" : "Ctrl+Alt+W"),
+      item(t("Close Split View"), "close", state.split, mac ? "Control+Command+W" : "Ctrl+Alt+W", mac ? undefined : false),
     ],
   };
 }
@@ -378,7 +387,7 @@ function helpMenu(emit, mac = IS_MAC) {
     role: "help",
     label: t("Help"),
     submenu: [
-      { label: t("Keyboard Shortcuts"), accelerator: "CmdOrCtrl+/", click: dispatch(emit, { kind: "open-shortcuts" }) },
+      { label: t("Keyboard Shortcuts"), accelerator: "CmdOrCtrl+/", click: dispatch(emit, { kind: "open-shortcuts" }, mac) },
       SEPARATOR,
       { label: t("Troubleshooting"), submenu: [{ label: mac ? t("Show Logs in Finder") : t("Show in Explorer"), click: () => emit({ kind: "show-logs" }) }] },
     ],
@@ -392,7 +401,7 @@ function appMenuTemplate({ sidebarOpen, canGoBack = false, canGoForward = false,
   return [
     appSubmenu(emit, mac),
     { label: t("File"), submenu: fileMenuItems({ closePane: state.closePane.enabled, session: state.session, reopenClosed: state.reopenClosed, newWindow, sideChat: state.panes.sideChat,
-      items: areaItems(state), closeMenuTarget: state.closeMenuTarget, otherFocused, emit }) },
+      items: areaItems(state), closeMenuTarget: state.closeMenuTarget, otherFocused, emit, mac }) },
     { label: t("Edit"), submenu: editMenuItems(emit, state.findInFiles, otherFocused) },
     { label: t("View"), submenu: viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevTools, state, splitState, otherFocused, emit, mac }) },
     { label: t("Go"), submenu: goMenuItems({ canGoBack, canGoForward, areas: state.goMenuAreas, items: areaItems(state), otherFocused, emit, mac }) },

@@ -59,6 +59,24 @@ test('fs-paths isUncPath / remotePathRefused: Windows UNC and device paths, as g
   assert.equal(paths.remotePathRefused('..\\..\\other\\a', { base: '\\\\nas\\team\\ws', ...win }), true);
   assert.equal(paths.remotePathRefused('\\\\evil\\s\\a', { base: '\\\\nas\\team\\ws', ...win }), true);
   assert.equal(paths.remotePathRefused('\\\\nas\\home\\me\\a', { base: 'C:\\ws', roots: ['\\\\nas\\home\\me'], ...win }), false);
+  // Extended-length roots returned by Windows APIs (\\?\C:\ws, \\?\UNC\nas\team\ws) still allow normal workspace relatives.
+  assert.equal(paths.remotePathRefused('src\\a.ts', { base: '\\\\?\\C:\\ws', ...win }), false);
+  assert.equal(paths.remotePathRefused('src\\a.ts', { base: '\\\\?\\UNC\\nas\\team\\ws', ...win }), false);
+  assert.equal(paths.remotePathRefused('\\\\nas\\team\\ws\\a.ts', { base: '\\\\?\\UNC\\nas\\team\\ws', ...win }), false);
+  assert.equal(paths.remotePathRefused('..\\..\\other\\a', { base: '\\\\?\\UNC\\nas\\team\\ws', ...win }), true);
+  // Device namespace paths are always refused (even if a device path were passed as base/root) and identified by isDevicePath.
+  const DEVICES = ['\\\\.\\pipe\\x', '//./pipe/x', '\\\\.\\PhysicalDrive0', '//./PhysicalDrive0', '\\\\.\\CON', '\\\\?\\pipe\\x', '\\\\?\\Volume{12345678-1234-1234-1234-123456789abc}\\x', '\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1'];
+  for (const dev of DEVICES) {
+    assert.equal(paths.isDevicePath(dev, win), true, dev);
+    assert.equal(paths.isDevicePath(dev, mac), false, dev);
+    assert.equal(paths.remotePathRefused(dev, { base: 'C:\\ws', ...win }), true, dev);
+    assert.equal(paths.remotePathRefused(dev, { base: '\\\\.\\pipe', roots: ['\\\\.\\pipe'], ...win }), true, `${dev}: never trusted`);
+    assert.equal(paths.remotePathRefused(dev, { base: '/ws', ...mac }), false, dev);
+  }
+  assert.equal(paths.isDevicePath('\\\\?\\C:\\ws\\a.txt', win), false, 'extended local drive path is not a device path');
+  assert.equal(paths.isDevicePath('\\\\?\\UNC\\nas\\share\\a.txt', win), false, 'extended UNC path is not a device path');
+  assert.equal(paths.isDevicePath('\\\\nas\\share\\a.txt', win), false);
+  assert.equal(paths.remotePathRefused('\\\\?\\C:\\ws\\a.txt', { base: 'C:\\ws', ...win }), true, 'raw \\\\?\\ input is refused');
   assert.throws(() => paths.assertLocalPath('\\\\evil\\s', { base: 'C:\\ws', ...win }, 'that path'), /that path is a network or device path/);
   assert.equal(paths.assertLocalPath('a.txt', { base: 'C:\\ws', ...win }), 'a.txt');
 });

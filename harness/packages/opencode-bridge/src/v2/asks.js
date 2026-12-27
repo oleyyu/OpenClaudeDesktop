@@ -44,6 +44,7 @@ import { storedCoreSettings } from '../core-settings.js'
 import { toolPartId } from './history.js'
 import { newMessageId } from './live.js'
 import { READ_TOOLS_V2 } from './rules.js'
+import { sameRealHostPath } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const strings = (list) => (Array.isArray(list) ? list.filter((value) => typeof value === 'string' && value) : [])
@@ -78,10 +79,11 @@ export function v1Request(request) {
  * use is answered `once`: the edit asked next is refused in-process by the plugin (a reject here would also reject the
  * session's other open asks).
  */
-export function decideV2(permission, request, { tool, cwd, grants = [], planDirs = [], agentDirs = [], readOnlyTool = false, noUser = false }) {
+export function decideV2(permission, request, { tool, cwd, grants = [], planDirs = [], agentDirs = [], readOnlyTool = false, noUser = false, platform = process.platform }) {
   const v1Grants = grants.map((grant) => ({ ...grant, permission: V1_ACTION[grant?.permission] ?? grant?.permission }))
-  const decision = decide(permission, v1Request(request), { tool: V1_TOOL[tool] ?? tool, readTools: READ_TOOLS_AS_V1, cwd, grants: v1Grants, planDirs, agentDirs, readOnlyTool, noUser })
-  if (decision.action === 'reject' && request?.action === 'external_directory' && isReadOnlyMode(permission?.mode) && !neverAsks(permission) && !noUser) return { action: 'allow' }
+  const decision = decide(permission, v1Request(request), { tool: V1_TOOL[tool] ?? tool, readTools: READ_TOOLS_AS_V1, cwd, grants: v1Grants, planDirs, agentDirs, readOnlyTool, noUser, platform })
+  // Never turn a Windows UNC/device-path rejection back into allow!
+  if (decision.action === 'reject' && !decision.remotePath && request?.action === 'external_directory' && isReadOnlyMode(permission?.mode) && !neverAsks(permission) && !noUser) return { action: 'allow' }
   return decision
 }
 
@@ -533,17 +535,17 @@ const allowsWebSearchV2 = (fields) => Array.isArray(fields) && fields.length ===
 /** An ask's metadata.files (FileDiff: file relative to the location or absolute) as Codex file changes. */
 function changesOfFilesV2(files, cwd) {
   return files.map((file) => ({
-    path: path.isAbsolute(file.file) || !cwd ? file.file : path.resolve(cwd, file.file),
+    path: path.isAbsolute(file.file) ? (process.platform === 'win32' ? path.resolve(file.file) : file.file) : (!cwd ? file.file : path.resolve(cwd, file.file)),
     kind: file.status === 'added' ? { type: 'add' } : file.status === 'deleted' ? { type: 'delete' } : { type: 'update', move_path: null },
     diff: typeof file.patch === 'string' ? file.patch : '',
   }))
 }
 
-function matchGlobalElicitationThreadV2(bridge, directory, serverName) {
+export function matchGlobalElicitationThreadV2(bridge, directory, serverName, { platform = process.platform } = {}) {
   const sameDir = (cwd) => {
     if (!directory) return true
     if (typeof cwd !== 'string' || !cwd) return false
-    return cwd === directory || path.resolve(cwd) === path.resolve(directory)
+    return sameRealHostPath(cwd, directory, { platform })
   }
   const all = [...(bridge.threads?.values() ?? []), ...(bridge.children?.values() ?? [])].filter((thread) => thread && !thread.closed && sameDir(thread.cwd))
   if (!all.length) return null

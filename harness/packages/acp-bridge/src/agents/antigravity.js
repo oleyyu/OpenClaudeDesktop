@@ -21,6 +21,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { readJsonFile, normalizeMcpServer, scanSkills, projectDirs } from '../catalog.js'
 import { withoutBrowser } from '../no-browser.js'
+import { renameSyncRetry } from '../store.js'
+import { bridgeWatch, getEnvValue, killTree, normalizeWinEnv, platformSpawn, setEnvKey } from '../win-process.js'
 
 const CONTEXT_WINDOW = 1048576
 
@@ -356,7 +358,13 @@ function turnAfterIdx(thread) {
   return Math.max(base ?? -1, settled ?? -1)
 }
 
-const homeOf = (env) => path.join(env.HOME || os.homedir(), '.gemini', 'antigravity-cli')
+const userHomeOf = (env = {}, platform = process.platform) => (
+  platform === 'win32'
+    ? (getEnvValue(env, 'USERPROFILE', 'win32') || getEnvValue(env, 'HOME', 'win32') || os.homedir())
+    : (env?.HOME || os.homedir())
+)
+
+const homeOf = (env = {}, platform = process.platform) => (platform === 'win32' ? path.win32 : path).join(userHomeOf(env, platform), '.gemini', 'antigravity-cli')
 
 // conversations/<id>.db steps: step_type (CortexStepType) and status (CortexStepStatus) as agy 1.5.21+ writes them.
 const STEP_USER_INPUT = 14
@@ -1571,8 +1579,17 @@ function stopGroup(pgid) {
   return sent
 }
 
-const geminiDirOf = (env) => path.join(env.HOME || os.homedir(), '.gemini')
-const credScopeFile = (env) => path.join(env.HOME || os.homedir(), 'Library', 'Application Support', 'antigravity', 'credential-user-scope')
+const geminiDirOf = (env = {}, platform = process.platform) => (platform === 'win32' ? path.win32 : path).join(userHomeOf(env, platform), '.gemini')
+
+export function antigravityConfigDir(env = {}, platform = process.platform) {
+  if (platform === 'win32') {
+    const appData = getEnvValue(env, 'APPDATA', 'win32') || path.win32.join(userHomeOf(env, 'win32'), 'AppData', 'Roaming')
+    return path.win32.join(appData, 'antigravity')
+  }
+  return path.join(env?.HOME || os.homedir(), 'Library', 'Application Support', 'antigravity')
+}
+
+export const credScopeFile = (env = {}, platform = process.platform) => (platform === 'win32' ? path.win32 : path).join(antigravityConfigDir(env, platform), 'credential-user-scope')
 const userSettingsFile = (env) => path.join(homeOf(env), 'settings.json')
 const onboardingFile = (env) => path.join(homeOf(env), 'cache', 'onboarding.json')
 const savedKeyFile = (ctx) => (ctx?.stateDir ? path.join(ctx.stateDir, 'gemini-api-key.json') : null)
@@ -1956,10 +1973,15 @@ function ensureEphemeralAntigravityServer(ctx) {
     }
   }
 
+  const platform = ctx.platform ?? process.platform
+  const isWin = platform === 'win32'
   const { command, args } = ctx.commandLine(['server', 'run'])
-  const env = { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
-  const detached = process.platform !== 'win32'
+  const env = isWin
+    ? normalizeWinEnv({ ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }, 'win32')
+    : { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
+  const detached = !isWin
   const infoFile = path.join(home, 'daemon', 'cli-server.json')
+  const watch = isWin ? (ctx.watch ?? bridgeWatch()) : null
 
   let child = null
   let exited = false
@@ -1969,15 +1991,18 @@ function ensureEphemeralAntigravityServer(ctx) {
   const isAlive = () => Boolean(child && child.pid && !exited && child.exitCode === null && child.signalCode === null)
   const signalChild = (sig) => {
     if (!isAlive()) return false
+    if (isWin) return killTree(child.pid, sig, { platform: 'win32', ...(ctx.taskkill ? { run: ctx.taskkill } : {}) })
     if (detached && child.pid) {
       try { process.kill(-child.pid, sig); return true } catch {}
     }
     try { return child.kill(sig) } catch { return false }
   }
   const cleanupTracking = () => {
+    const wasExited = exited
     exited = true
     clearTimeout(killTimer)
     killTimer = null
+    if (!wasExited) watch?.unwatch(child?.pid)
     if (childEntry) {
       activeRateLimitChildren.delete(childEntry)
       childEntry = null
@@ -1989,6 +2014,8 @@ function ensureEphemeralAntigravityServer(ctx) {
     if (isAlive() && !killTimer) {
       killTimer = setTimeout(() => {
         killTimer = null
+        if (!isAlive()) return
+        if (isWin) { try { child.kill() } catch {} return }
         signalChild('SIGKILL')
       }, RATE_LIMIT_KILL_GRACE_MS)
       killTimer.unref?.()
@@ -2033,16 +2060,23 @@ function ensureEphemeralAntigravityServer(ctx) {
     abortBoot = () => finish(null, true)
 
     try {
-      child = spawn(command, args, {
-        cwd: os.tmpdir(),
-        env,
-        stdio: ['ignore', 'ignore', 'ignore'],
-        detached,
-      })
+      const launch = platformSpawn(
+        command,
+        args,
+        {
+          cwd: os.tmpdir(),
+          env,
+          stdio: ['ignore', 'ignore', 'ignore'],
+          ...(detached ? { detached: true } : {}),
+        },
+        { platform, ...(ctx.exists ? { exists: ctx.exists } : {}) },
+      )
+      child = (ctx.spawn ?? spawn)(launch.command, launch.args, launch.options)
     } catch {
       finish(null, false)
       return
     }
+    watch?.watch(child.pid)
     ensureRateLimitExitHooks()
     childEntry = {
       forceKill: () => {
@@ -2213,7 +2247,7 @@ function writeDiskRateLimitCache(ctx, home, entry) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const temp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(temp, JSON.stringify({ home, at: entry.at, value: entry.value }) + '\n', { mode: 0o600 })
-    fs.renameSync(temp, file)
+    renameSyncRetry(temp, file)
   } catch {}
 }
 
@@ -2255,9 +2289,14 @@ export function clearAntigravityRateLimitCache(ctx) {
  * finishes emitting the TSV quota lines (avoiding ~0.85s of Go language-server shutdown wait).
  */
 function fetchAntigravityUsage(ctx) {
+  const platform = ctx.platform ?? process.platform
+  const isWin = platform === 'win32'
   const { command, args } = ctx.commandLine(['-p', '/usage', '--print-timeout', '15s'])
-  const env = { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
-  const detached = process.platform !== 'win32'
+  const env = isWin
+    ? normalizeWinEnv({ ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }, 'win32')
+    : { ...ctx.env, ...antigravityProxyEnv(ctx.env), NO_COLOR: '1' }
+  const detached = !isWin
+  const watch = isWin ? (ctx.watch ?? bridgeWatch()) : null
   let cancel = () => {}
   const promise = new Promise((resolve) => {
     let stdout = ''
@@ -2272,15 +2311,18 @@ function fetchAntigravityUsage(ctx) {
     const isAlive = () => Boolean(child && child.pid && !exited && child.exitCode === null && child.signalCode === null)
     const signalChild = (sig) => {
       if (!isAlive()) return false
+      if (isWin) return killTree(child.pid, sig, { platform: 'win32', ...(ctx.taskkill ? { run: ctx.taskkill } : {}) })
       if (detached && child.pid) {
         try { process.kill(-child.pid, sig); return true } catch {}
       }
       try { return child.kill(sig) } catch { return false }
     }
     const cleanupChildTracking = () => {
+      const wasExited = exited
       exited = true
       clearTimeout(killTimer)
       killTimer = null
+      if (!wasExited) watch?.unwatch(child?.pid)
       if (childEntry) {
         activeRateLimitChildren.delete(childEntry)
         childEntry = null
@@ -2306,6 +2348,8 @@ function fetchAntigravityUsage(ctx) {
         if (isAlive() && !killTimer) {
           killTimer = setTimeout(() => {
             killTimer = null
+            if (!isAlive()) return
+            if (isWin) { try { child.kill() } catch {} return }
             signalChild('SIGKILL')
           }, RATE_LIMIT_KILL_GRACE_MS)
           killTimer.unref?.()
@@ -2318,16 +2362,23 @@ function fetchAntigravityUsage(ctx) {
       finish(true)
     }
     try {
-      child = spawn(command, args, {
-        cwd: os.tmpdir(),
-        env,
-        stdio: ['ignore', 'pipe', 'ignore'],
-        detached,
-      })
+      const launch = platformSpawn(
+        command,
+        args,
+        {
+          cwd: os.tmpdir(),
+          env,
+          stdio: ['ignore', 'pipe', 'ignore'],
+          ...(detached ? { detached: true } : {}),
+        },
+        { platform, ...(ctx.exists ? { exists: ctx.exists } : {}) },
+      )
+      child = (ctx.spawn ?? spawn)(launch.command, launch.args, launch.options)
     } catch {
       resolve(null)
       return
     }
+    watch?.watch(child.pid)
     ensureRateLimitExitHooks()
     childEntry = {
       forceKill: () => {
@@ -2565,10 +2616,10 @@ export default {
   clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
   stopSignal: 'SIGTERM',
   home: homeOf,
-  agentPaths: (env) => [
-    homeOf(env),
-    geminiDirOf(env),
-    path.join(env.HOME || os.homedir(), 'Library', 'Application Support', 'antigravity'),
+  agentPaths: (env, platform = process.platform) => [
+    homeOf(env, platform),
+    geminiDirOf(env, platform),
+    antigravityConfigDir(env, platform),
   ],
   modeIds: { plan: 'plan', default: 'default' },
   // agy acp advertises `/compact` in available_commands_update and compacts the conversation (writing a checkpoint step
@@ -3179,7 +3230,17 @@ export default {
           continue
         }
       }
-      out.push({ itemId: id, processId: id, command: entry.command, ...(entry.description ? { description: entry.description } : {}), cwd: thread.cwd ?? null, osPid, startedAtMs: entry.startedAt ?? null })
+      const platform = ctx?.platform ?? thread?.agyPlatform ?? process.platform
+      out.push({
+        itemId: id,
+        processId: id,
+        command: entry.command,
+        ...(entry.description ? { description: entry.description } : {}),
+        cwd: thread.cwd ?? null,
+        osPid,
+        startedAtMs: entry.startedAt ?? null,
+        ...(platform === 'win32' ? { stoppable: false } : {}),
+      })
     }
     return out
   },
@@ -3190,6 +3251,7 @@ export default {
     const id = String(processId)
     const entry = thread.agyBackground?.get(id)
     if (!entry || entry.ended) return false
+    const platform = thread?.agyPlatform ?? process.platform
     if (Number.isInteger(entry.pgid)) {
       if (!groupAlive(entry.pgid)) { entry.ended = true; return true }
       const stopped = stopGroup(entry.pgid)
@@ -3204,6 +3266,9 @@ export default {
         return true
       }
     }
+    // Windows has no per-command process groups (hostCommandGroups returns []): refuse honestly instead of
+    // hiding a still-running background command as stopped.
+    if (platform === 'win32') return false
     const hostPid = thread.host?.child?.pid
     const own = hostPid ? hostCommandGroups(hostPid) : []
     const claimed = new Set([...thread.agyBackground.values()].filter((candidate) => candidate !== entry && Number.isInteger(candidate.pgid)).map((candidate) => candidate.pgid))
@@ -3222,6 +3287,7 @@ export default {
   stopAllBackground(thread) {
     thread.agySchedules?.clear()
     if (![...(thread.agyBackground?.values() ?? [])].some((entry) => !entry.ended)) return
+    if ((thread?.agyPlatform ?? process.platform) === 'win32') return
     for (const pgid of commandGroups(thread.host?.child?.pid, '', { only: true })) stopGroup(pgid)
     for (const entry of thread.agyBackground.values()) entry.ended = true
   },
@@ -3729,10 +3795,15 @@ export default {
   launch(ctx, config) {
     const dir = config?.threadDir
     if (dir) fs.mkdirSync(dir, { recursive: true })
-    const env = {
-      PATH: withoutBrowser({ PATH: ctx.env.PATH || process.env.PATH || '' }).PATH,
-      ...antigravityProxyEnv(ctx.env),
-    }
+    const platform = ctx.platform ?? process.platform
+    // Windows: skip creating POSIX #!/bin/sh shims in %TEMP% and avoid injecting a duplicate uppercase PATH key
+    // alongside Windows's mixed-case Path key in server.js agentEnv.
+    const env = platform === 'win32'
+      ? { BROWSER: 'none', ...antigravityProxyEnv(ctx.env) }
+      : {
+          PATH: withoutBrowser({ PATH: ctx.env.PATH || process.env.PATH || '' }).PATH,
+          ...antigravityProxyEnv(ctx.env),
+        }
     const savedKey = savedAntigravityKey(ctx)
     if (savedKey) env.GEMINI_API_KEY = savedKey
     return { args: ['acp', '--disable-telemetry'], env }
@@ -3746,6 +3817,7 @@ export default {
 
   account(ctx) {
     const env = ctx.env ?? {}
+    const platform = ctx.platform ?? process.platform
     if (savedAntigravityKey(ctx)) {
       return { kind: 'apiKey', label: 'Gemini API key', detail: 'Saved in OpenClaude Desktop', method: 'gemini-api-key', perToken: true }
     }
@@ -3759,7 +3831,7 @@ export default {
       return { kind: 'apiKey', label: 'Agent Platform', detail: 'From GOOGLE_APPLICATION_CREDENTIALS', method: 'agent-platform', perToken: true }
     }
     const onboarding = readJsonFile(onboardingFile(env), null)
-    const hasOAuth = fs.existsSync(credScopeFile(env)) || onboarding?.onboardingComplete === true || onboarding?.consumerOnboardingComplete === true || onboarding?.enterpriseOnboardingComplete === true
+    const hasOAuth = fs.existsSync(credScopeFile(env, platform)) || onboarding?.onboardingComplete === true || onboarding?.consumerOnboardingComplete === true || onboarding?.enterpriseOnboardingComplete === true
     if (hasOAuth) {
       return { kind: 'oauth', label: 'Google account', method: 'oauth-personal', perToken: false }
     }
@@ -3785,33 +3857,73 @@ export default {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const temp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(temp, JSON.stringify({ apiKey }) + '\n', { mode: 0o600 })
-    fs.renameSync(temp, file)
+    renameSyncRetry(temp, file)
     clearAntigravityRateLimitCache(ctx)
     return true
   },
 
   async startLogin(ctx, { onDone }) {
+    const platform = ctx.platform ?? process.platform
+    const isWin = platform === 'win32'
     const dir = fs.mkdtempSync(path.join(ctx.stateDir, 'login-'))
     const capture = path.join(dir, 'url.txt')
-    fs.writeFileSync(path.join(dir, 'open'), `#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' "$last" >> "${capture}"\n`)
-    fs.chmodSync(path.join(dir, 'open'), 0o755)
-    for (const name of ['xdg-open']) fs.symlinkSync(path.join(dir, 'open'), path.join(dir, name))
-    const { AgentHost } = await import('../agent-host.js')
+    let hostEnv
+    if (isWin) {
+      // Windows: avoid fs.symlinkSync (EPERM without Admin/Developer Mode) and #!/bin/sh scripts.
+      // Use a pure-ASCII .cmd + Node capture helper (env-var indirection keeps non-ASCII paths and '&' query params safe)
+      // and update Windows's case-insensitive Path with `;` delimiter.
+      const captureScript = path.join(dir, 'capture.cjs')
+      const browserCmd = path.join(dir, 'browser.cmd')
+      fs.writeFileSync(captureScript, [
+        "'use strict'",
+        "const fs = require('node:fs')",
+        'const out = process.env.OPENCLAUDE_LOGIN_CAPTURE_FILE',
+        'const url = process.argv.slice(2).reverse().find((arg) => /^https:\\/\\//i.test(arg))',
+        "if (out && url) fs.appendFileSync(out, url + '\\n', 'utf8')",
+        '',
+      ].join('\n'))
+      fs.writeFileSync(browserCmd, [
+        '@echo off',
+        'setlocal',
+        ...(process.versions.electron ? ['set "ELECTRON_RUN_AS_NODE=1"'] : []),
+        'set "NODE_OPTIONS="',
+        '"%OPENCLAUDE_LOGIN_NODE%" "%OPENCLAUDE_LOGIN_SCRIPT%" %*',
+        '',
+      ].join('\r\n'))
+      hostEnv = normalizeWinEnv({ ...ctx.env, ...antigravityProxyEnv(ctx.env) }, 'win32')
+      const existingPath = getEnvValue(hostEnv, 'PATH', 'win32') || ''
+      setEnvKey(hostEnv, 'PATH', [dir, existingPath].filter(Boolean).join(';'), 'win32')
+      setEnvKey(hostEnv, 'BROWSER', browserCmd, 'win32')
+      setEnvKey(hostEnv, 'OPENCLAUDE_LOGIN_CAPTURE_FILE', capture, 'win32')
+      setEnvKey(hostEnv, 'OPENCLAUDE_LOGIN_NODE', ctx.nodeBinary ?? process.execPath, 'win32')
+      setEnvKey(hostEnv, 'OPENCLAUDE_LOGIN_SCRIPT', captureScript, 'win32')
+    } else {
+      fs.writeFileSync(path.join(dir, 'open'), `#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' "$last" >> "${capture}"\n`)
+      fs.chmodSync(path.join(dir, 'open'), 0o755)
+      for (const name of ['xdg-open']) fs.symlinkSync(path.join(dir, 'open'), path.join(dir, name))
+      hostEnv = { ...ctx.env, ...antigravityProxyEnv(ctx.env), PATH: `${dir}:${ctx.env.PATH ?? ''}`, BROWSER: path.join(dir, 'open') }
+    }
+    const HostClass = ctx.AgentHost ?? (await import('../agent-host.js')).AgentHost
     const line = ctx.commandLine(['acp', '--disable-telemetry'])
-    const host = new AgentHost({
+    const host = new HostClass({
       ...line,
-      env: { ...ctx.env, ...antigravityProxyEnv(ctx.env), PATH: `${dir}:${ctx.env.PATH ?? ''}`, BROWSER: path.join(dir, 'open') },
+      env: hostEnv,
       cwd: dir,
       clientCapabilities: {},
       log: ctx.log,
       label: 'antigravity-login',
       stopSignal: 'SIGTERM',
+      ...(ctx.platform ? { platform } : {}),
     })
     await host.start()
     let finished = false
+    let finishSuccess = false
+    let finishError = null
     const finish = (success, error) => {
       if (finished) return
       finished = true
+      finishSuccess = Boolean(success)
+      finishError = error ?? null
       void host.stop().finally(() => fs.rmSync(dir, { recursive: true, force: true }))
       if (success) {
         const saved = savedKeyFile(ctx)
@@ -3820,15 +3932,38 @@ export default {
       }
       onDone(success, error)
     }
-    host.call('authenticate', { methodId: 'oauth-personal' }, 0).then(() => finish(true), (error) => finish(false, error?.message ?? String(error)))
-    for (let wait = 0; wait < 300; wait++) {
-      const url = fs.existsSync(capture) ? fs.readFileSync(capture, 'utf8').trim().split('\n').find((entry) => /^https:\/\//.test(entry)) : null
-      if (url) return { url, cancel: () => finish(false, 'Sign-in cancelled.') }
-      if (finished || host.exited) break
-      await new Promise((resolve) => setTimeout(resolve, 100))
+    const extractStderrUrl = () => {
+      const matches = String(host.stderr ?? '').match(/https:\/\/[^\s"'<>)\]]+/gi)
+      if (!matches?.length) return null
+      const cleaned = matches.map((entry) => entry.replace(/[.,;:!?]+$/, ''))
+      return cleaned.find((entry) => /accounts\.google\.com|oauth/i.test(entry)) ?? cleaned[0] ?? null
     }
-    finish(false, 'Antigravity did not open a sign-in page.')
-    throw new Error(`Antigravity did not start the Google sign-in.${host.stderrTail(400)}`)
+    host.call('authenticate', { methodId: 'oauth-personal' }, 0).then(() => finish(true), (error) => finish(false, error?.message ?? String(error)))
+    const maxPolls = isWin ? (Number.isInteger(ctx.winLoginWaitLoops) ? ctx.winLoginWaitLoops : 25) : 300
+    const pollMs = isWin && Number.isInteger(ctx.winLoginPollMs) ? ctx.winLoginPollMs : 100
+    for (let wait = 0; wait < maxPolls; wait++) {
+      const url = fs.existsSync(capture) ? fs.readFileSync(capture, 'utf8').trim().split(/\r?\n/).find((entry) => /^https:\/\//i.test(entry)) : null
+      if (url) return { url, cancel: () => finish(false, 'Sign-in cancelled.') }
+      if (isWin) {
+        const stderrUrl = extractStderrUrl()
+        if (stderrUrl) return { url: stderrUrl, cancel: () => finish(false, 'Sign-in cancelled.'), codeDesktop: { openedByAgent: true } }
+      }
+      if (finished || host.exited) break
+      await new Promise((resolve) => setTimeout(resolve, pollMs))
+    }
+    if (isWin) {
+      // On Windows, Go `agy` often launches the system browser directly via Win32 ShellExecute/rundll32
+      // without invoking BROWSER or logging the URL. While authenticate() is still running (or already succeeded),
+      // let account-operations wait without opening a duplicate browser tab.
+      if (finished && finishSuccess) {
+        return { url: 'https://accounts.google.com/', cancel: () => {}, codeDesktop: { openedByAgent: true } }
+      }
+      if (!finished && !host.exited) {
+        return { url: 'https://accounts.google.com/', cancel: () => finish(false, 'Sign-in cancelled.'), codeDesktop: { openedByAgent: true } }
+      }
+    }
+    finish(false, finishError || 'Antigravity did not open a sign-in page.')
+    throw new Error(finishError || `Antigravity did not start the Google sign-in.${host.stderrTail(400)}`)
   },
 
   async logout(ctx) {

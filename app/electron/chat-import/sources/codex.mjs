@@ -25,6 +25,7 @@
 //          parent's history: the parent rollout is read up to that ordinal (or byte offset) and prepended, best effort.
 //          A spawned sub-agent's rollout starts with its parent's history up to `subagent_history_start_ordinal`: skipped.
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   ItemList, clip, isCodexInjected, isRecord, makeSession, makeSummary, parseJson, parseKey, textOfBlocks,
 } from '../model.mjs';
@@ -32,6 +33,14 @@ import {
   CONCURRENCY, cachedSummary, closeDatabase, envOf, findFiles, homeOf, isExcluded, mapLimit, openDatabase, readLines,
   parseLine, statOf, listDir,
 } from './shared.mjs';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('../../fs-paths.cjs');
+const isArchivedRollout = (file, home, platform = process.platform) => {
+  const cleanFile = platform === 'win32' ? fsPaths.stripWinExtendedPrefix(String(file)) : String(file);
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return fsPaths.pathInside(p.join(home, 'archived_sessions'), cleanFile, { platform });
+};
 
 export const id = 'codex';
 export const label = 'Codex';
@@ -96,7 +105,7 @@ function rowSummary(row, file, stat, names, home) {
     sourcePath: file, title: row.name || names.get(row.id) || row.title || '', firstPrompt: row.first_user_message || row.preview || '',
     cwd: row.cwd, gitBranch: row.git_branch, model: row.model,
     createdAt: row.created_at_ms ?? row.created_at, updatedAt: row.updated_at_ms ?? row.recency_at_ms ?? row.updated_at ?? stat?.mtimeMs,
-    archived: !!row.archived || file.startsWith(path.join(home, 'archived_sessions')), parentId, isSubagent: kind !== 'user',
+    archived: !!row.archived || isArchivedRollout(file, home), parentId, isSubagent: kind !== 'user',
     extra: { threadKind: kind },
   });
 }
@@ -123,7 +132,7 @@ async function headSummary(file, stat, names, home) {
   const { kind, parentId } = threadKind(meta?.source, meta?.thread_source, meta?.parent_thread_id ?? null);
   return makeSummary('codex', sessionId, {
     sourcePath: file, title: names.get(sessionId) ?? '', firstPrompt, cwd: meta?.cwd, gitBranch: meta?.git?.branch, model,
-    createdAt: meta?.timestamp, updatedAt: stat.mtimeMs, archived: file.startsWith(path.join(home, 'archived_sessions')),
+    createdAt: meta?.timestamp, updatedAt: stat.mtimeMs, archived: isArchivedRollout(file, home),
     parentId, isSubagent: kind !== 'user', fidelity: 'full', extra: { threadKind: kind },
   });
 }
@@ -189,13 +198,31 @@ async function summaryById(threadId, ctx) {
 }
 
 // ---- parsing ------------------------------------------------------------------------------------------------------
-const SHELLS = /(^|\/)(ba|z|da|k|fi)?sh$|(^|\/)(pwsh|powershell)(\.exe)?$/;
-/** A CommandExecution / local_shell command (argv) as one line: `bash -lc X` → X. */
+const SHELLS = /^(?:.*[/\\])?(?:(?:ba|z|da|k|fi)?sh|(?:pwsh|powershell|cmd)(?:\.exe)?)$/i;
+const CMD_SHELL = /^(?:.*[/\\])?cmd(?:\.exe)?$/i;
+const PS_SHELL = /^(?:.*[/\\])?(?:pwsh|powershell)(?:\.exe)?$/i;
+const PS_CMD_FLAGS = new Set(['-c', '-command']);
+const PS_VALUE_FLAGS = new Set(['-executionpolicy', '-ep', '-workingdirectory', '-wd', '-windowstyle', '-w', '-outputformat', '-inputformat']);
+/** A CommandExecution / local_shell command (argv) as one line: `bash -lc X`, `pwsh.exe -Command X`, `cmd /c X` → X. */
 export function commandLine(command) {
   if (typeof command === 'string') return command;
   if (!Array.isArray(command)) return '';
   const argv = command.map(String);
-  if (argv.length >= 3 && SHELLS.test(argv[0]) && ['-lc', '-c', '-Command', '-ilc'].includes(argv[1])) return argv.slice(2).join(' ');
+  if (argv.length >= 3 && SHELLS.test(argv[0])) {
+    if (CMD_SHELL.test(argv[0])) {
+      let i = 1;
+      while (i < argv.length && /^\/[a-z](?::[^\s]*)?$/i.test(argv[i]) && !/^\/[ck]$/i.test(argv[i])) i++;
+      if (i < argv.length - 1 && /^\/[ck]$/i.test(argv[i])) return argv.slice(i + 1).join(' ');
+    } else if (PS_SHELL.test(argv[0])) {
+      let i = 1;
+      while (i < argv.length && argv[i].startsWith('-') && !PS_CMD_FLAGS.has(argv[i].toLowerCase())) {
+        i += PS_VALUE_FLAGS.has(argv[i].toLowerCase()) ? 2 : 1;
+      }
+      if (i < argv.length - 1 && PS_CMD_FLAGS.has(argv[i].toLowerCase())) return argv.slice(i + 1).join(' ');
+    } else if (['-lc', '-c', '-Command', '-ilc'].includes(argv[1])) {
+      return argv.slice(2).join(' ');
+    }
+  }
   return argv.map(arg => /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`).join(' ');
 }
 /** FileChange.changes ({path: {type, content|unified_diff, move_path}} or a list) → Codex v2 [{path, kind, diff}]. */

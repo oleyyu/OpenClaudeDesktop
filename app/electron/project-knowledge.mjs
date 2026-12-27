@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const fsPaths = require('./fs-paths.cjs');
 
 /** Claude's context window, the official capacity (c52b32660 aAeavdIV/P). */
 export const MAX_KB_TOKENS = 200000;
@@ -44,6 +45,10 @@ const FILE_ID = /^[a-f0-9-]{36}$/;
 /** A rough token count (≈4 characters a token), as the capacity bar measures. */
 export const estimateTokens = text => Math.ceil(String(text ?? '').length / 4);
 const extensionOf = name => { const dot = name.lastIndexOf('.'); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; };
+// On-disk filename extension whitelist: prevents Windows illegal chars (`? * " < > |`), NTFS Alternate Data Streams (`:`),
+// and MAX_PATH overflows when free-form dotted titles (e.g. "v1.0: API Spec", "Step 1. What?") are saved.
+const SAFE_DISK_EXT = /^[a-z0-9]{1,16}$/;
+const safeDiskExt = (name, fallback) => { const ext = extensionOf(name); return SAFE_DISK_EXT.test(ext) ? ext : fallback; };
 
 /** Where every project's knowledge is kept; never inside a project's working directory (see above). */
 export function knowledgeRoot(dataDir) {
@@ -60,8 +65,7 @@ export function knowledgeDir(dataDir, projectId) {
 /** True when `folder` is the knowledge store or inside it (a project may not work there). */
 export function insideKnowledge(dataDir, folder) {
   if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
-  const relative = path.relative(knowledgeRoot(dataDir), path.resolve(folder));
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  return fsPaths.pathInside(knowledgeRoot(dataDir), folder);
 }
 
 // One write at a time per project (add / remove rewrite index.json).
@@ -82,9 +86,10 @@ async function readIndex(dir) {
 }
 async function writeIndex(dir, entries) {
   await fs.mkdir(dir, { recursive: true });
-  const file = path.join(dir, 'index.json'), temporary = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`;
+  const file = path.join(dir, 'index.json'), temporary = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
   await fs.writeFile(temporary, JSON.stringify(entries, null, 2));
-  await fs.rename(temporary, file);
+  try { await fsPaths.renameRetry(temporary, file); }
+  catch (error) { await fs.rm(temporary, { force: true }).catch(() => {}); throw error; }
 }
 
 /** The project's knowledge files: [{id, name, type, size, chars, tokens, pages, truncated, addedAt}], in the order added. */
@@ -131,15 +136,15 @@ export async function addKnowledge(dataDir, projectId, files, { convert = defaul
     const added = [], failed = [];
     for (const file of Array.isArray(files) ? files : []) {
       const name = typeof file === 'string' ? path.basename(file) : '';
-      if (typeof file !== 'string' || !path.isAbsolute(file) || file.includes('\0') || !name) { failed.push({ name, reason: 'invalid' }); continue; }
+      if (typeof file !== 'string' || !path.isAbsolute(file) || file.includes('\0') || fsPaths.isUncPath(file) || !name) { failed.push({ name, reason: 'invalid' }); continue; }
       let info;
       try { info = await fs.stat(file); } catch { failed.push({ name, reason: 'not_found' }); continue; }
       if (!info.isFile()) { failed.push({ name, reason: 'not_file' }); continue; }
       if (info.size > MAX_FILE_BYTES) { failed.push({ name, reason: 'too_large' }); continue; }
       if (entries.length >= MAX_FILES) { failed.push({ name, reason: 'limit' }); continue; }
       const id = randomUUID();
-      // The copy keeps the name's extension for the converter (document-convert reads the type from it).
-      const typed = path.join(dir, 'files', `${id}.${extensionOf(name) || 'bin'}`), textFile = path.join(dir, 'text', `${id}.txt`);
+      // The copy keeps a safe ASCII alphanumeric extension for the converter (document-convert reads the type from it).
+      const typed = path.join(dir, 'files', `${id}.${safeDiskExt(name, 'bin')}`), textFile = path.join(dir, 'text', `${id}.txt`);
       try {
         await fs.mkdir(path.dirname(typed), { recursive: true });
         await fs.copyFile(file, typed);
@@ -175,7 +180,10 @@ export async function addKnowledgeText(dataDir, projectId, { name, text } = {}, 
     const entries = await readIndex(dir);
     const label = typeof name === 'string' ? name : '';
     const refuse = reason => ({ added: [], failed: [{ name: label, reason }], stats: statsOf(entries, { capacity }) });
-    if (!label || label !== path.basename(label) || label.includes('\0') || label === '.' || label === '..' || typeof text !== 'string') return refuse('invalid');
+    // Reject empty/control chars and path traversal ("../x", "..\x", "/x"), while allowing free-form note titles such as
+    // "v1.0: API Spec", "Step 1. What?", "C:notes", or "a\\b" on Windows (on-disk path never interpolates raw title text).
+    if (!label || label !== path.posix.basename(label) || /[\x00-\x1f\x7f]/.test(label) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(label)
+      || label === '.' || label === '..' || typeof text !== 'string') return refuse('invalid');
     const size = Buffer.byteLength(text);
     if (size > MAX_FILE_BYTES) return refuse('too_large');
     if (!text.trim() || text.includes('\0')) return refuse(text.includes('\0') ? 'unsupported' : 'empty');
@@ -183,7 +191,8 @@ export async function addKnowledgeText(dataDir, projectId, { name, text } = {}, 
     const tokens = estimateTokens(text);
     if (statsOf([...entries, { tokens }], { capacity }).pctUsed > 100) return refuse('capacity');
     const id = randomUUID();
-    const typed = path.join(dir, 'files', `${id}.${extensionOf(label) || 'txt'}`), textFile = path.join(dir, 'text', `${id}.txt`);
+    const ext = safeDiskExt(label, '');
+    const typed = path.join(dir, 'files', `${id}.${ext || 'txt'}`), textFile = path.join(dir, 'text', `${id}.txt`);
     try {
       await fs.mkdir(path.dirname(typed), { recursive: true });
       await fs.writeFile(typed, text);
@@ -194,7 +203,7 @@ export async function addKnowledgeText(dataDir, projectId, { name, text } = {}, 
       await fs.rm(textFile, { force: true }).catch(() => {});
       return refuse('unreadable');
     }
-    const entry = { id, name: label, type: extensionOf(label), size, chars: text.length, tokens, pages: null, truncated: false,
+    const entry = { id, name: label, type: ext, size, chars: text.length, tokens, pages: null, truncated: false,
       file: path.basename(typed), addedAt: now() };
     entries.push(entry);
     await writeIndex(dir, entries);

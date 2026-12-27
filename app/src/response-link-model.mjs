@@ -17,7 +17,11 @@ export function responseFileReference(href) {
   const hash = path.indexOf('#'), fragment = hash < 0 ? '' : path.slice(hash + 1);
   path = hash < 0 ? path : path.slice(0, hash);
   if (/^[a-z][a-z0-9+-]+:(?!\d+(?:[-:]\d+)?$)/i.test(path)) return null;
-  if (fileUrl) { try { path = decodeURIComponent(path); } catch { /* Keep literal malformed escapes. */ } path = path.replaceAll('\\', '/'); }
+  if (fileUrl) {
+    try { path = decodeURIComponent(path); } catch { /* Keep literal malformed escapes. */ }
+    path = path.replaceAll('\\', '/');
+    if (/^\/[A-Za-z]:\//.test(path)) path = path.slice(1);
+  }
   if (!path || unc(path)) return null;
   const colon = /:(\d+)(?:-(\d+)|:\d+)?$/.exec(path);
   if (colon) return { path: path.slice(0, colon.index), ...range(colon[1], colon[2]) };

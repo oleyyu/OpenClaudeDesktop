@@ -12,12 +12,14 @@
 //   config.chatMemory                          { enabled, paused, referenceChats, userSetting, threads: {<threadId>: false} }
 // chat-context/memory.mjs adds the memory to a Chat (or Cowork) session's developer instructions; agent-tools/
 // past-chats.mjs searches past chats through the history index (chat-history-search.mjs).
+import crypto from 'node:crypto';
 import fsModule from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createChatHistorySearch } from './chat-history-search.mjs';
 
 const require = createRequire(import.meta.url);
+const fsPaths = require('./fs-paths.cjs');
 
 // Local values (the official limits come from the server): edits kept per memory and characters per edit.
 export const MAX_CONTROLS = 30;
@@ -66,9 +68,10 @@ export function memoryPaths(dataDir) {
 function readText(fs, file) { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } }
 function writeAtomic(fs, file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temp = `${file}.${process.pid}.tmp`;
+  const temp = `${file}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
   fs.writeFileSync(temp, text, { mode: 0o600 });
-  fs.renameSync(temp, file);
+  try { fsPaths.renameSyncRetry(temp, file, { rename: (a, b) => fs.renameSync(a, b) }); }
+  catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
 }
 
 /** The stored memory in the official response shape: { memory, controls, updated_at } (memory '' when there is none). */

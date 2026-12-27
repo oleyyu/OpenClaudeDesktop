@@ -13,7 +13,11 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import os from 'node:os'
 import { envName } from './flavor.js'
-import { bridgeWatch, killTree, platformSpawn } from './win-process.js'
+import { bridgeWatch, deleteEnvKey, getEnvValue, killTree, normalizeWinEnv, platformSpawn, setEnvKey } from './win-process.js'
+
+// Secrets the bridge itself consumes that `opencode serve` and its shells must never inherit.
+const SCRUBBED_SERVER_ENV = ['CODE_DESKTOP_AGENT_TOOLS_SERVER', 'CODE_DESKTOP_AGENT_TOOLS_HTTP_URL', 'CODE_DESKTOP_DEVTOOLS_MCP_SERVER']
+const WORKFLOW_SCRUBBED_ENV = ['CODE_DESKTOP_AGENT_TOOLS_SOCKET', 'CODE_DESKTOP_AGENT_TOOLS_TOKEN', 'CODE_DESKTOP_DEVTOOLS_MCP_WS']
 
 const HEALTH_TIMEOUT_MS = 60000
 const MAX_RESTARTS = 5
@@ -76,20 +80,22 @@ export class AgentServer {
 
   async spawn() {
     const port = await freePort()
-    const env = {
-      ...process.env,
-      ...this.extraEnv,
-      [envName(this.flavor, 'SERVER_PASSWORD')]: this.password,
-      [envName(this.flavor, 'SERVER_USERNAME')]: this.username,
-      [envName(this.flavor, 'DISABLE_AUTOUPDATE')]: '1',
+    const env = normalizeWinEnv({ ...process.env, ...this.extraEnv })
+    for (const key of SCRUBBED_SERVER_ENV) deleteEnvKey(env, key)
+    if (getEnvValue(env, 'CODE_DESKTOP_WORKFLOW_RUNNER') === '1') {
+      for (const key of WORKFLOW_SCRUBBED_ENV) deleteEnvKey(env, key)
     }
+    setEnvKey(env, envName(this.flavor, 'SERVER_PASSWORD'), this.password)
+    setEnvKey(env, envName(this.flavor, 'SERVER_USERNAME'), this.username)
+    setEnvKey(env, envName(this.flavor, 'DISABLE_AUTOUPDATE'), '1')
     const args = ['serve', '--port', String(port), '--hostname', '127.0.0.1']
     const command = this.runner === 'node' ? this.nodeBinary : this.binary
     const argv = this.runner === 'node' ? [this.binary, ...args] : args
     // platformSpawn: Windows resolves an npm .cmd shim (cmd.exe) and opens no console; a node runner that is the app's
     // own Electron runs as Node (ELECTRON_RUN_AS_NODE), and no other agent inherits that variable. HOME is not set on
     // Windows: the user's profile folder (os.homedir) then.
-    const launch = platformSpawn(command, argv, { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: env.HOME || (process.platform === 'win32' ? os.homedir() : '') || process.cwd() })
+    const cwd = getEnvValue(env, 'HOME') || (process.platform === 'win32' ? getEnvValue(env, 'USERPROFILE') || os.homedir() : '') || process.cwd()
+    const launch = platformSpawn(command, argv, { env, stdio: ['ignore', 'pipe', 'pipe'], cwd })
     const child = spawn(launch.command, launch.args, launch.options)
     this.child = child
     this.url = null

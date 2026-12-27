@@ -24,6 +24,8 @@
 // is one file, so for an item that touched several files the last eligible one is what stays shown (each official
 // loadHtmlPreview evicts the session's previous one, evictHtmlPreviewsForScope).
 
+import { isWindowsPath, joinHostPath, normalizePath } from "./host-path-model.mjs";
+
 // rA `m`, verbatim.
 export const AUTO_OPEN_FILE_PATTERN = /\.(html?|svg|png|jpe?g|gif|webp|avif|pdf|mp4|webm|m4v|mov|ogv)$/i;
 // Wk.
@@ -37,10 +39,22 @@ export function autoOpenSessionState({ known = false, archived = false, visible 
   return visible === false ? "hidden" : "watched";
 }
 
-// Pk = path.resolve(cwd, file), POSIX only (the renderer has no node:path).
+// Pk = path.resolve(cwd, file), cross-platform via host-path-model (the renderer has no node:path).
 export function resolveAutoOpenPath(file, cwd) {
   if (typeof file !== "string" || !file) return "";
-  const base = file.startsWith("/") ? "" : typeof cwd === "string" ? cwd : "";
+  const fileWin = isWindowsPath(file, { windows: false });
+  const root = typeof cwd === "string" ? cwd : "";
+  const rootWin = !!root && isWindowsPath(root, { windows: false });
+  if (fileWin) return normalizePath(file, { windows: true });
+  if (file.startsWith("/")) return normalizePath(file, { windows: false });
+  if (rootWin) {
+    if (file.startsWith("\\") && !file.startsWith("\\\\")) {
+      const drive = /^([A-Za-z]:)/.exec(root);
+      if (drive) return normalizePath(`${drive[1]}${file}`, { windows: true });
+    }
+    return joinHostPath(root, file, { windows: true });
+  }
+  const base = root;
   const parts = [];
   for (const part of `${base}/${file}`.split("/")) {
     if (!part || part === ".") continue;

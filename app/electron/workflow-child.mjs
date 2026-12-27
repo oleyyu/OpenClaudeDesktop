@@ -10,6 +10,8 @@ import {codexAgent,getClient,shutdownClient} from '../third-party/codex-workflow
 import {startCodexSession} from '../third-party/codex-workflows-runner/src/codexSession.js';
 import {joinSharedBudget} from '../third-party/codex-workflows-runner/src/shared-budget.js';
 import {outputSpent,subscribeMeter} from '../third-party/codex-workflows-runner/src/meter.js';
+import processTree from './process-tree.cjs';
+import fsPaths from './fs-paths.cjs';
 let finishing=false,runtime,scriptFailure,outputText;
 // W14-code r5 cleanup R5DC-03 (E95): no pause / member control messages any more; the service's member / pause entry
 // points left with the host run card's controls (the official Tasks card has Stop only, which ends the process).
@@ -92,6 +94,11 @@ process.once('message',async options=>{
    // .claude/workflows (up to the git root, nearest wins) or ~/.claude/workflows, with Claude's "Available: …" error.
    // CLAUDE_WORKFLOW_NAME_ONLY: only bundled workflows (none in OpenClaude Desktop) and no workflow({scriptPath}).
    ...(nameOnly?{allowScriptPath:false,scriptPathRefusal:NAME_ONLY_SCRIPT_PATH}:{}),
+   validateScriptPath:value=>{
+    const homeDir=os.homedir(),expanded=fsPaths.expandHomePath(value,{home:homeDir});
+    fsPaths.assertLocalPath(expanded,{base:options.cwd,roots:[options.cwd,homeDir,options.directory].filter(Boolean)},value);
+    return path.resolve(options.cwd,expanded);
+   },
    resolveWorkflow:async name=>{const {findSavedWorkflow}=await import('./workflow-tool-model.mjs');const found=findSavedWorkflow({cwd:options.cwd,home:os.homedir(),name,nameOnly,folders:Array.isArray(options.workflowFolders)?options.workflowFolders:[]});if(!found.workflow)throw new Error(`workflow('${name}'): no workflow with that name. ${found.error.replace(/^Workflow "[^"]*" not found\. /,'')}`);return found.workflow.filePath;},
   });
   await publishResult(options.directory,result);await close(0);

@@ -19,23 +19,45 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { createPreviewPortPolicy } from "./generated/r3b-preview-ports.mjs";
 import { isClaudeHost, previewRequestUserAgent, previewUserAgents } from "./generated/r3b-preview-user-agent.mjs";
-import { insideFolder } from "./preview-launch.mjs";
+import fsPaths from "./fs-paths.cjs";
 
 export const AUTO_PORT_GATE_DEFAULT = true; // GrowthBook 2711562102 getFeatureValue(…, true)
 export const CLAUDE_USER_AGENT_EVERYWHERE = false; // GrowthBook 3868149774 (hy, default false)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** zy: the real path of `file` when it is `root` or inside it once both are resolved, else false. */
-export async function isRealpathWithin(file, root) {
+export async function isRealpathWithin(file, root, opts = {}) {
+  const platform = opts?.platform ?? process.platform;
+  const fileStr = String(file ?? "");
+  const rootStr = String(root ?? "");
+  if (!fileStr || !rootStr) return false;
+  // Refuse Windows Win32 device roots and untrusted UNC/device/extended file paths BEFORE any filesystem call
+  // (prevents pre-approval SMB/WebDAV NTLM leaks while permitting \\?\ extended-length roots from Win32 APIs).
+  if (fsPaths.isDevicePath(rootStr, { platform })) return false;
+  const cleanRootStr = platform === "win32" ? fsPaths.stripWinExtendedPrefix(rootStr) : rootStr;
+  if (fsPaths.remotePathRefused(fileStr, { base: cleanRootStr, roots: [cleanRootStr], platform })) return false;
+  if (fsPaths.remotePathRefused(cleanRootStr, { base: cleanRootStr, roots: [cleanRootStr], platform })) return false;
+  const pathApi = platform === "win32" ? path.win32 : path.posix;
+  const resolvedRoot = pathApi.resolve(cleanRootStr);
+  const resolvedFile = pathApi.resolve(resolvedRoot, fileStr);
+  if (fsPaths.remotePathRefused(resolvedFile, { base: resolvedRoot, roots: [resolvedRoot], platform })) return false;
   try {
-    const real = await fsp.realpath(path.resolve(String(file)));
-    const realRoot = await fsp.realpath(path.resolve(String(root)));
-    return insideFolder(realRoot, real) ? real : false;
+    const realFn = opts?.realpath ?? (platform === "win32" ? (fsp.realpath.native || fsp.realpath) : fsp.realpath);
+    const rawRoot = await realFn(resolvedRoot);
+    const realRoot = platform === "win32" ? fsPaths.stripWinExtendedPrefix(rawRoot) : rawRoot;
+    if (platform === "win32" && !/~[0-9]/.test(resolvedFile)
+      && !fsPaths.isInsideRoot(resolvedFile, resolvedRoot, { platform })
+      && !fsPaths.isInsideRoot(resolvedFile, realRoot, { platform })) {
+      return false;
+    }
+    const rawFile = await realFn(resolvedFile);
+    const real = platform === "win32" ? fsPaths.stripWinExtendedPrefix(rawFile) : rawFile;
+    return fsPaths.isInsideRoot(real, realRoot, { platform }) ? real : false;
   } catch { return false; }
 }
-/** Y0: a file's text, or null. */
+/** Y0: a file's text (BOM-stripped), or null. */
 export async function readText(file) {
-  try { return await fsp.readFile(file, "utf8"); } catch { return null; }
+  try { return fsPaths.decodeTextWithBom(await fsp.readFile(file)); } catch { return null; }
 }
 
 /** A launch.json configuration (preview-launch.mjs) as the original's resolved entry (no command: `undefined`). */

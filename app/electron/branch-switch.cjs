@@ -23,11 +23,21 @@ function addAncestors(file, into) {
   for (let slash = file.indexOf("/"); slash !== -1; slash = file.indexOf("/", slash + 1)) into.add(file.slice(0, slash));
 }
 // b(e, t): a dirty path (or untracked folder) overlaps a changed path, one of its folders, or one of its own folders.
-function pathsOverlap(dirty, changed) {
-  const files = new Set(changed), folders = new Set();
-  for (const file of changed) addAncestors(file, folders);
+// On Windows (NTFS, core.ignorecase=true) paths compare case-insensitively (NFC-folded) so case-only conflicts
+// (e.g. README.md vs readme.md) are detected before `git switch`.
+function pathsOverlap(dirty, changed, { platform = process.platform, caseInsensitive = platform === "win32" } = {}) {
+  const key = (value) => {
+    const clean = value.endsWith("/") ? value.slice(0, -1) : value;
+    return caseInsensitive ? clean.normalize("NFC").toLowerCase() : clean;
+  };
+  const files = new Set(), folders = new Set();
+  for (const file of changed) {
+    const normalized = key(file);
+    files.add(normalized);
+    addAncestors(normalized, folders);
+  }
   return dirty.some((entry) => {
-    const file = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+    const file = key(entry);
     if (files.has(file) || folders.has(file)) return true;
     for (let slash = file.indexOf("/"); slash !== -1; slash = file.indexOf("/", slash + 1)) if (files.has(file.slice(0, slash))) return true;
     return false;
@@ -42,7 +52,7 @@ async function targetCommit(git, target) {
   return null;
 }
 // git(args) → Promise<stdout>, run in the folder being switched.
-async function wouldBranchSwitchConflict(entries, target, git) {
+async function wouldBranchSwitchConflict(entries, target, git, options = {}) {
   if (!entries.length) return false;
   if (typeof target !== "string" || !target || target.startsWith("-")) return true;
   if (entries.some((entry) => entry.unmerged)) return true;
@@ -50,7 +60,7 @@ async function wouldBranchSwitchConflict(entries, target, git) {
     const commit = await targetCommit(git, target);
     if (!commit) return true;
     const changed = String(await git(["diff", "--name-only", "--no-renames", "-z", "HEAD", commit])).split("\0").filter(Boolean);
-    return pathsOverlap(dirtyPaths(entries), changed);
+    return pathsOverlap(dirtyPaths(entries), changed, options);
   } catch {
     return true;
   }

@@ -1,6 +1,7 @@
 // The Windows build's host adaptations, checked on any platform through their platform parameters.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { hostPath, splitHostPath } = require('../electron/host-path.cjs');

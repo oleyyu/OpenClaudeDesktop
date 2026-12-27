@@ -1,5 +1,5 @@
 import { createBreadcrumbLister } from './file-breadcrumb-model.mjs';
-import { isAbsolutePath } from './host-path-model.mjs';
+import { isAbsolutePath, isWindowsPath, joinPath } from './host-path-model.mjs';
 import { readFileView } from './generated/code-current/file-view-memory.mjs';
 import {useBlankTreeSelection} from "./use-blank-tree-selection.jsx";
 import {selectFileRange,selectAllFiles} from "./file-tree-selection.mjs";
@@ -360,7 +360,7 @@ const SourceMarkdownBlock = React.memo(function SourceMarkdownBlock({block,owner
   const rehypePlugins=React.useMemo(()=>[rehypeResponseFlow,...(ledger?[[rehypeResponseReveal,{ledger,blockOffset:block.index}]]:[]),...(extension?.rehypePlugins??[])],[ledger,block.index,extension?.rehypePlugins]);
   const components=React.useMemo(()=>extensionComponents(extension),[extension?.components,extension?.skipAttributes]);
   return <SourceMarkdownContext.Provider value={context}><Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}
-    urlTransform={(value,key,node)=>(node.tagName==='a'&&value.startsWith('file:///'))||node.tagName==='img'&&['data','file'].includes(responseImageTarget(value,cwd).kind)?value:defaultUrlTransform(value)}
+    urlTransform={(value,key,node)=>(node.tagName==='a'&&(value.startsWith('file:///')||/^[A-Za-z]:[\\/]/.test(value)))||node.tagName==='img'&&['data','file'].includes(responseImageTarget(value,cwd).kind)?value:defaultUrlTransform(value)}
     components={components}>{block.text}</Markdown></SourceMarkdownContext.Provider>;
 });
 function SourceMarkdownBlocks({text,isStreaming,ownerKey,cwd,onOpenFileRef,ledger}) {
@@ -1906,7 +1906,7 @@ function FilePane({
   const readAt = useRef(new Map()), forcedReads = useRef(new Set());
   // The values an async read result needs (dropRestoredFileTab looks at the store as it is when the read lands).
   const latest = useRef(null);
-  latest.current = { fileTabs, activePath, treeShown, onClose, closeIfRestoredGone };
+  latest.current = { fileTabs, activePath, treeShown, onClose, closeIfRestoredGone, cwd };
   function loadFile(path, { force = false } = {}) {
     if (!cwd || typeof path !== "string" || !path) return Promise.resolve();
     const token = {};
@@ -2260,7 +2260,7 @@ function FilePane({
       if (event?.kind !== "files-dir-changed" || event.watchId !== watchId) return;
       const dir = typeof event.dir === "string" ? event.dir : "";
       setDirRefresh((counts) => ({ ...counts, [dir]: (counts[dir] ?? 0) + 1 }));
-      for (const path of tabsForFolderChange(latest.current.fileTabs, dir, event.names)) {
+      for (const path of tabsForFolderChange(latest.current.fileTabs, dir, event.names, { cwd: latest.current.cwd })) {
         readAt.current.delete(path);
         if (path === latest.current.activePath) refreshTab(path, { restart: true });
       }
@@ -2750,7 +2750,9 @@ function FilePane({
               // Fu (panes-tile-current.js:6328-6352): the file viewer for the
               // file view, with the jump range of a chip request for this path.
               const relative = tabRelativePath(preview.path, cwd);
-              const full = cwd && !/^(?:\/|[A-Za-z]:[\\/]|~)/.test(relative) ? `${String(cwd).replace(/\/+$/, "")}/${relative}` : preview.path;
+              const full = cwd && !/^(?:\/|[A-Za-z]:[\\/]|~)/.test(relative)
+                ? joinPath(cwd, relative, { windows: isWindowsPath(cwd, { windows: false }) })
+                : preview.path;
               return <SourceSessionFileViewer
                 onSaveComment={fileActions?.onSaveComment ? (entry,options)=>fileActions.onSaveComment({...entry,path:relative},options) : null}
                 onDeleteComment={fileActions?.onDeleteComment}

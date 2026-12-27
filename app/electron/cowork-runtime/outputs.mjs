@@ -19,9 +19,13 @@ import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { coreCoworkMetadata, coworkStoragePaths } from './core-cowork.mjs';
 import { protectedSubpathRefusal, sessionGrants } from './folder-policy.mjs';
 import { snapshot, changed, SCAN_DEPTH, SCAN_ENTRIES } from './deliverables.mjs';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('../fs-paths.cjs');
 
 export const UPLOADS_DIR = 'uploads';
 // snapshot(dir, { fs }): the files under dir, path → size:mtime; changed(dir, baseline, { fs }): those new or changed
@@ -42,7 +46,7 @@ export function uploadsDir(meta, userData) {
   return nodePath.join(coworkStoragePaths(userData, cowork.storage).root, UPLOADS_DIR);
 }
 
-const inside = (file, root) => file === root || file.startsWith(root.endsWith(nodePath.sep) ? root : root + nodePath.sep);
+const inside = (file, root, platform = process.platform) => fsPaths.pathInside(root, file, { platform });
 
 /** The folders a Cowork session presents from: outputs, uploads, and its connected folders (re-checked). */
 export function presentRoots(meta, { userData, home = nodeOs.homedir(), platform = process.platform } = {}) {
@@ -60,19 +64,27 @@ export async function presentable(file, meta, { userData, home = nodeOs.homedir(
   const outputs = outputsDir(meta, userData);
   if (!outputs || typeof file !== 'string' || !file.trim() || file.includes('\0')) return { ok: false, kind: 'outside' };
   const raw = file.trim();
-  const expanded = raw === '~' ? home : raw.startsWith('~/') ? nodePath.join(home, raw.slice(2)) : raw;
-  const resolved = nodePath.resolve(outputs, expanded);
+  const p = platform === 'win32' ? nodePath.win32 : nodePath.posix;
+  // Reject UNC/device paths BEFORE any realpath/stat (prevents outbound SMB/NTLM hash leaks on Windows).
+  if (fsPaths.isUncPath(raw, { platform })) return { ok: false, kind: 'outside' };
+  const expanded = fsPaths.expandHomePath(raw, { home, platform });
+  if (fsPaths.isUncPath(expanded, { platform })) return { ok: false, kind: 'outside' };
+  const resolved = p.resolve(outputs, expanded);
+  if (fsPaths.isUncPath(resolved, { platform })) return { ok: false, kind: 'outside' };
+  const strip = (value) => (platform === 'win32' ? fsPaths.stripWinExtendedPrefix(value) : value);
+  const realFn = platform === 'win32' ? (fs.realpath?.native || fs.realpath) : fs.realpath;
   const roots = presentRoots(meta, { userData, home, platform });
   const realRoots = [];
-  for (const root of roots) { try { realRoots.push(await fs.realpath(root)); } catch { /* a folder that went away */ } }
+  for (const root of roots) { try { realRoots.push(strip(await realFn(root))); } catch { /* a folder that went away */ } }
   let real;
-  try { real = await fs.realpath(resolved); }
-  catch { return { ok: false, kind: [...roots, ...realRoots].some(root => inside(resolved, root)) ? 'missing' : 'outside' }; }
+  try { real = strip(await realFn(resolved)); }
+  catch { return { ok: false, kind: [...roots, ...realRoots].some(root => inside(resolved, root, platform)) ? 'missing' : 'outside' }; }
   // h5i (closeout coworkfn-tools-04): a file S() refuses is "Not found" when it lies within the folders (m(e,r), on the
   // path as given) and "Not accessible" otherwise; its reason line (_(e)) only names the Linux environment, which the
   // connected core doesn't have. So a protected location inside a connected folder, or a link out of one, is "Not found".
-  const within = roots.some(root => resolved !== root && inside(resolved, root));
-  if (!realRoots.some(root => inside(real, root))) return { ok: false, kind: within ? 'missing' : 'outside' };
+  const within = roots.some(root => !fsPaths.sameHostPath(resolved, root, { platform }) && inside(resolved, root, platform));
+  if (fsPaths.isUncPath(real, { platform })) return { ok: false, kind: within ? 'missing' : 'outside' };
+  if (!realRoots.some(root => inside(real, root, platform))) return { ok: false, kind: within ? 'missing' : 'outside' };
   if (await protectedSubpathRefusal(meta, real, { userData, home, platform, fs })) return { ok: false, kind: within ? 'missing' : 'outside' };
   const stat = await fs.stat(real).catch(() => null);
   if (!stat) return { ok: false, kind: 'missing' };
@@ -127,8 +139,8 @@ export function createTurnDeliverables({ outputsOf, fs = nodeFs, newId = randomU
       // w13-close-main-process (closeout coworkfn-tools-02): what present_files showed has its own card, the call's item
       // (src/deliverable-records.mjs itemDeliverables), kept in the core's history; this card adds the turn's other new
       // outputs only, so a presented file never shows twice.
-      const seen = new Set(live.presented), deliverables = [];
-      const add = entry => { if (!seen.has(entry.path)) { seen.add(entry.path); deliverables.push(entry); } };
+      const seen = new Set(live.presented.map(file => fsPaths.winPathKey(file))), deliverables = [];
+      const add = entry => { const key = fsPaths.winPathKey(entry.path); if (!seen.has(key)) { seen.add(key); deliverables.push(entry); } };
       if (event.params.turn?.status === 'completed') for (const entry of changed(dir, live.baseline, { fs })) add(entry);
       if (!deliverables.length) return [];
       const turnId = event.params.turn?.id ?? event.params.turnId ?? '';
@@ -140,7 +152,7 @@ export function createTurnDeliverables({ outputsOf, fs = nodeFs, newId = randomU
       const dir = outputsOf(threadId);
       if (!dir) return;
       const live = turns.get(threadId) ?? begin(threadId, dir);
-      for (const file of Array.isArray(files) ? files : []) if (typeof file === 'string' && nodePath.isAbsolute(file) && !live.presented.includes(file)) live.presented.push(file);
+      for (const file of Array.isArray(files) ? files : []) if (typeof file === 'string' && fsPaths.isAbsoluteHostPath(file) && !live.presented.some(existing => fsPaths.sameHostPath(existing, file))) live.presented.push(file);
     },
     /** Test / diagnostics: the presented files of a thread's running turn. */
     presented: threadId => [...(turns.get(threadId)?.presented ?? [])],

@@ -1,0 +1,13 @@
+# Statically link the C runtime so win-host.exe depends only on built-in Windows OS DLLs
+# (no VCRUNTIME140.dll runtime dependency on clean Windows machines without VC++ Redistributable).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]

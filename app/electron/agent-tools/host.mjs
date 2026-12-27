@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import fsPaths from "../fs-paths.cjs";
 
-const { assertLocalPath } = fsPaths;
+const { assertLocalPath, expandHomePath, isAbsoluteHostPath, isInsideRoot, stripWinExtendedPrefix } = fsPaths;
 
 export const group = "host";
 
@@ -16,16 +16,23 @@ export const group = "host";
  * A path the agent names (absolute, ~ or relative to the session folder) as a real path inside that folder. Windows: a
  * UNC or device path is refused before any fs call (fs-paths.cjs remotePathRefused). platform: tests only.
  */
-export function sessionPath(requested, root, { platform = process.platform } = {}) {
+export function sessionPath(requested, root, { platform = process.platform, home = os.homedir(), realpath } = {}) {
   if (typeof requested !== "string" || !requested.trim() || requested.includes("\0")) throw new Error("path is required.");
-  if (typeof root !== "string" || !path.isAbsolute(root)) throw new Error("This session has no working folder.");
+  if (typeof root !== "string" || !isAbsoluteHostPath(root, { platform })) throw new Error("This session has no working folder.");
   const raw = requested.trim();
-  const expanded = raw === "~" ? os.homedir() : raw.startsWith("~/") ? path.join(os.homedir(), raw.slice(2)) : raw;
-  assertLocalPath(expanded, { base: root, roots: [os.homedir()], platform }, raw);
+  const winStyle = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(root) || /^[\\/]{2}/.test(root));
+  const pApi = winStyle ? path.win32 : path;
+  const expanded = expandHomePath(raw, { home, platform: winStyle ? "win32" : platform === "win32" ? (raw.startsWith("~\\") ? "win32" : process.platform) : platform });
+  assertLocalPath(expanded, { base: root, roots: [home], platform }, raw);
+  const realFn = realpath ?? (platform === "win32" ? (fs.realpathSync.native || fs.realpathSync) : fs.realpathSync);
   let real, realRoot;
-  try { realRoot = fs.realpathSync(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
-  try { real = fs.realpathSync(path.resolve(realRoot, expanded)); } catch { throw new Error(`${raw} doesn’t exist.`); }
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new Error(`${raw} is outside the session’s folders.`);
+  try { realRoot = realFn(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
+  try { real = realFn(pApi.resolve(realRoot, expanded)); } catch { throw new Error(`${raw} doesn’t exist.`); }
+  if (platform === "win32") {
+    realRoot = stripWinExtendedPrefix(realRoot);
+    real = stripWinExtendedPrefix(real);
+  }
+  if (!isInsideRoot(real, realRoot, { platform })) throw new Error(`${raw} is outside the session’s folders.`);
   return real;
 }
 

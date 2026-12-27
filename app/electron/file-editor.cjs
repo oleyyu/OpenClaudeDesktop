@@ -2,11 +2,11 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { constants } = require('node:fs');
 const { createHash, randomUUID } = require('node:crypto');
-const { scopedPath } = require('./files.cjs');
-const { pathInside, samePath, renameRetry } = require('./fs-paths.cjs');
+const { scopedPath, hasRemoteSymlink } = require('./files.cjs');
+const { pathInside, samePath, renameRetry, remotePathRefused } = require('./fs-paths.cjs');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 // Strictly inside (not the root itself); a root ending in a separator (D:\\) isn't doubled; Windows: case-insensitive.
-const inside = (root, file) => !samePath(root, file) && pathInside(root, file);
+const inside = (root, file, platform = process.platform) => !samePath(root, file, { platform }) && pathInside(root, file, { platform });
 const writes = new Map();
 // W14-code r4 r4pa-c08: 3.6556.2 asar index.chunk-DNPOm2Zc.js `HOOK_MANAGER_PACKAGE_JSON_KEYS=["lint-staged","husky",
 // "commitlint","pre-commit","precommit","gitHooks","nano-staged"]` / parsePackageJsonObject / isHookManagerPackageJsonKeyChange:
@@ -40,14 +40,16 @@ async function readEditableFile(root, relative) {
     return { text, hash: hash(bytes) };
   } catch { return null; }
 }
-async function writeFile(root, relative, text, expectedHash) {
+async function writeFile(root, relative, text, expectedHash, { platform = process.platform } = {}) {
   if (typeof relative !== 'string' || typeof text !== 'string' || Buffer.byteLength(text) > 1024 * 1024 ||
       !(expectedHash === null || typeof expectedHash === 'string' && /^[a-f0-9]{64}$/.test(expectedHash))) return { status: 'denied' };
+  if (remotePathRefused(relative, { base: root, platform })) return { status: 'denied' };
   let realRoot, target;
   try {
     realRoot = await fs.realpath(root);
     const requested = path.resolve(realRoot, relative);
-    if (!inside(realRoot, requested)) return { status: 'denied' };
+    if (!inside(realRoot, requested, platform)) return { status: 'denied' };
+    if (await hasRemoteSymlink(requested, { startAt: realRoot, roots: [realRoot], platform })) return { status: 'denied' };
     try { target = await fs.realpath(requested); }
     catch (error) {
       if (error.code !== 'ENOENT') throw error;
@@ -56,7 +58,7 @@ async function writeFile(root, relative, text, expectedHash) {
       if (await fs.lstat(requested).then(() => true, () => false)) return { status: 'denied' };
       target = path.join(await fs.realpath(path.dirname(requested)), path.basename(requested));
     }
-    if (!inside(realRoot, target)) return { status: 'denied' };
+    if (!inside(realRoot, target, platform)) return { status: 'denied' };
   } catch { return { status: 'denied' }; }
   const prior = writes.get(target) ?? Promise.resolve();
   const operation = prior.catch(() => {}).then(async () => {
@@ -82,12 +84,13 @@ async function writeFile(root, relative, text, expectedHash) {
       await fs.chmod(temp, before.mode);
       // Recheck after writing the temporary file, then atomically replace. A failed
       // write leaves the original intact; two application saves are serialized.
+      if (await hasRemoteSymlink(path.dirname(target), { startAt: realRoot, roots: [realRoot], platform })) return { status: 'denied' };
       if (await fs.realpath(path.dirname(target)) !== path.dirname(target)) return { status: 'denied' };
       const latest = await current();
       if (latest.denied) return { status: 'denied' };
       if (latest.hash !== expectedHash) return { status: 'conflict', currentHash: latest.hash };
       // Windows: replacing a file an indexer / antivirus / editor holds open fails for a moment (EPERM / EBUSY).
-      await renameRetry(temp, target);
+      await renameRetry(temp, target, { platform });
       return { status: 'saved', hash: hash(Buffer.from(text)), text };
     } catch { return { status: 'failed' }; }
     finally { if (temp) await fs.unlink(temp).catch(() => {}); }

@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { expandHomePath, assertLocalPath } = require("./fs-paths.cjs");
 
 const load = (file) => import(pathToFileURL(path.join(__dirname, file)).href);
 const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
@@ -41,7 +42,7 @@ const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
  *        where a session's ultracode/size reminder state outlives the app (main.cjs: config.sessionMetadata): the core's
  *        history still holds "Ultracode is on" after a relaunch, so turning it off then must still say so
  */
-function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false, currentCore = () => null, ownsSession = null }) {
+function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false, currentCore = () => null, ownsSession = null, platform = process.platform }) {
   const turns = new Map(); // threadId → {params, permission, mode, active, core}
   const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
   const sessionAllowed = (threadId, expectedCore = activeCore()) => {
@@ -113,7 +114,12 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     if (target) budgets.set(threadId, target); else budgets.delete(threadId);
     const last = turnOutput.get(threadId)?.last ?? null;
     const ledger = budgetLedger(threadId);
-    turnOutput.set(threadId, { base: last, last, baseline: ledger.pool?.spent() ?? ledger.main });
+    let baseline = ledger.main;
+    if (ledger.pool) {
+      try { baseline = ledger.pool.spent(); }
+      catch (error) { console.warn("Workflow budget read failed:", error?.message ?? error); }
+    }
+    turnOutput.set(threadId, { base: last, last, baseline });
   }
   /** The output tokens the session spent since its budgeted message (0 when unknown). */
   function turnSpent(threadId) {
@@ -125,8 +131,11 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     if (!state) throw new Error('Missing workflow turn budget state');
     const ledger = budgetLedger(threadId);
     ledger.poolPromise ??= load('../third-party/codex-workflows-runner/src/shared-budget.js').then(({ createSharedBudget }) => {
-      ledger.pool = createSharedBudget(path.join(dataRoot, threadId, 'workflows', 'budgets'), ledger.main);
+      ledger.pool = createSharedBudget(path.join(dataRoot, threadId, 'workflows', 'budgets'), ledger.main, { platform });
       return ledger.pool;
+    }).catch((error) => {
+      ledger.poolPromise = undefined;
+      throw error;
     });
     const pool = await ledger.poolPromise;
     return { ...pool.descriptor, baseline: state.baseline ?? 0 };
@@ -283,7 +292,10 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       // Ignore history preceding the first observed user request. Thereafter
       // count fresh deltas, including usage from a reset core counter.
       ledger.main += Number.isFinite(entry?.last) && total >= entry.last ? total - entry.last : entry ? lastRequest : 0;
-      ledger.pool?.recordMain(ledger.main);
+      if (ledger.pool) {
+        try { ledger.pool.recordMain(ledger.main); }
+        catch (error) { console.warn("Workflow budget update failed:", error?.message ?? error); }
+      }
       if (current.base === null && entry) current.base = Math.max(0, total - lastRequest);
       current.last = total;
       turnOutput.set(p.threadId, current);
@@ -338,7 +350,10 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     // (else an allow rule for a saved workflow would run any script under its name).
     let source, savedName = null, scriptFile = null;
     if (input.scriptPath) {
-      const file = path.resolve(cwd, input.scriptPath.startsWith("~/") ? path.join(home, input.scriptPath.slice(2)) : input.scriptPath);
+      const expanded = expandHomePath(input.scriptPath, { home, platform });
+      assertLocalPath(expanded, { base: cwd, roots: [cwd, home, dataRoot].filter(Boolean), platform }, input.scriptPath);
+      const winDriveStyle = platform === "win32" && (/^[A-Za-z]:(?:[\\/]|$)/.test(cwd) || /^[A-Za-z]:(?:[\\/]|$)/.test(expanded));
+      const file = (winDriveStyle ? path.win32 : path).resolve(cwd, expanded);
       let stat;
       try { stat = fs.statSync(file); } catch { throw new Error(`Workflow script file not found: ${input.scriptPath}`); }
       if (!stat.isFile()) throw new Error(`Workflow script file ${input.scriptPath} is not a regular file`);

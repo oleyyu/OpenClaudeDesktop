@@ -1,12 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import fsPaths from './fs-paths.cjs';
 import { readEnvironmentRecord, recentEnvironments, sameEnvironmentName } from './generated/environment-presets.mjs';
 import { ANTIGRAVITY_CLOUD_DEFAULT_ID, ANTIGRAVITY_CLOUD_STAR_KEY, isAntigravityCloudTarget, normalizeCloudRepos } from './antigravity-cloud-model.mjs';
 
+const { renameRetry } = fsPaths;
+
 // Named local and Antigravity Cloud places use the shipped v4 record shape. Variables remain in the
 // existing encrypted local environment store; they are never written here.
-export function createSavedEnvironments({ file, approveFolder = value => value, onSelectFolders = () => {}, emit = () => {}, now = Date.now, uuid = randomUUID }) {
+export function createSavedEnvironments({ file, approveFolder = value => value, onSelectFolders = () => {}, emit = () => {}, now = Date.now, uuid = randomUUID, platform = process.platform }) {
   let state, queue = Promise.resolve();
   const clone = value => structuredClone(value);
   function record(value) {
@@ -52,7 +55,7 @@ export function createSavedEnvironments({ file, approveFolder = value => value, 
     next = { ...next, revision: (state?.revision ?? 0) + 1 };
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.${uuid()}.tmp`;
-    try { await fs.writeFile(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 }); await fs.rename(temp, file); }
+    try { await fs.writeFile(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 }); await renameRetry(temp, file, { platform }); }
     finally { await fs.rm(temp, { force: true }).catch(() => {}); }
     state = next;
     const snapshot = clone(next);

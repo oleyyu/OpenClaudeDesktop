@@ -6,7 +6,8 @@
 // when its turn comes: one that became active, shown, pinned or changed since is left as it is ("skipped").
 // Electron-free: main.cjs passes the app's config, the core reads and the worktree helpers, so the rules are tested.
 const crypto = require("node:crypto");
-const path = require("node:path");
+const { folderKey, sameWorktreePath } = require("./worktrees.cjs");
+const { pathInside } = require("./fs-paths.cjs");
 
 const WINDOWS = Object.freeze({ 30: 30, 60: 60, 90: 90 });
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,6 +46,14 @@ function examples(sessions, bytesOf, limit) {
  */
 function createCodeCleanup(deps) {
   const now = deps.now ?? Date.now;
+  const platform = deps.platform ?? process.platform;
+  const pathOpts = { platform, ...(deps.realpath ? { realpath: deps.realpath } : {}) };
+  const keyOf = (dir) => folderKey(dir, pathOpts);
+  const matchesWorktree = (worktreeDir, cwd) => {
+    if (sameWorktreePath(worktreeDir, cwd, pathOpts)) return true;
+    // Windows, conservatively: a session working in a subfolder of a worktree still uses it.
+    return platform === "win32" && pathInside(keyOf(worktreeDir), keyOf(cwd), { platform: "win32" });
+  };
   let generation = 0, plan = null, running = null;
 
   const config = () => deps.getConfig() || {};
@@ -52,10 +61,10 @@ function createCodeCleanup(deps) {
   const worktreeOf = (id) => {
     const cwd = config().threadMetadata?.[id]?.cwd;
     if (typeof cwd !== "string") return null;
-    return (config().worktreeDirectories || []).find((dir) => typeof dir === "string" && path.resolve(dir) === path.resolve(cwd)) ?? null;
+    return (config().worktreeDirectories || []).find((dir) => typeof dir === "string" && matchesWorktree(dir, cwd)) ?? null;
   };
   const usersOf = (dir) => [...(config().threadIds || []), ...(config().archivedThreadIds || [])]
-    .filter((id) => typeof config().threadMetadata?.[id]?.cwd === "string" && path.resolve(config().threadMetadata[id].cwd) === path.resolve(dir));
+    .filter((id) => typeof config().threadMetadata?.[id]?.cwd === "string" && matchesWorktree(dir, config().threadMetadata[id].cwd));
   const pinned = (id) => (config().pinnedOrder || []).includes(id);
 
   // A session's last activity, or null when it can't be told (a failed read is never permission to clean up).
@@ -106,21 +115,23 @@ function createCodeCleanup(deps) {
     const sessions = found.filter((entry) => entry.state !== "hold");
     const clean = sessions.filter((entry) => entry.state === "clean");
     const sizes = new Map();
-    for (const dir of new Set(sessions.filter((entry) => entry.state === "clean" || entry.state === "uncommitted").map((entry) => entry.dir))) {
-      try { sizes.set(dir, await deps.directoryUsage(dir)); } catch { sizes.set(dir, { bytes: 0, incomplete: true }); }
+    for (const dir of sessions.filter((entry) => entry.state === "clean" || entry.state === "uncommitted").map((entry) => entry.dir)) {
+      const key = keyOf(dir);
+      if (sizes.has(key)) continue;
+      try { sizes.set(key, await deps.directoryUsage(dir)); } catch { sizes.set(key, { bytes: 0, incomplete: true }); }
     }
     if (mine !== generation) return { errorCode: ERROR.Expired };
-    const bytesOf = (entry) => (entry.dir ? sizes.get(entry.dir)?.bytes ?? 0 : 0);
+    const bytesOf = (entry) => (entry.dir ? sizes.get(keyOf(entry.dir))?.bytes ?? 0 : 0);
     const uncommitted = sessions.filter((entry) => entry.state === "uncommitted").sort((left, right) => bytesOf(right) - bytesOf(left)).slice(0, MAX_UNCOMMITTED_LISTED);
     // A shared folder is counted once.
-    const sum = (list) => [...new Set(list.map((entry) => entry.dir))].reduce((total, dir) => total + (sizes.get(dir)?.bytes ?? 0), 0);
+    const sum = (list) => [...new Set(list.map((entry) => keyOf(entry.dir)))].reduce((total, key) => total + (sizes.get(key)?.bytes ?? 0), 0);
     const oldestFirst = (list) => [...list].sort((left, right) => left.lastActivity - right.lastActivity).map((entry) => entry.id);
     const token = crypto.randomUUID();
     plan = { token, generation: mine, olderThanDays: days, createdAt: now(), sessionIds: oldestFirst(sessions), worktreeIds: oldestFirst(clean), uncommittedIds: oldestFirst(uncommitted), bytes: sum(clean) };
     return {
       preview: {
         token, olderThanDays: days, count: clean.length, bytes: plan.bytes,
-        incomplete: clean.some((entry) => sizes.get(entry.dir)?.incomplete === true),
+        incomplete: clean.some((entry) => sizes.get(keyOf(entry.dir))?.incomplete === true),
         examples: examples(clean, bytesOf, uncommitted.length > 0 ? 3 : 5),
         uncommittedCount: uncommitted.length, uncommittedBytes: sum(uncommitted),
         uncommitted: examples(uncommitted, bytesOf, MAX_UNCOMMITTED_LISTED),
@@ -168,7 +179,7 @@ function createCodeCleanup(deps) {
       const removing = worktree === "clean" || worktree === "uncommitted";
       // Its folder went with a session sharing it earlier in this run.
       const cwd = config().threadMetadata?.[id]?.cwd;
-      const gone = worktree === "none" && typeof cwd === "string" && removedDirs.has(path.resolve(cwd));
+      const gone = worktree === "none" && typeof cwd === "string" && (removedDirs.has(keyOf(cwd)) || (platform === "win32" && [...removedDirs].some((removedKey) => pathInside(removedKey, keyOf(cwd), { platform: "win32" }))));
       if (removing && !worktreeTargets.has(id)) return "skipped";
       // A pinned session keeps its conversation and any uncommitted changes.
       if ((deleteSessions || worktree === "uncommitted") && pinned(id)) return "skipped";
@@ -179,7 +190,7 @@ function createCodeCleanup(deps) {
           const current = config();
           deps.forgetWorktree(current, dir);
           deps.save();
-          removedDirs.add(path.resolve(dir));
+          removedDirs.add(keyOf(dir));
           removed++; cleaned = true;
         }
         if (!deleteSessions) return cleaned || gone ? "done" : "skipped";

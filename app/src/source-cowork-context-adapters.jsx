@@ -5,6 +5,8 @@
 // section's own rows (the official activity list mS, its category headers and the "{count} connectors" pile) come from
 // cowork-progress and read the data src/cowork-context-model.mjs derives from the session's items.
 
+import { isWindowsPath } from "./host-path-model.mjs";
+
 // c21f11e6d Fy: the header's "add folder" action. TT renders it only for a remote session (`s && !P`); local sessions
 // are never remote here, so it never mounts.
 export const CoworkAddFolderAction = () => null;
@@ -40,7 +42,21 @@ export const CoworkSuggestedConnectors = () => null;
 // CLAUDE.md inside a selected folder, which opens the folder instructions dialog (`Ur(!0)`).
 const DETAIL_ROW_KINDS = new Set(["mcp_server", "web_search", "skill", "cli_connector"]);
 const slashPath = (value) => String(value ?? "").replace(/\\/g, "/");
-const underFolder = (filePath, folder) => { const base = slashPath(folder); return slashPath(filePath).startsWith(base.endsWith("/") ? base : `${base}/`); };
+const underFolder = (filePath, folder) => {
+  if (typeof filePath !== "string" || typeof folder !== "string" || !filePath || !folder) return false;
+  const file = slashPath(filePath);
+  const base = slashPath(folder).replace(/\/+$/, "");
+  const prefix = base ? `${base}/` : "/";
+  if (isWindowsPath(filePath, { windows: false }) || isWindowsPath(folder, { windows: false })) {
+    return file.toLowerCase().startsWith(prefix.toLowerCase());
+  }
+  return file.startsWith(prefix);
+};
+const isClaudeMdActivity = (activity, folders) => {
+  if (typeof activity?.fileName !== "string") return false;
+  const win = isWindowsPath(activity?.filePath, { windows: false }) || (folders ?? []).some((folder) => isWindowsPath(folder, { windows: false }));
+  return win ? activity.fileName.toLowerCase() === "claude.md" : activity.fileName === "CLAUDE.md";
+};
 
 /**
  * TT's handleContextActivityClick for this host, after xE Zo. The detail drawers of an MCP server / web search / skill
@@ -59,7 +75,7 @@ export function coworkContextActivityClick(activity, { onRevealStep, canRevealSt
     return true;
   };
   if (DETAIL_ROW_KINDS.has(activity?.rowKind)) return reveal();
-  if (activity?.fileName === "CLAUDE.md" && typeof onOpenFolderInstructions === "function"
+  if (isClaudeMdActivity(activity, folders) && typeof onOpenFolderInstructions === "function"
     && (folders ?? []).some((folder) => underFolder(activity.filePath, folder))) {
     onOpenFolderInstructions();
     return true;

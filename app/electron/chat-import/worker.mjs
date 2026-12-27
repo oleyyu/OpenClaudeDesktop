@@ -7,12 +7,17 @@ import * as catalog from './catalog.mjs';
 import * as convert from './convert.mjs';
 import * as targets from './targets.mjs';
 import { createOps } from './ops.mjs';
+import { caseInsensitiveEnv } from './sources/shared.mjs';
 
 const ops = createOps({ catalog, convert, targets });
 parentPort.on('message', async ({ id, op, args } = {}) => {
   try {
     if (!Object.hasOwn(ops, op)) throw new Error('Unsupported operation.');
-    parentPort.postMessage({ id, ok: true, value: await ops[op](args ?? {}) });
+    // On Windows, postMessage structured-clones process.env into a plain case-sensitive object; restore case-insensitive lookup.
+    const nextArgs = process.platform === 'win32' && args && typeof args === 'object' && args.env && typeof args.env === 'object'
+      ? { ...args, env: caseInsensitiveEnv(args.env) }
+      : (args ?? {});
+    parentPort.postMessage({ id, ok: true, value: await ops[op](nextArgs) });
   } catch (error) {
     parentPort.postMessage({ id, ok: false, error: { message: String(error?.message || error), code: typeof error?.code === 'string' ? error.code : null } });
   }

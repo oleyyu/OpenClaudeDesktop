@@ -64,6 +64,7 @@ const { electronNodeBinary } = require("./electron-node.cjs");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { INSTRUCTIONS, instructionsFor } = require("./agent-tools-instructions.cjs");
+const { comparable, isAbsoluteHostPath, isDevicePath } = require("./fs-paths.cjs");
 
 const SERVER_NAME = "code_desktop";
 // The tool a core that can't defer tools loads the deferred groups with (deferredGroups below).
@@ -303,11 +304,11 @@ function createAgentToolsHost({
   // load_tools groups by server: identity (a session, or none for a server shared by a folder) and the server's folder.
   const loads = new Map(); // key → Set<group>
   /** The folder a server says it runs in (its hello's cwd), or null. */
-  const folderOf = (cwd) => (typeof cwd === "string" && path.isAbsolute(cwd) && cwd.length <= 4096 && !cwd.includes("\0") ? cwd : null);
+  const folderOf = (cwd) => (typeof cwd === "string" && isAbsoluteHostPath(cwd, { platform }) && !isDevicePath(cwd, { platform }) && cwd.length <= 4096 && !cwd.includes("\0") ? cwd : null);
   function rememberedLoads(identity, cwd) {
     const folder = folderOf(cwd);
     if (!folder) return new Set();
-    const key = `${identity ?? ""}\u0000${folder}`;
+    const key = `${identity ?? ""}\u0000${comparable(folder, { platform })}`;
     let set = loads.get(key);
     if (set) loads.delete(key); else set = new Set();
     loads.set(key, set);
@@ -709,7 +710,7 @@ function createAgentToolsHost({
     const scopedMatch = Boolean(named && safeEqual(bearer, sessionTokenFor(token, named)));
     if (!master && !scopedMatch) return { status: 401 };
     const rawCwd = typeof req.headers["x-code-desktop-cwd"] === "string" ? decodeSafe(req.headers["x-code-desktop-cwd"]) : null;
-    const cwd = typeof rawCwd === "string" && path.isAbsolute(rawCwd) && !rawCwd.includes("\0") ? rawCwd : null;
+    const cwd = typeof rawCwd === "string" && isAbsoluteHostPath(rawCwd, { platform }) && !isDevicePath(rawCwd, { platform }) && !rawCwd.includes("\0") ? rawCwd : null;
     return { status: 200, identity: named, scoped: !master, cwd };
   }
   function serveHttp(req, res) {

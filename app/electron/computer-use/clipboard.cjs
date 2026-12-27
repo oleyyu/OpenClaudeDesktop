@@ -13,8 +13,9 @@
 const CLIPBOARD_SUB_GATES = Object.freeze({ clipboardPasteMultiline: true, clipboardGuard: true });
 // Official DPr(): how long the app gets to read the clipboard after ⌘V before the old text goes back.
 const PASTE_SETTLE_MS = 100;
-// Official EPr on macOS: ["command", "v"].
-const PASTE_CHORD = Object.freeze({ modifiers: ["cmd"], keys: ["v"] });
+// Official EPr on macOS: ["command", "v"]; on Windows paste uses Ctrl+V.
+const pasteChordFor = (platform = process.platform) => Object.freeze({ modifiers: [platform === "win32" ? "ctrl" : "cmd"], keys: ["v"] });
+const PASTE_CHORD = pasteChordFor(process.platform);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -76,4 +77,4 @@ function createClipboard({ clipboard = null, log = console, wait = sleep } = {})
   return api;
 }
 
-module.exports = { createClipboard, CLIPBOARD_SUB_GATES, PASTE_SETTLE_MS, PASTE_CHORD };
+module.exports = { createClipboard, CLIPBOARD_SUB_GATES, PASTE_SETTLE_MS, PASTE_CHORD, pasteChordFor };

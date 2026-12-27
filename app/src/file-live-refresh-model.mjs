@@ -11,7 +11,7 @@
 // Local cores report edits as Codex fileChange items ({changes: [{path, kind}]}, kind.move_path for a rename) and
 // NotebookEdit as an app tool call (agent-tool-titles.mjs appToolCall, arguments.notebook_path).
 import { appToolCall } from "./agent-tool-titles.mjs";
-import { isAbsolutePath, pathStyle, relativeTo } from "./host-path-model.mjs";
+import { isAbsolutePath, isWindowsHost, pathStyle, relativeTo } from "./host-path-model.mjs";
 
 /** El's staleTime for a local file read (cd2efac6e xl = 5e3, :3252). */
 export const FILE_STALE_MS = 5000;
@@ -88,12 +88,20 @@ export function tabsForEdits(tabs, paths, cwd, options) {
 }
 
 /** Open tabs that sit in folder `dir` ("" = root) under one of the changed `names` (no names = any child). */
-export function tabsForFolderChange(tabs, dir, names) {
+export function tabsForFolderChange(tabs, dir, names, options) {
+  const win = typeof options === "boolean"
+    ? options
+    : options && typeof options === "object" && "windows" in options
+      ? !!options.windows
+      : options && typeof options === "object" && typeof options.cwd === "string" && options.cwd
+        ? pathStyle(options.cwd, options) === "win"
+        : isWindowsHost();
+  const fold = win ? (value) => value.toLowerCase() : (value) => value;
   const folder = normalize(dir || "").replace(/\/+$/, "");
-  const prefix = folder ? `${folder}/` : "";
-  const named = Array.isArray(names) && names.length ? new Set(names.map((name) => normalize(name))) : null;
+  const prefix = fold(folder ? `${folder}/` : "");
+  const named = Array.isArray(names) && names.length ? new Set(names.map((name) => fold(normalize(name)))) : null;
   return (tabs || []).filter((tab) => {
-    const path = normalize(tab.path);
+    const path = fold(normalize(tab.path));
     if (prefix && !path.startsWith(prefix)) return false;
     const rest = path.slice(prefix.length);
     if (!rest || rest.includes("/")) return false;

@@ -19,8 +19,15 @@ const crypto = require("node:crypto");
 const { spawn, execFile } = require("node:child_process");
 const model = require("./terminal-model.mjs");
 const {prepareTerminalShell,cleanupTerminalShell}=require("./terminal-shell-integration.cjs");
-const { killTree } = require("./process-tree.cjs");
-const { withTrailingSeparator, remotePathRefused } = require("./fs-paths.cjs");
+const { killTree, getEnvValue, setEnvKey, deleteEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
+const {
+  stripWinExtendedPrefix,
+  expandHomePath,
+  sameHostPath,
+  isInsideRoot,
+  isAbsoluteHostPath,
+  remotePathRefused,
+} = require("./fs-paths.cjs");
 const { proxyEnv, loginShellProxy } = require("./proxy-env.cjs");
 
 const FLUSH_MS = 8;
@@ -79,12 +86,13 @@ function resolveShell({ override = null, env = process.env, platform = process.p
 function resolveWindowsShell({ override = null, env = process.env } = {}) {
   const exists = (file) => { try { return fs.statSync(file).isFile(); } catch { return false; } };
   if (typeof override === "string" && path.isAbsolute(override) && exists(override)) return override;
-  const root = env.SystemRoot || env.SYSTEMROOT || "C:\\Windows";
-  const onPath = (name) => String(env.Path || env.PATH || "").split(";").filter(Boolean).map((dir) => path.join(dir, name)).find(exists);
-  return [onPath("pwsh.exe"), path.join(env.ProgramFiles || "C:\\Program Files", "PowerShell", "7", "pwsh.exe"),
-    path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), env.ComSpec || env.COMSPEC,
+  const root = getEnvValue(env, "SystemRoot", "win32") || "C:\\Windows";
+  const onPath = (name) => String(getEnvValue(env, "PATH", "win32") || "").split(";").filter(Boolean).map((dir) => path.join(dir, name)).find(exists);
+  return [onPath("pwsh.exe"), path.join(getEnvValue(env, "ProgramFiles", "win32") || "C:\\Program Files", "PowerShell", "7", "pwsh.exe"),
+    path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), getEnvValue(env, "ComSpec", "win32"),
     path.join(root, "System32", "cmd.exe")].find((file) => typeof file === "string" && exists(file)) || "cmd.exe";
 }
+const isCmdShell = (shell) => /(^|[\\/])cmd(\.exe)?$/i.test(String(shell || ""));
 // The bridges' UTF-8 preamble (harness/packages/*/src/win-process.js POWERSHELL_PREAMBLE, copied: no cross-package
 // import). Without it PowerShell and the programs it runs write the OEM code page (CP936 on Chinese Windows).
 const POWERSHELL_UTF8_PREAMBLE = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false); ";
@@ -95,7 +103,7 @@ const POWERSHELL_UTF8_PREAMBLE = "[Console]::OutputEncoding = [System.Text.UTF8E
  * interactive tab is left as the user's own PowerShell/cmd would start: their policy, their code page.
  */
 function windowsShellArgs(shell, runCommand) {
-  const cmd = /(^|[\\/])cmd(\.exe)?$/i.test(shell);
+  const cmd = isCmdShell(shell);
   if (typeof runCommand !== "string") return cmd ? [] : ["-NoLogo"];
   return cmd ? ["/d", "/s", "/c", `chcp 65001>nul & ${runCommand}`]
     : ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", `${POWERSHELL_UTF8_PREAMBLE}${runCommand}`];
@@ -105,27 +113,54 @@ function windowsShellArgs(shell, runCommand) {
  * login shell's proxy variables the cores get (codex.cjs, proxy-env.cjs), Electron's and the app's internal variables
  * removed, and the terminal identification a TUI looks for. The shell then runs its own startup files on top.
  */
-function terminalEnv(base = process.env, { shellProxy = {}, version = "", strip = [], appendPath = [] } = {}) {
+function terminalEnv(base = process.env, { shellProxy = {}, version = "", strip = [], appendPath = [], platform = process.platform } = {}) {
+  const windows = platform === "win32";
   const env = {};
   // strip: the app's own secrets that sit in its environment for the cores (a saved API key, a relay's base URL, …);
   // a value the user exports in their shell's startup files still loads, since the shell runs those afterwards.
-  const stripped = new Set(Array.isArray(strip) ? strip.filter((key) => typeof key === "string") : []);
-  for (const [key, value] of Object.entries(base || {}))
-    if (typeof value === "string" && !value.includes("\0") && !/^(?:ELECTRON_|CODE_DESKTOP_)/.test(key) && !stripped.has(key)) env[key] = value;
-  if (process.platform === "win32") {
+  const strippedList = Array.isArray(strip) ? strip.filter((key) => typeof key === "string") : [];
+  const stripped = new Set(windows ? strippedList.map((key) => key.toUpperCase()) : strippedList);
+  const internalRe = windows ? /^(?:ELECTRON_|CODE_DESKTOP_)/i : /^(?:ELECTRON_|CODE_DESKTOP_)/;
+  const source = windows ? normalizeWinEnv(base || {}, "win32") : (base || {});
+  for (const [key, value] of Object.entries(source)) {
+    const matchKey = windows ? key.toUpperCase() : key;
+    if (typeof value === "string" && !value.includes("\0") && !internalRe.test(key) && !stripped.has(matchKey)) env[key] = value;
+  }
+  if (windows) {
     // Windows keeps PATH as "Path"; one key, joined with ";" (C:\ paths carry a colon).
     const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") || "Path";
-    const parts = String(env[key] || "").split(";").filter(Boolean);
-    const tail = (Array.isArray(appendPath) ? appendPath : []).filter((entry) => typeof entry === "string" && path.isAbsolute(entry) && !entry.includes(";") && !parts.includes(entry));
-    for (const name of Object.keys(env)) if (name.toUpperCase() === "PATH") delete env[name];
-    env[key] = [...parts, ...tail].join(";");
-  } else {
+    const parts = String(getEnvValue(env, "PATH", "win32") || "").split(";").filter(Boolean);
+    const seenParts = new Set(parts.map((entry) => entry.toLowerCase()));
+    const tail = (Array.isArray(appendPath) ? appendPath : []).filter((entry) => typeof entry === "string" && isAbsoluteHostPath(entry, { platform: "win32" }) && !entry.includes(";") && !seenParts.has(entry.toLowerCase()));
+    setEnvKey(env, key, [...parts, ...tail].join(";"), "win32");
+    // Proxy env: normalize mixed-case Windows keys (Http_Proxy / No_Proxy) when calling proxyEnv,
+    // and never inject duplicate NO_PROXY / no_proxy or HTTP_PROXY / http_proxy keys into the Win32 env block.
+    const proxyInput = {};
+    for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY"]) {
+      const value = getEnvValue(env, name, "win32");
+      if (typeof value === "string" && value !== "") proxyInput[name] = value;
+    }
+    const addedProxy = proxyEnv(proxyInput, shellProxy);
+    const seenProxyUpper = new Set();
+    for (const [k, v] of Object.entries(addedProxy)) {
+      const upper = k.toUpperCase();
+      if (seenProxyUpper.has(upper)) continue;
+      seenProxyUpper.add(upper);
+      setEnvKey(env, upper, v, "win32");
+    }
+    setEnvKey(env, "TERM", "xterm-256color", "win32");
+    setEnvKey(env, "COLORTERM", "truecolor", "win32");
+    setEnvKey(env, "TERM_PROGRAM", "CodeDesktop", "win32");
+    if (version) setEnvKey(env, "TERM_PROGRAM_VERSION", String(version), "win32");
+    if (!getEnvValue(env, "LANG", "win32") && !getEnvValue(env, "LC_ALL", "win32") && !getEnvValue(env, "LC_CTYPE", "win32")) setEnvKey(env, "LANG", "en_US.UTF-8", "win32");
+    deleteEnvKey(env, "TERM_SESSION_ID", "win32");
+    return env;
+  }
   const extra = [path.join(env.HOME || os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const parts = (env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":").filter(Boolean);
   // appendPath: the app's own command shims (the agents it installed), after everything else on PATH.
   const tail = (Array.isArray(appendPath) ? appendPath : []).filter((entry) => typeof entry === "string" && path.isAbsolute(entry) && !entry.includes(":") && !parts.includes(entry));
   env.PATH = [...extra.filter((entry) => !parts.includes(entry)), ...parts, ...tail].join(":");
-  }
   Object.assign(env, proxyEnv(env, shellProxy));
   env.TERM = "xterm-256color";
   env.COLORTERM = "truecolor";
@@ -163,15 +198,30 @@ function createTerminalService(options = {}) {
     setIntervalImpl = setInterval,
     clearIntervalImpl = clearInterval,
     platform = process.platform,
+    killProcessTree = killTree,
+    killGraceMs = KILL_GRACE_MS,
+    realpathSync: realpathSyncImpl = null,
+    statSync: statSyncImpl = fs.statSync,
   } = options;
   // Windows: no lsof / ps, no process groups or signals; busy can't be read from ConPTY (terminal-model isBusyProcess).
   const windowsHost = platform === "win32";
+  const pathApi = windowsHost ? path.win32 : path.posix;
+  const realpathHost = (value) => {
+    const fn = realpathSyncImpl || (windowsHost ? (fs.realpathSync.native || fs.realpathSync) : fs.realpathSync);
+    const resolved = fn(value);
+    return windowsHost ? stripWinExtendedPrefix(resolved) : resolved;
+  };
+  const realpathAsyncHost = async (value) => {
+    const fn = windowsHost ? (fs.promises.realpath.native || fs.promises.realpath) : fs.promises.realpath;
+    const resolved = await fn(value);
+    return windowsHost ? stripWinExtendedPrefix(resolved) : resolved;
+  };
   const records = new Map();
   const ownerSubscribers = new Map(); // owner → Set<webContents>
   const everyone = new Set(); // windows that talk to this service: state and agent-open notices
   let busyTimer = null, sweepTimer = null, disposed = false;
 
-  const shellPath = () => resolveShell({ override: options.shell ?? null, env: options.baseEnv ?? process.env });
+  const shellPath = () => resolveShell({ override: options.shell ?? null, env: options.baseEnv ?? process.env, platform });
   const live = (contents) => contents && !(typeof contents.isDestroyed === "function" && contents.isDestroyed());
   function deliver(contents, payload) {
     try { if (live(contents)) contents.send("terminal:event", payload); } catch {}
@@ -275,23 +325,53 @@ function createTerminalService(options = {}) {
     let proc = null;
     if (pty.module) {
       // A shell-mode run ('!command' in the composer) is a login shell running just that command; a tab, an interactive one.
-
-      try { proc = pty.module.spawn(shell, args, { name: "xterm-256color", cols: size.cols, rows: size.rows, cwd: record.cwd, env, encoding: "utf8" }); }
+      // On Windows cmd.exe, pass a raw command-line string so node-pty's argsToCommandLine does not apply MSVC `\"`
+      // escaping (cmd.exe /s /c strips outer quotes without unescaping `\"`).
+      const ptyArgs = windows && isCmdShell(shell) && typeof record.runCommand === "string"
+        ? `/d /s /c "chcp 65001>nul & ${record.runCommand}"`
+        : args;
+      try { proc = pty.module.spawn(shell, ptyArgs, { name: "xterm-256color", cols: size.cols, rows: size.rows, cwd: record.cwd, env, encoding: "utf8" }); }
       catch (error) { pty = { error: String(error?.message || error) }; }
     }
     if (proc) {
       record.backend = "pty";
       record.error = null;
-      record.proc = { pid: proc.pid, write: (data) => proc.write(data), resize: (c, r) => proc.resize(c, r),
+      let ptyExited = false;
+      const livePid = () => {
+        const raw = proc.pid;
+        if (Number.isInteger(raw) && raw > 0) return raw;
+        const inner = proc._agent?.innerPid;
+        if (Number.isInteger(inner) && inner > 0) return inner;
+        return raw;
+      };
+      record.proc = {
+        // node-pty WindowsPtyAgent initializes proc.pid = 0 synchronously and sets the real pid asynchronously
+        // when conoutSocketWorker connects: read dynamically instead of snapshotting 0 at spawn time.
+        get pid() { return livePid(); },
+        get exited() { return ptyExited; },
+        write: (data) => proc.write(data),
+        resize: (c, r) => proc.resize(c, r),
         // node-pty's Windows terminal takes no signal (it throws on one): every stop there ends the ConPTY session.
-        kill: (signal) => windows ? proc.kill() : proc.kill(signal), foreground: () => proc.process };
+        // If kill() is called before WindowsTerminal receives its first data byte (_isReady === false), WindowsTerminal
+        // queues kill() in _deferreds indefinitely; invoke _agent.kill() directly to cancel pending connect / close PTY.
+        kill: (signal) => {
+          if (!windows) return proc.kill(signal);
+          if (proc._isReady === false && typeof proc._agent?.kill === "function") {
+            try { proc._close?.(); } catch {}
+            try { proc._agent.kill(); } catch {}
+            return;
+          }
+          return proc.kill();
+        },
+        foreground: () => proc.process,
+      };
       record.idleProgram = null;
       proc.onData((data) => {
         if (record.generation !== generation) return;
         if (record.idleProgram === null) { try { record.idleProgram = proc.process || ""; } catch { record.idleProgram = ""; } }
         append(record, data);
       });
-      proc.onExit(({ exitCode, signal }) => exited(exitCode, signal));
+      proc.onExit(({ exitCode, signal }) => { ptyExited = true; exited(exitCode, signal); });
       return;
     }
     if (windows) {
@@ -333,16 +413,19 @@ function createTerminalService(options = {}) {
   }
   function agentFolderProblem(record) {
     let real = null, root = null;
-    try { real = fs.realpathSync(record.cwd); } catch { return "The folder no longer exists, so nothing was run."; }
-    if (real !== record.cwd) return "The folder changed after it was approved (a link now points elsewhere), so nothing was run.";
-    try { root = fs.realpathSync(resolveOwner({ sessionId: record.sessionId })); } catch { return "The session folder is not available, so nothing was run."; }
-    if (real !== root && !real.startsWith(root + path.sep)) return "The folder is no longer inside the session’s folder, so nothing was run.";
+    try { real = realpathHost(record.cwd); } catch { return "The folder no longer exists, so nothing was run."; }
+    if (!sameHostPath(real, record.cwd, { platform })) return "The folder changed after it was approved (a link now points elsewhere), so nothing was run.";
+    try { root = realpathHost(resolveOwner({ sessionId: record.sessionId })); } catch { return "The session folder is not available, so nothing was run."; }
+    if (!isInsideRoot(real, root, { platform })) return "The folder is no longer inside the session’s folder, so nothing was run.";
     return null;
   }
   async function start(record, size) {
     let stat = null;
-    try { stat = fs.statSync(record.cwd); } catch {}
+    try { stat = statSyncImpl(record.cwd); } catch {}
     if (!stat?.isDirectory()) throw new Error("The session folder no longer exists.");
+    if (windowsHost && typeof record.runCommand === "string" && isCmdShell(shellPath()) && /[\r\n]/.test(record.runCommand)) {
+      throw new Error("Multi-line commands aren’t supported in cmd.exe; install PowerShell or use a single-line command.");
+    }
     let proxy = {};
     if (typeof shellProxy === "function") {
       // Cached after the first read (shared with the cores); never hold a new tab for long, the shell's own startup
@@ -354,7 +437,7 @@ function createTerminalService(options = {}) {
     try { strip = typeof options.stripEnv === "function" ? options.stripEnv() || [] : []; } catch { strip = []; }
     let appendPath = [];
     try { appendPath = typeof options.appendPath === "function" ? options.appendPath() ?? [] : []; } catch { appendPath = []; }
-    record.env = terminalEnv(options.baseEnv ?? process.env, { shellProxy: proxy, version, strip, appendPath });
+    record.env = terminalEnv(options.baseEnv ?? process.env, { shellProxy: proxy, version, strip, appendPath, platform });
     // A tab the agent opened starts in the real folder the user approved (agent-tools/terminal.mjs resolves it):
     // checked again right before the shell starts, so a link swapped in meanwhile can't move it outside the session.
     if (record.openedBy === "agent") { const problem = agentFolderProblem(record); if (problem) throw new Error(problem); }
@@ -373,11 +456,40 @@ function createTerminalService(options = {}) {
     record.proc = null;
     if (!proc) { syncTimers(); return; }
     try { proc.kill(signal); } catch {}
-    const pid = proc.pid;
-    if (Number.isInteger(pid) && processTable === null && typeof killProcess !== "function") {
-      const target = proc.group ? -pid : pid;
-      const timer = setTimeout(() => { try { process.kill(target, 0); process.kill(target, "SIGKILL"); } catch {} }, KILL_GRACE_MS);
-      timer.unref?.();
+    if (processTable === null && typeof killProcess !== "function") {
+      if (windowsHost) {
+        // Never call process.kill(0, ...) on Windows (libuv maps pid 0 to GetCurrentProcess(), killing Electron).
+        // Use killTree once pid > 0, and if ConPTY hasn't finished connecting yet (pid === 0), poll briefly so
+        // any late-connected process tree is still reaped cleanly.
+        const killIfLive = (targetPid) => {
+          if (proc.exited || !Number.isInteger(targetPid) || targetPid <= 0) return;
+          try { killProcessTree(targetPid, "SIGKILL", { platform }); } catch {}
+        };
+        const pidNow = proc.pid;
+        if (Number.isInteger(pidNow) && pidNow > 0) {
+          const timer = setTimeout(() => killIfLive(proc.pid), killGraceMs);
+          timer.unref?.();
+        } else if (!proc.exited) {
+          const deadline = Date.now() + Math.max(killGraceMs, 5500);
+          const poll = setInterval(() => {
+            if (proc.exited || Date.now() >= deadline) { clearInterval(poll); return; }
+            const latePid = proc.pid;
+            if (Number.isInteger(latePid) && latePid > 0) {
+              clearInterval(poll);
+              try { proc.kill(signal); } catch {}
+              killIfLive(latePid);
+            }
+          }, 50);
+          poll.unref?.();
+        }
+      } else {
+        const pid = proc.pid;
+        if (Number.isInteger(pid) && pid > 0) {
+          const target = proc.group ? -pid : pid;
+          const timer = setTimeout(() => { try { process.kill(target, 0); process.kill(target, "SIGKILL"); } catch {} }, killGraceMs);
+          timer.unref?.();
+        }
+      }
     }
     syncTimers();
   }
@@ -622,7 +734,7 @@ function createTerminalService(options = {}) {
     if (sessionId !== null && !model.isSessionId(sessionId)) throw new Error("Unknown session.");
     const homeWorkspace = sessionId === null && typeof params?.homeWorkspace === "string" ? params.homeWorkspace : undefined;
     const cwd = resolveOwner({ sessionId, homeWorkspace });
-    if (typeof cwd !== "string" || !path.isAbsolute(cwd) || cwd.includes("\0")) throw new Error("The session working directory is not available yet.");
+    if (typeof cwd !== "string" || !isAbsoluteHostPath(cwd, { platform }) || cwd.includes("\0")) throw new Error("The session working directory is not available yet.");
     return { owner: model.ownerKey(sessionId, cwd), sessionId, cwd };
   }
 
@@ -696,7 +808,7 @@ function createTerminalService(options = {}) {
       return true;
     }
     // Windows: the "group" is the shell's pid (no probe there); taskkill /T /F ends the shell and what it runs.
-    if (windowsHost) return killTree(pgid, signal, { platform });
+    if (windowsHost) return killProcessTree(pgid, signal, { platform });
     process.kill(-pgid, signal);
     return true;
   }
@@ -790,13 +902,13 @@ function createTerminalService(options = {}) {
         // else, or one that doesn't exist, is refused.
         let start = cwd;
         if (params.cwd !== undefined && params.cwd !== null) {
-          if (typeof params.cwd !== "string" || !path.isAbsolute(params.cwd) || params.cwd.includes("\0")) throw new Error("That folder isn’t in this session’s folder.");
+          if (typeof params.cwd !== "string" || !isAbsoluteHostPath(params.cwd, { platform }) || params.cwd.includes("\0")) throw new Error("That folder isn’t in this session’s folder.");
           // Windows: a UNC/device path is refused before realpath touches it (it would authenticate to that host).
-          if (remotePathRefused(params.cwd, { base: cwd, roots: [cwd] })) throw new Error("That folder isn’t in this session’s folder.");
+          if (remotePathRefused(params.cwd, { base: cwd, roots: [cwd], platform })) throw new Error("That folder isn’t in this session’s folder.");
           let root, real;
-          try { root = fs.realpathSync(cwd); real = fs.realpathSync(params.cwd); } catch { throw new Error("That folder isn’t in this session’s folder."); }
-          if (real !== root && !real.startsWith(root + path.sep)) throw new Error("That folder isn’t in this session’s folder.");
-          if (!fs.statSync(real).isDirectory()) throw new Error("That folder isn’t in this session’s folder.");
+          try { root = realpathHost(cwd); real = realpathHost(params.cwd); } catch { throw new Error("That folder isn’t in this session’s folder."); }
+          if (!isInsideRoot(real, root, { platform })) throw new Error("That folder isn’t in this session’s folder.");
+          if (!statSyncImpl(real).isDirectory()) throw new Error("That folder isn’t in this session’s folder.");
           start = real;
         }
         subscribe(sender, owner);
@@ -927,8 +1039,8 @@ function createTerminalService(options = {}) {
         const target = ownerOf({ sessionId: params.sessionId });
         if (target.sessionId === null) throw new Error("Unknown session.");
         const from = ownerOf({ sessionId: null, homeWorkspace: params.homeWorkspace });
-        const real = (dir) => { try { return fs.realpathSync(dir); } catch { return dir; } };
-        if (real(from.cwd) !== real(target.cwd)) return [];
+        const real = (dir) => { try { return realpathHost(dir); } catch { return dir; } };
+        if (!sameHostPath(real(from.cwd), real(target.cwd), { platform })) return [];
         const moving = ownerRecords(from.owner);
         // W14-code R6DC-05: no per-session cap for local terminals (see create), so every one of the page's tabs moves.
         const moved = [];
@@ -966,22 +1078,22 @@ function createTerminalService(options = {}) {
         const { owner, cwd } = ownerOf(params);
         const list = Array.isArray(params.paths) ? params.paths.slice(0, 32) : [];
         let root;
-        try { root = await fs.promises.realpath(cwd); } catch { return list.map(() => null); }
+        try { root = await realpathAsyncHost(cwd); } catch { return list.map(() => null); }
         const record = model.isTerminalId(params.id) ? records.get(params.id) : null;
         const shell = record && record.owner === owner ? await shellCwd(record) : null;
         const bases = [...new Set([shell, root].filter(Boolean))];
         return Promise.all(list.map(async (candidate) => {
           if (typeof candidate !== "string" || !candidate || candidate.length > 1024 || candidate.includes("\0")) return null;
-          const expanded = candidate.startsWith("~/") || (windowsHost && candidate.startsWith("~\\")) ? path.join(os.homedir(), candidate.slice(2)) : candidate;
+          const expanded = expandHomePath(candidate, { platform });
           for (const base of bases) {
             // Windows: terminal output is untrusted (a `cat` can print \\host\x); never realpath a UNC/device path.
-            if (remotePathRefused(expanded, { base, roots: [root] })) break;
+            if (remotePathRefused(expanded, { base, roots: [root], platform })) break;
             try {
-              const real = await fs.promises.realpath(path.resolve(base, expanded));
-              if (!real.startsWith(windowsHost ? withTrailingSeparator(root) : root + path.sep)) continue;
-              if ((await fs.promises.stat(real)).isFile()) return path.relative(root, real).split(path.sep).join("/"); // the renderer opens "a/b"
+              const real = await realpathAsyncHost(pathApi.resolve(base, expanded));
+              if (!isInsideRoot(real, root, { platform }) || sameHostPath(real, root, { platform })) continue;
+              if ((await fs.promises.stat(real)).isFile()) return pathApi.relative(root, real).split(pathApi.sep).join("/"); // the renderer opens "a/b"
             } catch { /* not there: the next folder */ }
-            if (path.isAbsolute(expanded)) break;
+            if (isAbsoluteHostPath(expanded, { platform })) break;
           }
           return null;
         }));
@@ -1058,14 +1170,40 @@ function createTerminalService(options = {}) {
   function dispose({ timeoutMs = 800 } = {}) {
     disposed = true;
     syncTimers();
+    const winProcs = [];
     const pids = [];
     for (const record of [...records.values()]) {
-      if (record.proc?.pid) pids.push(record.proc.group ? -record.proc.pid : record.proc.pid);
+      const proc = record.proc;
+      if (windowsHost) {
+        if (proc) winProcs.push(proc);
+      } else {
+        const pid = proc?.pid;
+        if (Number.isInteger(pid) && pid > 0) pids.push(proc.group ? -pid : pid);
+      }
       flush(record);
       stop(record);
       records.delete(record.id);
       for (const wake of [...record.exitWaiters]) wake();
       for (const wake of [...record.outputWaiters]) wake();
+    }
+    if (windowsHost) {
+      if (!winProcs.length) return Promise.resolve();
+      return new Promise((resolve) => {
+        const startedAt = Date.now();
+        const check = () => {
+          const alive = winProcs.filter((proc) => !proc.exited);
+          if (!alive.length || Date.now() - startedAt >= timeoutMs) {
+            for (const proc of alive) {
+              const pid = proc.pid;
+              if (Number.isInteger(pid) && pid > 0) {
+                try { killProcessTree(pid, "SIGKILL", { platform }); } catch {}
+              }
+            }
+            resolve();
+          } else setTimeout(check, 25);
+        };
+        check();
+      });
     }
     if (!pids.length) return Promise.resolve();
     return new Promise((resolve) => {

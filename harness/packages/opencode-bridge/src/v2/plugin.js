@@ -191,11 +191,103 @@ const WORKER_DESCRIPTION = ${JSON.stringify(WORKER_SUBAGENT_DESCRIPTION)}
 const DEFAULT_DEVTOOLS = ${JSON.stringify(DEFAULT_DEVTOOLS_NAME)}
 const CLAUDE_AGENT = "claude-agent"
 const READ_ONLY = "This mode cannot change files."
+const REMOTE_PATH = "Network (UNC) and Windows device paths (\\\\\\\\server\\\\share, \\\\\\\\.\\\\...) are blocked outside the workspace."
 const NO_USER = "Not allowed here: this needs the user\\u2019s approval. This agent runs without approvals and can\\u2019t ask the user, so continue without it."
+const SHELL_SECRET_ENV = [
+  "CODE_DESKTOP_AGENT_TOOLS_SOCKET",
+  "CODE_DESKTOP_AGENT_TOOLS_TOKEN",
+  "CODE_DESKTOP_AGENT_TOOLS_HTTP_URL",
+  "CODE_DESKTOP_AGENT_TOOLS_SERVER",
+  "CODE_DESKTOP_DEVTOOLS_MCP_SERVER",
+  "CODE_DESKTOP_DEVTOOLS_MCP_WS",
+]
+const SHELL_SECRET_SET = new Set(SHELL_SECRET_ENV)
+const FILE_TOOLS = new Set(["read", "glob", "grep", "list", "view_image", "edit", "write", "patch", "apply_patch", "multiedit", "notebook_edit"])
+const PERMISSION_FILE_ACTIONS = new Set(["external_directory", ...FILE_TOOLS])
+const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"])
+const RETRY_DELAYS = [20, 50, 100, 200, 400]
+const pauseSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch {} }
+const stripBom = (text) => (typeof text === "string" && text.charCodeAt(0) === 0xfeff ? text.slice(1) : String(text || ""))
 const safe = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_")
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value)
 const strings = (list) => (Array.isArray(list) ? list.filter((item) => typeof item === "string" && item) : [])
+function renameRetrySync(from, to) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { fs.renameSync(from, to); return }
+    catch (error) {
+      if (process.platform !== "win32" || !RETRY_CODES.has(error && error.code) || attempt >= RETRY_DELAYS.length) throw error
+      pauseSync(RETRY_DELAYS[attempt])
+    }
+  }
+}
+function writeAtomicFile(target, text) {
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  const temp = target + "." + process.pid + "." + Math.random().toString(36).slice(2) + ".tmp"
+  try {
+    fs.writeFileSync(temp, text)
+    renameRetrySync(temp, target)
+    return true
+  } catch {
+    try { fs.rmSync(temp, { force: true }) } catch {}
+    return false
+  }
+}
+function scrubShellSecrets(target) {
+  if (!isRecord(target)) return
+  if (process.platform === "win32") {
+    for (const key of Object.keys(target)) if (SHELL_SECRET_SET.has(key.toUpperCase())) target[key] = ""
+    for (const key of Object.keys(process.env)) if (SHELL_SECRET_SET.has(key.toUpperCase())) target[key] = ""
+  }
+  for (const key of SHELL_SECRET_ENV) target[key] = ""
+}
+function stripWinPrefix(value) {
+  if (typeof value !== "string" || !value) return ""
+  const unc = /^[\\\\/]{2}\\?[\\\\/]UNC[\\\\/](.*)$/i.exec(value)
+  if (unc) return "\\\\\\\\" + unc[1]
+  const drv = /^[\\\\/]{2}\\?[\\\\/]([A-Za-z]:(?:[\\\\/].*)?)$/.exec(value)
+  if (drv) return drv[1]
+  return value
+}
+function normPath(value) {
+  if (typeof value !== "string" || !value) return ""
+  if (process.platform === "win32") {
+    const clean = stripWinPrefix(value).replace(/\\//g, "\\\\")
+    const norm = path.win32.resolve(clean)
+    const root = path.win32.parse(norm).root
+    const trimmed = norm.length > root.length && norm.endsWith("\\\\") ? norm.slice(0, -1) : norm
+    return trimmed.toLowerCase()
+  }
+  return path.resolve(value)
+}
+function isDevicePath(value) {
+  if (process.platform !== "win32" || typeof value !== "string") return false
+  if (/^[\\\\/]{2}\\.(?:[\\\\/]|$)/.test(value)) return true
+  if (/^[\\\\/]{2}\\?(?:[\\\\/]|$)/.test(value)) {
+    if (/^[\\\\/]{2}\\?[\\\\/]UNC(?:[\\\\/]|$)/i.test(value)) return false
+    if (/^[\\\\/]{2}\\?[\\\\/][A-Za-z]:(?:[\\\\/]|$)/.test(value)) return false
+    return true
+  }
+  return false
+}
+function isUncPath(value) {
+  return process.platform === "win32" && typeof value === "string" && /^[\\\\/]{2}/.test(value)
+}
+function rawFileTargets(args, tool) {
+  const out = []
+  for (const key of ["filePath", "file_path", "path", "directory", "dir", "cwd", "root", "notebook_path"]) {
+    if (args && typeof args[key] === "string" && args[key]) out.push(args[key])
+  }
+  if (tool === "glob" && args && typeof args.pattern === "string" && args.pattern) out.push(args.pattern)
+  const patch = args && (args.patchText || args.patch_text || args.patch)
+  if (typeof patch === "string") {
+    for (const line of patch.split("\\n")) {
+      const match = /^\\*\\*\\* (?:Add File|Update File|Delete File|Move to): (.+)$/.exec(line.trim())
+      if (match) out.push(match[1].trim())
+    }
+  }
+  return out
+}
 function interpolate(text, vars) {
   return text.replace(/\\{\\{([a-z][a-z0-9_]*)\\}\\}/g, (match, name) => (typeof vars[name] === "string" ? vars[name] : match))
 }
@@ -206,15 +298,39 @@ function paramsFor(table, model) {
   }
   return undefined
 }
-// OpenCode's wildcard match (\`*\` any run, \`?\` one character, a trailing " *" also matches nothing).
+// OpenCode's wildcard match (\`*\` any run, \`?\` one character, a trailing " *" also matches nothing; Windows normalizes \\ and case).
 function wildcard(value, pattern) {
-  let source = String(pattern).replace(/[.+^\${}()|[\\]\\\\]/g, "\\\\$&").replace(/\\*/g, ".*").replace(/\\?/g, ".")
+  const text = String(value ?? "").replaceAll("\\\\", "/")
+  let source = String(pattern ?? "").replaceAll("\\\\", "/").replace(/[.+^\${}()|[\\]\\\\]/g, "\\\\$&").replace(/\\*/g, ".*").replace(/\\?/g, ".")
   if (source.endsWith(" .*")) source = source.slice(0, -3) + "( .*)?"
-  return new RegExp("^" + source + "$", "s").test(String(value))
+  return new RegExp("^" + source + "$", process.platform === "win32" ? "si" : "s").test(text)
 }
 // OpenCode's evaluate: the last rule matching both, else ask.
 const evaluate = (rules, action, resource) => (rules.findLast((rule) => isRecord(rule) && wildcard(action, rule.action) && wildcard(resource, rule.resource)) || { effect: "ask" }).effect
-const inside = (file, dirs) => dirs.some((dir) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
+function inside(file, dirs) {
+  if (typeof file !== "string" || !file) return false
+  const target = normPath(file)
+  if (!target) return false
+  const sep = process.platform === "win32" ? "\\\\" : path.sep
+  return dirs.some((dir) => {
+    if (typeof dir !== "string" || !dir) return false
+    const base = normPath(dir)
+    if (!base) return false
+    return target === base || target.startsWith(base.endsWith(sep) ? base : base + sep)
+  })
+}
+function remotePathRefused(value, cwd, roots) {
+  if (process.platform !== "win32" || typeof value !== "string" || !value) return false
+  const clean = value.replace(/[\\\\/]\\*+$/, "")
+  if (isDevicePath(clean)) return true
+  if (/^[\\\\/]{2}\\?(?:[\\\\/]|$)/.test(clean)) return true
+  const cleanBase = typeof cwd === "string" && cwd && !isDevicePath(cwd) ? stripWinPrefix(cwd) : ""
+  const resolved = cleanBase ? path.win32.resolve(cleanBase, clean) : clean
+  if (isDevicePath(resolved)) return true
+  if (!isUncPath(clean) && !isUncPath(resolved)) return false
+  const trusted = [cwd, ...(Array.isArray(roots) ? roots : [])].filter((root) => typeof root === "string" && root && isUncPath(stripWinPrefix(root)) && !isDevicePath(root))
+  return !trusted.some((root) => inside(resolved, [root]))
+}
 // The texts a custom prompt keeps from OpenCode's instruction part(s) (metadata.experimental.instructions).
 function keptInstructions(system) {
   const texts = []
@@ -283,7 +399,7 @@ export default {
     const STATE = typeof options.state === "string" && options.state ? options.state : process.env.CODE_DESKTOP_OPENCODE_STATE || ""
     if (!STATE) return
     const file = (kind, id, ext) => path.join(STATE, "runtime", kind, safe(id) + (ext || ".json"))
-    const readJson = (target) => { try { return JSON.parse(fs.readFileSync(target, "utf8")) } catch { return null } }
+    const readJson = (target) => { try { return JSON.parse(stripBom(fs.readFileSync(target, "utf8"))) } catch { return null } }
     const read = (id) => (id ? readJson(file("sessions", id)) : null)
     const ready = (value) => isRecord(value) && value.rulesApplied !== false
     async function waitFor(id, ms) {
@@ -295,13 +411,7 @@ export default {
       }
     }
     function write(kind, id, value) {
-      try {
-        fs.mkdirSync(path.join(STATE, "runtime", kind), { recursive: true })
-        const target = file(kind, id)
-        fs.writeFileSync(target + ".tmp", JSON.stringify(value))
-        fs.renameSync(target + ".tmp", target)
-        return true
-      } catch { return false }
+      return writeAtomicFile(file(kind, id), JSON.stringify(value))
     }
     // A sub-agent's root: inherited metadata, else up the parentID chain (the root is the session without a parent).
     const roots = new Map()
@@ -347,12 +457,7 @@ export default {
     }
     // A sub-agent without its own sandbox file points at its root's (the wrapper follows it per command).
     function pointSandbox(id, root) {
-      try {
-        fs.mkdirSync(path.join(STATE, "runtime", "sandbox"), { recursive: true })
-        const target = file("sandbox", id, ".root")
-        fs.writeFileSync(target + ".tmp", String(root))
-        fs.renameSync(target + ".tmp", target)
-      } catch {}
+      writeAtomicFile(file("sandbox", id, ".root"), String(root))
     }
 
     await ctx.session.hook("prompt", async (event) => {
@@ -402,7 +507,7 @@ export default {
         mcpCacheValue = null
         return null
       }
-      const cacheKey = stat.mtimeMs + ":" + stat.size
+      const cacheKey = stat.ino + ":" + stat.mtimeMs + ":" + stat.ctimeMs + ":" + stat.size
       if (cacheKey === mcpCacheKey) return mcpCacheValue
       const parsed = readJson(MCP_FILE)
       if (parsed !== null) {
@@ -691,6 +796,16 @@ export default {
 
     if (ctx.tool && typeof ctx.tool.hook === "function") {
       await ctx.tool.hook("execute.before", async (event) => {
+        if (process.platform === "win32" && event && isRecord(event.input) && FILE_TOOLS.has(event.tool)) {
+          const runtime = read(event.sessionID)
+          const cwd = (runtime && ((isRecord(runtime.policy) && runtime.policy.cwd) || runtime.cwd)) || (ctx.location && ctx.location.directory) || ""
+          const roots = (runtime && isRecord(runtime.policy) && runtime.policy.roots) || []
+          if (rawFileTargets(event.input, event.tool).some((target) => remotePathRefused(target, cwd, roots))) {
+            event.cancel = true
+            event.cancelReason = REMOTE_PATH
+            throw new Error(REMOTE_PATH)
+          }
+        }
         try {
           if (event && event.tool === "shell" && isRecord(event.input)) {
             // Normally gone already (OpenCode's input repair runs first); whether it was passed is the context hook's to tell.
@@ -820,9 +935,7 @@ export default {
         const snapshot = { providerID, updatedAt: now, planType, primary, secondary, headers: captured }
         providers[providerID] = snapshot
         const payload = { updatedAt: now, providerID, planType, primary, secondary, providers }
-        fs.mkdirSync(path.join(STATE, "runtime"), { recursive: true })
-        fs.writeFileSync(RATE_LIMITS_FILE + ".tmp", JSON.stringify(payload))
-        fs.renameSync(RATE_LIMITS_FILE + ".tmp", RATE_LIMITS_FILE)
+        writeAtomicFile(RATE_LIMITS_FILE, JSON.stringify(payload))
         if (lastWrittenQuotas.size >= 64 && !lastWrittenQuotas.has(providerID)) {
           const oldestProvider = lastWrittenQuotas.keys().next().value
           if (oldestProvider !== undefined) lastWrittenQuotas.delete(oldestProvider)
@@ -835,11 +948,19 @@ export default {
       try {
         if (!event || event.effect === "deny") return
         const policy = ((await config(event.sessionID)) || {}).policy
-        if (!isRecord(policy) || policy.mode === "bypass") return
-        const cwd = typeof policy.cwd === "string" && policy.cwd ? policy.cwd : (ctx.location && ctx.location.directory) || "/"
-        const absolute = (resource) => path.resolve(cwd, String(resource).replace(/\\/\\*$/, ""))
+        const cwd = (isRecord(policy) && typeof policy.cwd === "string" && policy.cwd) || (ctx.location && ctx.location.directory) || "/"
         const resources = strings(event.resources)
-        const planDirs = strings(policy.planDirs).filter((dir) => path.isAbsolute(dir))
+        // Windows: block UNC shares and Win32 device paths outside trusted UNC workspace roots in EVERY mode.
+        if (process.platform === "win32" && PERMISSION_FILE_ACTIONS.has(event.action)
+          && resources.some((resource) => remotePathRefused(resource, cwd, isRecord(policy) ? policy.roots : []))) {
+          event.effect = "deny"
+          event.message = REMOTE_PATH
+          return
+        }
+        if (!isRecord(policy) || policy.mode === "bypass") return
+        const pApi = process.platform === "win32" ? path.win32 : path
+        const absolute = (resource) => pApi.resolve(cwd, String(resource).replace(/[\\\\/]\\*+$/, ""))
+        const planDirs = strings(policy.planDirs).filter((dir) => pApi.isAbsolute(dir))
         const readOnly = policy.readOnly === true
         if (event.action === "edit" && readOnly) {
           if (resources.length && resources.map(absolute).every((target) => inside(target, planDirs))) return
@@ -856,7 +977,7 @@ export default {
         if (event.action === "external_directory" && resources.length) {
           const targets = resources.map(absolute)
           if (targets.every((target) => inside(target, planDirs))) { event.effect = "allow"; return }
-          const own = [cwd, ...strings(policy.roots), ...strings(policy.agentDirs)].filter((dir) => path.isAbsolute(dir))
+          const own = [cwd, ...strings(policy.roots), ...strings(policy.agentDirs)].filter((dir) => pApi.isAbsolute(dir))
           if (!readOnly && targets.every((target) => inside(target, own))) { event.effect = "allow"; return }
         }
         if (!readOnly && Array.isArray(policy.grants)) {
@@ -870,7 +991,12 @@ export default {
 
     const wrapper = typeof options.wrapper === "string" && path.isAbsolute(options.wrapper) ? options.wrapper : null
     await ctx.shell.hook("create.before", async (event) => {
-      try { if (wrapper && event) event.shell = wrapper } catch {}
+      try {
+        if (!event) return
+        if (wrapper) event.shell = wrapper
+        if (!isRecord(event.env)) event.env = {}
+        scrubShellSecrets(event.env)
+      } catch {}
     })
 
     if (app && ctx.agent && typeof ctx.agent.transform === "function") {
@@ -925,8 +1051,7 @@ export default {
     let watcher = null
     try {
       watcher = fs.watch(STATE, { persistent: false }, (type, name) => {
-        if (name && String(name) !== "mcp.json") return
-        mcpCacheKey = ""
+        if (name && (process.platform === "win32" ? String(name).toLowerCase() !== "mcp.json" : String(name) !== "mcp.json")) return
         clearTimeout(timer)
         timer = setTimeout(() => {
           const next = key()

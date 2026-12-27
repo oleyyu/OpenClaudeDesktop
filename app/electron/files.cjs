@@ -1,20 +1,87 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { pathInside, remotePathRefused } = require("./fs-paths.cjs");
+const { pathInside, remotePathRefused, stripWinExtendedPrefix, winPathKey } = require("./fs-paths.cjs");
 // Containment of real paths. macOS: exactly as before. Windows (both sides realpath'd: links and 8.3 short names
 // expanded): case-insensitive, and a root that already ends in a separator ("D:\\") isn't given a second one (fs-paths.cjs).
-const within = (child, parent) => process.platform === "win32" ? pathInside(parent, child) : child === parent || child.startsWith(parent + path.sep);
+const within = (child, parent, platform = process.platform) => platform === "win32" ? pathInside(parent, child, { platform }) : child === parent || child.startsWith(parent + path.sep);
 // The renderer's workspace-relative paths are "/"-joined on every host (a Windows listing gave "src\\a.ts").
 const relativeJoin = (relative, name) => process.platform === "win32" ? path.posix.join(String(relative).replace(/\\/g, "/"), name) : path.join(relative, name);
+function remotePathError() {
+  const error = new Error("File is outside the selected workspace.");
+  error.code = "ERR_REMOTE_PATH";
+  return error;
+}
+// Windows: readlink on a local junction/symlink may return \\?\C:\… or \??\C:\… (local drive) or \\?\UNC\… / \??\UNC\…
+// / \\attacker\share (remote SMB/WebDAV) / device paths. Normalize NT/extended drive and NT-UNC targets so both the
+// remote-target check and multi-hop resolution handle junctions cleanly before fs.realpath/fs.stat can trigger SMB/NTLM.
+function normalizeWinLinkTarget(target) {
+  if (typeof target !== "string" || !target) return "";
+  if (/^\\\?\?[\\/]UNC(?:[\\/]|$)/i.test(target)) return "\\\\" + target.slice(8);
+  const ntDrive = /^\\\?\?[\\/]([A-Za-z]:(?:[\\/].*)?)$/.exec(target);
+  if (ntDrive) return ntDrive[1];
+  if (/^[\\/]{2}\?[\\/][A-Za-z]:(?:[\\/]|$)/.test(target)) return stripWinExtendedPrefix(target);
+  return target;
+}
+function isRemoteLinkTarget(target, { base, roots = [], platform = process.platform } = {}) {
+  if (platform !== "win32" || typeof target !== "string" || !target) return false;
+  const normalized = normalizeWinLinkTarget(target);
+  if (/^\\\?\?[\\/]/.test(normalized)) return true;
+  return remotePathRefused(normalized, { base, roots, platform });
+}
+async function hasRemoteSymlink(targetPath, { startAt, roots = [], platform = process.platform, maxHops = 64 } = {}) {
+  if (platform !== "win32" || typeof targetPath !== "string" || !targetPath) return false;
+  let remaining = targetPath;
+  let baseStart = startAt;
+  let hops = 0;
+  const visited = new Set();
+  while (hops <= maxHops) {
+    const winStyle = process.platform === "win32" || /^[A-Za-z]:(?:[\\/]|$)|^\\\\/.test(remaining);
+    const p = winStyle ? path.win32 : path;
+    const visitKey = winStyle ? winPathKey(remaining, { platform: "win32" }) : path.posix.normalize(remaining);
+    if (visited.has(visitKey)) return false;
+    visited.add(visitKey);
+    const { root } = p.parse(remaining);
+    const basePrefix = baseStart ? (baseStart.endsWith(p.sep) ? baseStart : baseStart + p.sep) : "";
+    const useStart = !!baseStart && (winStyle
+      ? (remaining.toLowerCase() === baseStart.toLowerCase() || remaining.toLowerCase().startsWith(basePrefix.toLowerCase()))
+      : (remaining === baseStart || remaining.startsWith(basePrefix)));
+    let current = useStart ? baseStart : root;
+    const rel = p.relative(current, remaining);
+    const parts = rel ? rel.split(p.sep).filter(Boolean) : [];
+    let redirected = false;
+    for (let i = 0; i < parts.length; i += 1) {
+      current = p.join(current, parts[i]);
+      let stat;
+      try { stat = await fs.lstat(current); } catch { return false; }
+      if (stat.isSymbolicLink()) {
+        let linkTarget = "";
+        try { linkTarget = await fs.readlink(current); } catch { return false; }
+        if (isRemoteLinkTarget(linkTarget, { base: p.dirname(current), roots, platform })) return true;
+        const resolvedTarget = normalizeWinLinkTarget(linkTarget);
+        const resolveApi = (winStyle || /^[A-Za-z]:(?:[\\/]|$)|^\\\\/.test(resolvedTarget)) ? path.win32 : p;
+        const next = resolveApi.resolve(p.dirname(current), resolvedTarget);
+        const rest = parts.slice(i + 1);
+        remaining = rest.length ? resolveApi.join(next, ...rest) : next;
+        baseStart = undefined;
+        hops += 1;
+        redirected = true;
+        break;
+      }
+    }
+    if (!redirected) return false;
+  }
+  return true;
+}
 // Windows: a relative that is (or resolves to) a UNC or device path (\\host\share, //host/share, \\?\UNC\…) is
 // refused before any fs call, which would already contact that host with the user's credentials (fs-paths.cjs
 // remotePathRefused); a workspace that is itself on a share keeps its own files. platform: tests only.
 async function scopedPath(root, relative = "", { platform = process.platform } = {}) {
-  if (remotePathRefused(String(relative), { base: root, platform })) throw new Error("File is outside the selected workspace.");
+  if (remotePathRefused(String(relative), { base: root, platform })) throw remotePathError();
   const realRoot = await fs.realpath(root);
   const requested = path.resolve(realRoot, relative);
+  if (await hasRemoteSymlink(requested, { startAt: realRoot, roots: [realRoot], platform })) throw remotePathError();
   const resolved = await fs.realpath(requested);
-  if (!within(resolved, realRoot))
+  if (!within(resolved, realRoot, platform))
     throw new Error("File is outside the selected workspace.");
   return resolved;
 }
@@ -24,20 +91,26 @@ async function scopedPath(root, relative = "", { platform = process.platform } =
 // (dangling) or into a loop (cycle). The row takes `directory` from the target,
 // so a directory link expands (through scopedPath, which still refuses one that
 // leaves the workspace).
-async function linkInfo(realRoot, full) {
+async function linkInfo(realRoot, full, { platform = process.platform } = {}) {
   let target = "";
   try { target = await fs.readlink(full); } catch { /* unreadable link text */ }
+  if (target && isRemoteLinkTarget(target, { base: path.dirname(full), roots: [realRoot], platform })) {
+    return { directory: false, link: { target, state: "external" } };
+  }
+  if (await hasRemoteSymlink(full, { startAt: path.dirname(full), roots: [realRoot], platform })) {
+    return { directory: false, link: { target, state: "external" } };
+  }
   try {
     const resolved = await fs.realpath(full);
     const stat = await fs.stat(resolved);
-    const inside = within(resolved, realRoot);
+    const inside = within(resolved, realRoot, platform);
     return { directory: stat.isDirectory(), link: { target, state: inside ? "ok" : "external" } };
   } catch (error) {
     return { directory: false, link: { target, state: error?.code === "ELOOP" ? "cycle" : "dangling" } };
   }
 }
-async function listFiles(root, relative = "", { includeChild } = {}) {
-  const target = await scopedPath(root, relative);
+async function listFiles(root, relative = "", { includeChild, platform = process.platform } = {}) {
+  const target = await scopedPath(root, relative, { platform });
   const realRoot = await fs.realpath(root);
   const entries = await fs.readdir(target, { withFileTypes: true });
   const compareEntries = (a, b) =>
@@ -51,7 +124,7 @@ async function listFiles(root, relative = "", { includeChild } = {}) {
         directory: e.isDirectory(),
         symlink: e.isSymbolicLink(),
       };
-      return entry.symlink ? { ...entry, ...(await linkInfo(realRoot, path.join(target, e.name))) } : entry;
+      return entry.symlink ? { ...entry, ...(await linkInfo(realRoot, path.join(target, e.name), { platform })) } : entry;
     })))
     .sort(compareEntries);
   const page = sorted.slice(0, 500);
@@ -97,20 +170,25 @@ function mediaKind(name) {
 // B32 (2.31226.0 c4e0cfada k :78-92 `creatable`, read by cd2efac6e bp/Cp/wp :5195-5198): whether the viewer's
 // "Create file" can make a missing file — the same rule as file-editor.cjs writeFile with no prior hash: no
 // dangling link at the path, and its parent folder exists, really, inside the workspace.
-async function missingCreatable(realRoot, lexical) {
+async function missingCreatable(realRoot, lexical, platform = process.platform) {
   if (await fs.lstat(lexical).then(() => true, () => false)) return false;
   try {
     const parent = await fs.realpath(path.dirname(lexical));
-    if (!within(parent, realRoot)) return false;
+    if (!within(parent, realRoot, platform)) return false;
     return (await fs.stat(parent)).isDirectory();
   } catch { return false; }
 }
-async function readFile(root, relative, { force = false, documentBytes = false, allowOutside = false } = {}) {
+async function readFile(root, relative, { force = false, documentBytes = false, allowOutside = false, platform = process.platform } = {}) {
   const requested = relative;
+  // Windows: reject UNC/device paths before any fs call; allowOutside must never bypass remotePathRefused.
+  if (remotePathRefused(String(relative), { base: root, platform })) {
+    return { path: requested, unavailable: "outside_root" };
+  }
   let target;
   try {
-    target = await scopedPath(root, relative);
+    target = await scopedPath(root, relative, { platform });
   } catch (error) {
+    if (error?.code === "ERR_REMOTE_PATH") return { path: requested, unavailable: "outside_root" };
     if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
       // A missing path that lexically leaves the workspace is still refused, as main's "outside" verdict on a missing
       // file: 3.6556.2 cd2efac6e Hd `nullReadClass === "missing" && outsideByMain` -> missing_outside.
@@ -119,9 +197,9 @@ async function readFile(root, relative, { force = false, documentBytes = false, 
         const realRoot = await fs.realpath(root), lexical = path.resolve(realRoot, relative);
         // 2026-11-19 (allowOutside, the Files viewer): outside files are readable there, so a missing one is plainly missing.
         // within() compares paths the way the host does (case-insensitive on Windows).
-        if (lexical !== realRoot && !within(lexical, realRoot))
+        if (lexical !== realRoot && !within(lexical, realRoot, platform))
           return allowOutside ? { path: requested, unavailable: "missing", creatable: false } : { path: requested, unavailable: "missing_outside" };
-        creatable = await missingCreatable(realRoot, lexical);
+        creatable = await missingCreatable(realRoot, lexical, platform);
       } catch { return { path: requested, unavailable: "read_error" }; }
       return { path: requested, unavailable: "missing", creatable };
     }
@@ -130,7 +208,14 @@ async function readFile(root, relative, { force = false, documentBytes = false, 
     // outside_root card. Other callers (artifacts, writes, the tree, search) keep the traversal guard.
     if (/outside the selected workspace/.test(error?.message ?? "")) {
       if (!allowOutside) return { path: requested, unavailable: "outside_root" };
-      try { target = await fs.realpath(path.resolve(await fs.realpath(root), relative)); }
+      try {
+        const realRoot = await fs.realpath(root);
+        const candidate = path.resolve(realRoot, relative);
+        if (remotePathRefused(candidate, { base: realRoot, platform }) || await hasRemoteSymlink(candidate, { roots: [realRoot], platform })) {
+          return { path: requested, unavailable: "outside_root" };
+        }
+        target = await fs.realpath(candidate);
+      }
       catch { return { path: requested, unavailable: "read_error" }; }
     } else return { path: requested, unavailable: "read_error" };
   }
@@ -225,7 +310,7 @@ async function judgeSessionPathGone({ root, sessionFolders = [], filePath, home 
   if (typeof root !== "string" || !path.isAbsolute(root)) return "outside";
   // requestedPath: "~" is the home folder; a network (UNC) spelling is never judged.
   const requested = filePath === "~" || filePath.startsWith("~/") || (process.platform === "win32" && filePath.startsWith("~\\")) ? path.join(home, filePath.slice(1)) : filePath;
-  if (/^(?:\\\\|\/\/)/.test(requested)) return "outside";
+  if (/^(?:\\\\|\/\/)/.test(requested) || remotePathRefused(requested, { base: root, roots: sessionFolders })) return "outside";
   const absolute = path.resolve(root, requested);
   const spelled = [root, ...sessionFolders].filter((folder) => typeof folder === "string" && path.isAbsolute(folder));
   const real = [];
@@ -257,4 +342,4 @@ function createSessionPathGone({ deadlineMs = PATH_GONE_DEADLINE_MS, maxAsks = M
   };
 }
 const sessionPathGone = createSessionPathGone();
-module.exports = { scopedPath, listFiles, readFile, openBlockReason, sessionPathGone, createSessionPathGone, judgeSessionPathGone, pathPresence };
+module.exports = { scopedPath, listFiles, linkInfo, readFile, openBlockReason, sessionPathGone, createSessionPathGone, judgeSessionPathGone, pathPresence, hasRemoteSymlink };

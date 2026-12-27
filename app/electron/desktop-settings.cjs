@@ -2,6 +2,7 @@ const fs=require('node:fs/promises'),fsSync=require('node:fs'),path=require('nod
 const {execFile,execFileSync,spawn}=require('node:child_process');
 const {t,getAssistantName}=require('./i18n/index.mjs');
 const {sessionCore,coreForEngine}=require('./core-registry.mjs');
+const {sameWorktreePath}=require('./worktrees.cjs');
 const {createKeepAwakeNotice}=require('./keep-awake-notice.cjs');
 const { createSleepInterruptions } = require('./sleep-interruption.cjs');
 const { VALID_HOLD_KEYS, VALID_CLEANUP, validQuickEntryShortcut, validQuickEntryDictationShortcut, validDictationShortcut } = require('./voice-hotkeys.cjs');
@@ -169,7 +170,7 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  // as for a finished turn; nothing while the app is in front (the user is looking). Clicking it opens the session.
  // Returns what happened: 'sent', or why not ('focused', 'off', 'unsupported', 'unknown').
  function notifyAgent(id,{title,message}={}){const p=prefs(),level=p.completeNotifications;if(typeof id!=='string'||!getConfig().threadIds.includes(id))return 'unknown';if(level==='off')return 'off';if(getWindow()?.isFocused())return 'focused';
-  app.dock?.setBadge('•');if(p.drawAttention)app.dock?.bounce('informational');if(!Notification.isSupported())return 'unsupported';
+  app.dock?.setBadge('•');if(p.drawAttention){app.dock?.bounce('informational');if(!app.dock){try{const w=getWindow();if(w&&!w.isDestroyed())w.flashFrame(true);}catch{}}}if(!Notification.isSupported())return 'unsupported';
   const clean=(value,max)=>String(value??'').replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'').trim().slice(0,max);
   const n=new Notification({title:clean(title,80)||'OpenClaude Desktop',body:clean(message,200),silent:p.notificationSound==='none'});const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.on('click',()=>{getWindow()?.show();getWindow()?.focus();emit({kind:'desktop-navigate',threadId:id});});n.show();return 'sent';}
  function observe(e){
@@ -229,13 +230,24 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  // P1-6: a session recorded by another core is not this core's to read (main.cjs sessionBelongsToCore's rule):
  // asking for it only earns an error per session per minute. Unattributed sessions and an unknown core still sweep.
  function foreignSession(id,owner){const mine=owner?.serverInfo?coreForEngine(owner.serverInfo.engine)?.id:(typeof owner?.spawnedCore==='string'&&owner.spawnedCore)||null;const theirs=sessionCore(getConfig().threadMetadata?.[id]);return Boolean(mine&&theirs&&mine!==theirs);}
+ function isWorktreeCwd(cwd){
+  if(typeof cwd!=='string'||!cwd)return false;
+  const c=getConfig();
+  const bases=c?.worktreeBases;
+  if(bases&&typeof bases==='object'){
+   if(Object.hasOwn(bases,cwd))return true;
+   if(Object.keys(bases).some(dir=>sameWorktreePath(dir,cwd)))return true;
+  }
+  const dirs=Array.isArray(c?.worktreeDirectories)?c.worktreeDirectories:[];
+  return dirs.some(dir=>sameWorktreePath(dir,cwd));
+ }
  async function sweep(){if(archiving||disposed||!prefs().archiveInactiveDays)return;archiving=true;const owner=getClient();try{for(const id of [...getConfig().threadIds]){if(disposed||getClient()!==owner)return;if(foreignSession(id,owner))continue;if(sessionLiveWork(id)||isSessionBusy?.(id)===true)continue;try{sessionOperations.assertAvailable(id);const revision=eventRevision;const {thread}=await owner.request('thread/read',{threadId:id,includeTurns:false});const restoredAt=getConfig().restoredAt?.[id],lastActivity=Math.max(thread?.updatedAt*1000,Number.isFinite(restoredAt)?restoredAt:0);if(!thread||!['idle','notLoaded'].includes(thread.status?.type)||!Number.isFinite(thread.updatedAt)||Date.now()-lastActivity<prefs().archiveInactiveDays*86400000)continue;
  // Unknown terminal state fails closed. Never archive a session with live background work.
  // modelProviders: [] counts Codex children recorded under any provider (OpenAI or a custom endpoint); bridges ignore it.
  // notLoaded: not loaded by this core, so nothing of it runs here; the checks below still apply.
  const background=await owner.request('thread/backgroundTerminals/list',{threadId:id});if(!Array.isArray(background.data)||background.data.length||background.nextCursor)continue;
  const children=await owner.request('thread/list',{sourceKinds:['subAgent'],limit:100,modelProviders:[]});if(!Array.isArray(children.data)||children.nextCursor)continue;if(children.data.some(child=>(child.parentThreadId===id||child.source?.subAgent?.thread_spawn?.parent_thread_id===id)&&child.status?.type!=='idle'))continue;
- if(thread.cwd&&(getConfig().worktreeBases?.[thread.cwd]||(getConfig().worktreeDirectories||[]).includes(thread.cwd))){const status=await gitStatus(thread.cwd);if(!status.isRepo||(status.workingTreeDirty??status.hasChanges))continue;}/* F12: hasChanges now spans the branch's commits; the sweep keeps its dirty-tree gate. */
+ if(thread.cwd&&isWorktreeCwd(thread.cwd)){const status=await gitStatus(thread.cwd);if(!status.isRepo||(status.workingTreeDirty??status.hasChanges))continue;}/* F12: hasChanges now spans the branch's commits; the sweep keeps its dirty-tree gate. */
  if(disposed||owner!==getClient())return;if(revision!==eventRevision||!prefs().archiveInactiveDays||isSessionBusy?.(id)===true)continue;const release=sessionOperations.reserveMessage(id);try{await owner.request('thread/archive',{threadId:id});try{onArchive?.(id);}catch{}const c=getConfig();c.threadIds=c.threadIds.filter(x=>x!==id);c.archivedThreadIds=[...new Set([...c.archivedThreadIds,id])];save();keepAwake.turnEnded(id,'gone');keptAwakeSessions.delete(id);emit({kind:'desktop-archived',threadId:id});}finally{release();}
  }catch{/* A failed state query is not permission to archive. */}}}finally{archiving=false;}}
  function start(){started=true;powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on?.('thermal-state-change',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);syncSweepTimer();lid.recover?.();power();} // power(): a saved keepAwakeEnabled holds from launch

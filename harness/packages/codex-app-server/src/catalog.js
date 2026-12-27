@@ -14,6 +14,8 @@
  *               bridge's own profile)
  */
 
+import { cwdKey } from './list.js'
+
 /** The Harness plugin behind every MCP server (one entry per server). */
 export const MCP_CLIENT = '@deepseek-ai/dsh-mcp-client'
 /** The one marketplace plugin/installed reports: the bridge's profile. */
@@ -164,15 +166,17 @@ export function configReadResponse({ permission, mcpEntries = [] } = {}) {
 /**
  * The live thread config/read describes for a working directory: the most
  * recently active one whose cwd is one of `cwds` (the raw and the resolved
- * spelling), or undefined for the default permission.
+ * spelling, matched case- and separator-insensitively on Windows), or
+ * undefined for the default permission.
  * @param {Iterable<{cwd: string, lastActivityMs?: number, closing?: unknown}>} threads
  * @param {string[]} cwds
+ * @param {{platform?: string}} [options]
  */
-export function latestThreadIn(threads, cwds) {
-  const wanted = new Set(cwds.filter((cwd) => typeof cwd === 'string' && cwd))
+export function latestThreadIn(threads, cwds, { platform = process.platform } = {}) {
+  const wanted = new Set(cwds.filter((cwd) => typeof cwd === 'string' && cwd).map((cwd) => cwdKey(cwd, platform)))
   let best
   for (const thread of threads) {
-    if (thread.closing || !wanted.has(thread.cwd)) continue
+    if (thread.closing || !wanted.has(cwdKey(thread.cwd, platform))) continue
     if (!best || (thread.lastActivityMs ?? 0) > (best.lastActivityMs ?? 0)) best = thread
   }
   return best

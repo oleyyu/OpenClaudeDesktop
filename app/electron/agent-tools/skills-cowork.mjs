@@ -15,7 +15,11 @@ import nodeFs from "node:fs";
 import nodeOs from "node:os";
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { coreForEngine, coreName, corePath } from "../core-registry.mjs";
+
+const require = createRequire(import.meta.url);
+const { isAbsoluteHostPath, renameRetry } = require("../fs-paths.cjs");
 
 export const group = "cowork-skills";
 // w13-close-cowork-misc (E76): Cowork only, as the official chat sessions have it. 3.6556.2 asar
@@ -61,10 +65,20 @@ export function skillFile(name, description, content) {
   return `---\nname: "${field(name)}"\ndescription: "${field(description)}"\n---\n\n${content}\n`;
 }
 /** The connected core's user skills folder: its descriptor's first "~/…" skillRoots entry (corePath), else null. */
-export function userSkillRoot(serverInfo, home = nodeOs.homedir()) {
+export function userSkillRoot(serverInfo, home = nodeOs.homedir(), { platform = process.platform } = {}) {
   const descriptor = coreForEngine(serverInfo?.engine);
-  const root = (descriptor.skillRoots ?? []).map((value) => corePath(serverInfo ?? null, value)).find((value) => value === "~" || value?.startsWith("~/"));
-  return root ? nodePath.join(home, root.slice(2)) : null;
+  const pApi = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:[\\/]/.test(home)) ? nodePath.win32 : nodePath;
+  const entry = (descriptor.skillRoots ?? []).find((value) => value === "~" || value?.startsWith("~/"));
+  if (!entry) return null;
+  const mapped = corePath(serverInfo ?? null, entry);
+  if (typeof mapped !== "string" || !mapped) return null;
+  if (mapped === "~" || mapped.startsWith("~/") || mapped.startsWith("~\\")) {
+    return pApi.join(home, mapped.slice(2));
+  }
+  if (isAbsoluteHostPath(mapped, { platform }) || isAbsoluteHostPath(mapped, { platform: "win32" }) || nodePath.posix.isAbsolute(mapped)) {
+    return /^[A-Za-z]:[\\/]/.test(mapped) ? nodePath.win32.normalize(mapped) : pApi.normalize(mapped);
+  }
+  return null;
 }
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -92,7 +106,7 @@ export async function writeSkill({ root, name, description, content, overwrite =
   const temp = nodePath.join(dir, `.SKILL.md.${randomUUID()}.tmp`);
   try {
     await fs.writeFile(temp, skillFile(name, description, content), { flag: "wx", mode: 0o644 });
-    await fs.rename(temp, file);
+    await renameRetry(temp, file, { rename: (from, to) => fs.rename(from, to) });
   } catch (cause) { await fs.rm(temp, { force: true }).catch(() => {}); throw cause; }
   return { outcome: existing && current ? "updated" : "created", file };
 }

@@ -21,8 +21,11 @@
  * restart-required change is ready in a new session.
  */
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import { win32 } from 'node:path'
 import { RpcError, invalidParams } from './transport.js'
 import { UNAVAILABLE_BUNDLES } from './catalog.js'
+import { stripWinExtendedPrefix } from './win-fs.js'
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/u
 const MAX_SPEC = 2048
@@ -38,6 +41,27 @@ export function specParam(value) {
   const spec = typeof value === 'string' ? value.trim() : ''
   if (!spec || spec.length > MAX_SPEC || spec.includes('\0') || /^-/u.test(spec)) throw invalidParams('Enter a package name, absolute path, git URL or tarball URL.')
   return spec
+}
+
+/**
+ * On Windows, canonicalize a local absolute plugin path spec (bare, `file:`, or `link:`) via `realpathSync.native`
+ * before handing it to pnpm/dsh-plugin-manager, so junctions record NTFS canonical casing and expanded long paths
+ * matching dsh-app-boot's `linkedProfileRoots` (preventing peer-dependency import failures on drive/folder-case or
+ * 8.3 short-path mismatches). UNC/device paths are never resolved (no SMB/NTLM touch); non-Windows returns unchanged.
+ */
+export function canonicalizeLocalSpec(spec, { platform = process.platform, realpath = fs.realpathSync.native } = {}) {
+  if (platform !== 'win32' || typeof spec !== 'string' || !spec) return spec
+  const prefixed = /^(file|link):(?!\/\/)(.*)$/i.exec(spec)
+  const prefix = prefixed ? `${prefixed[1].toLowerCase()}:` : ''
+  const candidate = prefixed ? prefixed[2] : spec
+  if (!candidate || /^[\\/]{2}/.test(candidate) || !win32.isAbsolute(candidate)) return spec
+  let canonical
+  try {
+    canonical = stripWinExtendedPrefix(realpath(candidate))
+  } catch {
+    canonical = win32.normalize(stripWinExtendedPrefix(candidate)).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+  }
+  return canonical ? `${prefix}${canonical}` : spec
 }
 
 export function nameParam(value) {
@@ -80,12 +104,12 @@ export function installLogParams(chunk) {
  * Serve one management method. `manager` is ctx.get('pluginManager') at call time.
  * @returns {Promise<object>}
  */
-export async function pluginRequest(method, params, manager) {
+export async function pluginRequest(method, params, manager, options) {
   switch (method) {
     case 'codeDesktop/plugin/inspect':
-      return requireManager(manager).inspect(specParam(params?.spec), { ...(params?.registry !== undefined ? { registry: registryParam(params.registry) } : {}) })
+      return requireManager(manager).inspect(canonicalizeLocalSpec(specParam(params?.spec), options), { ...(params?.registry !== undefined ? { registry: registryParam(params.registry) } : {}) })
     case 'codeDesktop/plugin/install': {
-      const spec = specParam(params?.spec)
+      const spec = canonicalizeLocalSpec(specParam(params?.spec), options)
       const requestId = requestIdParam(params?.requestId)
       const approvedBuilds = approvedBuildsParam(params?.approvedBuilds)
       const registry = registryParam(params?.registry)

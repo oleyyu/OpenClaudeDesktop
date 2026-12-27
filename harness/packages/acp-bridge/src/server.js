@@ -44,9 +44,9 @@ import { ThreadStore } from './store.js'
 import { settleOverlaysIn } from './overlay.js'
 import { UsageLedger, addUsage, normalizeUsage, threadTokenUsage, localDayKey } from './usage.js'
 import { toAcpPrompt, restrictBlocks, inputText } from './input.js'
-import { permissionOf, sandboxFor, decide, realPath, pathsOf, outcomeForDecision, optionFor, selected, afterPlanPermission, planTargetOf, sandboxPolicyOf, SessionGrants, isReadOnlyMode, usesAgentPlanMode, insideRoots } from './permissions.js'
+import { COMMAND_DIRS, permissionOf, sandboxFor, decide, realPath, pathsOf, pathKey, remotePathRefused, outcomeForDecision, optionFor, selected, afterPlanPermission, planTargetOf, sandboxPolicyOf, SessionGrants, isReadOnlyMode, usesAgentPlanMode, insideRoots } from './permissions.js'
 import { wrapLaunch, sandboxAvailable } from './sandbox.js'
-import { killTree, platformSpawn, windowsShell } from './win-process.js'
+import { killTree, normalizeWinEnv, platformSpawn, windowsShell } from './win-process.js'
 import { ClientServices } from './client-services.js'
 import { commandSkills, mcpTable, coreSettingsView, coreSettingValue, withSetting, settingAt, readJsonFile, writeJsonFile } from './catalog.js'
 import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parsePromptArgs, promptText, abortAllMcpProbes } from './mcp-probe.js'
@@ -345,7 +345,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   })()
   const program = agentProgram(env, adapter)
   // The agent's own environment: the user's, without OpenClaude Desktop's launch variables.
-  const agentEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE'))
+  const agentEnv = Object.fromEntries(Object.entries(env).filter(([key]) =>
+    process.platform === 'win32'
+      ? (!key.toUpperCase().startsWith('CODE_DESKTOP_') && key.toUpperCase() !== 'ELECTRON_RUN_AS_NODE')
+      : (!key.startsWith('CODE_DESKTOP_') && key !== 'ELECTRON_RUN_AS_NODE')))
+  const mergeEnv = (...parts) => {
+    const merged = Object.assign({}, ...parts)
+    return process.platform === 'win32' ? normalizeWinEnv(merged, 'win32') : merged
+  }
   const stateDir = env.CODE_DESKTOP_BRIDGE_STATE || path.join(os.homedir(), '.code-desktop', 'acp-bridge', adapter?.id ?? 'unknown')
   fs.mkdirSync(stateDir, { recursive: true })
   // OpenClaude Desktop's own tools (app-tools.js): one code_desktop server per app session, never in throwaway sessions.
@@ -525,7 +532,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           const launch = adapter.launch(ctx, { threadDir: dir, utility: true })
           // Unsandboxed (it lists and deletes the agent's own sessions), but never past the files no agent process may write.
           const line = wrapLaunch(commandLine(program, launch.args), { profile: 'none', writable: [], agentPaths: [], profileFile: path.join(dir, 'utility.sb'), ...sandboxExtras() })
-          const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-utility` })
+          const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: mergeEnv(agentEnv, launch.env), cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-utility` })
           host.on('exit', () => {
             if (utility === pending) {
               utility = null
@@ -1265,7 +1272,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
     const host = new AgentHost({ stopSignal: adapter?.stopSignal,
-      command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: thread.cwd,
+      command: wrapped.command, args: wrapped.args, env: mergeEnv(agentEnv, launch.env), cwd: thread.cwd,
       clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log: serverLog, label: `${adapter.id}:${thread.id.slice(0, 8)}`,
     })
     thread.host = host
@@ -4033,6 +4040,27 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (appTools && item?.type === 'mcpToolCall' && item.server === appTools.name) return selected(optionFor(options, 'allow_once', 'allow_always'))
     const paths = pathsOf(call, thread.cwd)
     const roots = [thread.cwd, ...(thread.permission.writableRoots ?? [])]
+    const declinePermissionCall = (toolCallId) => {
+      const hadWorkflow = projector === thread.projector && Boolean(projector.calls.get(toolCallId)?.item?.workflowRun)
+      emit(projector.declineCall(toolCallId))
+      if (hadWorkflow) {
+        thread.agyWorkflows?.delete(toolCallId)
+        thread.detachedWorkflows?.delete(toolCallId)
+        const settledItem = projector.calls.get(toolCallId)?.item
+        if (settledItem?.workflowRun) {
+          abortWorkflowPending(thread, { itemId: settledItem.id, runId: settledItem.workflowRun.runId ?? settledItem.workflowRun.id ?? null }, 'Workflow declined.')
+        }
+      }
+    }
+    // Windows: refuse UNC/device paths BEFORE any adapter.mustAsk, insideRoots, grants.offer (fileFingerprint),
+    // or decide (READ_KINDS auto-allow) touches the network and leaks Net-NTLMv2 credentials.
+    const rawCmdDirs = call?.rawInput && typeof call.rawInput === 'object'
+      ? COMMAND_DIRS.map((k) => call.rawInput[k]).filter((v) => typeof v === 'string' && v)
+      : []
+    if ([...paths, ...rawCmdDirs].some((file) => remotePathRefused(file, { base: thread.cwd, roots }))) {
+      declinePermissionCall(call.toolCallId)
+      return selected(optionFor(options, 'reject_once', 'reject_always'))
+    }
     // No standing grant is offered or honoured in a read-only mode (decide ignores one there too).
     // No standing grant where the agent's policy removes 'always allow' (Gemini's disableAlwaysAllow / secure mode).
     let noGrants = false
@@ -4058,24 +4086,12 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // readOnly: nobody can answer a card (the agent's own asks included), so it is refused.
     if (verdict === 'ask' && thread.permission.mode === 'readOnly') verdict = 'deny'
     const approvePath = (file) => {
-      const target = realPath(file)
+      const target = pathKey(realPath(file, { allowRemote: true }))
       thread.approvedPaths.set(target, (thread.approvedPaths.get(target) ?? 0) + 1)
     }
     if (verdict === 'allow') {
       if (thread.permission.mode !== 'bypass' && (kind === 'edit' || kind === 'delete' || kind === 'move')) for (const file of paths) approvePath(file)
       return selected(optionFor(options, 'allow_once', 'allow_always'))
-    }
-    const declinePermissionCall = (toolCallId) => {
-      const hadWorkflow = projector === thread.projector && Boolean(projector.calls.get(toolCallId)?.item?.workflowRun)
-      emit(projector.declineCall(toolCallId))
-      if (hadWorkflow) {
-        thread.agyWorkflows?.delete(toolCallId)
-        thread.detachedWorkflows?.delete(toolCallId)
-        const settledItem = projector.calls.get(toolCallId)?.item
-        if (settledItem?.workflowRun) {
-          abortWorkflowPending(thread, { itemId: settledItem.id, runId: settledItem.workflowRun.runId ?? settledItem.workflowRun.id ?? null }, 'Workflow declined.')
-        }
-      }
     }
     if (verdict === 'deny') {
       declinePermissionCall(call.toolCallId)
@@ -4484,7 +4500,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const launch = adapter.launch(ctx, config)
     const wrapped = wrapLaunch(commandLine(program, own.args), { profile: sandboxFor('plan'), writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'review.sb'), ...sandboxExtras() })
     return new Promise((resolve, reject) => {
-      const spawned = platformSpawn(wrapped.command, wrapped.args, { env: { ...agentEnv, ...launch.env }, cwd: thread.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+      const spawned = platformSpawn(wrapped.command, wrapped.args, { env: mergeEnv(agentEnv, launch.env), cwd: thread.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
       const child = spawn(spawned.command, spawned.args, spawned.options)
       let stdout = ''
       let stderr = ''
@@ -5338,7 +5354,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       void stopSpareEntry(oldest)
     }
     const wrapped = wrapLaunch(commandLine(program, launch.args), { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:spare` })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: mergeEnv(agentEnv, launch.env), cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:spare` })
     settleOnExit(host, launch)
     const entry = { fingerprint, host, launch, threadDir: config.threadDir, sandboxed: wrapped.sandboxed, timer: null, claimed: false, started: null, ready: null }
     entry.touch = () => {
@@ -5482,7 +5498,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     draft.appToolsInLaunch = launch.appToolsInLaunch === true
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:new` })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: mergeEnv(agentEnv, launch.env), cwd: draft.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(draft), log: serverLog, label: `${adapter.id}:new` })
     settleOnExit(host, launch)
     draft.hostKey = keyOf(config)
     draft.sandboxed = wrapped.sandboxed
@@ -5698,7 +5714,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     thread.appToolsInLaunch = launch.appToolsInLaunch === true
     const line = commandLine(program, launch.args)
     const wrapped = wrapLaunch(line, { profile: config.sandbox, writable: config.writable, agentPaths: [...adapter.agentPaths(agentEnv), stateDir, config.threadDir], profileFile: path.join(config.threadDir, 'agent.sb'), ...sandboxExtras() })
-    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env }, cwd: thread.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log: serverLog, label: `${adapter.id}:${thread.id.slice(0, 8)}` })
+    const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: mergeEnv(agentEnv, launch.env), cwd: thread.cwd, clientCapabilities: adapter.clientCapabilities, handlers: hostHandlers(thread), log: serverLog, label: `${adapter.id}:${thread.id.slice(0, 8)}` })
     thread.replayHost = host
     settleOnExit(host, launch)
     const projector = new ThreadProjector({ threadId: thread.id, cwd: thread.cwd, classify: (call) => adapter.classify?.(call, ctxForCwd(() => thread.cwd)) ?? null, commandResult: adapter.commandResult })
@@ -6176,7 +6192,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   async function listThreads(params) {
-    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
+    const cwdFilter = params.cwd === undefined || params.cwd === null
+      ? null
+      : new Set([params.cwd].flat().map((entry) => (typeof entry === 'string' ? pathKey(entry) : entry)))
     const targetParentId = typeof params?.codeDesktop?.parentThreadId === 'string' && params.codeDesktop.parentThreadId
       ? params.codeDesktop.parentThreadId
       : null
@@ -6221,7 +6239,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (kinds) rows = rows.filter(([, meta]) => (meta.subagent ? wantSub : wantMain))
     else if (!targetParentId) rows = rows.filter(([, meta]) => !meta.subagent)
     if (targetParentId) rows = rows.filter(([, meta]) => meta.parentThreadId === targetParentId)
-    if (cwdFilter) rows = rows.filter(([, meta]) => cwdFilter.has(meta.cwd))
+    if (cwdFilter) rows = rows.filter(([, meta]) => cwdFilter.has(typeof meta.cwd === 'string' ? pathKey(meta.cwd) : meta.cwd))
     let data = rows.map(([id]) => threadObject(id)).filter((thread) => thread.preview || thread.name || threads.get(thread.id)?.projector.turns.length)
     const term = typeof params.searchTerm === 'string' ? params.searchTerm.trim().toLowerCase() : ''
     if (term) data = data.filter((thread) => `${thread.name ?? ''} ${thread.preview ?? ''}`.toLowerCase().includes(term))
@@ -6291,7 +6309,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           const launch = adapter.launch(ctx, { threadDir: dir, ephemeral: true, sandbox: 'read-only' })
           // Read-only, as a side question runs: a throwaway home may write only itself (never the user's dotfiles).
           const line = wrapLaunch(commandLine(program, launch.args), { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(stateDir, 'discover.sb'), ...sandboxExtras() })
-          ephemeral = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: { ...agentEnv, ...launch.env }, cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-discover` })
+          ephemeral = new AgentHost({ stopSignal: adapter?.stopSignal, command: line.command, args: line.args, env: mergeEnv(agentEnv, launch.env), cwd: dir, clientCapabilities: {}, log: serverLog, label: `${adapter.id}-discover` })
           await ephemeral.start()
           models = await discoverOn(ephemeral, dir, true)
         } else {
@@ -6681,8 +6699,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       throw new RpcError(SERVER_ERROR, 'OpenClaude Desktop core stopped.')
     }
     logins.set(loginId, result)
-    if (spec.type === 'chatgpt') return { type: 'chatgpt', loginId, authUrl: result.url }
-    return { type: 'chatgptDeviceCode', loginId, verificationUrl: result.url, userCode: result.code }
+    if (spec.type === 'chatgpt') return { type: 'chatgpt', loginId, authUrl: result.url, ...(result.codeDesktop ? { codeDesktop: result.codeDesktop } : {}) }
+    return { type: 'chatgptDeviceCode', loginId, verificationUrl: result.url, userCode: result.code, ...(result.codeDesktop ? { codeDesktop: result.codeDesktop } : {}) }
   }
 
   // ------------------------------------------------------------ preview
@@ -6701,7 +6719,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const config = { ...launchConfig({ ...draft, custom: customization }), threadDir: dir, sandbox: 'none', appToolsEntry: null }
       const launch = adapter.launch(ctx, config)
       const line = commandLine(program, launch.args)
-      const host = new AgentHost({ stopSignal: adapter?.stopSignal, ...line, env: { ...agentEnv, ...launch.env, ...adapter.previewEnv(file) }, cwd, clientCapabilities: adapter.clientCapabilities, log: serverLog, label: `${adapter.id}-preview` })
+      const host = new AgentHost({ stopSignal: adapter?.stopSignal, ...line, env: mergeEnv(agentEnv, launch.env, adapter.previewEnv(file)), cwd, clientCapabilities: adapter.clientCapabilities, log: serverLog, label: `${adapter.id}-preview` })
       const entry = { host, dir, aborted: false, cleanup: null }
       const cleanup = (sessionId = null) => {
         if (entry.cleanup) return entry.cleanup
@@ -6805,7 +6823,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       const line = commandLine(program, launch.args)
       const wrapped = wrapLaunch(line, { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(dir, 'agent.sb'), ...sandboxExtras() })
       let text = ''
-      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: { ...agentEnv, ...launch.env, ...(launch.sideEnv ?? {}) }, cwd: dir, clientCapabilities: {}, handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) }, log: serverLog, label: `${adapter.id}-btw` })
+      const host = new AgentHost({ stopSignal: adapter?.stopSignal, command: wrapped.command, args: wrapped.args, env: mergeEnv(agentEnv, launch.env, launch.sideEnv ?? {}), cwd: dir, clientCapabilities: {}, handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) }, log: serverLog, label: `${adapter.id}-btw` })
       controller.host = host
       let sessionId = null
       try {

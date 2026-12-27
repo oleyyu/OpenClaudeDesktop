@@ -20,8 +20,10 @@
 import { spawn as spawnProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { AgentHttpError } from '../server.js'
+import { bridgeWatch, deleteEnvKey, getEnvValue, killTree, normalizeWinEnv, platformSpawn, setEnvKey } from '../win-process.js'
 
 export const USERNAME = 'opencode'
 export const SERVE_ARGS = Object.freeze(['serve', '--stdio', '--port', '0', '--hostname', '127.0.0.1'])
@@ -32,9 +34,21 @@ const KILL_AFTER_MS = 3000
 const EVENT_IDLE_MS = 45000
 const RECONNECT_MS = 250
 const RECONNECT_MAX_MS = 3000
-// Never handed to serve: v2 ignores the username, and the sandbox markers would make the shell wrapper run commands
-// as already confined (plan §2.9).
-const SCRUBBED_ENV = ['OPENCODE_SERVER_USERNAME', 'CODE_DESKTOP_SANDBOX', 'CODE_DESKTOP_SANDBOX_PROFILE']
+// Never handed to serve: v2 ignores the username, sandbox markers would make the shell wrapper run commands as
+// already confined (plan §2.9), and the JSON/HTTP app-tools/devtools definitions are only parsed by the bridge.
+const SCRUBBED_ENV = [
+  'OPENCODE_SERVER_USERNAME',
+  'CODE_DESKTOP_SANDBOX',
+  'CODE_DESKTOP_SANDBOX_PROFILE',
+  'CODE_DESKTOP_AGENT_TOOLS_SERVER',
+  'CODE_DESKTOP_AGENT_TOOLS_HTTP_URL',
+  'CODE_DESKTOP_DEVTOOLS_MCP_SERVER',
+]
+const WORKFLOW_SCRUBBED_ENV = [
+  'CODE_DESKTOP_AGENT_TOOLS_SOCKET',
+  'CODE_DESKTOP_AGENT_TOOLS_TOKEN',
+  'CODE_DESKTOP_DEVTOOLS_MCP_WS',
+]
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const wait = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.() })
 
@@ -43,17 +57,18 @@ const wait = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve
  * v2's app name, sent in every model request's User-Agent and x-opencode-client headers: it stays 'cli', as on 1.x.
  * Auto-update is off (OPENCODE_DISABLE_AUTOUPDATE is the only switch v2 reads outside its global config).
  */
-export function serverEnvV2({ base = process.env, extra = {}, password, db } = {}) {
-  const env = { ...base, ...extra }
-  for (const key of SCRUBBED_ENV) delete env[key]
-  return {
-    ...env,
-    OPENCODE_PASSWORD: password,
-    OPENCODE_SERVER_PASSWORD: password,
-    OPENCODE_DISABLE_AUTOUPDATE: '1',
-    OPENCODE_CLIENT: 'cli',
-    ...(db ? { OPENCODE_DB: db } : {}),
+export function serverEnvV2({ base = process.env, extra = {}, password, db, platform = process.platform } = {}) {
+  const env = platform === 'win32' ? normalizeWinEnv({ ...base, ...extra }, 'win32') : { ...base, ...extra }
+  for (const key of SCRUBBED_ENV) deleteEnvKey(env, key, platform)
+  if (getEnvValue(env, 'CODE_DESKTOP_WORKFLOW_RUNNER', platform) === '1') {
+    for (const key of WORKFLOW_SCRUBBED_ENV) deleteEnvKey(env, key, platform)
   }
+  setEnvKey(env, 'OPENCODE_PASSWORD', password, platform)
+  setEnvKey(env, 'OPENCODE_SERVER_PASSWORD', password, platform)
+  setEnvKey(env, 'OPENCODE_DISABLE_AUTOUPDATE', '1', platform)
+  setEnvKey(env, 'OPENCODE_CLIENT', 'cli', platform)
+  if (db) setEnvKey(env, 'OPENCODE_DB', db, platform)
+  return env
 }
 
 /** The url of serve's `--stdio` ready line ({"url":"http://127.0.0.1:<port>"}), or null for any other line. */
@@ -117,7 +132,7 @@ export class AgentServerV2 {
   /**
    * @param {{ flavor: any, binary: string, runner?: string, nodeBinary?: string, env?: Record<string, string>, db?: string, log?: (line: string) => void, onExit?: (info: object) => void, fetch?: typeof fetch, spawn?: typeof spawnProcess, timing?: object }} options
    */
-  constructor({ flavor, binary, runner = '', nodeBinary = process.execPath, env = {}, db, log = () => {}, onExit = () => {}, fetch = globalThis.fetch, spawn = spawnProcess, timing = {} }) {
+  constructor({ flavor, binary, runner = '', nodeBinary = process.execPath, env = {}, db, log = () => {}, onExit = () => {}, fetch = globalThis.fetch, spawn = spawnProcess, timing = {}, platform = process.platform, parentWatch = null, killTree: killTreeImpl = null, exists, electron } = {}) {
     this.flavor = flavor
     this.binary = binary
     this.runner = runner
@@ -128,6 +143,11 @@ export class AgentServerV2 {
     this.onExit = onExit
     this.fetch = fetch
     this.spawnProcess = spawn
+    this.platform = platform
+    this.parentWatch = parentWatch
+    this.killTreeImpl = killTreeImpl
+    this.exists = exists
+    this.electron = electron
     this.timing = { ready: READY_TIMEOUT_MS, stopGrace: STOP_GRACE_MS, killAfter: KILL_AFTER_MS, eventIdle: EVENT_IDLE_MS, reconnect: RECONNECT_MS, ...timing }
     this.username = USERNAME
     this.password = randomBytes(32).toString('base64url')
@@ -160,15 +180,38 @@ export class AgentServerV2 {
     for (const line of String(text).split('\n')) if (line.trim()) this.log(`[${this.flavor.id}] ${line.trim().slice(0, 500)}`)
   }
 
+  terminateChild(child, signal) {
+    if (!child) return
+    const useTree = this.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0 && (this.killTreeImpl || this.spawnProcess === spawnProcess)
+    if (useTree) {
+      const fn = this.killTreeImpl ?? killTree
+      if (fn(child.pid, signal, { platform: this.platform })) return
+    }
+    try { child.kill(signal) } catch {}
+  }
+
   async spawn() {
-    const env = serverEnvV2({ base: process.env, extra: this.extraEnv, password: this.password, db: this.db })
-    ensureDbDir(env.OPENCODE_DB, this.log)
+    const env = serverEnvV2({ base: process.env, extra: this.extraEnv, password: this.password, db: this.db, platform: this.platform })
+    ensureDbDir(getEnvValue(env, 'OPENCODE_DB', this.platform), this.log)
     const command = this.runner === 'node' ? this.nodeBinary : this.binary
     const argv = this.runner === 'node' ? [this.binary, ...SERVE_ARGS] : [...SERVE_ARGS]
-    // The cwd is only the default location: every location-scoped request names its own.
-    const child = this.spawnProcess(command, argv, { env, stdio: ['pipe', 'pipe', 'pipe'], cwd: env.HOME || process.cwd() })
+    // The cwd is only the default location: every location-scoped request names its own. On Windows, HOME is unset,
+    // so fall back to USERPROFILE / os.homedir() to avoid holding a directory lock on a project workspace.
+    const cwd = getEnvValue(env, 'HOME', this.platform) || (this.platform === 'win32' ? getEnvValue(env, 'USERPROFILE', this.platform) || os.homedir() : '') || process.cwd()
+    const launch = platformSpawn(command, argv, { env, stdio: ['pipe', 'pipe', 'pipe'], cwd }, {
+      platform: this.platform,
+      ...(this.exists ? { exists: this.exists } : {}),
+      ...(this.electron !== undefined ? { electron: this.electron } : {}),
+    })
+    const child = this.spawnProcess(launch.command, launch.args, launch.options)
     this.child = child
     this.url = null
+    // On Windows, watch the child tree via the bridge sentinel so even cmd.exe-wrapped shims or hung MCP subtrees exit
+    // cleanly if the bridge is terminated via TerminateProcess.
+    const watch = this.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0
+      ? (this.parentWatch ?? (this.spawnProcess === spawnProcess ? bridgeWatch() : null))
+      : null
+    if (watch) watch.watch(child.pid)
     // The lease pipe: writes after the server is gone fail with EPIPE, which is not this process's error.
     child.stdin?.on?.('error', () => {})
     let announce
@@ -189,7 +232,7 @@ export class AgentServerV2 {
     })
     child.stderr?.on('data', (chunk) => this.keep(String(chunk)))
     const exited = new Promise((resolve) => {
-      child.once('exit', (code, signal) => resolve({ code, signal }))
+      child.once('exit', (code, signal) => { if (watch) watch.unwatch(child.pid); resolve({ code, signal }) })
       // A binary that can't be spawned (missing, not executable) emits 'error' and never 'exit'.
       child.once('error', (error) => { this.keep(`spawn error: ${error.message}`); if (child.pid === undefined) resolve({ code: error.code ?? -1, signal: null }) })
     })
@@ -206,7 +249,7 @@ export class AgentServerV2 {
     clearTimeout(timer)
     const fail = (detail) => {
       try { child.stdin?.end() } catch {}
-      try { child.kill('SIGKILL') } catch {}
+      this.terminateChild(child, 'SIGKILL')
       return new Error(`${this.flavor.name} did not start: ${detail || this.stderr.join('').slice(-800) || 'no output'}`)
     }
     if (!outcome.url) throw fail(outcome.timeout ? `no ready line in ${Math.round(this.timing.ready / 1000)} s. ${this.stderr.join('').slice(-800)}` : '')
@@ -351,8 +394,8 @@ export class AgentServerV2 {
       const finish = () => { clearTimeout(term); clearTimeout(kill); resolve() }
       if (child.exitCode !== null && child.exitCode !== undefined) return finish()
       child.once('exit', finish)
-      term = setTimeout(() => { try { child.kill('SIGTERM') } catch {} }, this.timing.stopGrace)
-      kill = setTimeout(() => { try { child.kill('SIGKILL') } catch {} finish() }, this.timing.stopGrace + this.timing.killAfter)
+      term = setTimeout(() => { this.terminateChild(child, 'SIGTERM') }, this.timing.stopGrace)
+      kill = setTimeout(() => { this.terminateChild(child, 'SIGKILL'); finish() }, this.timing.stopGrace + this.timing.killAfter)
       // The lease: EOF on stdin is serve's own orderly shutdown.
       try { child.stdin?.end() } catch {}
     })

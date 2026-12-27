@@ -27,6 +27,7 @@ import path from 'node:path'
 import { subagentAppToolDenies } from '../app-tools.js'
 import { userOverrides, wildcardMatch } from '../policy.js'
 import { denyRules } from '../tools.js'
+import { isAbsoluteHostPath, isDevicePath, isUncPath } from '../win-paths.js'
 
 export const READ_TOOLS_V2 = Object.freeze(['read', 'glob', 'grep', 'todowrite', 'question', 'skill', 'webfetch', 'websearch', 'subagent'])
 // The tool selection names 1.x tools too: their v2 permission (edit, write, patch and apply_patch share `edit`).
@@ -76,15 +77,54 @@ export const planDirV2 = (home) => path.join(home, '.opencode', 'plan')
  *   thread's tool selection (tools.js); skills: turned-off skills' names and ids; userRules: the permissions of the
  *   user's own config documents, in order (v2 shape)
  */
-export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefix = '', tools = null, flavor, skills = [], userRules = [], noUser = false, workflowAgent = false, appTools = null, devtools = null, appToolsSession }) {
+export function sessionRulesV2({ home, dataDir, externalDirs = [], appToolsPrefix = '', tools = null, flavor, skills = [], userRules = [], noUser = false, workflowAgent = false, appTools = null, devtools = null, appToolsSession, cwd = '', roots = [], platform = process.platform }) {
+  const pApi = platform === 'win32' ? path.win32 : path
   const rules = [rule('*', 'ask')]
   for (const tool of READ_TOOLS_V2) rules.push(rule(tool, 'allow'))
   rules.push(rule('read', 'ask', '*.env'), rule('read', 'ask', '*.env.*'), rule('read', 'allow', '*.env.example'))
+  // Windows: never auto-allow UNC shares or Win32 device paths (prevents Net-NTLMv2 leaks via read/glob/grep),
+  // while carving out trusted UNC workspace cwd/roots/externalDirs so read/glob/grep, edit, and external_directory keep working.
+  if (platform === 'win32') {
+    const trustedUncRoots = []
+    const seen = new Set()
+    for (const candidate of [cwd, ...(Array.isArray(roots) ? roots : []), ...(Array.isArray(externalDirs) ? externalDirs : [])]) {
+      if (typeof candidate !== 'string' || !candidate) continue
+      if (!isUncPath(candidate, { platform }) || isDevicePath(candidate, { platform }) || /^[\\/]{2}\?(?:[\\/]|$)/.test(candidate)) continue
+      const bsRoot = path.win32.normalize(candidate).replace(/\\+$/, '')
+      if (!/^\\\\[^\\]+\\[^\\]+/.test(bsRoot)) continue
+      const key = bsRoot.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      const fwdRoot = bsRoot.replaceAll('\\', '/')
+      trustedUncRoots.push({ bsRoot, fwdRoot, patterns: [bsRoot, `${bsRoot}\\*`, fwdRoot, `${fwdRoot}/*`] })
+    }
+    for (const action of ['read', 'glob', 'grep', 'edit', 'external_directory']) {
+      rules.push(rule(action, 'deny', '\\\\*'), rule(action, 'deny', '//*'))
+      for (const entry of trustedUncRoots) {
+        if (['read', 'glob', 'grep'].includes(action)) {
+          for (const pat of entry.patterns) rules.push(rule(action, 'allow', pat))
+          if (action === 'read') {
+            rules.push(
+              rule('read', 'ask', `${entry.bsRoot}\\*.env`),
+              rule('read', 'ask', `${entry.bsRoot}\\*.env.*`),
+              rule('read', 'allow', `${entry.bsRoot}\\*.env.example`),
+              rule('read', 'ask', `${entry.fwdRoot}/*.env`),
+              rule('read', 'ask', `${entry.fwdRoot}/*.env.*`),
+              rule('read', 'allow', `${entry.fwdRoot}/*.env.example`),
+            )
+          }
+        } else {
+          for (const pat of entry.patterns) rules.push(rule(action, 'ask', pat))
+        }
+      }
+      rules.push(rule(action, 'deny', '\\\\.\\*'), rule(action, 'deny', '//./*'), rule(action, 'deny', '\\\\?\\*'), rule(action, 'deny', '//?/*'))
+    }
+  }
   if (appToolsPrefix) rules.push(rule(`${appToolsPrefix}*`, 'allow'))
-  const plan = planDirV2(home)
-  rules.push(rule('edit', 'allow', path.join(plan, '*')), rule('external_directory', 'allow', path.join(plan, '*')))
-  const dirs = [path.join(dataDir, 'tool-output'), path.join(dataDir, 'shell'), ...externalDirs]
-  for (const dir of [...new Set(dirs)]) if (typeof dir === 'string' && path.isAbsolute(dir)) rules.push(rule('external_directory', 'allow', path.join(dir, '*')))
+  const plan = pApi.join(home, '.opencode', 'plan')
+  rules.push(rule('edit', 'allow', pApi.join(plan, '*')), rule('external_directory', 'allow', pApi.join(plan, '*')))
+  const dirs = [pApi.join(dataDir, 'tool-output'), pApi.join(dataDir, 'shell'), ...externalDirs]
+  for (const dir of [...new Set(dirs)]) if (typeof dir === 'string' && isAbsoluteHostPath(dir, { platform })) rules.push(rule('external_directory', 'allow', pApi.join(dir, '*')))
   rules.push(rule('execute', 'deny'))
   for (const skill of [...new Set(skills)]) if (typeof skill === 'string' && skill) rules.push(rule('skill', 'deny', skill))
   const user = (Array.isArray(userRules) ? userRules : []).filter(isRule)

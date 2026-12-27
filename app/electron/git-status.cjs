@@ -2,6 +2,8 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { userGitConfig, safeDirectoryArgs, coreArgs, CORE_KEYS } = require('./git-user-config.cjs');
+const { isAbsoluteHostPath, pathInside } = require('./fs-paths.cjs');
+const { normalizeWinEnv } = require('./process-tree.cjs');
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const MAX_FILES = 10000;
@@ -19,17 +21,17 @@ function environment() {
   // System and global configuration stay out (a user's core.fsmonitor, filters, external diff, pager or display
   // settings would run programs or change the output the parsers read); on Windows the few settings Git needs
   // there are passed back explicitly (git-user-config.cjs, hostConfig below).
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  return { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0',
-    GIT_NO_REPLACE_OBJECTS: '1', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C' };
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(process.platform === 'win32' ? key.toUpperCase().startsWith('GIT_') : key.startsWith('GIT_'))));
+  return normalizeWinEnv({ ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0',
+    GIT_NO_REPLACE_OBJECTS: '1', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C' });
 }
 
-function context(cwd, trace, exec) {
+function context(cwd, trace, exec, platform = process.platform) {
   // log.showSignature=false (heavyWorkWorker git config `-c log.showSignature=false`): a repository-local
   // log.showSignature=true would otherwise make log/show run the gpg.program named by that repository.
   // exec: test seam only (fixture Git output, never a real process); main.cjs never passes it.
   const fixture = Boolean(trace || typeof exec === 'function');
-  return { cwd, deadline: Date.now() + TOTAL_TIMEOUT, output: 0, env: environment(), trace, exec: typeof exec === 'function' ? exec : null,
+  return { cwd, platform, deadline: Date.now() + TOTAL_TIMEOUT, output: 0, env: environment(), trace, exec: typeof exec === 'function' ? exec : null,
     dirStats: new Map(), fileStats: new Map(),
     config: ['-c', 'core.fsmonitor=false', ...(fixture ? ['-c', 'core.untrackedCache=false'] : []), '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false'] };
 }
@@ -107,7 +109,7 @@ async function repository(cwd, trace, exec, host) {
   let directory;
   try { directory = await fs.realpath(requested); if (!(await fs.stat(directory)).isDirectory()) return null; }
   catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; }
-  const ctx = context(directory, trace, exec);
+  const ctx = context(directory, trace, exec, host?.platform || process.platform);
   const user = await hostConfig(ctx, host);
   const top = await git(ctx, ['rev-parse', '--show-toplevel'], { allowed: [0, 128], paths: true });
   if (top.code === 128) {
@@ -165,13 +167,16 @@ function parseNumstat(output) {
 }
 
 async function safeFile(ctx, relative) {
+  const platform = ctx.platform || process.platform;
+  const normalized = platform === 'win32' && typeof relative === 'string' ? relative.replace(/\\/g, '/') : relative;
   // Porcelain reports an untracked nested repository as a directory. Do not
   // recurse into it or silently treat its contents as this repository's files.
-  if (relative.endsWith('/')) return false;
-  if (!relative || path.isAbsolute(relative) || relative.includes('\0') || relative.split('/').some((part) => part === '..' || part === '')) {
+  if (typeof normalized !== 'string' || normalized.endsWith('/')) return false;
+  if (!normalized || isAbsoluteHostPath(relative, { platform }) || isAbsoluteHostPath(normalized, { platform }) || normalized.includes('\0')
+    || normalized.split('/').some((part) => part === '..' || part === '' || part === '.')) {
     throw failure('Git returned a path outside the workspace.', 'GIT_UNSAFE_PATH');
   }
-  const parts = relative.split('/');
+  const parts = normalized.split('/');
   const dirStats = (ctx.dirStats ??= new Map());
   const fileStats = (ctx.fileStats ??= new Map());
   let current = ctx.cwd;
@@ -196,7 +201,13 @@ async function safeFile(ctx, relative) {
       // --no-index treats a directory symlink differently from a file symlink.
       // Supply link text on stdin instead, so Git cannot recurse into a target.
       if (stat.isSymbolicLink()) return { kind: 'symlink', content: await fs.readlink(current, { encoding: 'buffer' }), stat: leafStat };
-      return stat.isFile() ? { kind: 'file', stat: leafStat } : false;
+      if (!stat.isFile()) return false;
+      if (platform === 'win32') {
+        const realRoot = ctx.realCwd ?? (ctx.realCwd = await fs.realpath(ctx.cwd));
+        const realLeaf = await fs.realpath(current);
+        if (!pathInside(realRoot, realLeaf, { platform })) return false;
+      }
+      return { kind: 'file', stat: leafStat };
     }
   }
   return false;
@@ -397,6 +408,10 @@ async function mapLimited(items, callback) {
 }
 
 const OWN_WORKTREES = /^(?:.*\/)?\.code\/worktrees(?:\/|$)/;
+const OWN_WORKTREES_WIN = /^(?:.*[/\\])?\.code[/\\]worktrees(?:[/\\]|$)/i;
+const isOwnWorktreePath = (value, platform = process.platform) => (
+  typeof value === 'string' && (platform === 'win32' ? OWN_WORKTREES_WIN.test(value) : OWN_WORKTREES.test(value))
+);
 async function snapshot(cwd, trace, exec, host) {
   const ctx = await repository(cwd, trace, exec, host);
   if (!ctx) return null;
@@ -415,7 +430,7 @@ async function snapshot(cwd, trace, exec, host) {
   // OpenClaude Desktop's own worktrees inside the repository (.code/worktrees, main.cjs prepare-worktree) are never the main
   // checkout's changes, even where .git/info/exclude predates them (the official status excludes .claude likewise).
   // Filtered here: this query runs with GIT_LITERAL_PATHSPECS, so no exclude pathspec.
-  return { ctx, untrackedCollapsed, records: records.filter((record) => !OWN_WORKTREES.test(record.path)) };
+  return { ctx, untrackedCollapsed, records: records.filter((record) => !isOwnWorktreePath(record.path, ctx.platform)) };
 }
 
 const REMOTE = 'refs/remotes/origin/';
@@ -881,16 +896,16 @@ async function workspaceGitDiff(cwd, { completeContext = false, scope = 'branch'
 // the patch is `diff … <base> -- [<previous path>] <path>` under the 5 MiB cap (over it: "", the row stays without
 // hunks); output that names another file is ""; no output: a tracked file has no text change (""), an untracked one
 // gets its addition patch; a failed read is null. A commit scope never withholds, so it has no per-file read here.
-function unsafeRelativePath(value) {
+function unsafeRelativePath(value, platform = process.platform) {
   return typeof value !== 'string' || !value || value.includes('\0') || value.startsWith('/') || value.startsWith('\\')
-    || /^[a-zA-Z]:/.test(value) || value.split(/[/\\]/).some((part) => part === '..');
+    || /^[a-zA-Z]:/.test(value) || (platform === 'win32' && value.includes('\\')) || value.split(/[/\\]/).some((part) => part === '..');
 }
-async function workspaceGitFilePatch(cwd, { filePath, previousPath, scope = 'branch', base, preferredBase, exec, platform, userConfig } = {}) {
+async function workspaceGitFilePatch(cwd, { filePath, previousPath, scope = 'branch', base, preferredBase, exec, platform = process.platform, userConfig } = {}) {
   const previous = previousPath === undefined || previousPath === null || previousPath === filePath ? undefined : previousPath;
-  if (unsafeRelativePath(filePath) || (previous !== undefined && unsafeRelativePath(previous))) return null;
+  if (unsafeRelativePath(filePath, platform) || (previous !== undefined && unsafeRelativePath(previous, platform))) return null;
   if (scope !== 'branch' && scope !== 'uncommitted') return null;
   const ctx = await repository(cwd, undefined, exec, { platform, userConfig });
-  if (!ctx || OWN_WORKTREES.test(filePath)) return null;
+  if (!ctx || isOwnWorktreePath(filePath, platform) || (previous !== undefined && isOwnWorktreePath(previous, platform))) return null;
   const limited = (error) => (error.code === 'GIT_OUTPUT_LIMIT' ? '' : null);
   if (ctx.head) {
     const diffBase = scope === 'uncommitted' ? ctx.diffBase : (await scopeBase(ctx, await currentBranch(ctx), { preferredBase, base })).diffBase;
@@ -924,9 +939,9 @@ async function workspaceGitFilePatch(cwd, { filePath, previousPath, scope = 'bra
 const IMAGE_TYPES = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'],
   ['webp', 'image/webp'], ['bmp', 'image/bmp'], ['avif', 'image/avif']]);
 const IMAGE_LIMIT = 10 * 1024 * 1024;
-function unsafeImagePath(value) {
+function unsafeImagePath(value, platform = process.platform) {
   return typeof value !== 'string' || !value || value.includes('\0') || value.startsWith('/') || value.startsWith('\\')
-    || /^[a-zA-Z]:/.test(value) || value.split(/[/\\]/).some((part) => part === '..');
+    || /^[a-zA-Z]:/.test(value) || (platform === 'win32' && value.includes('\\')) || value.split(/[/\\]/).some((part) => part === '..');
 }
 /** The revision a side of the shown diff reads, matching workspaceGitDiff: 'branch' compares the merge base (or an
  * explicit base) with the working tree, 'uncommitted' HEAD with the working tree, 'commit:<sha>' its first parent
@@ -946,11 +961,11 @@ async function imageRevision(ctx, side, { scope = 'branch', base, preferredBase 
   if (!ctx.head) return null;
   return scope === 'uncommitted' ? ctx.head : (await scopeBase(ctx, await currentBranch(ctx), { preferredBase, base })).diffBase;
 }
-async function workspaceGitImage(cwd, { filePath, side, scope = 'branch', base, preferredBase, platform, userConfig } = {}) {
+async function workspaceGitImage(cwd, { filePath, side, scope = 'branch', base, preferredBase, platform = process.platform, userConfig } = {}) {
   if (side !== 'before' && side !== 'after') throw new TypeError('An image side is required.');
   const dot = typeof filePath === 'string' ? filePath.lastIndexOf('.') : -1;
   const type = dot < 0 ? undefined : IMAGE_TYPES.get(filePath.slice(dot + 1).toLowerCase());
-  if (!type || unsafeImagePath(filePath)) return null;
+  if (!type || unsafeImagePath(filePath, platform)) return null;
   const ctx = await repository(cwd, undefined, undefined, { platform, userConfig });
   if (!ctx) return null;
   const rev = await imageRevision(ctx, side, { scope, base, preferredBase });
@@ -994,12 +1009,12 @@ async function revisionText(ctx, rev, filePath) {
     .catch((error) => (error.code === 'GIT_OUTPUT_LIMIT' ? null : Promise.reject(error)));
   return shown && shown.code === 0 ? decodeText(shown.output) : null;
 }
-async function workspaceGitFileText(cwd, { filePath, previousPath, scope = 'branch', base, preferredBase, exec } = {}) {
+async function workspaceGitFileText(cwd, { filePath, previousPath, scope = 'branch', base, preferredBase, exec, platform = process.platform, userConfig } = {}) {
   const previous = previousPath === undefined || previousPath === null || previousPath === filePath ? undefined : previousPath;
-  if (unsafeRelativePath(filePath) || (previous !== undefined && unsafeRelativePath(previous))) return null;
+  if (unsafeRelativePath(filePath, platform) || (previous !== undefined && unsafeRelativePath(previous, platform))) return null;
   if (typeof scope !== 'string' || !/^(branch|uncommitted|commit:[0-9a-fA-F]{7,64})$/.test(scope)) return null;
-  const ctx = await repository(cwd, undefined, exec);
-  if (!ctx || OWN_WORKTREES.test(filePath) || (previous !== undefined && OWN_WORKTREES.test(previous))) return null;
+  const ctx = await repository(cwd, undefined, exec, { platform, userConfig });
+  if (!ctx || isOwnWorktreePath(filePath, platform) || (previous !== undefined && isOwnWorktreePath(previous, platform))) return null;
   const before = await imageRevision(ctx, 'before', { scope, base, preferredBase });
   const after = await imageRevision(ctx, 'after', { scope, base, preferredBase });
   const from = before ?? (await git(ctx, ['hash-object', '-t', 'tree', '--stdin'], { input: '' })).output.trim();
@@ -1159,3 +1174,7 @@ module.exports.UNTRACKED_LINE_CACHE_LIMIT = UNTRACKED_LINE_CACHE_LIMIT;
 module.exports.STATUS_CACHE_TTL_MS = STATUS_CACHE_TTL_MS;
 module.exports.tildePath = tildePath;
 module.exports.hostConfig = hostConfig; // test seam: what a Windows query adds before Git opens the repository
+module.exports.safeFile = safeFile;
+module.exports.unsafeRelativePath = unsafeRelativePath;
+module.exports.unsafeImagePath = unsafeImagePath;
+module.exports.isOwnWorktreePath = isOwnWorktreePath;

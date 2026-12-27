@@ -13,6 +13,7 @@
 // permission-policy.mjs turnPermissionParams).
 const { spawn } = require("node:child_process");
 const os = require("node:os");
+const { getEnvValue, setEnvKey } = require("./process-tree.cjs");
 
 const PROXY_KEYS = Object.freeze(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]);
 // reqwest (Codex) and most CLIs send loopback requests through the proxy unless NO_PROXY lists it; a relay
@@ -20,7 +21,22 @@ const PROXY_KEYS = Object.freeze(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_
 const LOOPBACK = Object.freeze(["localhost", "127.0.0.1", "::1"]);
 const MARKER = "__CODE_DESKTOP_PROXY_ENV__";
 
-const valueOf = (env, key) => {
+function existingKey(env, key) {
+  if (!env || typeof env !== "object") return key;
+  if (Object.prototype.hasOwnProperty.call(env, key)) return key;
+  const target = key.toUpperCase();
+  const keys = Object.keys(env);
+  for (let i = keys.length - 1; i >= 0; i -= 1) {
+    if (keys[i].toUpperCase() === target) return keys[i];
+  }
+  return key;
+}
+
+const valueOf = (env, key, platform = process.platform) => {
+  if (platform === "win32") {
+    const value = getEnvValue(env, key, "win32");
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  }
   for (const name of [key, key.toLowerCase()]) {
     const value = env?.[name];
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -28,10 +44,10 @@ const valueOf = (env, key) => {
   return null;
 };
 /** The proxy variables of an environment, by upper-case name; empty values are absent. */
-function proxyVariables(env) {
+function proxyVariables(env, { platform = process.platform } = {}) {
   const found = {};
   for (const key of PROXY_KEYS) {
-    const value = valueOf(env, key);
+    const value = valueOf(env, key, platform);
     if (value !== null) found[key] = value;
   }
   return found;
@@ -59,36 +75,55 @@ const SHELL_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
  * (Gemini's GEMINI_API_KEY, GOOGLE_CLOUD_PROJECT…) that a Finder or Dock launch never sees. A variable already in
  * `base` (Electron's own environment, a launch from Terminal) wins; an empty value is absent.
  */
-function shellVariables(base = {}, shell = {}, names = []) {
+function shellVariables(base = {}, shell = {}, names = [], { platform = process.platform } = {}) {
   const added = {};
   for (const name of Array.isArray(names) ? names : []) {
     if (typeof name !== "string" || !SHELL_NAME.test(name) || PROXY_KEYS.includes(name)) continue;
-    if (typeof base?.[name] === "string" && base[name] !== "") continue;
-    const value = shell?.[name];
-    if (typeof value === "string" && value !== "" && !value.includes("\0")) added[name] = value;
+    const current = platform === "win32" ? getEnvValue(base, name, "win32") : base?.[name];
+    if (typeof current === "string" && current !== "") continue;
+    const value = platform === "win32" ? getEnvValue(shell, name, "win32") : shell?.[name];
+    if (typeof value === "string" && value !== "" && !value.includes("\0")) added[platform === "win32" ? existingKey(base, name) : name] = value;
   }
   return added;
 }
 /**
  * The variables to add to a core's spawn environment: the login shell's proxy variables that `base` lacks, in
- * both spellings (curl reads only the lower-case http_proxy), and loopback appended to NO_PROXY whenever a proxy
- * is in effect (base's own NO_PROXY entries kept). Never overrides another variable `base` already has; empty
- * when no proxy is set anywhere.
+ * both spellings on POSIX (curl reads only the lower-case http_proxy) or a single casing on Windows (reusing any
+ * existing case-variant in `base` so Win32 env blocks never gain duplicate NO_PROXY / no_proxy entries), and
+ * loopback appended to NO_PROXY whenever a proxy is in effect (base's own NO_PROXY entries kept). Never overrides
+ * another variable `base` already has; empty when no proxy is set anywhere.
  */
-function proxyEnv(base = {}, shell = {}) {
-  const own = proxyVariables(base);
-  const merged = { ...proxyVariables(shell), ...own };
+function proxyEnv(base = {}, shell = {}, { platform = process.platform } = {}) {
+  const own = proxyVariables(base, { platform });
+  const merged = { ...proxyVariables(shell, { platform }), ...own };
   if (!merged.HTTP_PROXY && !merged.HTTPS_PROXY && !merged.ALL_PROXY) return {};
   const added = {};
   for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]) {
-    if (merged[key] && !own[key]) Object.assign(added, { [key]: merged[key], [key.toLowerCase()]: merged[key] });
+    if (merged[key] && !own[key]) {
+      if (platform === "win32") added[existingKey(base, key)] = merged[key];
+      else Object.assign(added, { [key]: merged[key], [key.toLowerCase()]: merged[key] });
+    }
   }
   const bypass = (merged.NO_PROXY || "").split(",").map((entry) => entry.trim()).filter(Boolean);
   const noProxy = [...bypass, ...LOOPBACK.filter((host) => !bypass.includes(host))].join(",");
-  if (noProxy !== own.NO_PROXY) Object.assign(added, { NO_PROXY: noProxy, no_proxy: noProxy });
+  if (noProxy !== own.NO_PROXY) {
+    if (platform === "win32") added[existingKey(base, "NO_PROXY")] = noProxy;
+    else Object.assign(added, { NO_PROXY: noProxy, no_proxy: noProxy });
+  }
   // Node (Gemini CLI, other Node-based cores) ignores HTTP(S)_PROXY unless asked: without this its fetch fails behind a local proxy.
-  if (typeof base?.NODE_USE_ENV_PROXY !== "string" || base.NODE_USE_ENV_PROXY === "") added.NODE_USE_ENV_PROXY = "1";
+  const currentNodeProxy = platform === "win32" ? getEnvValue(base, "NODE_USE_ENV_PROXY", "win32") : base?.NODE_USE_ENV_PROXY;
+  if (typeof currentNodeProxy !== "string" || currentNodeProxy === "") {
+    added[platform === "win32" ? existingKey(base, "NODE_USE_ENV_PROXY") : "NODE_USE_ENV_PROXY"] = "1";
+  }
   return added;
+}
+/** Merge proxyEnv(base, shell) onto a cloned env object, deduplicating case-colliding keys on Windows. */
+function applyProxyEnv(base = {}, shell = {}, { platform = process.platform } = {}) {
+  const out = { ...base };
+  for (const [key, value] of Object.entries(proxyEnv(base, shell, { platform }))) {
+    setEnvKey(out, key, value, platform);
+  }
+  return out;
 }
 /**
  * The login shell's proxy variables ({} on failure, after `timeout`, or on Windows). Runs the user's shell once
@@ -133,4 +168,4 @@ function loginShellVariables(names, options) {
 }
 function resetLoginShellProxy() { cached = null; }
 
-module.exports = { PROXY_KEYS, LOOPBACK, MARKER, proxyVariables, parseShellProxy, proxyEnv, shellVariables, readLoginShellProxy, loginShellProxy, loginShellVariables, resetLoginShellProxy };
+module.exports = { PROXY_KEYS, LOOPBACK, MARKER, proxyVariables, parseShellProxy, proxyEnv, applyProxyEnv, shellVariables, readLoginShellProxy, loginShellProxy, loginShellVariables, resetLoginShellProxy };

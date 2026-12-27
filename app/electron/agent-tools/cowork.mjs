@@ -22,12 +22,17 @@
 //     presented(paths), rpc(method, params) → Promise, codeDefaults() → {model, effort, permission, hints, customization, networkAccess} }
 import nodeOs from "node:os";
 import nodePath from "node:path";
+import { createRequire } from "node:module";
 import { coreCoworkMetadata, coworkStoragePaths } from "../cowork-runtime/core-cowork.mjs";
 import { addSessionFolder, folderMountSatisfied, judgeFolder, protectedSubpathRefusal, sessionGrants } from "../cowork-runtime/folder-policy.mjs";
 import { outputsDir, presentable, presentRefusal } from "../cowork-runtime/outputs.mjs";
 import { threadPermissionParams, turnPermissionParams } from "../permission-policy.mjs";
 import { rejectionMessage } from "../cowork-runtime/approval-policy.mjs";
 import { CODE_ROUTINE_INSTRUCTIONS } from "../routine-runner.mjs";
+
+const require = createRequire(import.meta.url);
+const fsPaths = require("../fs-paths.cjs");
+const pathApi = (platform = process.platform) => (platform === "win32" ? nodePath.win32 : nodePath.posix);
 
 export const group = "cowork";
 export const surfaces = ["cowork"];
@@ -66,9 +71,15 @@ const text = (value) => ({ content: [{ type: "text", text: value }] });
 // (agent-tools-host.cjs SERVER_NAME), as the official names its cowork server's (w13-close-main-process).
 const APP_SERVER = "code_desktop";
 const rejected = (tool, input) => error(rejectionMessage(`mcp__${APP_SERVER}__${tool}`, input));
-const expand = (value, home = nodeOs.homedir()) => value === "~" ? home : value.startsWith("~/") ? nodePath.join(home, value.slice(2)) : value;
-const inside = (file, root) => file === root || file.startsWith(root.endsWith(nodePath.sep) ? root : root + nodePath.sep);
-const tildePath = (dir, home = nodeOs.homedir()) => dir === home ? "~" : inside(dir, home) ? `~/${nodePath.relative(home, dir).split(nodePath.sep).join("/")}` : dir;
+const expand = (value, home = nodeOs.homedir(), platform = process.platform) => fsPaths.expandHomePath(value, { home, platform });
+const inside = (file, root, platform = process.platform) => fsPaths.pathInside(root, file, { platform });
+const tildePath = (dir, home = nodeOs.homedir(), platform = process.platform) => (
+  fsPaths.sameHostPath(dir, home, { platform })
+    ? "~"
+    : inside(dir, home, platform)
+      ? `~/${pathApi(platform).relative(home, dir).split(/[\\/]/).join("/")}`
+      : dir
+);
 
 function service(ctx) {
   const cowork = ctx?.cowork;
@@ -107,10 +118,13 @@ export const folderConnected = (dir) => `Folder connected: ${dir}\n\nUse this ex
  */
 export function deleteAllowed(meta, file, options) {
   const data = coreCoworkMetadata(meta);
-  if (!data || typeof file !== "string" || !nodePath.isAbsolute(file)) return false;
+  const platform = options?.platform ?? process.platform;
+  const p = pathApi(platform);
+  if (!data || typeof file !== "string" || !file || fsPaths.isUncPath(file, { platform }) || !p.isAbsolute(file)) return false;
   const allowed = Array.isArray(data.deleteFolders) ? data.deleteFolders : [];
   const grants = sessionGrants(meta, options);
-  return allowed.some((folder) => grants.includes(folder) && inside(nodePath.normalize(file), folder));
+  const normalized = p.normalize(file);
+  return allowed.some((folder) => grants.some((grant) => fsPaths.sameHostPath(grant, folder, { platform })) && inside(normalized, folder, platform));
 }
 
 /** Starts a Code session on the connected core with spec as its first message (as a Code routine starts, routine-runner.mjs). */
@@ -142,17 +156,22 @@ export const tools = [
     handler: async (args = {}, ctx) => {
       const cowork = service(ctx);
       const { meta, storage } = coworkOf(cowork);
-      const options = { userData: cowork.userData };
+      const platform = cowork.platform ?? process.platform;
+      const home = cowork.home ?? nodeOs.homedir();
+      const p = pathApi(platform);
+      const options = { userData: cowork.userData, home, platform };
       const given = typeof args.path === "string" && args.path.trim() ? args.path.trim() : null;
       let folder;
       if (given) {
-        const requested = expand(given);
-        if (nodePath.isAbsolute(requested)) {
+        // Reject UNC/device paths BEFORE protectedSubpathRefusal / folderMountSatisfied touch the filesystem.
+        const unc = fsPaths.isUncPath(given, { platform });
+        const requested = unc ? given : expand(given, home, platform);
+        if (!unc && !fsPaths.isUncPath(requested, { platform }) && p.isAbsolute(requested)) {
           // A protected location inside a connected folder is never handed over (folder-policy.mjs fri).
           const carved = await protectedSubpathRefusal(meta, requested, options);
           if (carved) return error(carved.message);
           // O-22: "Allowing request_cowork_directory without a card: the folder is already attached to the session".
-          if (folderMountSatisfied(meta, requested, options)) return text(folderConnected(nodePath.normalize(requested)));
+          if (folderMountSatisfied(meta, requested, options)) return text(folderConnected(p.normalize(requested)));
         }
         const judged = await judgeFolder(given, { ...options, sessionStorageDirs: [storage.root], mode: "tool" });
         if (!judged.ok) return error(judged.message);
@@ -190,33 +209,45 @@ export const tools = [
     handler: async (args = {}, ctx) => {
       const cowork = service(ctx);
       const { meta, data, storage } = coworkOf(cowork);
-      const options = { userData: cowork.userData };
+      const platform = cowork.platform ?? process.platform;
+      const home = cowork.home ?? nodeOs.homedir();
+      const p = pathApi(platform);
+      const options = { userData: cowork.userData, home, platform };
       const given = typeof args.file_path === "string" ? args.file_path : "";
       // h5i X's refusals, on host paths.
       if (!given) return error("No file_path given. Pass the path of the file you want to delete.");
-      const expanded = expand(given);
-      if (!nodePath.isAbsolute(expanded)) return error(`${given} is not an absolute path. Pass the file's exact path.`);
-      if (nodePath.normalize(expanded) !== expanded || (expanded.length > 1 && expanded.endsWith("/")))
+      if (fsPaths.isUncPath(given, { platform })) return error(`${given} is not inside a connected folder.`);
+      const expanded = expand(given, home, platform);
+      if (fsPaths.isUncPath(expanded, { platform })) return error(`${given} is not inside a connected folder.`);
+      if (!p.isAbsolute(expanded)) return error(`${given} is not an absolute path. Pass the file's exact path.`);
+      // On Windows accept "/" and "\" interchangeably while still refusing ".", "..", doubled separators, and trailing separators.
+      const candidate = platform === "win32" ? expanded.replace(/\//g, "\\") : expanded;
+      const trailingSep = platform === "win32"
+        ? candidate.length > p.parse(candidate).root.length && candidate.endsWith("\\")
+        : candidate.length > 1 && candidate.endsWith("/");
+      if (p.normalize(candidate) !== candidate || trailingSep)
         return error(`${given} is not a normalized path: drop any "." or ".." segment, doubled slash or trailing slash and pass the file's exact path.`);
-      if (inside(expanded, storage.outputs)) return error(TEXT.deleteOutputs);
+      if (inside(candidate, storage.outputs, platform)) return error(TEXT.deleteOutputs);
       const grants = sessionGrants(meta, options);
       const outputsLine = `Files in your outputs folder (${storage.outputs}/) can be deleted without asking.`;
-      const folder = grants.filter((grant) => inside(expanded, grant)).sort((a, b) => b.length - a.length)[0];
+      const folder = grants.filter((grant) => inside(candidate, grant, platform)).sort((a, b) => b.length - a.length)[0];
       if (!folder) return error(grants.length
         ? `${given} is not inside a connected folder. To enable deletes in a connected folder, pass the path of a file inside one of: ${grants.join(", ")}. ${outputsLine}`
         : `${given} is not inside a connected folder, and no folder is connected to this task, so there is nothing to enable deletes for. ${outputsLine}`);
-      const carved = await protectedSubpathRefusal(meta, expanded, options);
+      const carved = await protectedSubpathRefusal(meta, candidate, options);
       if (carved) return error(carved.message);
-      const name = nodePath.basename(folder) || folder;
+      const name = p.basename(folder) || folder;
       const done = text(`File deletion is now enabled for the "${name}" folder.`);
-      if ((Array.isArray(data.deleteFolders) ? data.deleteFolders : []).includes(folder)) return done;
-      const detail = `${say(cowork, CARDS.deleteReason, { file: expanded })}\n\n${say(cowork, CARDS.deleteWarning)}`;
-      if (!(await approved(ctx, { kind: "other", tool: "allow_cowork_file_delete", title: say(cowork, CARDS.deleteTitle, { folderName: name }), detail, cwd: folder }))) return rejected("allow_cowork_file_delete", { file_path: expanded });
+      if ((Array.isArray(data.deleteFolders) ? data.deleteFolders : []).some((entry) => fsPaths.sameHostPath(entry, folder, { platform }))) return done;
+      const detail = `${say(cowork, CARDS.deleteReason, { file: candidate })}\n\n${say(cowork, CARDS.deleteWarning)}`;
+      if (!(await approved(ctx, { kind: "other", tool: "allow_cowork_file_delete", title: say(cowork, CARDS.deleteTitle, { folderName: name }), detail, cwd: folder }))) return rejected("allow_cowork_file_delete", { file_path: candidate });
       // For the rest of the task: kept with the session (a new task starts without it).
       cowork.update((current) => {
         const now = coreCoworkMetadata(current);
         if (!now) return current;
-        return { ...current, cowork: { ...now, deleteFolders: [...new Set([...(Array.isArray(now.deleteFolders) ? now.deleteFolders : []), folder])] } };
+        const existing = Array.isArray(now.deleteFolders) ? now.deleteFolders : [];
+        const nextFolders = existing.some((entry) => fsPaths.sameHostPath(entry, folder, { platform })) ? existing : [...existing, folder];
+        return { ...current, cowork: { ...now, deleteFolders: nextFolders } };
       });
       return done;
     },
@@ -244,13 +275,15 @@ export const tools = [
     handler: async (args = {}, ctx) => {
       const cowork = service(ctx);
       const { meta } = coworkOf(cowork);
+      const platform = cowork.platform ?? process.platform;
+      const home = cowork.home ?? nodeOs.homedir();
       const outputs = outputsDir(meta, cowork.userData);
       const list = (Array.isArray(args.files) ? args.files : []).map((entry) => typeof entry === "string" ? entry : entry?.file_path).filter((entry) => typeof entry === "string" && entry);
       if (!list.length) return error("files must name at least one file.");
       const missing = [], notFile = [], outside = [], fine = [], paths = [];
       for (const file of list) {
-        const judged = await presentable(file, meta, { userData: cowork.userData });
-        if (judged.ok) { fine.push(file); if (!paths.includes(judged.path)) paths.push(judged.path); }
+        const judged = await presentable(file, meta, { userData: cowork.userData, home, platform });
+        if (judged.ok) { fine.push(file); if (!paths.some((existing) => fsPaths.sameHostPath(existing, judged.path, { platform }))) paths.push(judged.path); }
         else (judged.kind === "missing" ? missing : judged.kind === "not_file" ? notFile : outside).push(file);
       }
       if (missing.length + notFile.length + outside.length) return error(presentRefusal({ missing, notFile, outside, fine }, outputs));
@@ -279,15 +312,20 @@ export const tools = [
       coworkOf(cowork);
       const spec = typeof args.spec === "string" ? args.spec.trim() : "";
       if (!spec) return error("spec is required.");
-      const hint = typeof args.suggested_cwd === "string" && args.suggested_cwd.trim() ? expand(args.suggested_cwd.trim()) : null;
+      const platform = cowork.platform ?? process.platform;
+      const home = cowork.home ?? nodeOs.homedir();
+      const p = pathApi(platform);
+      const rawHint = typeof args.suggested_cwd === "string" && args.suggested_cwd.trim() ? args.suggested_cwd.trim() : null;
+      const hint = rawHint && !fsPaths.isUncPath(rawHint, { platform }) ? expand(rawHint, home, platform) : null;
+      const safeHint = hint && !fsPaths.isUncPath(hint, { platform }) && p.isAbsolute(hint) ? hint : null;
       // The user reviews the spec, then picks where it runs (the official launch card's "Set up…").
       if (!(await approved(ctx, { kind: "other", tool: "launch_code_session", title: say(cowork, CARDS.launchTitle), detail: spec }))) return rejected("launch_code_session", { spec });
-      const cwd = await cowork.pickFolder({ title: say(cowork, CARDS.launchPicker), ...(hint && nodePath.isAbsolute(hint) ? { defaultPath: hint } : {}) });
+      const cwd = await cowork.pickFolder({ title: say(cowork, CARDS.launchPicker), ...(safeHint ? { defaultPath: safeHint } : {}) });
       if (ctx.signal?.aborted) throw new Error("The turn was stopped.");
       if (!cwd) return error(TEXT.launchDismissed);
       cowork.approveRoot?.(cwd);
       const launched = await launchCodeSession({ rpc: cowork.rpc, spec, cwd, defaults: cowork.codeDefaults?.() ?? {} });
-      return text(JSON.stringify({ spec, launched: { session_id: launched.threadId, target: "ccd", display_path: tildePath(launched.cwd) } }));
+      return text(JSON.stringify({ spec, launched: { session_id: launched.threadId, target: "ccd", display_path: tildePath(launched.cwd, home, platform) } }));
     },
   },
 ];

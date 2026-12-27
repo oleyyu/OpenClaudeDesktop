@@ -47,6 +47,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { inferWorktreeOrigin, queued } = require("./recent-folders.cjs");
 const { recordedWorktreeBranch } = require("./worktrees.cjs");
+const { samePath: fsSamePath, sameRealPath: fsSameRealPath, pathInside, pathInsideReal, isAbsoluteHostPath } = require("./fs-paths.cjs");
 
 /** shared-8 zh: the fields of a LocalSessions record the rail reads, in the original's order. */
 const LOCAL_SESSION_RECORD_FIELDS = Object.freeze(["cwd", "originCwd", "worktreePath", "startedWithWorktree", "worktreeRemoved",
@@ -63,18 +64,28 @@ function validSessionId(value) {
 }
 
 /** An absolute local path main may report (no NUL, bounded). */
-function absolutePath(value) {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_PATH && !value.includes("\0") && path.isAbsolute(value) ? value : null;
+function absolutePath(value, platform = process.platform) {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_PATH && !value.includes("\0") && isAbsoluteHostPath(value, { platform }) ? value : null;
 }
 
-const samePath = (a, b) => path.resolve(a) === path.resolve(b);
-const listed = (list, dir) => Array.isArray(list) && list.some((entry) => typeof entry === "string" && samePath(entry, dir));
+const samePath = (a, b, opts = {}) => ((opts.platform ?? process.platform) === "win32" ? fsSameRealPath(a, b, opts) : fsSamePath(a, b, opts));
+const listed = (list, dir, opts) => Array.isArray(list) && list.some((entry) => typeof entry === "string" && samePath(entry, dir, opts));
 /** The value an object map keeps for this folder (its keys are the folders prepare-worktree made). */
-function mapped(map, dir) {
+function mappedKey(map, dir, opts) {
   if (!map || typeof map !== "object") return undefined;
-  if (Object.hasOwn(map, dir)) return map[dir];
-  const key = Object.keys(map).find((entry) => samePath(entry, dir));
+  if (Object.hasOwn(map, dir)) return dir;
+  return Object.keys(map).find((entry) => samePath(entry, dir, opts));
+}
+function mapped(map, dir, opts) {
+  const key = mappedKey(map, dir, opts);
   return key === undefined ? undefined : map[key];
+}
+function hasObservedCwd(set, dir, opts) {
+  if (!set || !dir) return false;
+  if (set.has(dir)) return true;
+  if ((opts?.platform ?? process.platform) !== "win32") return false;
+  for (const entry of set) if (typeof entry === "string" && samePath(entry, dir, opts)) return true;
+  return false;
 }
 
 async function readHead(file) {
@@ -99,11 +110,11 @@ async function worktreeHeadBranch(dir) {
     let admin;
     if (stat.isDirectory()) admin = dotGit;
     else if (stat.isFile()) {
-      const pointer = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(await queued(() => readHead(dotGit)));
+      const pointer = /^gitdir:[ \t]*(.+?)[ \t\r]*$/m.exec(await queued(() => readHead(dotGit)));
       if (!pointer) return undefined;
       admin = path.resolve(dir, pointer[1]);
     } else return undefined;
-    const head = /^ref:[ \t]*refs\/heads\/(.+?)[ \t]*$/m.exec(await queued(() => readHead(path.join(admin, "HEAD"))));
+    const head = /^ref:[ \t]*refs\/heads\/(.+?)[ \t\r]*$/m.exec(await queued(() => readHead(path.join(admin, "HEAD"))));
     const branch = head?.[1];
     return branch && branch.length <= 255 && !/[\u0000- \u007f~^:?*[\\]/.test(branch) ? branch : undefined;
   } catch { return undefined; }
@@ -118,28 +129,38 @@ async function folderExists(dir) {
  * left out) or null for a session the app does not know or has no folder for. Throws on a malformed request.
  * @param {{config: object, observedCwds?: Set<string>, scratchRoot?: string, run?: Function}} host
  */
-async function sessionRailRecord(request, { config, observedCwds = new Set(), scratchRoot, run } = {}) {
+async function sessionRailRecord(request, { config, observedCwds = new Set(), scratchRoot, run, platform = process.platform, realpath } = {}) {
   if (!request || typeof request !== "object" || !validSessionId(request.sessionId)) throw new Error("Unknown session.");
+  const pathOpts = { platform, ...(realpath ? { realpath } : {}) };
   const id = request.sessionId;
   const open = Array.isArray(config?.threadIds) ? config.threadIds : [], archived = Array.isArray(config?.archivedThreadIds) ? config.archivedThreadIds : [];
   if (!open.includes(id) && !archived.includes(id)) return null;
-  const requested = absolutePath(request.cwd);
-  const cwd = absolutePath(config.threadMetadata?.[id]?.cwd) ?? (requested && observedCwds.has(requested) ? requested : null);
+  const requested = absolutePath(request.cwd, platform);
+  const cwd = absolutePath(config.threadMetadata?.[id]?.cwd, platform) ?? (requested && hasObservedCwd(observedCwds, requested, pathOpts) ? requested : null);
   if (!cwd) return null;
   const session = config.sessionMetadata?.[id] && typeof config.sessionMetadata[id] === "object" ? config.sessionMetadata[id] : {};
-  const recordedOrigin = absolutePath(session.originCwd);
-  const recordedBranch = recordedWorktreeBranch(config, cwd);
-  const knownWorktree = listed(config.worktreeDirectories, cwd) || mapped(config.worktreeBases, cwd) !== undefined || recordedBranch !== undefined;
-  let origin = recordedOrigin ?? absolutePath(mapped(config.worktreeOrigins, cwd));
-  if (!origin && knownWorktree) origin = absolutePath(await inferWorktreeOrigin(cwd, run).catch(() => null));
-  const appWorktree = knownWorktree || (origin !== null && !samePath(origin, cwd));
+  const recordedOrigin = absolutePath(session.originCwd, platform);
+  const branchKey = mappedKey(config.worktreeBranches, cwd, pathOpts);
+  const recordedBranch = recordedWorktreeBranch(config, branchKey ?? cwd);
+  const knownWorktree = listed(config.worktreeDirectories, cwd, pathOpts) || mapped(config.worktreeBases, cwd, pathOpts) !== undefined || recordedBranch !== undefined;
+  let origin = recordedOrigin ?? absolutePath(mapped(config.worktreeOrigins, cwd, pathOpts), platform);
+  if (!origin && knownWorktree) origin = absolutePath(await inferWorktreeOrigin(cwd, run).catch(() => null), platform);
+  const appWorktree = knownWorktree || (origin !== null && !samePath(origin, cwd, pathOpts));
   const originCwd = origin ?? cwd;
   const exists = await folderExists(cwd);
   const worktreePath = appWorktree && exists ? cwd : undefined;
   const branch = worktreePath ? (await worktreeHeadBranch(worktreePath)) ?? recordedBranch : appWorktree ? recordedBranch : undefined;
-  const additional = Array.isArray(session.additionalFolders)
-    ? [...new Set(session.additionalFolders.map(absolutePath).filter(Boolean))].slice(0, MAX_ADDITIONAL) : [];
-  const scratch = absolutePath(scratchRoot) ? path.resolve(scratchRoot) + path.sep : null;
+  const rawAdditional = Array.isArray(session.additionalFolders)
+    ? session.additionalFolders.map((entry) => absolutePath(entry, platform)).filter(Boolean) : [];
+  const additional = [];
+  for (const dir of rawAdditional) {
+    if (additional.length >= MAX_ADDITIONAL) break;
+    if (!additional.some((seen) => (platform === "win32" ? samePath(seen, dir, pathOpts) : seen === dir))) additional.push(dir);
+  }
+  const scratch = absolutePath(scratchRoot, platform);
+  const isScratch = !!scratch && (platform === "win32"
+    ? (pathInside(scratch, originCwd, pathOpts) || pathInsideReal(scratch, originCwd, pathOpts))
+    : (path.resolve(originCwd) + path.sep).startsWith(path.resolve(scratch) + path.sep));
   const record = {
     cwd,
     originCwd,
@@ -149,7 +170,7 @@ async function sessionRailRecord(request, { config, observedCwds = new Set(), sc
     isArchived: archived.includes(id),
     branch,
     additionalDirectories: additional.length ? additional : undefined,
-    isScratchWorkspace: scratch && (path.resolve(originCwd) + path.sep).startsWith(scratch) ? true : undefined,
+    isScratchWorkspace: isScratch ? true : undefined,
   };
   return Object.fromEntries(LOCAL_SESSION_RECORD_FIELDS.filter((key) => record[key] !== undefined).map((key) => [key, record[key]]));
 }

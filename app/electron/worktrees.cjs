@@ -5,15 +5,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { t } = require("./i18n/index.mjs");
-const { comparable, realOr, pathInside } = require("./fs-paths.cjs");
+const { comparable, realFormSync, stripWinExtendedPrefix, pathInside } = require("./fs-paths.cjs");
 
 // Worktree folders compare resolved (macOS: exactly, as before). Windows: case-insensitively, "\\" and "/" alike, and
-// after realpath (8.3 short names, git's C:/… form, links), so a folder a session works in is never taken for an
-// unused one (Storage › Remove worktrees runs `git worktree remove --force` on those).
+// after realpath (8.3 short names, \\?\ prefixes, git's C:/… form, links — even when the leaf was already removed),
+// so a folder a session works in is never taken for an unused one (Storage › Remove worktrees runs `git worktree remove --force` on those).
 function folderKey(dir, { platform = process.platform, realpath = fs.realpathSync.native } = {}) {
   if (typeof dir !== "string" || !dir) return "";
   if (platform !== "win32") return path.resolve(dir);
-  return comparable(realOr(path.win32.resolve(dir), { realpath }), { platform });
+  const resolved = path.win32.resolve(stripWinExtendedPrefix(dir));
+  const fsModule = { realpathSync: Object.assign((value) => realpath(value), { native: (value) => realpath(value) }) };
+  return comparable(realFormSync(resolved, { platform, fsModule }), { platform });
 }
 /** True when a and b are the same worktree folder (see folderKey). */
 function sameWorktreePath(a, b, options = {}) {

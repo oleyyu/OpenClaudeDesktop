@@ -7,6 +7,7 @@
 // (First written for 2.42304.0 cc43287c9 P3/N3/M8.)
 import { sessionTimestampMs } from './home-model.mjs';
 import { checkedOutBranch, defaultBranch } from './branch-picker-model.mjs';
+import { sameHostPath } from './host-path-model.mjs';
 
 // M3: a session blocked on AskUserQuestion "asked a question"; one blocked only on tool permissions "needs permission".
 // The local AskUserQuestion is the core's item/tool/requestUserInput request.
@@ -53,7 +54,7 @@ export function startWaitingSessions(sessions = []) {
 /** Host ranking of the recent folders (folder order, then the latest session started from each). */
 export function environmentActivity(folders, sessions) {
   return new Map(folders.map((row, index) => [row.path, Math.max(folders.length - index,
-    ...sessions.filter(session => session.originCwd === row.path).map(session => session.at))]));
+    ...sessions.filter(session => sameHostPath(session.originCwd, row.path)).map(session => session.at))]));
 }
 
 /**
@@ -76,8 +77,8 @@ export function startSetupRows({ folder, sessions = [], workspace, worktree = fa
   if (starting || cloud) return rows;
   if (!folder) rows.push({ card: { id: 'choose-folder', blocksSend: true }, action: 'choose' });
   if (!folder || !workspace) return rows;
-  const local = sessions.filter(session => session.cwd === folder || session.originCwd === folder);
-  if (workspace.isRepo && local.some(session => session.running && session.actualCwd === folder)) {
+  const local = sessions.filter(session => sameHostPath(session.cwd, folder) || sameHostPath(session.originCwd, folder));
+  if (workspace.isRepo && local.some(session => session.running && sameHostPath(session.actualCwd, folder))) {
     rows.push({ card: { id: 'worktree-apart', folder, taken: worktree }, action: 'worktree' });
   }
   const head = checkedOutBranch(workspace);
@@ -85,7 +86,7 @@ export function startSetupRows({ folder, sessions = [], workspace, worktree = fa
   if (!worktree && head && head === workspace.branch && preferred && head !== preferred && status?.workingTreeFiles > 0) {
     rows.push({ card: { id: 'continue-branch', folder, branch: head, files: status.workingTreeFiles }, action: 'continue' });
   }
-  const failed = local.find(session => session.originCwd === folder && session.failed && session.title && !session.scheduled);
+  const failed = local.find(session => sameHostPath(session.originCwd, folder) && session.failed && session.title && !session.scheduled);
   // M8: the failed session's card carries on:"error" (R3 "Hit an error").
   if (failed) rows.push({ card: { id: 'resume-session', sessionId: failed.id, title: failed.title, on: 'error', stamp: String(failed.failedAt) }, action: 'resume' });
   return rows;

@@ -17,6 +17,9 @@ const DRAIN_POLL_MS = 60;
 const DICTATION_POLL_MS = 100;
 const MIN_TALK_AUTO_SUBMIT_MS = 450;
 const MIN_SENDABLE_CHARS = 3;
+// Windows has no macOS native double-tap-Option key monitor, and Alt+Space is reserved by the Windows system
+// window menu. Register a Windows-safe Electron globalShortcut when quickEntryShortcut uses the macOS tap default.
+const WINDOWS_DEFAULT_QUICK_ENTRY_ACCELERATORS = Object.freeze(["Ctrl+Alt+Space", "Alt+Shift+Space"]);
 
 const VALID_HOLD_KEYS = new Set(["off", "right-command", "right-option", "fn", "capslock", "right-command+right-option"]);
 const VALID_CLEANUP = new Set(["default", "on", "off"]);
@@ -114,15 +117,40 @@ function createVoiceHotkeys({
   }
 
   function syncGlobalAccelerators(p) {
-    const nextQe = typeof p.quickEntryShortcut === "object" ? p.quickEntryShortcut.accelerator : null;
-    if (nextQe !== registeredQuickEntryAccel) {
-      if (registeredQuickEntryAccel) { try { globalShortcut?.unregister(registeredQuickEntryAccel); } catch {} registeredQuickEntryAccel = null; }
-      if (nextQe && globalShortcut) {
-        try {
-          if (globalShortcut.register(nextQe, () => { void onToggleQuickEntry?.(); })) {
-            registeredQuickEntryAccel = nextQe;
+    const useWindowsDefault = platform !== "darwin" && p.quickEntryShortcut === "double-tap-option";
+    if (useWindowsDefault) {
+      if (!WINDOWS_DEFAULT_QUICK_ENTRY_ACCELERATORS.includes(registeredQuickEntryAccel)) {
+        if (registeredQuickEntryAccel) {
+          try { globalShortcut?.unregister(registeredQuickEntryAccel); } catch {}
+          registeredQuickEntryAccel = null;
+        }
+        if (globalShortcut) {
+          for (const candidate of WINDOWS_DEFAULT_QUICK_ENTRY_ACCELERATORS) {
+            try {
+              if (globalShortcut.register(candidate, () => { void onToggleQuickEntry?.(); })) {
+                registeredQuickEntryAccel = candidate;
+                break;
+              }
+            } catch (err) {
+              log.warn?.("[voice-hotkeys] quickEntryShortcut register failed:", candidate, err?.message ?? err);
+            }
           }
-        } catch (err) { log.warn?.("[voice-hotkeys] quickEntryShortcut register failed:", err?.message ?? err); }
+          if (!registeredQuickEntryAccel) {
+            log.warn?.("[voice-hotkeys] could not register any default Windows Quick Entry shortcut:", WINDOWS_DEFAULT_QUICK_ENTRY_ACCELERATORS.join(", "));
+          }
+        }
+      }
+    } else {
+      const nextQe = typeof p.quickEntryShortcut === "object" ? p.quickEntryShortcut.accelerator : null;
+      if (nextQe !== registeredQuickEntryAccel) {
+        if (registeredQuickEntryAccel) { try { globalShortcut?.unregister(registeredQuickEntryAccel); } catch {} registeredQuickEntryAccel = null; }
+        if (nextQe && globalShortcut) {
+          try {
+            if (globalShortcut.register(nextQe, () => { void onToggleQuickEntry?.(); })) {
+              registeredQuickEntryAccel = nextQe;
+            }
+          } catch (err) { log.warn?.("[voice-hotkeys] quickEntryShortcut register failed:", err?.message ?? err); }
+        }
       }
     }
 
@@ -376,13 +404,22 @@ function createVoiceHotkeys({
         return true;
       }
     } catch {}
-    // 2. Otherwise insert into the frontmost macOS application via native AX / HID typing.
+    // 2. Otherwise insert into the frontmost application via native AX / HID typing.
     const native = getNative?.();
     if (!native) return false;
     try {
       const res = await native.call("insertTextAtCursor", { text });
       return res?.inserted === true;
     } catch (err) {
+      if (platform === "win32" && err?.code === "unsupported_method") {
+        try {
+          const typed = await native.call("rawType", { text });
+          return typed?.delivered === true || typed?.outcome === "ok" || (typeof typed?.chars === "number" && typed.chars > 0);
+        } catch (typeErr) {
+          log.warn?.("[voice-hotkeys] Windows rawType fallback failed:", typeErr?.message ?? typeErr);
+          return false;
+        }
+      }
       log.warn?.("[voice-hotkeys] insertTextAtCursor failed:", err?.message ?? err);
       return false;
     }
@@ -452,6 +489,7 @@ function createVoiceHotkeys({
     stopCursorDictation,
     status: () => ({
       tapRunning,
+      nativeTapSupported: platform === "darwin",
       quickEntryAccelerator: registeredQuickEntryAccel,
       voiceAccelerator: registeredVoiceAccel,
       dictatingAtCursor: !!cursorSession,
@@ -470,4 +508,5 @@ module.exports = {
   normalizeQuickEntryDictationShortcut,
   MIN_TALK_AUTO_SUBMIT_MS,
   MIN_SENDABLE_CHARS,
+  WINDOWS_DEFAULT_QUICK_ENTRY_ACCELERATORS,
 };

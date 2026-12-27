@@ -67,6 +67,8 @@ import { EXTENSIONS_V2, agentDenyV2, agentMarkdownV2 } from './v2/extensions.js'
 import { CHATGPT_LOCATION_V2 } from './v2/chatgpt-location.js'
 import { USAGE_V2 } from './v2/usage.js'
 import { RateLimitWatch } from './rate-limit-watch.js'
+import { expandHomePath, isWindowsStylePath, pathInside, pathInsideReal, pathKey, sameRealHostPath, stripWinExtendedPrefix, toFileUrl } from './win-paths.js'
+import { getEnvValue } from './win-process.js'
 
 export const BRIDGE_VERSION = '0.1.0'
 /**
@@ -196,6 +198,8 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
   // (flavor, {threadImport}) is also taken: the options in the api's place.
   if (api && typeof api === 'object') { options = api; api = flavor?.api ?? 'v1' }
   const v2 = api === 'v2'
+  const platform = options.platform ?? process.platform
+  const sandboxed = options.sandboxed ?? (platform !== 'win32')
   // Not on a 2.x server until its import path exists (importThread's TODO).
   const threadImport = options.threadImport ?? !v2
   return {
@@ -222,8 +226,10 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     mcpEnable: true,
     pluginManage: true,
     modelParams: true,
-    // The Seatbelt profile (sandbox.js) denies network unless the turn's sandboxPolicy.networkAccess allows it.
-    sandboxNetwork: 'policy',
+    // Windows has no Seatbelt command sandbox: report sandbox: false so Cowork clamps to Ask and hides the network switch.
+    // macOS keeps its Seatbelt profile (sandbox.js) where network obeys sandboxPolicy.networkAccess.
+    ...(sandboxed ? {} : { sandbox: false }),
+    sandboxNetwork: sandboxed ? 'policy' : false,
     // MiMo's workflow tool (deep-research, fact-check, compose, custom .mimocode/workflows): its runs project as
     // item.workflowRun (projection.js mimoWorkflowRun), stop with codeDesktop/workflow/stop and resume with
     // codeDesktop/workflow/resume (run.resumable).
@@ -664,7 +670,7 @@ export class Bridge {
     if (this.v2) markV2Writes(this.store)
     this.closed = false
     // $TMPDIR (canonical); /tmp is added by sandboxPolicy unless the client excludes it.
-    this.tmpRoots = [...new Set([env.TMPDIR, os.tmpdir()].filter(Boolean).map((dir) => { try { return fs.realpathSync(dir) } catch { return null } }).filter(Boolean))]
+    this.tmpRoots = [...new Set([env.TMPDIR, os.tmpdir()].filter(Boolean).map((dir) => { try { return process.platform === 'win32' ? stripWinExtendedPrefix(fs.realpathSync.native(dir)) : fs.realpathSync(dir) } catch { return null } }).filter(Boolean))]
     this.transport = new LineTransport(input, output, {
       onRequest: (method, params) => this.handle(method, params),
       onClose: () => void this.shutdown(),
@@ -673,7 +679,7 @@ export class Bridge {
   }
 
   notify(method, params) { this.transport.notify(method, params) }
-  homeDir() { return this.env.HOME || os.homedir() }
+  homeDir() { return this.env.HOME || (process.platform === 'win32' ? getEnvValue(this.env, 'USERPROFILE', 'win32') : null) || os.homedir() }
   /** What credentials.js needs to tell a signed-in provider from a free or keyless one. */
   credentialContext() {
     return {
@@ -1101,7 +1107,7 @@ export class Bridge {
   async normalizeCwd(cwd) {
     const value = typeof cwd === 'string' && cwd ? cwd : this.homeDir()
     if (!path.isAbsolute(value)) throw invalidParams(`cwd must be absolute: ${value}`)
-    try { return fs.realpathSync(value) } catch { return value }
+    try { return process.platform === 'win32' ? stripWinExtendedPrefix(fs.realpathSync.native(value)) : fs.realpathSync(value) } catch { return value }
   }
 
   async openThread(id) {
@@ -1440,7 +1446,8 @@ export class Bridge {
   async listThreads(params = {}) {
     // importedFrom() reads MiMo's database synchronously while rows are built.
     if (this.flavor.id === 'mimo' && !this.sqlite) this.sqlite = await import('node:sqlite').catch(() => ({}))
-    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat())
+    const rawCwdFilter = params.cwd === undefined || params.cwd === null ? null : [params.cwd].flat().filter((value) => typeof value === 'string' && value)
+    const cwdFilter = rawCwdFilter ? new Set(rawCwdFilter.map((value) => pathKey(value))) : null
     const parentThreadId = typeof params?.codeDesktop?.parentThreadId === 'string' && params.codeDesktop.parentThreadId ? params.codeDesktop.parentThreadId : null
     const kinds = Array.isArray(params.sourceKinds) && params.sourceKinds.length ? params.sourceKinds.map(String) : null
     const wantChildren = kinds?.some((kind) => kind.startsWith('subAgent')) ?? false
@@ -1462,7 +1469,7 @@ export class Bridge {
       if (this.otherEngineThread(meta)) return null
       if (info.parentID ? !wantChildren : !wantRoots) return null
       if (sessionArchived(info, meta) !== wantArchived) return null
-      if (cwdFilter && !cwdFilter.has(info.directory)) return null
+      if (cwdFilter && !cwdFilter.has(pathKey(info.directory))) return null
       const live = this.threads.get(info.id) ?? this.children.get(info.id)
       const thread = live ? live.threadObject() : this.coldThread(info)
       // Matched here, not with OpenCode's `search` (title only): the first message and names set here count too.
@@ -1472,16 +1479,17 @@ export class Bridge {
       return thread
     }
     // MiMo actors live inside their parent session: the loaded ones are listed as sub-agent threads.
-    const actors = () => (wantChildren ? [...this.children.values()].filter((child) => child.actor && !seen.has(child.id) && (!parentThreadId || child.info.parentID === parentThreadId) && (!cwdFilter || cwdFilter.has(child.cwd))).map((child) => child.threadObject()) : [])
+    const actors = () => (wantChildren ? [...this.children.values()].filter((child) => child.actor && !seen.has(child.id) && (!parentThreadId || child.info.parentID === parentThreadId) && (!cwdFilter || cwdFilter.has(pathKey(child.cwd)))).map((child) => child.threadObject()) : [])
     const order = (items) => {
       items.sort((a, b) => b[key] - a[key] || b.createdAt - a.createdAt)
       if (params.sortDirection === 'asc') items.reverse()
       return items
     }
     const cursor = params.cursor ? String(params.cursor) : ''
-    // OpenCode 2.x pages on its own opaque cursor (one folder asked for is its exact `directory` filter).
+    // OpenCode 2.x pages on its own opaque cursor (one folder asked for is its exact `directory` filter on POSIX;
+    // on Windows we filter locally in `accept` so drive/folder case or slash differences never hide sessions).
     if (this.v2 && key === 'updatedAt' && params.sortDirection !== 'asc' && (!cursor || cursor.startsWith(SESSION_CURSOR_V2))) {
-      const directory = cwdFilter?.size === 1 ? [...cwdFilter][0] : undefined
+      const directory = rawCwdFilter?.length === 1 && !(process.platform === 'win32' && isWindowsStylePath(rawCwdFilter[0])) ? rawCwdFilter[0] : undefined
       const paged = await this.listThreadsPagedV2({ cursor: cursor ? cursor.slice(SESSION_CURSOR_V2.length) : null, roots: !wantChildren, ...(parentThreadId ? { parentID: parentThreadId } : {}), directory, size, accept, pageSize: term || wantArchived ? SESSION_PAGE : Math.max(SESSION_PAGE_MIN, size * 2) }).catch((error) => { this.log(`paged session list failed (${error?.message}); listing every session`); return null })
       if (paged) return { data: order(paged.items), nextCursor: paged.next ? SESSION_CURSOR_V2 + paged.next : null, backwardsCursor: null }
       seen.clear()
@@ -2849,16 +2857,16 @@ export class Bridge {
       try { status = await this.api('GET', '/vcs/status', { directory: from }) } catch { status = [] }
       return { changes: Array.isArray(status) ? status.length : 0 }
     }
-    // /cd <path>: absolute, ~/…, or relative to the session's folder.
+    // /cd <path>: absolute, ~/… (or ~\… on Windows), or relative to the session's folder.
     const asked = typeof params?.cwd === 'string' ? params.cwd.trim() : ''
     if (!asked || asked.includes('\0')) throw invalidParams('Name a folder.')
-    const wanted = asked === '~' ? os.homedir() : asked.startsWith('~/') ? path.join(os.homedir(), asked.slice(2)) : path.resolve(from, asked)
+    const home = this.homeDir()
+    const expanded = expandHomePath(asked, { home })
+    const wanted = expanded !== asked ? expanded : path.resolve(from, asked)
     let destination
-    try { destination = fs.realpathSync(wanted) } catch { throw invalidParams(`${asked} doesn’t exist.`) }
+    try { destination = process.platform === 'win32' ? stripWinExtendedPrefix(fs.realpathSync.native(wanted)) : fs.realpathSync(wanted) } catch { throw invalidParams(`${asked} doesn’t exist.`) }
     if (!fs.statSync(destination).isDirectory()) throw invalidParams(`${asked} isn’t a folder.`)
-    let current = from
-    try { current = fs.realpathSync(from) } catch {}
-    if (destination === current) return { thread: (live ?? await this.openThread(id)).threadObject(), moved: false }
+    if (sameRealHostPath(destination, from)) return { thread: (live ?? await this.openThread(id)).threadObject(), moved: false }
     if (live && (live.activeTurn || live.busy)) throw new RpcError(-32600, 'Wait for the current turn to finish before moving the session.')
     try {
       await this.api('POST', '/experimental/control-plane/move-session', { directory: from, body: { sessionID: id, destination: { directory: destination }, moveChanges: params.moveChanges === true } })
@@ -3105,12 +3113,12 @@ export class Bridge {
     const homeSpecs = new Set()
     const entries = new Map()
     const globalDirs = this.pluginGlobalDirs()
-    const folders = [home, ...this.pluginProjects(params).filter((cwd) => cwd !== home)]
+    const folders = [home, ...this.pluginProjects(params).filter((cwd) => !sameRealHostPath(cwd, home))]
     const lists = await Promise.all(folders.map((folder) => this.mergedConfig(folder).then((config) => (Array.isArray(config.plugin) ? config.plugin : []))))
     folders.forEach((folder, index) => {
       for (const entry of lists[index]) {
         const spec = Array.isArray(entry) ? entry[0] : entry
-        if (typeof spec !== 'string' || !spec || spec.endsWith(`/${PLUGIN_FILE}`)) continue
+        if (typeof spec !== 'string' || !spec || spec === PLUGIN_FILE || spec.endsWith(`/${PLUGIN_FILE}`) || spec.endsWith(`\\${PLUGIN_FILE}`)) continue
         const options = Array.isArray(entry) && isRecord(entry[1]) && Object.keys(entry[1]).length ? entry[1] : null
         if (folder === home) homeSpecs.add(spec)
         if (!entries.has(spec)) entries.set(spec, { spec, options, project: folder === home ? null : folder })
@@ -3124,9 +3132,10 @@ export class Bridge {
       if (origin.kind === 'bridge') continue
       const name = pluginName(spec)
       const about = this.pluginOriginText(origin, spec, entry.options)
+      const isLocal = spec.startsWith('file:') || path.isAbsolute(spec) || isWindowsStylePath(spec)
       plugins.push({
-        id: spec, name, installed: true, enabled: !own.disabled.includes(spec), version: /@([^@/]+)$/.exec(spec)?.[1] ?? null,
-        source: { type: spec.startsWith('file:') || spec.startsWith('/') ? 'local' : 'npm' },
+        id: spec, name, installed: true, enabled: !own.disabled.includes(spec), version: isLocal ? null : /@([^@/]+)$/.exec(spec)?.[1] ?? null,
+        source: { type: isLocal ? 'local' : 'npm' },
         interface: { displayName: name, shortDescription: about.en, developerName: null },
         codeDesktop: {
           title: name, description: about, removable: mine, readOnlyReason: mine ? null : about.readOnly,
@@ -3145,10 +3154,10 @@ export class Bridge {
     const parent = file ? path.dirname(file) : ''
     // The bridge's own overlay folder: its session plugin, and paths an OpenClaude Desktop entry resolved to (that row is listed
     // from the bridge's settings instead).
-    if (file && file.startsWith(`${this.config.configDir}${path.sep}`)) return { kind: 'bridge' }
+    if (file && pathInsideReal(this.config.configDir, file)) return { kind: 'bridge' }
     if (file && /\.(ts|js)$/.test(file) && /^plugins?$/.test(path.basename(parent))) {
       const folder = path.dirname(parent)
-      return { kind: globalDirs.includes(folder) ? 'globalFolder' : 'projectFolder', folder: parent, file }
+      return { kind: globalDirs.some((dir) => sameRealHostPath(dir, folder)) ? 'globalFolder' : 'projectFolder', folder: parent, file }
     }
     return { kind: global || !project ? 'globalConfig' : 'projectConfig', file }
   }
@@ -3156,7 +3165,7 @@ export class Bridge {
   /** The row's description ({en, zh-CN}, Customize localizes it) and the reason it is managed elsewhere. */
   pluginOriginText(origin, spec, options) {
     const home = this.homeDir()
-    const tilde = (value) => (value === home || value.startsWith(`${home}/`) ? `~${value.slice(home.length)}` : value)
+    const tilde = (value) => (pathInside(home, value) ? `~${value.slice(home.length)}` : value)
     const agent = this.flavor.name
     const shown = origin.file ? tilde(origin.file) : spec
     const [globalDir] = this.pluginGlobalDirs()
@@ -3728,7 +3737,11 @@ export function pluginFailure(message) {
 
 const pluginName = (spec) => {
   const value = String(spec)
-  if (value.startsWith('file:') || value.startsWith('/')) return path.basename(value).replace(/\.(m?js|ts)$/, '')
+  if (value.startsWith('file:') || path.isAbsolute(value) || isWindowsStylePath(value)) {
+    const trimmed = value.replace(/[\\/]+$/, '')
+    const base = isWindowsStylePath(trimmed) ? path.win32.basename(trimmed) : path.basename(trimmed)
+    return base.replace(/\.(m?js|ts)$/, '')
+  }
   return value.replace(/^(@[^/]+\/[^@]+|[^@]+)@.*$/, '$1')
 }
 
@@ -4340,7 +4353,7 @@ export class LiveThread {
     }
     const options = {
       readTools: this.bridge.readTools(), planPaths: this.bridge.planPaths(this.cwd), planDirs: this.bridge.planDirs(root.cwd), deny: [],
-      modeRules: flavor.modeRules === true, roots: root.permission.extraRoots ?? [], grants: root.sessionGrants ?? [], hiddenSkills: flavor.hiddenSkills ?? [], userRules,
+      modeRules: flavor.modeRules === true, roots: root.permission.extraRoots ?? [], grants: root.sessionGrants ?? [], hiddenSkills: flavor.hiddenSkills ?? [], userRules, cwd: root.cwd,
       ...(this.bridge.appTools && appSession ? { appToolsPrefix: appToolsPrefix(this.bridge.appTools) } : {}),
     }
     return [...sessionRules(root.permission, options), ...extra, ...deny]
@@ -4444,13 +4457,13 @@ export class LiveThread {
     let command = null
     for (const item of Array.isArray(input) ? input : []) {
       if (item?.type === 'text' && typeof item.text === 'string') parts.push({ type: 'text', text: rewriteAppToolReminder(item.text, this.bridge.appTools) })
-      else if (item?.type === 'localImage' && typeof item.path === 'string') parts.push({ type: 'file', mime: mimeOf(item.path, 'image/png'), filename: path.basename(item.path), url: pathUrl(item.path) })
+      else if (item?.type === 'localImage' && typeof item.path === 'string') parts.push({ type: 'file', mime: mimeOf(item.path, 'image/png'), filename: isWindowsStylePath(item.path) ? path.win32.basename(item.path) : path.basename(item.path), url: pathUrl(item.path) })
       else if (item?.type === 'image' && typeof item.url === 'string') parts.push({ type: 'file', mime: /^data:([^;]+);/.exec(item.url)?.[1] ?? 'image/png', filename: 'image', url: item.url })
       else if (item?.type === 'mention' && typeof item.path === 'string') {
         let directory = false
         try { directory = fs.statSync(item.path).isDirectory() } catch {}
         const inlineMime = /^data:([^;,]+)[;,]/i.exec(item.path)?.[1]
-        parts.push({ type: 'file', mime: inlineMime ?? (directory ? 'application/x-directory' : mimeOf(item.path, 'text/plain')), filename: item.name || path.basename(item.path), url: inlineMime ? item.path : pathUrl(item.path) })
+        parts.push({ type: 'file', mime: inlineMime ?? (directory ? 'application/x-directory' : mimeOf(item.path, 'text/plain')), filename: item.name || (isWindowsStylePath(item.path) ? path.win32.basename(item.path) : path.basename(item.path)), url: inlineMime ? item.path : pathUrl(item.path) })
       } else if (item?.type === 'skill' && typeof item.name === 'string') {
         // A slash command: the agent's own or an MCP prompt (command:<name>), or one the user wrote, listed with its file.
         const file = String(item.path ?? '')
@@ -5721,7 +5734,7 @@ Object.assign(LiveThread.prototype, THREAD_V2, ASKS_V2)
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' }
 const mimeOf = (file, fallback) => MIME[path.extname(file).toLowerCase()] ?? fallback
-const pathUrl = (file) => 'file://' + encodeURI(file).replace(/#/g, '%23').replace(/\?/g, '%3F')
+const pathUrl = (file) => toFileUrl(file)
 
 /**
  * OpenCode's session.status {type:'retry', attempt, message, action?, next} (session/retry.ts, processor.ts): the

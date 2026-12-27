@@ -123,7 +123,7 @@ function bound(event, mac = true) {
   // Off a Mac its ⌃⌘ chords are Ctrl+Alt.
   const split = splitShortcut(event) ?? (mac ? null : splitShortcut(event, { mac: false }));
   if (split) return `split-${split}`;
-  const global = globalShortcutCommand(event);
+  const global = globalShortcutCommand(event) ?? (mac ? null : globalShortcutCommand(event, { mac: false }));
   if (global) return global;
   // use-focus-regions.js (mounted by main.jsx useFocusRegionNavigation): F6 / ⇧F6 cycle the page areas.
   const region = regionDirection(event);

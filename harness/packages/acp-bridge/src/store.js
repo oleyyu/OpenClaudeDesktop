@@ -49,13 +49,27 @@ function backupCorrupt(file) {
 export const BACKUP_THROTTLE_MS = 30_000
 const backupLastWriteAt = new Map()
 
+const RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+const RETRY_DELAYS = [20, 50, 100, 200, 400]
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch {} }
+
+/** fs.renameSync with brief retries on Windows' transient sharing errors (AV/indexer/concurrent reader). */
+export function renameSyncRetry(from, to, { platform = process.platform, rename = fs.renameSync, wait = sleepSync, delays = RETRY_DELAYS } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return rename(from, to) } catch (error) {
+      if (platform !== 'win32' || !RETRY_CODES.has(error?.code) || attempt >= delays.length) throw error
+      wait(delays[attempt])
+    }
+  }
+}
+
 let tempSeq = 0
 export function writeAtomicText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.${Date.now()}.${++tempSeq}.tmp`
   try {
     fs.writeFileSync(temp, text)
-    fs.renameSync(temp, file)
+    renameSyncRetry(temp, file)
   } catch (error) {
     try { fs.rmSync(temp, { force: true }) } catch {}
     throw error

@@ -21,57 +21,90 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathKey } from './permissions.js'
+import { renameSyncRetry } from './store.js'
 
-function linkChildren(realDir, overlayDir, skip) {
+function linkEntry(source, target, { platform = process.platform, fsOps = fs, copied = null, entryName = null } = {}) {
+  if (platform !== 'win32') {
+    try { fsOps.symlinkSync(source, target) } catch {}
+    return
+  }
+  let stat = null
+  try { stat = fsOps.statSync(source) } catch {
+    try { stat = fsOps.lstatSync(source) } catch {}
+  }
+  if (stat?.isDirectory?.()) {
+    // Windows directory junctions require neither Administrator privileges nor Developer Mode.
+    try { fsOps.symlinkSync(source, target, 'junction'); return } catch {}
+    try {
+      fsOps.cpSync(source, target, { recursive: true })
+      if (copied && entryName) copied.add(entryName)
+    } catch {}
+    return
+  }
+  try { fsOps.symlinkSync(source, target, 'file'); return } catch {}
+  // Standard Windows accounts without Developer Mode fail file symlinks with EPERM: fall back to NTFS hard links
+  // (shared inode, transparent writes, broken by atomic rename just like a symlink), else copy + track in marker.
+  try { fsOps.linkSync(source, target); return } catch {}
+  try {
+    fsOps.copyFileSync(source, target)
+    if (copied && entryName) copied.add(entryName)
+  } catch {}
+}
+
+function linkChildren(realDir, overlayDir, skip, opts = {}) {
+  const fsOps = opts.fsOps ?? fs
   let entries = []
-  try { entries = fs.readdirSync(realDir) } catch { return }
+  try { entries = fsOps.readdirSync(realDir) } catch { return }
   for (const name of entries) {
     if (skip.has(name)) continue
     const target = path.join(overlayDir, name)
-    try { fs.lstatSync(target); continue } catch {}
-    try { fs.symlinkSync(path.join(realDir, name), target) } catch {}
+    try { fsOps.lstatSync(target); continue } catch {}
+    linkEntry(path.join(realDir, name), target, { ...opts, entryName: name })
   }
 }
 
 /**
  * @param {string} realHome
  * @param {string} overlayDir
- * @param {{ files?: Record<string, string>, ensureDirs?: string[], ensureFiles?: string[] }} options
+ * @param {{ files?: Record<string, string>, ensureDirs?: string[], ensureFiles?: string[], keep?: (string|RegExp)[], settle?: boolean, platform?: string, fsOps?: typeof fs }} options
  */
-export function createOverlay(realHome, overlayDir, { files = {}, ensureDirs = [], ensureFiles = [], keep = [], settle = false } = {}) {
+export function createOverlay(realHome, overlayDir, { files = {}, ensureDirs = [], ensureFiles = [], keep = [], settle = false, platform = process.platform, fsOps = fs } = {}) {
   // The previous overlay's own writes reach the real home before it is rebuilt (its process is gone by now).
-  if (settle) settleOverlay(realHome, overlayDir)
-  fs.mkdirSync(realHome, { recursive: true })
-  for (const dir of ensureDirs) fs.mkdirSync(path.join(realHome, dir), { recursive: true })
+  if (settle) settleOverlay(realHome, overlayDir, null, { platform, fsOps })
+  fsOps.mkdirSync(realHome, { recursive: true })
+  for (const dir of ensureDirs) fsOps.mkdirSync(path.join(realHome, dir), { recursive: true })
   for (const file of ensureFiles) {
     const full = path.join(realHome, file)
-    fs.mkdirSync(path.dirname(full), { recursive: true })
-    try { fs.closeSync(fs.openSync(full, 'a')) } catch {}
+    fsOps.mkdirSync(path.dirname(full), { recursive: true })
+    try { fsOps.closeSync(fsOps.openSync(full, 'a')) } catch {}
   }
   // `keep`: the overlay's own entries (its session database) survive a rebuild and are never linked.
   const kept = (name) => keep.some((pattern) => (pattern instanceof RegExp ? pattern.test(name) : pattern === name))
-  if (keep.length && fs.existsSync(overlayDir)) {
-    for (const name of fs.readdirSync(overlayDir)) if (!kept(name)) fs.rmSync(path.join(overlayDir, name), { recursive: true, force: true })
-  } else fs.rmSync(overlayDir, { recursive: true, force: true })
-  fs.mkdirSync(overlayDir, { recursive: true })
+  if (keep.length && fsOps.existsSync(overlayDir)) {
+    for (const name of fsOps.readdirSync(overlayDir)) if (!kept(name)) fsOps.rmSync(path.join(overlayDir, name), { recursive: true, force: true })
+  } else fsOps.rmSync(overlayDir, { recursive: true, force: true })
+  fsOps.mkdirSync(overlayDir, { recursive: true })
   // Replaced paths: their parent folders become real folders whose other children are linked.
-  const replaced = Object.keys(files).map((file) => file.split('/'))
+  const replaced = Object.keys(files).map((raw) => ({ raw, parts: raw.split(/[\\/]/).filter(Boolean) }))
+  const copied = new Set()
   const build = (realDir, outDir, depth) => {
-    const here = replaced.filter((parts) => parts.length > depth)
-    const names = new Set(here.map((parts) => parts[depth]))
+    const here = replaced.filter((entry) => entry.parts.length > depth)
+    const names = new Set(here.map((entry) => entry.parts[depth]))
     if (depth === 0) {
       let entries = []
-      try { entries = fs.readdirSync(realDir) } catch {}
+      try { entries = fsOps.readdirSync(realDir) } catch {}
       for (const name of entries) if (kept(name)) names.add(name)
     }
-    linkChildren(realDir, outDir, names)
+    linkChildren(realDir, outDir, names, { platform, fsOps, copied: depth === 0 ? copied : null })
     for (const name of names) {
-      const deeper = here.filter((parts) => parts[depth] === name)
+      const deeper = here.filter((entry) => entry.parts[depth] === name)
       if (!deeper.length) continue
-      if (deeper.some((parts) => parts.length === depth + 1)) {
-        fs.writeFileSync(path.join(outDir, name), files[deeper.find((parts) => parts.length === depth + 1).join('/')])
+      const leaf = deeper.find((entry) => entry.parts.length === depth + 1)
+      if (leaf) {
+        fsOps.writeFileSync(path.join(outDir, name), files[leaf.raw])
       } else {
-        fs.mkdirSync(path.join(outDir, name), { recursive: true })
+        fsOps.mkdirSync(path.join(outDir, name), { recursive: true })
         build(path.join(realDir, name), path.join(outDir, name), depth + 1)
       }
     }
@@ -79,8 +112,9 @@ export function createOverlay(realHome, overlayDir, { files = {}, ensureDirs = [
   build(realHome, overlayDir, 0)
   // The bridge's own top-level entries (replaced files and their folders, `keep`): never settled into the real home.
   if (settle) {
-    const own = [...new Set([...replaced.map((parts) => parts[0]), ...fs.readdirSync(overlayDir).filter(kept)])]
-    try { fs.writeFileSync(overlayMarker(overlayDir), JSON.stringify({ realHome, own })) } catch {}
+    const own = [...new Set([...replaced.map((entry) => entry.parts[0]).filter(Boolean), ...fsOps.readdirSync(overlayDir).filter(kept)])]
+    const markerData = { realHome, own, ...(copied.size ? { copied: [...copied] } : {}) }
+    try { fsOps.writeFileSync(overlayMarker(overlayDir), JSON.stringify(markerData)) } catch {}
   }
   return overlayDir
 }
@@ -104,46 +138,56 @@ function mergeJson(real, ours) {
  * the real file (JSON objects, so another session's entries stay) or copied over it when newer, and then becomes a
  * link again. Replaced files (`replacedTop`, else the overlay's marker) and links are left alone. Idempotent.
  */
-export function settleOverlay(realHome, overlayDir, replacedTop = null) {
+export function settleOverlay(realHome, overlayDir, replacedTop = null, { platform = process.platform, fsOps = fs } = {}) {
   // realHome null: the one the overlay's marker names.
   let own = replacedTop
   if (!Array.isArray(own)) {
     let marker = null
-    try { marker = JSON.parse(fs.readFileSync(overlayMarker(overlayDir), 'utf8')) } catch {}
+    try { marker = JSON.parse(fsOps.readFileSync(overlayMarker(overlayDir), 'utf8')) } catch {}
     // An overlay without a marker was not built to settle (or by another home): nothing is moved.
-    if (!marker || !Array.isArray(marker.own) || typeof marker.realHome !== 'string' || (realHome && path.resolve(marker.realHome) !== path.resolve(realHome))) return
+    const sameHome = !realHome || (
+      platform === 'win32'
+        ? pathKey(marker?.realHome, 'win32') === pathKey(realHome, 'win32')
+        : path.resolve(marker?.realHome ?? '') === path.resolve(realHome)
+    )
+    if (!marker || !Array.isArray(marker.own) || typeof marker.realHome !== 'string' || !sameHome) return
     own = marker.own
     realHome = marker.realHome
   }
   if (!realHome) return
   let entries = []
-  try { entries = fs.readdirSync(overlayDir, { withFileTypes: true }) } catch { return }
+  try { entries = fsOps.readdirSync(overlayDir, { withFileTypes: true }) } catch { return }
   for (const entry of entries) {
     if (own.includes(entry.name) || entry.isSymbolicLink()) continue
     const source = path.join(overlayDir, entry.name)
     const target = path.join(realHome, entry.name)
     let real = null
-    try { real = fs.lstatSync(target) } catch {}
+    try { real = fsOps.lstatSync(target) } catch {}
     if (!real) {
-      try { fs.renameSync(source, target) } catch { continue }
-      try { fs.symlinkSync(target, source) } catch {}
+      try { renameSyncRetry(source, target, { platform, rename: fsOps.renameSync }) } catch { continue }
+      linkEntry(target, source, { platform, fsOps })
       continue
     }
     if (!entry.isFile() || !real.isFile()) continue
     try {
-      const ours = fs.readFileSync(source, 'utf8')
+      // On Windows, a hard-linked file already shares the real home's inode — no merge or re-link needed.
+      if (platform === 'win32') {
+        const srcStat = fsOps.lstatSync(source)
+        if (srcStat.ino && real.ino && srcStat.ino === real.ino && srcStat.dev === real.dev) continue
+      }
+      const ours = fsOps.readFileSync(source, 'utf8')
       let next = null
       if (/\.json$/i.test(entry.name)) {
-        try { next = JSON.stringify(mergeJson(JSON.parse(fs.readFileSync(target, 'utf8')), JSON.parse(ours)), null, 2) } catch {}
+        try { next = JSON.stringify(mergeJson(JSON.parse(fsOps.readFileSync(target, 'utf8')), JSON.parse(ours)), null, 2) } catch {}
       }
-      if (next === null && fs.statSync(source).mtimeMs > real.mtimeMs) next = ours
-      if (next !== null && next !== fs.readFileSync(target, 'utf8')) {
+      if (next === null && fsOps.statSync(source).mtimeMs > real.mtimeMs) next = ours
+      if (next !== null && next !== fsOps.readFileSync(target, 'utf8')) {
         const temp = `${target}.code-desktop-${process.pid}.tmp`
-        fs.writeFileSync(temp, next, { mode: real.mode & 0o777 })
-        fs.renameSync(temp, target)
+        fsOps.writeFileSync(temp, next, { mode: real.mode & 0o777 })
+        renameSyncRetry(temp, target, { platform, rename: fsOps.renameSync })
       }
-      fs.rmSync(source, { force: true })
-      fs.symlinkSync(target, source)
+      fsOps.rmSync(source, { force: true })
+      linkEntry(target, source, { platform, fsOps })
     } catch {}
   }
 }

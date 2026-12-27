@@ -49,16 +49,29 @@ async function approved(ctx, request) {
  * start there if it is no longer that real folder (a link swapped in while the card was open). Windows: a UNC or device
  * path is refused before any fs call (fs-paths.cjs remotePathRefused). platform: tests only.
  */
-export function startFolder(requested, root, { platform = process.platform } = {}) {
+export function startFolder(requested, root, { platform = process.platform, home = os.homedir(), realpathSync = null, statSync = fs.statSync } = {}) {
   const given = requested === undefined || requested === null || requested === "" ? null : requested;
   if (given !== null && (typeof given !== "string" || given.includes("\0"))) throw new Error("cwd must be a path.");
-  const expanded = given === null ? root : given === "~" ? os.homedir() : given.startsWith("~/") ? path.join(os.homedir(), given.slice(2)) : given;
-  if (given !== null) fsPaths.assertLocalPath(expanded, { base: root, roots: [os.homedir()], platform }, given);
-  const resolved = path.resolve(root, expanded);
+  const winStyle = platform === "win32" && (process.platform === "win32" || (typeof root === "string" && (/^[A-Za-z]:/.test(root) || /^[\\/]{2}/.test(root))));
+  const pathApi = winStyle ? path.win32 : (platform === "win32" ? path : path.posix);
+  const expanded = given === null ? root : fsPaths.expandHomePath(given, {
+    home,
+    platform: winStyle ? "win32" : platform === "win32" ? (given.startsWith("~\\") ? "win32" : process.platform) : platform,
+  });
+  if (given !== null) fsPaths.assertLocalPath(expanded, { base: root, roots: [home], platform }, given);
+  const resolved = pathApi.resolve(root, expanded);
+  const rp = realpathSync || (platform === "win32" ? (fs.realpathSync.native || fs.realpathSync) : fs.realpathSync);
   let real, realRoot;
-  try { real = fs.realpathSync(resolved); realRoot = fs.realpathSync(root); } catch { throw new Error(given === null ? "The session’s working folder doesn’t exist." : `The folder ${given} doesn’t exist.`); }
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new Error("cwd must be inside the session’s working folder.");
-  if (!fs.statSync(real).isDirectory()) throw new Error(`${given ?? root} is not a folder.`);
+  try {
+    real = rp(resolved);
+    realRoot = rp(root);
+    if (platform === "win32") {
+      real = fsPaths.stripWinExtendedPrefix(real);
+      realRoot = fsPaths.stripWinExtendedPrefix(realRoot);
+    }
+  } catch { throw new Error(given === null ? "The session’s working folder doesn’t exist." : `The folder ${given} doesn’t exist.`); }
+  if (!fsPaths.isInsideRoot(real, realRoot, { platform })) throw new Error("cwd must be inside the session’s working folder.");
+  if (!statSync(real).isDirectory()) throw new Error(`${given ?? root} is not a folder.`);
   return real;
 }
 // Checked before the approval card: a session whose Terminal panel is full can't open another tab, so asking the

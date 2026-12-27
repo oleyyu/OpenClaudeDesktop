@@ -6,6 +6,12 @@
 //   argv: [binary, launch.mjs, <chrome-devtools-mcp.js>, ...its arguments]
 import { pathToFileURL } from "node:url";
 
+// Scrub internal OpenClaude Desktop variables (including CODE_DESKTOP_DEVTOOLS_MCP_SERVER and
+// CODE_DESKTOP_AGENT_TOOLS_* secrets) so chrome-devtools-mcp and anything it spawns never inherit them.
+for (const key of Object.keys(process.env)) {
+  if (/^CODE_DESKTOP_/i.test(key)) delete process.env[key];
+}
+
 let title = process.title;
 Object.defineProperty(process, "title", {
   configurable: true,

@@ -6,14 +6,38 @@
 //                                                              type, language, ext, chars, createdAtMs, turnId?}]}}}
 //   <userData>/chat-artifacts/<threadId>/<id>/v<n>.<ext>      each version's full text (ext: shared-104 HI / GI)
 // Only this module writes there (the Chat core is read-only, permission-policy.mjs); writes per thread are serialized.
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { ARTIFACT_CHAT_MISSING, ARTIFACT_COMMANDS, ARTIFACT_ID, ARTIFACT_NOT_FOUND, ARTIFACT_TYPES, ARTIFACT_VERSION_MISSING, MAX_CONTENT_CHARS,
   MAX_TITLE_CHARS, MAX_VERSIONS, artifactExtension, artifactType,  chatArtifactKey, knowledgeFileName } from './chat-artifact-types.mjs';
 
+const require = createRequire(import.meta.url);
+const fsPaths = require('./fs-paths.cjs');
+
 export const STORE_DIR = 'chat-artifacts';
 const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/;
+const SAFE_DIR_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,148}$/;
 const PREVIEW_CHARS = 600;
+
+const shortHash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 8);
+const entryDirName = (entry) => {
+  if (typeof entry?.dir === 'string' && SAFE_DIR_SEGMENT.test(entry.dir) && !fsPaths.isReservedWindowsName(entry.dir)) return entry.dir;
+  const id = idPart(entry.id);
+  return fsPaths.isReservedWindowsName(id) ? `_${id}_${shortHash(id)}` : id;
+};
+function allocateDirName(id, artifacts) {
+  const usedLower = new Set(Object.values(artifacts || {}).map((item) => entryDirName(item).toLowerCase()));
+  const base = fsPaths.isReservedWindowsName(id) ? `_${id}_${shortHash(id)}` : id;
+  if (!usedLower.has(base.toLowerCase())) return base;
+  const hashed = `${fsPaths.isReservedWindowsName(id) ? `_${id}` : id}_${shortHash(id)}`;
+  if (!usedLower.has(hashed.toLowerCase())) return hashed;
+  for (let i = 2; ; i += 1) {
+    const candidate = `${hashed}_${i}`;
+    if (!usedLower.has(candidate.toLowerCase())) return candidate;
+  }
+}
 
 export class ArtifactError extends Error {}
 const fail = (message) => { throw new ArtifactError(message); };
@@ -34,7 +58,7 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now(), visib
   const queues = new Map();
   const threadDir = (threadId) => path.join(root, threadPart(threadId));
   // A version keeps the type and extension it was written with (a later create may change the type).
-  const versionFile = (threadId, entry, row) => path.join(threadDir(threadId), idPart(entry.id), `v${row.n}.${row.ext || artifactExtension(row)}`);
+  const versionFile = (threadId, entry, row) => path.join(threadDir(threadId), entryDirName(entry), `v${row.n}.${row.ext || artifactExtension(row)}`);
   function serial(threadId, task) {
     const previous = queues.get(threadId) ?? Promise.resolve();
     const next = previous.catch(() => {}).then(task);
@@ -51,10 +75,11 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now(), visib
     }
   }
   async function writeIndex(threadId, index) {
-    const dir = threadDir(threadId), file = path.join(dir, 'index.json'), temp = `${file}.${process.pid}.${now()}.tmp`;
+    const dir = threadDir(threadId), file = path.join(dir, 'index.json'), temp = `${file}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(temp, JSON.stringify(index));
-    await fs.rename(temp, file);
+    try { await fsPaths.renameRetry(temp, file); }
+    catch (error) { await fs.rm(temp, { force: true }).catch(() => {}); throw error; }
   }
   const summary = (threadId, entry) => ({ threadId, id: entry.id, key: chatArtifactKey(threadId, entry.id), title: entry.title, type: entry.type,
     ...(entry.language ? { language: entry.language } : {}), extension: artifactExtension(entry), starred: !!entry.starred,
@@ -100,7 +125,8 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now(), visib
       // turnId: the turn that wrote the version, so a Chat version (Retry / Edit fork) keeps only those made before it (inherit).
       const row = { n, command, type, language, ext: artifactExtension({ type, language }), chars: content.length, createdAtMs: at,
         ...(typeof turnId === 'string' && turnId ? { turnId } : {}) };
-      const entry = { ...(previous ?? { id, createdAtMs: at, starred: false, versions: [] }), id, title, type, language, updatedAtMs: at,
+      const dirName = previous ? entryDirName(previous) : allocateDirName(id, index.artifacts);
+      const entry = { ...(previous ?? { id, createdAtMs: at, starred: false, versions: [] }), id, ...(dirName !== id ? { dir: dirName } : {}), title, type, language, updatedAtMs: at,
         versions: [...(previous?.versions ?? []), row] };
       const file = versionFile(threadId, entry, row);
       await fs.mkdir(path.dirname(file), { recursive: true });
@@ -159,18 +185,21 @@ export function createChatArtifactStore({ dataDir, now = () => Date.now(), visib
       const index = await readIndex(toThreadId), copied = [];
       for (const entry of Object.values(source.artifacts)) {
         if (Object.hasOwn(index.artifacts, entry.id)) continue;
+        const targetDir = allocateDirName(entry.id, index.artifacts);
+        const targetEntry = targetDir !== entry.id ? { ...entry, dir: targetDir } : { ...entry };
+        if (targetDir === entry.id) delete targetEntry.dir;
         const versions = [];
         for (const row of entry.versions) {
           const kept = keep(row, entry);
           if (!kept) continue;
           const next = kept === true ? { ...row } : kept;
-          const from = versionFile(fromThreadId, entry, row), to = versionFile(toThreadId, entry, next);
+          const from = versionFile(fromThreadId, entry, row), to = versionFile(toThreadId, targetEntry, next);
           try { await fs.mkdir(path.dirname(to), { recursive: true }); await fs.copyFile(from, to); } catch { continue; }
           versions.push(next);
         }
         if (!versions.length) continue;
         const last = versions.at(-1);
-        index.artifacts[entry.id] = { ...entry, type: last.type ?? entry.type, language: last.language ?? null, versions, updatedAtMs: last.createdAtMs ?? entry.updatedAtMs };
+        index.artifacts[entry.id] = { ...targetEntry, type: last.type ?? entry.type, language: last.language ?? null, versions, updatedAtMs: last.createdAtMs ?? entry.updatedAtMs };
         copied.push(entry.id);
       }
       if (copied.length) await writeIndex(toThreadId, index);
@@ -215,7 +244,11 @@ export function printDocument({ title, html, text }) {
     + 'img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}code{font-family:ui-monospace,Menlo,monospace}</style></head>'
     + `<body>${body}</body></html>`;
 }
-const safeName = (value, fallback) => String(value || fallback).replace(/[\\/:*?"<>|\0]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || fallback;
+const safeName = (value, fallback) => {
+  const cleaned = String(value || fallback).replace(/[\x00-\x1f\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120);
+  const chosen = cleaned || String(fallback || 'artifact');
+  return fsPaths.isReservedWindowsName(chosen) ? `_${chosen}` : chosen;
+};
 
 /**
  * The renderer's `chat-artifacts` IPC (main.cjs). deps: {store, known(threadId), projectOf(threadId) → project | null,

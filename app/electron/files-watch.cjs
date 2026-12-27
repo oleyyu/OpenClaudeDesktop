@@ -8,7 +8,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { scopedPath } = require("./files.cjs");
-const { pathInside } = require("./fs-paths.cjs");
+const { pathInside, realFormSync } = require("./fs-paths.cjs");
 
 const DEBOUNCE_MS = 150;
 const MAX_DIRS = 256;
@@ -19,8 +19,11 @@ const IGNORED_NAMES = new Set([".git", "node_modules", ".DS_Store"]);
 // name fails with EPERM) and a folder that holds one can't be renamed or removed (a worktree). A watcher is closed as
 // soon as it has no subscriber (as on macOS), the moment its folder is found gone there, and on request
 // (closeUnder) before a folder is removed; the renderer's next files:watch arms it again.
-function createFilesWatch({ watch = fs.watch, resolveDir = scopedPath, debounceMs = DEBOUNCE_MS, maxDirs = MAX_DIRS, platform = process.platform, exists = fs.existsSync } = {}) {
+function createFilesWatch({ watch = fs.watch, resolveDir = scopedPath, debounceMs = DEBOUNCE_MS, maxDirs = MAX_DIRS, platform = process.platform, exists = fs.existsSync, realpath } = {}) {
   const windows = platform === "win32";
+  const resolveForm = (dir) => (realpath
+    ? realFormSync(dir, { platform, fsModule: { realpathSync: Object.assign((value) => realpath(value), { native: (value) => realpath(value) }) } })
+    : realFormSync(dir, { platform }));
   const subscriptions = new Map(); // `${sender.id}\0${watchId}` -> {sender, watchId, cwd, dirs: Map(abs -> relative)}
   const watchers = new Map(); // abs -> {handle, subscribers: Set(key), timer, names: Set}
   const senders = new Set();
@@ -55,9 +58,14 @@ function createFilesWatch({ watch = fs.watch, resolveDir = scopedPath, debounceM
         record.handle = watch(abs, { persistent: false }, (_event, name) => {
           const value = name == null ? "" : String(name);
           if (windows) {
-            // The folder itself went: let go of it now. A watched child folder that went: let go of that one.
-            if (!exists(abs)) { close(abs); return; }
-            if (value) { const child = path.win32.join(abs, value); if (watchers.has(child) && !exists(child)) close(child); }
+            // The folder itself went: let go of it and any watched descendants. A watched child folder that went:
+            // match case-insensitively and close it plus all nested watched descendants (closeUnder).
+            if (!exists(abs)) { closeUnder(abs); return; }
+            if (value) {
+              const child = path.win32.join(abs, value);
+              const hasWatched = [...watchers.keys()].some((watched) => pathInside(child, watched, { platform }));
+              if (hasWatched && !exists(child)) closeUnder(child);
+            }
           }
           if (value && IGNORED_NAMES.has(value)) return;
           if (value) record.names.add(value);
@@ -66,7 +74,7 @@ function createFilesWatch({ watch = fs.watch, resolveDir = scopedPath, debounceM
           record.timer.unref?.();
         });
         // A watched folder that is deleted errors (or simply stops reporting): its parent's watcher reports the removal.
-        record.handle.on?.("error", () => close(abs));
+        record.handle.on?.("error", () => (windows ? closeUnder(abs) : close(abs)));
       } catch { return false; }
       watchers.set(abs, record);
     }
@@ -124,8 +132,14 @@ function createFilesWatch({ watch = fs.watch, resolveDir = scopedPath, debounceM
   }
   /** Close every watcher of `dir` and the folders inside it (before that folder is removed or renamed); the count. */
   function closeUnder(dir) {
+    const realDir = resolveForm(dir);
     let closed = 0;
-    for (const abs of [...watchers.keys()]) if (pathInside(dir, abs, { platform })) { close(abs); closed += 1; }
+    for (const abs of [...watchers.keys()]) {
+      if (pathInside(dir, abs, { platform }) || pathInside(realDir, resolveForm(abs), { platform })) {
+        close(abs);
+        closed += 1;
+      }
+    }
     return closed;
   }
   return { set, dispose, closeUnder, watchedCount: () => watchers.size };

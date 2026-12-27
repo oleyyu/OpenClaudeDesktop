@@ -3,18 +3,36 @@
 // that lists a matching file takes it. Paths may be absolute (a core's fileChange) while the diff's are relative to
 // the repository or the session folder: the longest diff path that the request ends with wins.
 
+import { isWindowsHost, isWindowsPath } from "./host-path-model.mjs";
+
 let pending = null;
 const listeners = new Set();
 
+function normalizeRevealPath(value, win) {
+  const slashed = win ? value.replace(/\\/g, "/") : value;
+  const trimmed = slashed.replace(/^\.\//, "");
+  return win ? trimmed.toLowerCase() : trimmed;
+}
+
 /** The diff path a request names, or null. Pure. */
-export function matchDiffPath(request, paths) {
-  const wanted = typeof request === "string" ? request.replace(/^\.\//, "") : "";
-  if (!wanted) return null;
+export function matchDiffPath(request, paths, options) {
+  if (typeof request !== "string" || !request) return null;
+  const hostWin = options && "windows" in options ? !!options.windows : isWindowsHost();
+  const requestWin = hostWin || isWindowsPath(request, { windows: hostWin });
+  if (!request.replace(/^\.\//, "")) return null;
   let best = null;
+  let bestLen = -1;
   for (const path of paths || []) {
     if (typeof path !== "string" || !path) continue;
-    if (path === wanted) return path;
-    if ((wanted.endsWith(`/${path}`) || path.endsWith(`/${wanted}`)) && (!best || path.length > best.length)) best = path;
+    const win = requestWin || isWindowsPath(path, { windows: hostWin });
+    const wanted = normalizeRevealPath(request, win);
+    const candidate = normalizeRevealPath(path, win);
+    if (!wanted || !candidate) continue;
+    if (candidate === wanted) return path;
+    if ((wanted.endsWith(`/${candidate}`) || candidate.endsWith(`/${wanted}`)) && candidate.length > bestLen) {
+      best = path;
+      bestLen = candidate.length;
+    }
   }
   return best;
 }

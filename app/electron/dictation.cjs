@@ -27,7 +27,12 @@ const WINDOWS_SETTINGS_PANES = Object.freeze({
 });
 
 function coded(code, message) {
-  const error = new Error(message || code);
+  const base = message || code;
+  const escaped = typeof code === "string" ? code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+  // Electron IPC strips custom error properties like `.code`; keep `[code]` in the message so the renderer's
+  // errorCode() fallback always recovers structured codes such as `microphone_denied` across IPC.
+  const text = code && !new RegExp(`\\b${escaped}\\b`).test(base) ? `${base} [${code}]` : base;
+  const error = new Error(text);
   error.code = code;
   return error;
 }
@@ -92,7 +97,8 @@ function createDictation({
     ownerGone = () => {
       stopPump();
       owner = null; ownerGone = null;
-      native.call("dictationCancel").catch(() => {});
+      const cancel = platform === "win32" ? native.call("dictationCancel", { immediate: true }) : native.call("dictationCancel");
+      cancel.catch(() => {});
     };
     sender.once("destroyed", ownerGone);
   };
@@ -208,18 +214,33 @@ function createDictation({
         microphone = granted ? "granted" : microphoneStatus();
       }
       if (microphone !== "granted" && !testAudioFile) throw coded("microphone_denied", "Microphone access is off for this app.");
+    } else if (platform === "win32") {
+      if ((microphone === "denied" || microphone === "restricted") && !testAudioFile) {
+        throw coded("microphone_denied", "Microphone access is off for this app.");
+      }
+      if (microphone === "unknown") microphone = "granted";
     } else if (microphone === "unknown") {
       microphone = "granted";
     }
     const terms = termsParam(p.terms) ?? termsParam(getDefaultTerms?.());
     const engine = engineParam(p.engine);
-    const result = await native.call("dictationStart", {
-      locale: localeParam(p.locale),
-      uid: uidParam(p.uid),
-      ...(terms ? { terms } : {}),
-      ...(engine ? { engine } : {}),
-      ...(testAudioFile ? { file: testAudioFile } : {}),
-    });
+    let result;
+    try {
+      result = await native.call("dictationStart", {
+        locale: localeParam(p.locale),
+        uid: uidParam(p.uid),
+        ...(terms ? { terms } : {}),
+        ...(engine ? { engine } : {}),
+        ...(testAudioFile ? { file: testAudioFile } : {}),
+      });
+    } catch (error) {
+      if (error?.code) {
+        const wrapped = coded(error.code, error.message);
+        if (error.details) wrapped.details = error.details;
+        throw wrapped;
+      }
+      throw error;
+    }
     claim(sender);
     if (p.push !== false) startPump(result?.session, result?.rev ?? 0, sender);
     return result;
@@ -256,7 +277,10 @@ function createDictation({
     call,
     subscribe,
     dispose: () => {
-      if (platform === "darwin" && (owner || pumpSession !== null)) native.call("dictationCancel").catch(() => {});
+      if (supported && (owner || pumpSession !== null)) {
+        const cancel = platform === "win32" ? native.call("dictationCancel", { immediate: true }) : native.call("dictationCancel");
+        cancel.catch(() => {});
+      }
       release();
     },
   };

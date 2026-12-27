@@ -13,7 +13,7 @@ export const VERIFIED_CODEX_VERSION = "0.155.1";
 
 export async function detectCodexVersion() {
   try {
-    const { stdout } = await exec("codex", ["--version"], { timeout: 10_000 });
+    const { stdout } = await exec("codex", ["--version"], { timeout: 10_000, windowsHide: true });
     const m = String(stdout).match(/(\d+\.\d+\.\d+)/);
     return m ? m[1] : null;
   } catch {

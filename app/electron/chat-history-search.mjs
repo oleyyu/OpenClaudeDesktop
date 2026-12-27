@@ -16,6 +16,10 @@
 import fsModule from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const fsPaths = require('./fs-paths.cjs');
 
 export const SEARCH_MAX_RESULTS = 200; // shared-182 kO
 export const QUERY_MAX_CHARS = 10000; // shared-182 AO
@@ -101,7 +105,9 @@ export function rankThreads(entries, terms) {
   return ranked.sort((a, b) => b.score - a.score || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
-const fileName = id => /^[A-Za-z0-9_-]{1,120}$/.test(id) ? `${id}.json` : `${crypto.createHash('sha256').update(id).digest('hex').slice(0, 40)}.json`;
+const fileName = id => (/^[A-Za-z0-9_-]{1,120}$/.test(id) && !fsPaths.isReservedWindowsName(id))
+  ? `${id}.json`
+  : `${crypto.createHash('sha256').update(id).digest('hex').slice(0, 40)}.json`;
 const seconds = value => {
   if (Number.isFinite(value)) return value > 1e11 ? Math.floor(value / 1000) : value;
   if (typeof value === 'string' && value) { const parsed = Date.parse(value); return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null; }
@@ -121,12 +127,14 @@ export function createChatHistorySearch({ dir, threads, request, supportsThreadS
   }
   function writeEntry(entry) {
     memory.set(entry.id, entry);
+    const file = path.join(dir, fileName(entry.id)), temp = `${file}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const file = path.join(dir, fileName(entry.id)), temp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(temp, JSON.stringify(entry), { mode: 0o600 });
-      fs.renameSync(temp, file);
-    } catch {}
+      fsPaths.renameSyncRetry(temp, file, { rename: (a, b) => fs.renameSync(a, b) });
+    } catch {
+      try { fs.rmSync(temp, { force: true }); } catch {}
+    }
   }
 
   // Every page of a list request (oldest first); throws when a page isn't one.

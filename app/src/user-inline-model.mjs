@@ -22,11 +22,11 @@ const TRAILING_PUNCTUATION = /[.,;:!?]$/;
 const LABEL_FULL_URL = /^(https?):\/\/([a-zA-Z0-9_.-]+)(:\d+)?(?:[/?#][\x21-\x7E]*)?$/i;
 const LABEL_HOST = /^([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+|[a-zA-Z0-9_-]+(?=[:/?#]))(:\d+)?(?:[/?#][\x21-\x7E]*)?$/;
 const LABEL_SCHEME = /^(https?):\/\//i;
-// Ke (cd535dee8 export U = qe): a slash-separated path whose last part has an
+// Ke (cd535dee8 export U = qe): a slash-separated (or Windows drive/backslash) path whose last part has an
 // extension, optionally followed by :line, :line-endLine or :line:column.
 const PATH_CHARS = "\\p{L}\\p{N}\\p{M}_";
 const FILE_REF = new RegExp(
-  `^([${PATH_CHARS}.()\\[\\]-]*(?:/[${PATH_CHARS}.()\\[\\]-]+)*/[${PATH_CHARS}()\\[\\]-]*\\.\\w[\\w.-]*)(?::(\\d+)(?:-(\\d+)|:\\d+)?)?$`,
+  `^((?:[A-Za-z]:|[${PATH_CHARS}.()\\[\\]-]*)(?:[\\\\/][${PATH_CHARS}.()\\[\\]-]+)*[\\\\/][${PATH_CHARS}()\\[\\]-]*\\.\\w[\\w.-]*)(?::(\\d+)(?:-(\\d+)|:\\d+)?)?$`,
   "u",
 );
 // Ob caps decorated matches at 256 per run; beyond that the run stays plain.

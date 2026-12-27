@@ -46,6 +46,7 @@ import { mergeConfigEntries, pluginIdOf } from './config.js'
 import { PLUGIN_ID } from './plugin.js'
 import { realClock, watchLogin } from './account.js'
 import { commandFileV2 } from './live.js'
+import { isAbsoluteHostPath, isWindowsStylePath, parseJsonBom, pathInsideReal, pathKey, sameRealHostPath } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const integrationRoute = (id, tail = '') => `/api/integration/${encodeURIComponent(id)}${tail}`
@@ -232,15 +233,14 @@ function entryOf(dir) {
   }
   return null
 }
-const readJsonSafe = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
+const readJsonSafe = (file) => { try { return parseJsonBom(fs.readFileSync(file, 'utf8')) } catch { return null } }
 const readSource = (file) => {
   if (!file) return ''
   try { const stat = fs.statSync(file); return stat.isFile() && stat.size <= 2_000_000 ? fs.readFileSync(file, 'utf8') : '' } catch { return '' }
 }
-const within = (dir, file) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)
-const realpath = (dir) => { try { return fs.realpathSync(dir) } catch { return path.resolve(dir) } }
-/** Two folder names for one folder (v2 may name a location by its real path: /private/tmp for /tmp). */
-const sameDirectory = (a, b) => typeof a === 'string' && typeof b === 'string' && (path.resolve(a) === path.resolve(b) || realpath(a) === realpath(b))
+const within = (dir, file) => pathInsideReal(dir, file)
+/** Two folder names for one folder (v2 may name a location by its real path: /private/tmp for /tmp, or canonical casing / long name on Windows). */
+const sameDirectory = (a, b) => sameRealHostPath(a, b)
 
 /** The built-ins no `plugins` remove operation turns off (core/src/plugin/internal.ts `guarded`): listed after every activation. */
 export const GUARDED_PLUGINS_V2 = new Set(['opencode.provider.opencode', 'opencode.config.policy'])
@@ -288,7 +288,8 @@ export const EXTENSIONS_V2 = {
   /** Whether a config document is the user's own (global folder, their OPENCODE_CONFIG / _CONTENT) or a project's. */
   userDocumentV2(file) {
     if (!file) return true
-    if (file === this.config.userConfigFile?.()) return true
+    const userFile = this.config.userConfigFile?.()
+    if (userFile && sameDirectory(file, userFile)) return true
     return this.userRootsV2().some((root) => within(root, path.dirname(file)))
   },
 
@@ -496,7 +497,7 @@ export const EXTENSIONS_V2 = {
    * then the reloaded location's plugins waited for (locationActivatedV2).
    */
   async reloadDirectoryV2(directory) {
-    const busy = [...this.threads.values(), ...this.children.values()].some((thread) => thread.cwd === directory && (thread.busy || thread.activeTurn))
+    const busy = [...this.threads.values(), ...this.children.values()].some((thread) => sameDirectory(thread.cwd, directory) && (thread.busy || thread.activeTurn))
     if (busy) return false
     const api = await this.v2Api()
     try { await api.delete('/api/debug/location', { location: directory }) } catch (error) { this.log(`location reload ${directory}: ${error?.message ?? error}`); return true }
@@ -554,10 +555,8 @@ export const EXTENSIONS_V2 = {
       let listed = []
       try { listed = await api.get('/api/skill', { location: cwd }); listed = Array.isArray(listed) ? listed : [] } catch (error) { errors.push({ path: cwd, message: error?.message || String(error) }) }
       await this.skillIdsLearnedV2(listed).catch((error) => this.log(`skill ids: ${error?.message ?? error}`))
-      // v2 names files under the folder it resolved (fs.resolve: /var → /private/var on macOS).
-      let real = cwd
-      try { real = fs.realpathSync(cwd) } catch {}
-      const inRepo = (file) => file.startsWith(cwd + path.sep) || file.startsWith(real + path.sep)
+      // v2 names files under the folder it resolved (fs.resolve: /var → /private/var on macOS, canonical casing / long path on Windows).
+      const inRepo = (file) => pathInsideReal(cwd, file)
       for (const skill of listed) {
         if (typeof skill?.name !== 'string' || !skill.name) continue
         const id = typeof skill.id === 'string' && skill.id ? skill.id : skill.name
@@ -671,8 +670,10 @@ export const EXTENSIONS_V2 = {
   /** Whether a listed plugin is the bridge's own (its plugin folder, the app's or a workflow runner's). */
   bridgePluginV2(plugin) {
     if (plugin?.source?.type !== 'local' || typeof plugin.source.path !== 'string') return plugin?.id === PLUGIN_ID
-    const file = path.resolve(plugin.source.path)
-    return within(path.join(this.stateDir, 'opencode-plugin'), file) || (within(path.join(this.stateDir, 'workflow-runs'), file) && file.includes(`${path.sep}opencode-plugin${path.sep}`))
+    const pApi = process.platform === 'win32' ? path.win32 : path
+    const file = pApi.resolve(plugin.source.path)
+    const inRunner = within(pApi.join(this.stateDir, 'workflow-runs'), file) && (process.platform === 'win32' ? /[\\/]opencode-plugin[\\/]/i.test(file) : file.includes(`${path.sep}opencode-plugin${path.sep}`))
+    return within(pApi.join(this.stateDir, 'opencode-plugin'), file) || inRunner
   },
 
   /** Where a listed plugin comes from by the folder's config entries: {kind, file?, folder?, options?}. */
@@ -689,10 +690,11 @@ export const EXTENSIONS_V2 = {
       for (const op of entry.info.plugins) {
         const target = typeof op === 'string' ? op : isRecord(op) && typeof op.package === 'string' ? op.package : null
         if (!target || target.startsWith('-')) continue
-        const resolved = /^\.\.?\//.test(target) && entry.path ? path.resolve(path.dirname(entry.path), target) : target
-        if (resolved !== spec) continue
+        const resolved = /^\.\.?(?:[\\/]|$)/.test(target) && entry.path ? path.resolve(path.dirname(entry.path), target) : target
+        const matches = resolved === spec || (isAbsoluteHostPath(resolved) && isAbsoluteHostPath(spec) && sameDirectory(resolved, spec))
+        if (!matches) continue
         const options = isRecord(op) && isRecord(op.options) && Object.keys(op.options).length ? op.options : null
-        if (entry.path === this.config.configPath) return { kind: 'codeDesktop', options }
+        if (entry.path && sameDirectory(entry.path, this.config.configPath)) return { kind: 'codeDesktop', options }
         return { kind: this.userDocumentV2(entry.path) ? 'globalConfig' : 'projectConfig', file: entry.path ?? null, options }
       }
     }
@@ -729,7 +731,7 @@ export const EXTENSIONS_V2 = {
     const own = this.pluginSettings()
     const home = this.homeDir()
     const api = await this.v2Api()
-    const folders = [home, ...this.pluginProjects(params).filter((cwd) => cwd !== home)]
+    const folders = [home, ...this.pluginProjects(params).filter((cwd) => !sameDirectory(cwd, home))]
     const lists = await Promise.all(folders.map(async (folder) => {
       const [plugins, entries] = await Promise.all([
         api.get('/api/plugin', { location: folder }).then((list) => (Array.isArray(list) ? list : []), (error) => { this.log(`plugins ${folder}: ${error?.message ?? error}`); return [] }),
@@ -758,9 +760,10 @@ export const EXTENSIONS_V2 = {
       const shape = own.disabled.includes(spec) ? 'unknown' : pluginContentsV2(readSource(this.pluginSourceFileV2(spec))).shape
       const incompatible = (failed !== null && V1_FAILURE.test(failed)) || (state?.status !== 'active' && shape === 'v1')
       const loadError = own.disabled.includes(spec) ? null : incompatible ? `${INCOMPATIBLE_PLUGIN}${failed ? ` (${failed})` : ''}` : failed
+      const isLocal = path.isAbsolute(spec) || isWindowsStylePath(spec)
       plugins.push({
-        id: spec, name, installed: true, enabled: !own.disabled.includes(spec), version: listed.plugin?.source?.version ?? /@([^@/]+)$/.exec(spec)?.[1] ?? null,
-        source: { type: path.isAbsolute(spec) ? 'local' : 'npm' },
+        id: spec, name, installed: true, enabled: !own.disabled.includes(spec), version: listed.plugin?.source?.version ?? (isLocal ? null : /@([^@/]+)$/.exec(spec)?.[1] ?? null),
+        source: { type: isLocal ? 'local' : 'npm' },
         interface: { displayName: name, shortDescription: about.en, developerName: null },
         codeDesktop: {
           title: name, description: about, removable: mine, readOnlyReason: mine ? null : about.readOnly,
@@ -878,7 +881,8 @@ export const EXTENSIONS_V2 = {
   /** A listed plugin that is the bridge's own folder (this bridge's: not a workflow runner's or another state's). */
   ownPluginV2(plugin) {
     if (plugin?.source?.type !== 'local' || typeof plugin.source.path !== 'string') return false
-    return within(path.resolve(this.config.pluginDir), path.resolve(plugin.source.path))
+    const pApi = process.platform === 'win32' ? path.win32 : path
+    return within(pApi.resolve(this.config.pluginDir), pApi.resolve(plugin.source.path))
   },
 
   /**
@@ -898,18 +902,19 @@ export const EXTENSIONS_V2 = {
    */
   async bridgePluginGuardV2(directory) {
     const dir = directory || this.homeDir()
+    const key = pathKey(dir)
     const guard = (this.v2.pluginGuard ??= new Map())
-    let entry = guard.get(dir)
+    let entry = guard.get(key)
     if (!entry) {
       entry = { status: null, promise: null }
       entry.promise = this.checkBridgePluginV2(dir).then((status) => {
-        if (guard.get(dir) === entry) { if (status.ok) entry.status = status; else guard.delete(dir) }
+        if (guard.get(key) === entry) { if (status.ok) entry.status = status; else guard.delete(key) }
         return status
       }, (error) => {
-        if (guard.get(dir) === entry) guard.delete(dir)
+        if (guard.get(key) === entry) guard.delete(key)
         throw error
       })
-      guard.set(dir, entry)
+      guard.set(key, entry)
     }
     let status = entry.status
     if (!status) {
@@ -936,11 +941,12 @@ export const EXTENSIONS_V2 = {
   pluginGuardListedV2(directory, list) {
     const status = this.bridgePluginStatusV2(list)
     const guard = (this.v2.pluginGuard ??= new Map())
+    const key = pathKey(directory)
     if (status.ok) {
-      if (!guard.has(directory)) guard.set(directory, { status, promise: Promise.resolve(status) })
+      if (!guard.has(key)) guard.set(key, { status, promise: Promise.resolve(status) })
       return
     }
-    guard.delete(directory)
+    guard.delete(key)
     if (!status.activated) return
     const running = [...this.threads.values(), ...this.children.values()].filter((thread) => (thread.busy || thread.activeTurn) && sameDirectory(thread.cwd, directory))
     if (!running.length) return
@@ -992,6 +998,10 @@ export const EXTENSIONS_V2 = {
 /** A plugin's display name: a package's name without its version, a local plugin's folder or file name. */
 export function pluginNameV2(spec) {
   const value = String(spec)
-  if (path.isAbsolute(value)) return path.basename(value.replace(/\/+$/, '')).replace(/\.(m?js|ts)$/, '')
+  if (path.isAbsolute(value) || isWindowsStylePath(value)) {
+    const trimmed = value.replace(/[\\/]+$/, '')
+    const base = isWindowsStylePath(trimmed) ? path.win32.basename(trimmed) : path.basename(trimmed)
+    return base.replace(/\.(m?js|ts)$/, '')
+  }
   return pluginIdOf(value) ?? value
 }

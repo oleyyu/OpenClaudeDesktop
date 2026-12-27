@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const { ApprovalLedger } = require("./approval-transport.cjs");
 const { proxyEnv, loginShellProxy, loginShellVariables, shellVariables } = require("./proxy-env.cjs");
-const { killTree, windowsSpawn, resolveWindowsCommand } = require("./process-tree.cjs");
+const { killTree, windowsSpawn, resolveWindowsCommand, getEnvValue, setEnvKey, deleteEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
 
 // This registry contains only processes spawned by this module. A reconnect
 // replaces the client object, so keeping just the latest client loses children
@@ -52,42 +52,74 @@ function windowsNodeCandidates({ env = process.env, home = os.homedir(), readdir
   const versions = (dir) => { try { return readdir(dir).filter((name) => parseNodeVersion(name))
     .sort((a, b) => { const x = parseNodeVersion(a), y = parseNodeVersion(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
     .map((name) => path.win32.join(dir, name, "node.exe")); } catch { return []; } };
-  const local = env.LOCALAPPDATA || path.win32.join(home, "AppData", "Local");
-  const roaming = env.APPDATA || path.win32.join(home, "AppData", "Roaming");
-  const onPath = String(env.Path || env.PATH || "").split(";").filter(Boolean).map((dir) => path.win32.join(dir.trim(), "node.exe"));
-  return [env.CODE_DESKTOP_NODE,
-    path.win32.join(env.ProgramFiles || "C:\\Program Files", "nodejs", "node.exe"),
+  const local = getEnvValue(env, "LOCALAPPDATA", "win32") || path.win32.join(home, "AppData", "Local");
+  const roaming = getEnvValue(env, "APPDATA", "win32") || path.win32.join(home, "AppData", "Roaming");
+  const onPath = String(getEnvValue(env, "PATH", "win32") || "").split(";").map((dir) => dir.trim().replace(/^"+|"+$/g, "").trim()).filter(Boolean).map((dir) => path.win32.join(dir, "node.exe"));
+  const nvmSymlink = getEnvValue(env, "NVM_SYMLINK", "win32");
+  return [getEnvValue(env, "CODE_DESKTOP_NODE", "win32"),
+    path.win32.join(getEnvValue(env, "ProgramFiles", "win32") || "C:\\Program Files", "nodejs", "node.exe"),
     path.win32.join(local, "Programs", "nodejs", "node.exe"),
-    env.NVM_SYMLINK && path.win32.join(env.NVM_SYMLINK, "node.exe"),
-    ...versions(env.NVM_HOME || path.win32.join(roaming, "nvm")),
+    nvmSymlink && path.win32.join(nvmSymlink, "node.exe"),
+    ...versions(getEnvValue(env, "NVM_HOME", "win32") || path.win32.join(roaming, "nvm")),
     path.win32.join(local, "Volta", "bin", "node.exe"),
     path.win32.join(home, "scoop", "apps", "nodejs", "current", "node.exe"),
     path.win32.join(home, "scoop", "apps", "nodejs-lts", "current", "node.exe"),
     ...onPath].filter(Boolean).filter((file, index, all) => all.findIndex((other) => other.toLowerCase() === file.toLowerCase()) === index);
 }
-// Windows only: with no usable Node installed, the cores run on this app's own Node (Electron as Node,
-// ELECTRON_RUN_AS_NODE=1, set by the spawn below for process.execPath), so an unzipped build works at once.
-function bundledNode({ platform = process.platform } = {}) {
-  if (platform !== "win32" || !process.versions.electron || !nodeMeetsMinimum(process.versions.node)) return null;
+// Windows only: with no usable Node installed, prefer a bundled standalone resources/node/node.exe when shipped,
+// else run on this app's own Node (Electron as Node, ELECTRON_RUN_AS_NODE=1, set by the spawn below for process.execPath).
+function bundledNode({ platform = process.platform, resourcesPath = process.resourcesPath, exists = (file) => fs.existsSync(file), versionOf } = {}) {
+  if (platform !== "win32") return null;
+  if (typeof resourcesPath === "string" && resourcesPath) {
+    const standalone = path.win32.join(resourcesPath, "node", "node.exe");
+    if (exists(standalone)) {
+      const version = typeof versionOf === "function" ? versionOf(standalone) : null;
+      return { path: standalone, version: version || `v${process.versions.node}`, ok: true, bundled: true, standalone: true };
+    }
+  }
+  if (!process.versions.electron || !nodeMeetsMinimum(process.versions.node)) return null;
   return { path: process.execPath, version: `v${process.versions.node}`, ok: true, bundled: true };
 }
 // The Node the cores run on: the first candidate new enough, else the app's own (Windows), else the first one found,
 // else null. `node -v` blocks the main process and resolveCore() runs on many page requests, so a usable Node is
-// remembered while its file exists. Anything less is looked up again: a Node installed later is used without a restart.
+// remembered while its file exists, bundledNode() is cached for a short TTL, and per-file probes are cached by
+// (mtimeMs, size) so an older system Node (<22.19) does not block the main thread on every request.
+const BUNDLED_NODE_CACHE_TTL_MS = 30000;
 function createNodeResolver({ candidates = () => windowsNodeCandidates(), exists = (file) => fs.existsSync(file), bundled = () => bundledNode(),
+  stat = (file) => { try { return fs.statSync(file); } catch { return null; } }, now = () => Date.now(), bundledTtlMs = BUNDLED_NODE_CACHE_TTL_MS,
   versionOf = (file) => { try { return String(execFileSync(file, ["-v"], { timeout: 5000, windowsHide: true })).trim(); } catch { return null; } } } = {}) {
   let usable = null;
+  let cachedBundled = null;
+  const probeCache = new Map();
+  function readVersion(file) {
+    const info = stat(file);
+    if (info && Number.isFinite(info.mtimeMs) && Number.isFinite(info.size)) {
+      const hit = probeCache.get(file);
+      if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.version;
+      const version = versionOf(file);
+      probeCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, version });
+      return version;
+    }
+    return versionOf(file);
+  }
   function resolve() {
     if (usable && exists(usable.path)) return usable;
     usable = null;
+    if (cachedBundled && now() - cachedBundled.at < bundledTtlMs) return cachedBundled.result;
+    cachedBundled = null;
     let fallback = null;
     for (const file of candidates()) {
-      if (!exists(file)) continue;
-      const version = versionOf(file);
+      if (!exists(file)) { probeCache.delete(file); continue; }
+      const version = readVersion(file);
       if (version && nodeMeetsMinimum(version)) return (usable = { path: file, version, ok: true });
       fallback ??= { path: file, version, ok: false };
     }
-    return bundled() || fallback;
+    const own = bundled();
+    if (own) {
+      cachedBundled = { result: own, at: now() };
+      return own;
+    }
+    return fallback;
   }
   return { resolve };
 }
@@ -143,12 +175,58 @@ const launchedBaseEnv = new Map();
  * variables (with NODE_USE_ENV_PROXY), the core's shell variables (Gemini's Vertex settings…) and the user's local
  * environment. A core no session started yet gets the PATH and the proxy variables of the app's own environment.
  */
-function workflowCoreEnv(kind) {
+/**
+ * Remove secret/internal env variables from a cloned env object.
+ * On Windows, environment variable names are case-insensitive, so matching removes every case-variant.
+ */
+function stripEnvKeys(env, { names = [], prefixes = [], platform = process.platform } = {}) {
+  if (!env || typeof env !== "object") return env;
+  const nameList = Array.isArray(names) ? names : [...names];
+  const prefixList = Array.isArray(prefixes) ? prefixes : [...prefixes];
+  if (platform !== "win32") {
+    for (const name of nameList) if (typeof name === "string" && name) delete env[name];
+    if (prefixList.length) {
+      for (const key of Object.keys(env)) {
+        if (prefixList.some((prefix) => key.startsWith(prefix))) delete env[key];
+      }
+    }
+    return env;
+  }
+  const upperNames = new Set(nameList.filter((name) => typeof name === "string" && name).map((name) => name.toUpperCase()));
+  const upperPrefixes = prefixList.filter((prefix) => typeof prefix === "string" && prefix).map((prefix) => prefix.toUpperCase());
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase();
+    if (upperNames.has(upper) || upperPrefixes.some((prefix) => upper.startsWith(prefix))) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+function mergeEnvLayers(baseEnv, layers, platform = process.platform) {
+  if (platform !== "win32") {
+    const out = { ...baseEnv };
+    for (const layer of layers) if (layer && typeof layer === "object") Object.assign(out, layer);
+    return out;
+  }
+  const out = normalizeWinEnv({ ...baseEnv }, "win32") || {};
+  for (const layer of layers) {
+    if (!layer || typeof layer !== "object") continue;
+    for (const [key, value] of Object.entries(layer)) {
+      if (value === undefined) deleteEnvKey(out, key, "win32");
+      else setEnvKey(out, key, value, "win32");
+    }
+  }
+  return out;
+}
+function workflowCoreEnv(kind, { platform = process.platform, env: sourceEnv = process.env } = {}) {
   const base = launchedBaseEnv.get(kind) ?? {
-    PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]),
-    ...proxyEnv(process.env, {}),
+    PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", getEnvValue(sourceEnv, "PATH", platform)], { platform }),
+    ...proxyEnv(sourceEnv, {}, { platform }),
   };
-  return { ...base, ...currentLocalEnvironment() };
+  if (platform !== "win32") return { ...base, ...currentLocalEnvironment() };
+  const merged = mergeEnvLayers(base, [currentLocalEnvironment()], "win32");
+  if (getEnvValue(sourceEnv, "PSExecutionPolicyPreference", "win32") === undefined) withPowerShellBypass(merged, "win32");
+  return merged;
 }
 function currentAgentTools(kind) {
   let launch = null;
@@ -169,15 +247,26 @@ function currentCodexLaunch() {
  * endpoint key, plus every variable the Codex launch sets or removes (model-settings.cjs codexBlankEnv: all
  * Harness-managed keys). Undefined drops an inherited variable at spawn.
  */
-function foreignCoreEnv({ keepProviderKeys = false } = {}) {
+function foreignCoreEnv({ keepProviderKeys = false, env = process.env, platform = process.platform } = {}) {
   const blank = { DEEPSEEK_API_KEY: undefined, DEEPSEEK_BASE_URL: undefined };
   let providerPrefix = null, codexKey = null;
   try { providerPrefix = require("./prefs/model-settings.mjs").providerKeyEnv(""); } catch {}
   try { codexKey = require("./prefs/codex-provider.mjs").CODEX_KEY_ENV; } catch {}
   if (codexKey) blank[codexKey] = undefined;
-  if (providerPrefix && !keepProviderKeys) for (const key of Object.keys(process.env)) if (key.startsWith(providerPrefix)) blank[key] = undefined;
-  const kept = (key) => keepProviderKeys && providerPrefix && key.startsWith(providerPrefix);
+  const win = platform === "win32";
+  const prefixUpper = providerPrefix ? providerPrefix.toUpperCase() : null;
+  const matchesPrefix = (key) => !!providerPrefix && (win ? key.toUpperCase().startsWith(prefixUpper) : key.startsWith(providerPrefix));
+  if (providerPrefix && !keepProviderKeys) {
+    for (const key of Object.keys(env || {})) if (matchesPrefix(key)) blank[key] = undefined;
+  }
+  const kept = (key) => keepProviderKeys && matchesPrefix(key);
   for (const key of Object.keys(currentCodexLaunch().env)) if (!kept(key)) blank[key] = undefined;
+  if (win && env && typeof env === "object") {
+    const upperBlank = new Set(Object.keys(blank).map((key) => key.toUpperCase()));
+    for (const key of Object.keys(env)) {
+      if (!kept(key) && upperBlank.has(key.toUpperCase())) blank[key] = undefined;
+    }
+  }
   return blank;
 }
 function chosenCore(coreId = null) {
@@ -282,13 +371,14 @@ function coreError(client, source, values) {
 /** The Codex program the Codex core runs (this app's download, else the user's install), whichever core is chosen; null if none. */
 function codexBinary({ platform = process.platform, env = process.env } = {}) {
   // CODE_DESKTOP_CORE_SYSTEM_PATHS ("" for none, path.delimiter-separated) replaces the user-install fallbacks (core-manager.cjs).
-  if (env.CODE_DESKTOP_CORE_SYSTEM_PATHS !== undefined) {
-    const listed = env.CODE_DESKTOP_CORE_SYSTEM_PATHS.split(platform === "win32" ? ";" : ":").filter(Boolean);
+  const systemPaths = getEnvValue(env, "CODE_DESKTOP_CORE_SYSTEM_PATHS", platform);
+  if (systemPaths !== undefined) {
+    const listed = systemPaths.split(platform === "win32" ? ";" : ":").filter(Boolean);
     return firstExisting([coreChoice.agents.codex?.path, ...listed]) || null;
   }
   // Windows: npm's global shim (%APPDATA%\npm\codex.cmd), a standalone codex.exe, or whatever PATH × PATHEXT finds.
   if (platform === "win32") {
-    const appData = env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+    const appData = getEnvValue(env, "APPDATA", "win32") || path.join(os.homedir(), "AppData", "Roaming");
     return firstExisting([coreChoice.agents.codex?.path, path.win32.join(appData, "npm", "codex.cmd"), path.win32.join(os.homedir(), ".local", "bin", "codex.exe")])
       || resolveWindowsCommand("codex", { env }) || null;
   }
@@ -330,6 +420,8 @@ class CodexClient extends EventEmitter {
     this.approvals = this.approvalLedger.pending;
     this.ready = null;
     this.child = null;
+    this.launchArgs = null;
+    this.launchCommand = null;
     this.connection = null;
     this.connections = new Set();
     this.stopPromise = null;
@@ -378,23 +470,29 @@ class CodexClient extends EventEmitter {
         : readShell === loginShellProxy && names.length ? () => loginShellVariables(names) : null;
       const shellEnv = readVariables ? await Promise.resolve().then(readVariables).catch(() => ({})) : {};
       if (this.disposed || this.connection !== connection) throw coreError(this, "{core} stopped.");
+      const platform = this.options.platform || process.platform;
       const base = {
-        PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH]),
-        ...proxyEnv(process.env, shellProxy),
-        ...shellVariables(process.env, shellEnv, names.length ? names : Object.keys(shellEnv ?? {})),
+        PATH: hostPath([path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", getEnvValue(process.env, "PATH", platform)], { platform }),
+        ...proxyEnv(process.env, shellProxy, { platform }),
+        ...shellVariables(process.env, shellEnv, names.length ? names : Object.keys(shellEnv ?? {}), { platform }),
       };
       if (!this.options.binary) launchedBaseEnv.set(core.kind, base);
-      const env = {
-        ...process.env,
-        ...base,
-        ...(this.options.binary ? {} : currentLocalEnvironment()),
-        ...tools.env,
-        ...core.env,
-        ...this.options.env,
-      };
+      const env = mergeEnvLayers(process.env, [
+        base,
+        this.options.binary ? {} : currentLocalEnvironment(),
+        tools.env,
+        core.env,
+        this.options.env,
+      ], platform);
       // This app's own Node (bundledNode, Windows without an installed Node): Electron as Node.
-      if ((this.options.platform || process.platform) === "win32" && binary === process.execPath) env.ELECTRON_RUN_AS_NODE = "1";
-      withPowerShellBypass(env, this.options.platform || process.platform);
+      if (platform === "win32" && binary === process.execPath) setEnvKey(env, "ELECTRON_RUN_AS_NODE", "1", "win32");
+      withPowerShellBypass(env, platform);
+      // Preserve intended pre-windowsSpawn args so callers (coreTakesAgentTools, launchedProvider, codexWebSearchOn)
+      // never break when Windows wraps `.cmd` shims in `cmd.exe /d /s /c ...`.
+      connection.launchArgs = [...args];
+      connection.launchCommand = binary;
+      this.launchArgs = connection.launchArgs;
+      this.launchCommand = binary;
       // Windows: a .cmd core (npm's codex.cmd shim) runs through cmd.exe with escaped arguments, and no core opens
       // a console window of its own (windowsHide; ignored elsewhere). macOS/Linux spawn exactly as before.
       const launch = windowsSpawn(binary, args, {
@@ -404,7 +502,7 @@ class CodexClient extends EventEmitter {
         // App-server initialization must not enter a selected Documents/iCloud
         // workspace. Actual thread/turn cwd is explicitly carried by the RPCs.
         cwd: this.options.serverCwd || os.homedir(),
-      }, { platform: this.options.platform || process.platform });
+      }, { platform });
       const child = spawn(launch.command, launch.args, launch.options);
       connection.child = child;
       this.child = child;
@@ -663,6 +761,8 @@ class CodexClient extends EventEmitter {
       // immediately call start() and must receive an independent connection.
       this.connection = null;
       this.child = null;
+      this.launchArgs = null;
+      this.launchCommand = null;
       this.ready = null;
       for (const [id, pending] of this.pending) {
         if (pending.connection !== connection) continue;
@@ -713,4 +813,4 @@ function stopAllCodexClients() {
   });
   return shutdownPromise;
 }
-module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, withPowerShellBypass, windowsNodeCandidates, createNodeResolver, parseNodeVersion, nodeMeetsMinimum, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv };
+module.exports = { CodexClient, stopAllCodexClients, resolveCore, coreKind, clientCoreName, reportedServerInfo, coreError, setCoreChoice, setCodexLaunch, codexBinary, stderrReason, withPowerShellBypass, windowsNodeCandidates, bundledNode, createNodeResolver, parseNodeVersion, nodeMeetsMinimum, deepseekCoreScript, bridgeScript, nodeBinary, setAgentToolsLaunch, setBeforeSpawn, setLocalEnvironment, foreignCoreEnv, workflowCoreEnv, stripEnvKeys };

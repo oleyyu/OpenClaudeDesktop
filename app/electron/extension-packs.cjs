@@ -25,6 +25,7 @@ const { registerCores, releaseAsset } = require("./core-registry.mjs");
 const { releaseProblem } = require("./core-manager.cjs");
 const { cleanSessionStore } = require("./settings-pages.cjs");
 const { extractCommand } = require("./archive-extract.cjs");
+const { assertLocalPath, isAbsoluteHostPath, renameSyncRetry } = require("./fs-paths.cjs");
 
 const FORMAT = 1;
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
@@ -241,7 +242,7 @@ function validatePack(root, { dataDir } = {}) {
 // The packs this app ships (extensions/ beside electron/: in the repository and in the packaged app alike).
 const BUNDLED_DIR = path.resolve(__dirname, "..", "extensions");
 
-function createExtensionPacks({ dataDir, getConfig = () => ({}), save = () => {}, onChange = () => {}, env = process.env, bundledDir = BUNDLED_DIR }) {
+function createExtensionPacks({ dataDir, getConfig = () => ({}), save = () => {}, onChange = () => {}, env = process.env, bundledDir = BUNDLED_DIR, platform = process.platform }) {
   const root = () => path.join(dataDir(), "extensions");
   const staging = new Map(); // token → {dir, temp}
 
@@ -274,9 +275,13 @@ function createExtensionPacks({ dataDir, getConfig = () => ({}), save = () => {}
     runsCode: true, downloadsAgent: !!core.agent?.release, agentBinary: core.agent?.binary ?? null, ...extra,
   });
 
-  async function inspect(source) {
+  async function inspect(source, options = {}) {
+    const hostPlatform = options.platform ?? platform;
     const target = typeof source === "string" ? source : "";
-    if (!target || !path.isAbsolute(target) || !fs.existsSync(target)) throw new Error("Choose an extension pack (a folder or a .zip).");
+    if (!target || !isAbsoluteHostPath(target, { platform: hostPlatform }) || target.includes("\0")) throw new Error("Choose an extension pack (a folder or a .zip).");
+    // Windows: refuse UNC/device paths before fs.existsSync / fs.statSync / tar.exe touches the network.
+    assertLocalPath(target, { platform: hostPlatform }, target);
+    if (!fs.existsSync(target)) throw new Error("Choose an extension pack (a folder or a .zip).");
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "code-desktop-pack-"));
     try {
       let dir = path.join(temp, "pack");
@@ -318,9 +323,9 @@ function createExtensionPacks({ dataDir, getConfig = () => ({}), save = () => {}
       const { core } = validatePack(staged.dir, { dataDir: dataDir() });
       fs.mkdirSync(root(), { recursive: true });
       const target = path.join(root(), core.id), previous = `${target}.previous-${process.pid}`;
-      if (fs.existsSync(target)) fs.renameSync(target, previous);
+      if (fs.existsSync(target)) renameSyncRetry(target, previous, { platform });
       try { fs.cpSync(staged.dir, target, { recursive: true }); }
-      catch (error) { fs.rmSync(target, { recursive: true, force: true }); if (fs.existsSync(previous)) fs.renameSync(previous, target); throw error; }
+      catch (error) { fs.rmSync(target, { recursive: true, force: true }); if (fs.existsSync(previous)) renameSyncRetry(previous, target, { platform }); throw error; }
       fs.rmSync(previous, { recursive: true, force: true });
       load();
       onChange();

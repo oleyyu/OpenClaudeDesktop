@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { t } = require("./i18n/index.mjs");
-const { pathInside, renameRetry } = require("./fs-paths.cjs");
+const { comparable, isReservedWindowsName, pathInside, realFormSync, renameRetry } = require("./fs-paths.cjs");
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const MAX_BYTES = 64 * 1024;
@@ -17,6 +17,8 @@ const DEBOUNCE_MS = 150;
 function commandName(value, label = "name") {
   if (typeof value !== "string" || !NAME.test(value))
     throw new Error(label === "name" ? "Use letters, numbers, - or _ for the command name (up to 64 characters)." : "Invalid command name.");
+  if (isReservedWindowsName(value))
+    throw new Error(label === "name" ? `/${value} is a reserved system name and can’t be used as a command name.` : "Invalid command name.");
   return value;
 }
 // This host's absolute paths (Windows: C:\…, C:/…, \\server\share).
@@ -45,7 +47,12 @@ async function readCommands(dir) {
   return { exists: true, files };
 }
 
-function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, getWindow = () => null, knownCwd = (cwd) => cwd, watch = fs.watch }) {
+function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, getWindow = () => null, knownCwd = (cwd) => cwd, watch = fs.watch, platform = process.platform, realpath } = {}) {
+  const windows = platform === "win32";
+  const sameWatchPath = (a, b) => (windows ? comparable(a, { platform }) === comparable(b, { platform }) : a === b);
+  const resolveForm = (dir) => (realpath
+    ? realFormSync(dir, { platform, fsModule: { realpathSync: Object.assign((value) => realpath(value), { native: (value) => realpath(value) }) } })
+    : realFormSync(dir, { platform }));
   const globalDir = () => settings(getConfig()).globalDir || path.join(app.getPath("userData"), "commands");
   const projectDir = (cwd) => path.join(cwd, ".code-desktop", "commands");
   // key -> {dir, watcher, watched, timer, scope, cwd}
@@ -63,7 +70,7 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
   function arm(key, scope, cwd, dir) {
     if (disposed) return;
     const previous = watchers.get(key);
-    if (previous && previous.dir === dir && previous.watcher && previous.watched === dir) {
+    if (previous && sameWatchPath(previous.dir, dir) && previous.watcher && sameWatchPath(previous.watched, dir)) {
       watchers.delete(key); watchers.set(key, previous); // LRU touch
       return;
     }
@@ -74,7 +81,10 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
     for (const [target, child] of chain) {
       try {
         entry.watcher = watch(target, { persistent: false }, (_event, filename) => {
-          if (child && filename && String(filename) !== child) return;
+          if (child && filename) {
+            const actual = String(filename);
+            if (windows ? actual.toLowerCase() !== child.toLowerCase() : actual !== child) return;
+          }
           clearTimeout(entry.timer);
           entry.timer = setTimeout(() => {
             if (disposed || watchers.get(key) !== entry) return;
@@ -111,7 +121,7 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
     if (settings(getConfig()).projectEnabled && typeof cwd === "string" && cwd) { try { root = knownCwd(cwd); } catch {} }
     if (root) {
       const pdir = projectDir(root);
-      arm(`project:${root}`, "project", root, pdir);
+      arm(`project:${windows ? comparable(root, { platform }) : root}`, "project", root, pdir);
       result.project = { dir: pdir, ...(await readCommands(pdir)) };
     }
     return result;
@@ -129,13 +139,13 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
     if ((!previousName || renaming) && !sameFile && await exists(target)) throw new Error(`A command named /${name} already exists.`);
     if (renaming) {
       const old = path.join(dir, `${previousName}.md`);
-      if (await exists(old)) await renameRetry(old, target);
+      if (await exists(old)) await renameRetry(old, target, { platform });
     }
     const tmp = path.join(dir, `.${name}.md.${process.pid}.${Date.now().toString(36)}.tmp`);
     try {
       await fs.promises.writeFile(tmp, text, "utf8");
       // Windows: replacing a file an indexer / antivirus holds open fails for a moment (EPERM / EBUSY): retried.
-      await renameRetry(tmp, target);
+      await renameRetry(tmp, target, { platform });
     } catch (error) {
       await fs.promises.rm(tmp, { force: true }).catch(() => {});
       throw error;
@@ -186,9 +196,13 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
      * no .code-desktop folder): a watched folder can't be removed or renamed on Windows. The next list re-arms them.
      */
     closeWatchersUnder(dir) {
+      const realDir = resolveForm(dir);
+      const matches = (target) => !!target && (
+        pathInside(dir, target, { platform }) || pathInside(realDir, resolveForm(target), { platform })
+      );
       let closed = 0;
       for (const [key, entry] of [...watchers]) {
-        if (!entry.watcher || !(pathInside(dir, entry.watched || entry.dir) || pathInside(dir, entry.dir))) continue;
+        if (!entry.watcher || !(matches(entry.watched) || matches(entry.dir))) continue;
         closeEntry(entry); watchers.delete(key); closed += 1;
       }
       return closed;

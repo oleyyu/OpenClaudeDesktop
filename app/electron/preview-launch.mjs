@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import fsPaths from "./fs-paths.cjs";
 // preview-04: 2.42304.0 X0.parseConfiguration's "autoPort" / "port" type checks and its localhost-url port error,
 // verbatim (scripts/extract-r3b-preview.mjs).
 import { launchPortFields, launchUrlPortMismatch } from "./generated/r3b-preview-launch-fields.mjs";
@@ -28,9 +29,10 @@ const MAX_ARGS = 64;
 
 /** JSON with // and /* comments and trailing commas (VS Code launch.json style). */
 export function parseJsonc(text) {
+  const input = fsPaths.stripBom(String(text ?? ""));
   let out = "", inString = false, quote = "";
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i], next = text[i + 1];
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i], next = input[i + 1];
     if (inString) {
       out += char;
       if (char === "\\") { out += next ?? ""; i++; }
@@ -38,8 +40,8 @@ export function parseJsonc(text) {
       continue;
     }
     if (char === '"') { inString = true; quote = char; out += char; continue; }
-    if (char === "/" && next === "/") { while (i < text.length && text[i] !== "\n") i++; out += "\n"; continue; }
-    if (char === "/" && next === "*") { i += 2; while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++; i++; continue; }
+    if (char === "/" && next === "/") { while (i < input.length && input[i] !== "\n") i++; out += "\n"; continue; }
+    if (char === "/" && next === "*") { i += 2; while (i < input.length && !(input[i] === "*" && input[i + 1] === "/")) i++; i++; continue; }
     out += char;
   }
   return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
@@ -172,7 +174,7 @@ export function parseLaunchConfig(text, root) {
  */
 export function withAutoVerify(text, enabled) {
   const value = enabled ? "true" : "false";
-  const source = String(text ?? "");
+  const source = fsPaths.stripBom(String(text ?? ""));
   // Only a top-level key: the first "autoVerify" outside any nested object or array (depth 1), strings and comments skipped.
   let depth = 0, at = -1;
   for (let index = 0; index < source.length; index++) {
@@ -223,7 +225,11 @@ function resolvedPath(value, realpath) {
   let current = path.resolve(value);
   const rest = [];
   for (;;) {
-    try { return path.join(realpath(current), ...rest); }
+    try {
+      const real = realpath(current);
+      const cleaned = process.platform === "win32" ? fsPaths.stripWinExtendedPrefix(real) : real;
+      return path.join(cleaned, ...rest);
+    }
     catch (error) {
       if (error?.code !== "ENOENT" && error?.code !== "ENOTDIR") return null;
       const parent = path.dirname(current);
@@ -239,6 +245,7 @@ function resolvedPath(value, realpath) {
  * elsewhere (`ln -s ~ home-link`) doesn't make the files it reaches part of the folder. As agent-tools/files.mjs.
  */
 export function insideFolderReal(root, file, realpath = fs.realpathSync.native) {
+  if (fsPaths.remotePathRefused(file, { base: root, roots: [root] })) return false;
   if (!insideFolder(root, file)) return false;
   const realRoot = resolvedPath(root, realpath), realFile = resolvedPath(file, realpath);
   return !!realRoot && !!realFile && insideFolder(realRoot, realFile);
@@ -346,7 +353,11 @@ function projectScripts(files) {
   const packageManager = exists("yarn.lock") ? "yarn" : exists("pnpm-lock.yaml") ? "pnpm" : "npm";
   let scripts = null;
   if (exists("package.json")) {
-    try { const pkg = JSON.parse(read("package.json") ?? "null"); if (pkg?.scripts && typeof pkg.scripts === "object") scripts = pkg.scripts; } catch { scripts = null; }
+    try {
+      const raw = read("package.json");
+      const pkg = JSON.parse(raw !== null && raw !== undefined ? fsPaths.stripBom(String(raw)) : "null");
+      if (pkg?.scripts && typeof pkg.scripts === "object") scripts = pkg.scripts;
+    } catch { scripts = null; }
   }
   return { packageManager, scripts, exists };
 }
@@ -405,7 +416,7 @@ function skipToken(source, index) {
  * isn't a JSON object or its "configurations" isn't an array.
  */
 export function withServerConfiguration(text, entry) {
-  const source = String(text ?? "");
+  const source = fsPaths.stripBom(String(text ?? ""));
   let parsed;
   try { parsed = parseJsonc(source); } catch { return { status: "error" }; }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { status: "error" };

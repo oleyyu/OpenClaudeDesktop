@@ -20,6 +20,24 @@ export function isRunLanguage(language, powerShell = false) {
   return RUN_LANGUAGES.has(value) || (powerShell && POWERSHELL_LANGUAGES.has(value));
 }
 
+/** True when a resolved shell path names PowerShell (`pwsh` / `pwsh.exe` / `powershell.exe`). */
+export function isPowerShellExecutable(shell) {
+  if (typeof shell !== "string" || !shell) return false;
+  const base = shell.split(/[\\/]/).pop() ?? "";
+  return /^(?:pwsh|powershell)(?:\.exe)?$/i.test(base);
+}
+
+/**
+ * Whether the terminal pane runs PowerShell (enabling `powershell`/`ps1`/`pwsh` fenced code blocks):
+ * prefers the live tab's reported shell, then the backend hello payload, then the Windows default (PowerShell).
+ */
+export function terminalUsesPowerShell({ shell = null, backend = null, windows = false } = {}) {
+  if (typeof shell === "string" && shell) return isPowerShellExecutable(shell);
+  if (typeof backend?.powerShell === "boolean") return backend.powerShell;
+  if (typeof backend?.shell === "string" && backend.shell) return isPowerShellExecutable(backend.shell);
+  return !!windows;
+}
+
 const KNOWN_COMMANDS = new Set("aws.brew.bun.bunx.cargo.cd.chmod.claude.cp.curl.deno.docker.gcloud.gh.git.grep.kubectl.ls.mkdir.mv.node.npm.npx.pip.pip3.pnpm.python.python3.rg.rm.sed.ssh.tar.uv.wget.yarn".split("."));
 const FIRST_WORD = /^(?:sudo\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(\S+)/;
 const SHELL_META = /[|&;<>()`$\\]/;

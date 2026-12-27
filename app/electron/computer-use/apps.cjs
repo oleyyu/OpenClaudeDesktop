@@ -75,8 +75,22 @@ function createAppResolver({ exec = run, readdir = (dir) => fs.readdirSync(dir),
    * cursor is the offset of the next page, as a string.
    */
   async function list({ query, runningFirst = true, limit = LIST_LIMIT, cursor } = {}) {
-    if (typeof enumerate !== "function") throw Object.assign(new Error("Listing apps isn't available here."), { code: "helper_unavailable" });
-    const { running = [], installed = [] } = await enumerate(folders);
+    if (typeof enumerate !== "function") {
+      throw Object.assign(
+        new Error(isMac ? "Listing apps isn't available here." : "Computer use app listing is not supported on this platform yet."),
+        { code: isMac ? "helper_unavailable" : "unsupported_platform" },
+      );
+    }
+    let enumerated;
+    try {
+      enumerated = await enumerate(folders);
+    } catch (error) {
+      if (!isMac && (error?.code === "unsupported_method" || error?.code === "unsupported_platform")) {
+        throw Object.assign(new Error("Computer use app listing is not supported on this platform yet."), { code: "unsupported_platform" });
+      }
+      throw error;
+    }
+    const { running = [], installed = [] } = enumerated ?? {};
     const byId = new Map();
     for (const app of running) byId.set(app.bundleId, { name: app.name, bundleId: app.bundleId, running: true, pid: app.pid, path: app.path ?? null });
     // Several copies of one bundle: the first folder wins, as in resolve().

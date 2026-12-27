@@ -21,7 +21,7 @@ export const FALLBACK_POLL_MS = 450;
 export const SILENCE_TIMEOUT_MS = 60_000;
 
 const MOD_ALIASES = Object.freeze({
-  cmd: "cmd", command: "cmd", super: "cmd", meta: "cmd",
+  cmd: "cmdOrCtrl", command: "cmdOrCtrl", super: "cmd", meta: "cmd",
   ctrl: "ctrl", control: "ctrl",
   cmdorctrl: "cmdOrCtrl", commandorcontrol: "cmdOrCtrl",
   alt: "alt", option: "alt", altgr: "alt",
@@ -98,6 +98,27 @@ export function matchesDictationShortcut(event, parsed) {
   if (Boolean(event.shiftKey) !== parsed.shift) return false;
   if (parsed.code && event.code === parsed.code) return true;
   return String(event.key ?? "").toLowerCase() === parsed.key;
+}
+
+const DICTATION_BLOCKED_SELECTOR = '[data-ccd-terminal], .xterm, .cm-editor, [data-file-viewer]';
+const NON_COMPOSER_INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/**
+ * True when starting dictation via keyboard shortcut should yield to the focused target
+ * (e.g. Ctrl+D in embedded terminals for EOF/delete-char or in the CodeMirror file editor on Windows).
+ * Stopping an active dictation session is never blocked by target.
+ */
+export function dictationShortcutTargetBlocked(target, { isMac = true, parsed = null, editorNode = null, status = "idle" } = {}) {
+  if (status === "recording" || status === "connecting") return false;
+  if (!target || typeof target.closest !== "function") return false;
+  // On macOS, Cmd-based chords never collide with terminal Ctrl+D EOF; off macOS (or for any non-Cmd chord),
+  // never hijack keys when focus is inside a terminal, file editor, or another non-composer input.
+  if (isMac && parsed?.cmd) return false;
+  if (target.closest(DICTATION_BLOCKED_SELECTOR)) return true;
+  if (target.closest(NON_COMPOSER_INPUT_SELECTOR) && !(editorNode && typeof editorNode.contains === "function" && editorNode.contains(target))) {
+    return true;
+  }
+  return false;
 }
 
 /** Lightweight client-side custom vocabulary & filler cleanup (mirrors electron/dictation-cleanup.cjs). */

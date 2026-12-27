@@ -1,5 +1,5 @@
 import { t } from '../electron/i18n/index.mjs';
-import { isAbsolutePath, joinPath, normalizePath, splitPath } from './host-path-model.mjs';
+import { isAbsolutePath, isWindowsPath, joinPath, normalizePath, splitPath } from './host-path-model.mjs';
 
 // Changes-pane file header facts, 2.2553.1 c219730b0-DMsvWaVJ.js (We/Ke/qe/W/Ue)
 // and c3e58cab4-BIx3-QB8.js (Copy submenu d/p). Pure: the parser file object in,
@@ -54,6 +54,11 @@ export function headerTooltip(file, path = file?.path || '') {
 
 // c219730b0 Ke: the basename alone when the directory is unchanged.
 export function renamedFromDisplay(path, previous) {
+  if (isWindowsPath(path) || isWindowsPath(previous)) {
+    const [prevDir, prevBase] = splitPath(previous, { windows: true });
+    const [currDir] = splitPath(path, { windows: true });
+    return prevDir.replace(/\\/g, '/').toLowerCase() === currDir.replace(/\\/g, '/').toLowerCase() ? prevBase : previous;
+  }
   const dir = (value) => value.slice(0, value.lastIndexOf('/') + 1);
   return dir(previous) === dir(path) ? previous.slice(previous.lastIndexOf('/') + 1) : previous;
 }
@@ -69,7 +74,8 @@ export function splitPosixPath(value) {
 // c784da984 p: the directory shown after the basename, without its trailing
 // slash unless it is the root itself.
 export function pathParts(value) {
-  const [directory, base] = splitPosixPath(value);
+  const text = String(value ?? '');
+  const [directory, base] = isWindowsPath(text) ? splitPath(text, { windows: true }) : splitPosixPath(text);
   return { base, directory: /^(?:[A-Za-z]:)?[\\/]$/.test(directory) ? directory : directory.slice(0, -1) };
 }
 

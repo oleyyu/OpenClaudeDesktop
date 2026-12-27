@@ -6,7 +6,7 @@
  * streamable-HTTP POSTs for a remote server. Failures leave the list empty.
  */
 import { spawn } from 'node:child_process'
-import { killTree, platformSpawn } from './win-process.js'
+import { killTree, normalizeWinEnv, platformSpawn } from './win-process.js'
 import { createHash } from 'node:crypto'
 
 const TIMEOUT_MS = 15000
@@ -15,10 +15,22 @@ const CLIENT = { name: 'code-desktop-opencode-bridge', version: '0.1.0' }
 
 const key = (config) => createHash('sha256').update(JSON.stringify(config ?? null)).digest('hex')
 
+/** Environment for probing a third-party stdio MCP server: scrub bridge/app secrets and ELECTRON_RUN_AS_NODE. */
+export function stdioMcpEnv(base = process.env, extra = {}, { platform = process.platform } = {}) {
+  const scrubbed = {}
+  for (const [k, v] of Object.entries(base ?? {})) {
+    if (v === undefined) continue
+    if (/^CODE_DESKTOP_/i.test(k) || /^ELECTRON_RUN_AS_NODE$/i.test(k)) continue
+    scrubbed[k] = v
+  }
+  const merged = { ...scrubbed, ...(extra ?? {}) }
+  return platform === 'win32' ? normalizeWinEnv(merged, 'win32') : merged
+}
+
 async function listStdio(config, signal) {
   const [command, ...args] = config.command
   // Windows: npx / uvx-style .cmd shims run through cmd.exe, without a console window (win-process.js).
-  const launch = platformSpawn(command, args, { cwd: config.cwd, env: { ...process.env, ...(config.environment ?? {}) }, stdio: ['pipe', 'pipe', 'ignore'] })
+  const launch = platformSpawn(command, args, { cwd: config.cwd, env: stdioMcpEnv(process.env, config.environment), stdio: ['pipe', 'pipe', 'ignore'] })
   const child = spawn(launch.command, launch.args, launch.options)
   // Windows: the server under cmd.exe goes with it (the tree), not just cmd.exe.
   const end = (signal) => { if (process.platform === 'win32' && child.pid) killTree(child.pid); else try { child.kill(signal) } catch {} }

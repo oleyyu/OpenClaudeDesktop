@@ -18,11 +18,51 @@ export { SUBAGENT_DENIED_APP_TOOL_NAMES, SUBAGENT_TURN_TOOLS, SUBAGENT_WORKER_TO
 /** The public tool-name prefix of the server's tools (dsh-mcp-client: mcp__<serverName>__<tool>). */
 export const APP_TOOL_PREFIX = 'mcp__code_desktop__'
 
+/** Process environment variables carrying OpenClaude Desktop's internal MCP server configs and credentials. */
+export const APP_TOOLS_ENV_KEYS = Object.freeze([
+  'CODE_DESKTOP_DEVTOOLS_MCP_SERVER',
+  'CODE_DESKTOP_DEVTOOLS_MCP_WS',
+  'CODE_DESKTOP_AGENT_TOOLS_SERVER',
+  'CODE_DESKTOP_AGENT_TOOLS_SOCKET',
+  'CODE_DESKTOP_AGENT_TOOLS_HTTP_URL',
+  'CODE_DESKTOP_AGENT_TOOLS_TOKEN',
+])
+
+const isAppToolsEnvKey = (key, platform = process.platform) => (
+  platform === 'win32'
+    ? /^CODE_DESKTOP_(?:DEVTOOLS_MCP_|AGENT_TOOLS_)/i.test(key)
+    : /^CODE_DESKTOP_(?:DEVTOOLS_MCP_|AGENT_TOOLS_)/.test(key)
+)
+
+const getEnvValue = (env, name, platform = process.platform) => {
+  if (!env || typeof env !== 'object') return undefined
+  if (platform !== 'win32') return env[name]
+  const upper = name.toUpperCase()
+  let found
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === upper) found = env[key]
+  }
+  return found
+}
+
+/**
+ * Remove OpenClaude Desktop's internal agent-tools and chrome-devtools MCP variables from `env`
+ * (case-insensitively on Windows), so live CDP WebSocket tokens and master channel secrets never leak
+ * into user PowerShell/bash commands or third-party stdio MCP servers via `scrubbedParentEnv()`.
+ */
+export function scrubAppToolsEnv(env = process.env, { platform = process.platform } = {}) {
+  if (!env || typeof env !== 'object') return env
+  for (const key of Object.keys(env)) {
+    if (isAppToolsEnvKey(key, platform)) delete env[key]
+  }
+  return env
+}
+
 /** {name, command, args, env} (env holds the socket and token) or null. */
-export function appToolsServer(env = process.env) {
-  const raw = env?.CODE_DESKTOP_AGENT_TOOLS_SERVER
-  const socket = env?.CODE_DESKTOP_AGENT_TOOLS_SOCKET
-  const token = env?.CODE_DESKTOP_AGENT_TOOLS_TOKEN
+export function appToolsServer(env = process.env, { platform = process.platform } = {}) {
+  const raw = getEnvValue(env, 'CODE_DESKTOP_AGENT_TOOLS_SERVER', platform)
+  const socket = getEnvValue(env, 'CODE_DESKTOP_AGENT_TOOLS_SOCKET', platform)
+  const token = getEnvValue(env, 'CODE_DESKTOP_AGENT_TOOLS_TOKEN', platform)
   if (typeof raw !== 'string' || !raw || typeof socket !== 'string' || !socket || typeof token !== 'string' || !token) return null
   let value
   try { value = JSON.parse(raw) } catch { return null }
@@ -42,14 +82,22 @@ export function appToolsServer(env = process.env) {
  * The chrome-devtools server (app/electron/devtools-mcp/index.cjs): Google's chrome-devtools-mcp on the app's preview tabs,
  * {name, command, args, env} from CODE_DESKTOP_DEVTOOLS_MCP_SERVER, or null. Every thread that gets code_desktop gets it too.
  */
-export function devtoolsServer(env = process.env) {
-  const raw = env?.CODE_DESKTOP_DEVTOOLS_MCP_SERVER
+export function devtoolsServer(env = process.env, { platform = process.platform } = {}) {
+  const raw = getEnvValue(env, 'CODE_DESKTOP_DEVTOOLS_MCP_SERVER', platform)
   if (typeof raw !== 'string' || !raw) return null
   let value
   try { value = JSON.parse(raw) } catch { return null }
   if (!value || typeof value.command !== 'string' || !value.command || !Array.isArray(value.args) || value.args.some((arg) => typeof arg !== 'string')) return null
   const own = value.env && typeof value.env === 'object' && !Array.isArray(value.env) ? Object.entries(value.env).filter(([, item]) => typeof item === 'string') : []
   return { name: typeof value.name === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(value.name) ? value.name : 'chrome-devtools', command: value.command, args: [...value.args], env: Object.fromEntries(own) }
+}
+
+/** Parse app-tools + chrome-devtools server configs once at startup and scrub their secrets from `env`. */
+export function consumeAppToolsEnv(env = process.env, { platform = process.platform } = {}) {
+  const appTools = appToolsServer(env, { platform })
+  const devtools = devtoolsServer(env, { platform })
+  scrubAppToolsEnv(env, { platform })
+  return { appTools, devtools }
 }
 
 /**
@@ -72,7 +120,7 @@ export const isAppTool = (toolName) => typeof toolName === 'string' && toolName.
  * @param {{name: string, command: string, args: string[], env: Record<string, string>} | null} server
  * @param {{session: string, cwd?: string, logger?: {warn?: Function}}} options
  */
-export function installAppTools(agentCtx, server, { session, cwd, env = process.env, logger = console }) {
+export function installAppTools(agentCtx, server, { session, cwd, devtools, env = process.env, logger = console }) {
   if (!server || typeof session !== 'string' || !session) return undefined
   const warn = (error) => logger.warn?.(`OpenClaude Desktop tools for ${session}: ${error?.message ?? error}`)
   try {
@@ -85,10 +133,10 @@ export function installAppTools(agentCtx, server, { session, cwd, env = process.
     const fiber = Promise.resolve(agentCtx.plugin({ name: 'code-desktop-agent-tools', apply: async (inner) => { await activateMcpClient(inner, config) } })).then(() => undefined, warn)
     // Launch chrome-devtools in parallel and await both stdio handshakes together so Turn 1 Step 1
     // sees a complete, stable tool list instead of mutating assembly.tools between Step 1 and Step 2.
-    const devtools = devtoolsServer(env)
+    const resolvedDevtools = devtools !== undefined ? devtools : devtoolsServer(env)
     let devtoolsFiber = null
-    if (devtools) {
-      const devtoolsConfig = Config({ transport: 'stdio', serverName: devtools.name, command: devtools.command, args: devtools.args, env: devtools.env, cwd: typeof cwd === 'string' ? cwd : '', toolCallTimeoutMs: 600000, failOnStartupError: false })
+    if (resolvedDevtools) {
+      const devtoolsConfig = Config({ transport: 'stdio', serverName: resolvedDevtools.name, command: resolvedDevtools.command, args: resolvedDevtools.args, env: resolvedDevtools.env, cwd: typeof cwd === 'string' ? cwd : '', toolCallTimeoutMs: 600000, failOnStartupError: false })
       devtoolsFiber = Promise.resolve(agentCtx.plugin({ name: 'code-desktop-devtools-mcp', apply: async (inner) => { await activateMcpClient(inner, devtoolsConfig) } }))
         .then(() => undefined, (error) => logger.warn?.(`chrome-devtools for ${session}: ${error?.message ?? error}`))
     }

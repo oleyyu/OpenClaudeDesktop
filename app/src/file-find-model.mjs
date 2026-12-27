@@ -49,14 +49,23 @@ export function findStatus(matches, index, limit = FIND_LIMIT) {
   return { current: index >= 0 ? index + 1 : 0, total: matches.length, capped: matches.length >= limit };
 }
 
-// ⌘F opens, ⌘G / ⇧⌘G step (Ctrl off macOS); null for any other key.
+// ⌘F opens, ⌘G / ⇧⌘G step (Ctrl + F3 / Shift+F3 off macOS); null for any other key.
 export function fileFindShortcut(event, { mac = true } = {}) {
+  if (!mac && (event.code === "F3" || event.key === "F3") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    return event.shiftKey ? "prev" : "next";
+  }
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!mod || event.altKey) return null;
   const key = String(event.key || "").toLowerCase();
   if (key === "f" && !event.shiftKey) return "open";
   if (key === "g") return event.shiftKey ? "prev" : "next";
   return null;
+}
+
+// On macOS, Go to Line (Ctrl+G) never conflicts with Find Next (Cmd+G).
+// Off macOS, Ctrl+G yields to Find Next while the file find bar is open.
+export function fileEditorGoToLineAllowed({ mac = true, findOpen = false } = {}) {
+  return mac || !findOpen;
 }
 
 

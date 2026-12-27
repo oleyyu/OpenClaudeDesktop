@@ -20,6 +20,8 @@
 //                                  (on), the same one Settings › Cowork reads; the CLAUDE.md row also needs _t?.writeLocalFile (E67: given).
 //   isFolderExpanded / toggleFolder (En / Dn)  `state[folder] ?? index === 0`.
 //   scratchpad / Office / working documents / non-file outputs: none here (cwui-17), so those subsections stay empty.
+import { isWindowsPath } from "./host-path-model.mjs";
+
 const LT_OPERATIONS = new Set(["mcp_tool", "cli_tool", "web_search", "web_fetch", "skill_invoked", "command_invoked", "memory"]);
 const UT_OPERATIONS = new Set(["device_commit", "project_file"]);
 const CHANGE_OPERATION = { add: "create", update: "edit" };
@@ -36,12 +38,21 @@ export const EMPTY_OUTPUT_GROUPS = Object.freeze({ groups: Object.freeze([]), un
 const slash = (value) => String(value).replace(/\\/g, "/");
 const trimEnd = (value) => slash(value).replace(/\/+$/, "");
 const baseName = (value) => trimEnd(value).split("/").pop() ?? "";
+const isWinStyle = (a, b = "") => isWindowsPath(a, { windows: false }) || isWindowsPath(b, { windows: false });
+const eventKey = (filePath) => (isWinStyle(filePath) ? slash(filePath).toLowerCase() : filePath);
 function absolute(filePath, cwd) {
   const value = slash(filePath).replace(/^\.\//, "");
   if (value.startsWith("/") || /^[a-zA-Z]:\//.test(value) || !cwd) return value;
   return `${trimEnd(cwd)}/${value}`;
 }
-const insideFolder = (filePath, folders) => folders.some((folder) => slash(filePath).startsWith(`${trimEnd(folder)}/`));
+function underFolder(filePath, folder) {
+  if (typeof filePath !== "string" || typeof folder !== "string" || !filePath || !folder) return false;
+  const file = slash(filePath);
+  const base = trimEnd(folder);
+  const prefix = base ? `${base}/` : "/";
+  return isWinStyle(filePath, folder) ? file.toLowerCase().startsWith(prefix.toLowerCase()) : file.startsWith(prefix);
+}
+const insideFolder = (filePath, folders) => folders.some((folder) => underFolder(filePath, folder));
 const timestampOf = (item) => {
   for (const key of ["completedAt", "updatedAt", "createdAt", "timestamp"]) {
     const value = item?.[key];
@@ -65,8 +76,9 @@ export function coworkOutputEvents(items = [], { cwd, deliverables } = {}) {
   const put = (item, file, operation) => {
     const filePath = absolute(file, cwd);
     if (!filePath) return;
-    events.delete(filePath);
-    events.set(filePath, { id: `${item.id ?? "item"}:${filePath}`, operation, timestamp: timestampOf(item), filePath, fileName: baseName(filePath), openWith: { via: "path" } });
+    const key = eventKey(filePath);
+    events.delete(key);
+    events.set(key, { id: `${item.id ?? "item"}:${filePath}`, operation, timestamp: timestampOf(item), filePath, fileName: baseName(filePath), openWith: { via: "path" } });
   };
   for (const item of items ?? []) {
     for (const file of (typeof deliverables === "function" ? deliverables(item) : null) ?? []) if (file?.path) put(item, file.path, "create");
@@ -76,7 +88,7 @@ export function coworkOutputEvents(items = [], { cwd, deliverables } = {}) {
       // kind is {type, move_path?} (Codex PatchChangeKind) or a bare string; a rename lists the new path, not the old one.
       const kind = typeof change.kind === "string" ? change.kind : change.kind?.type;
       const movePath = typeof change.kind?.move_path === "string" && change.kind.move_path ? change.kind.move_path : null;
-      if (kind === "delete" || movePath) events.delete(absolute(change.path, cwd));
+      if (kind === "delete" || movePath) events.delete(eventKey(absolute(change.path, cwd)));
       if (kind !== "delete") put(item, movePath ?? change.path, CHANGE_OPERATION[kind] ?? "edit");
     }
   }
@@ -96,7 +108,7 @@ export function coworkOutputsByFolder(outputs, folders) {
   const groups = folders.map((folder) => ({
     folder,
     activities: outputs.filter((event) => {
-      const inside = slash(event.filePath).startsWith(`${trimEnd(folder)}/`);
+      const inside = underFolder(event.filePath, folder);
       if (inside) grouped.add(event);
       return inside;
     }),
@@ -108,8 +120,9 @@ export function coworkOutputsByFolder(outputs, folders) {
 export function coworkDownloadableOutputs(outputs) {
   const byPath = new Map();
   for (const { filePath, openWith } of outputs) {
-    if (openWith?.via === "uuid") byPath.set(filePath, { filePath, fileUuid: openWith.uuid });
-    else if (openWith?.via === "url") byPath.set(filePath, { filePath, servedUrl: openWith.url });
+    const key = eventKey(filePath);
+    if (openWith?.via === "uuid") byPath.set(key, { filePath, fileUuid: openWith.uuid });
+    else if (openWith?.via === "url") byPath.set(key, { filePath, servedUrl: openWith.url });
   }
   return [...byPath.values()];
 }

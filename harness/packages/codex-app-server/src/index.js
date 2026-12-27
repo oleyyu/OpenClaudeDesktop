@@ -106,7 +106,9 @@ import { importMessages, importSeed, importedFromOf } from './thread-import.js'
 import { rewindAppends, rewindBoundary, rewindRuns } from './rewind.js'
 import { REVIEW_FIELD, reviewRequest } from './review.js'
 import { executeCommand, listedCommands } from './commands.js'
-import { appToolsServer, boundedReady, installAppTools, installLightweightSubagentIsolation, isLightweightSubagentScope, isWorkflowMemberScope, shareAppTools } from './app-tools.js'
+import { boundedReady, consumeAppToolsEnv, installAppTools, installLightweightSubagentIsolation, isLightweightSubagentScope, isWorkflowMemberScope, shareAppTools } from './app-tools.js'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { installWinDshRuntimePatches } from './win-dsh-patches.js'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 
 export const name = 'codex-app-server'
@@ -152,6 +154,22 @@ const DSH_VERSION = '0.2.0-rc.2'
 // from another agent (thread-import.js; the app's Import Chat History continues it natively).
 const CAPABILITIES = { btwChildSessions: true, threadImport: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
 
+/**
+ * Capabilities reported by `initialize`: on Windows, sandbox-shell.js runs shell commands unconfined, so
+ * reporting `sandbox: false` tells coreSandboxed() / Cowork's O-41 safety clamp to clamp Cowork sessions to
+ * Ask permissions (and Settings › Code to show Sandbox mode: None). macOS/Linux remain unchanged.
+ */
+export function initializeCapabilities({ platform = process.platform, pluginManage = false, goals = false, harnessSettings = false, sessionLogExport = false } = {}) {
+  return {
+    ...CAPABILITIES,
+    ...(platform === 'win32' ? { sandbox: false } : {}),
+    pluginManage: Boolean(pluginManage),
+    ...(goals ? { goals: true } : {}),
+    ...(harnessSettings ? { harnessSettings: true } : {}),
+    ...(sessionLogExport ? { sessionLogExport: true } : {}),
+  }
+}
+
 // How long after start account/read waits for the credentials and account services.
 const ACCOUNT_SERVICE_WAIT_MS = 5000
 // OpenClaude Desktop's ccd_turn tools (app/electron/agent-tools/turn-plan.mjs) and 2.42304.0's refusal of a sub-agent's call
@@ -167,6 +185,7 @@ const compactionInterrupted = () => Object.assign(new Error('Compaction interrup
 
 export function apply(ctx, config) {
   const logger = ctx.logger('codex-app-server')
+  if (process.platform === 'win32') ctx.on('dispose', installWinDshRuntimePatches(ctx, { TransportClass: StdioClientTransport }))
   const fallback = { provider: config.provider, model: config.model }
   const catalog = new ModelCatalog(ctx.llm, fallback)
   // Settings › Models context windows (model-params.js): every exact model info the llm service resolves carries them.
@@ -179,8 +198,9 @@ export function apply(ctx, config) {
   // leaves them out (they are never the user's sessions), and the profile turns their LLM titles off
   // (code-desktop-app/cordis.patch.yml: one paid title request per agent otherwise).
   const runnerRole = process.env.CODE_DESKTOP_WORKFLOW_RUNNER === '1'
-  // OpenClaude Desktop's own tools server (app-tools.js): one scoped client per thread's agent, or null.
-  const appTools = appToolsServer(process.env)
+  // OpenClaude Desktop's own tools and chrome-devtools MCP configs (app-tools.js): parsed once at startup and scrubbed
+  // from process.env immediately so live CDP WebSocket tokens and channel secrets never leak to child commands or MCP servers.
+  const { appTools, devtools: devtoolsTools } = consumeAppToolsEnv(process.env)
   // Zero-MCP lightweight worker delegation tool (subagents.js): mounted on interactive cores only.
   if (!runnerRole) ctx.on('dispose', installSubagentWorker(ctx))
   // Per-session usage folds for account/usage/read and codeDesktop/stats/read (usage.js), loaded on first use.
@@ -668,7 +688,7 @@ export function apply(ctx, config) {
       // borrowed list follows the root's client when it comes up later).
       if (shareAppTools(agent.ctx, root.agentCtx, appTools, { logger })) return root.appToolsReady?.then(() => undefined)
       // No client on the root to borrow (it failed to install): the child's own, as a last resort.
-      const ready = boundedReady(installAppTools(agent.ctx, appTools, { session: root.id, cwd: agent.session?.header?.cwd ?? root.cwd, logger }))
+      const ready = boundedReady(installAppTools(agent.ctx, appTools, { session: root.id, cwd: agent.session?.header?.cwd ?? root.cwd, devtools: devtoolsTools, logger }))
       if (ready) return ready.then(() => undefined)
     } catch (error) {
       logger.warn(`sub-agent tools ${agent?.id}: ${errorChain(error)}`)
@@ -1226,7 +1246,7 @@ export function apply(ctx, config) {
         if (instructions) attachDeveloperInstructions(agentCtx, instructions)
         installCustomization(agentCtx, customRef, { catalog, efficiencyGuidance: !runnerRole })
         toolGate = installToolGate(agentCtx, toolRef, toolGateOptions())
-        appReady = installAppTools(agentCtx, appTools, { session: sessionId, cwd, logger })
+        appReady = installAppTools(agentCtx, appTools, { session: sessionId, cwd, devtools: devtoolsTools, logger })
       },
     })
     // Kept with the bridge metadata: a resumed session gets its instructions back.
@@ -1287,7 +1307,7 @@ export function apply(ctx, config) {
           installModelSelection(agentCtx, selectionRef)
           installCustomization(agentCtx, customRef, { catalog, efficiencyGuidance: !runnerRole })
           toolGate = installToolGate(agentCtx, toolRef, toolGateOptions())
-          appReady = installAppTools(agentCtx, appTools, { session: threadId, cwd: agent.session.header?.cwd ?? header.cwd, logger })
+          appReady = installAppTools(agentCtx, appTools, { session: threadId, cwd: agent.session.header?.cwd ?? header.cwd, devtools: devtoolsTools, logger })
         },
       }).catch((error) => {
         // The jsonl write lock is held by another process (the DeepSeek app,
@@ -1858,7 +1878,7 @@ export function apply(ctx, config) {
     if (typeof cwd !== 'string' || !cwd) return undefined
     let resolved = cwd
     try { resolved = await realpath(cwd) } catch {}
-    return latestThreadIn(threads.values(), [cwd, resolved])?.permission
+    return latestThreadIn(threads.values(), [cwd, resolved], { platform: shellPlatform() })?.permission
   }
 
   // Reconnect: restart each running MCP client (a reconnect with its current
@@ -1962,7 +1982,14 @@ export function apply(ctx, config) {
           // goals: thread/goal/* over the profile's dsh-goal service (ctx.goals), so the app shows the goal strip.
           // harnessSettings: codeDesktop/settings/read|write (core-settings.js) for the profile's shell, agent loop,
           // sub-agent and web search fields.
-          capabilities: { ...CAPABILITIES, pluginManage: Boolean(ctx.get('pluginManager')), ...(ctx.get('goals') ? { goals: true } : {}), ...(ctx.get('settings') ? { harnessSettings: true } : {}), ...(sessionLogExportReady(ctx) ? { sessionLogExport: true } : {}) },
+          // sandbox: false on Windows (sandbox-shell.js runs commands unconfined, so Cowork clamps to Ask permissions).
+          capabilities: initializeCapabilities({
+            platform: shellPlatform(),
+            pluginManage: Boolean(ctx.get('pluginManager')),
+            goals: Boolean(ctx.get('goals')),
+            harnessSettings: Boolean(ctx.get('settings')),
+            sessionLogExport: sessionLogExportReady(ctx),
+          }),
           configPath: configPath(),
         }
       }
@@ -2000,8 +2027,10 @@ export function apply(ctx, config) {
         const systemPrompt = ctx.get('systemPrompt')
         if (!systemPrompt) throw new RpcError(-32000, 'The system prompt registry is not available.')
         const cwd = await normalizeCwd(params?.cwd)
+        const platform = shellPlatform()
+        const wantedCwds = new Set([cwd, typeof params?.cwd === 'string' && params.cwd ? params.cwd : null].filter(Boolean).map((value) => cwdKey(value, platform)))
         const byId = typeof params?.threadId === 'string' ? threads.get(params.threadId) : undefined
-        const thread = byId && !byId.closing ? byId : [...threads.values()].find((candidate) => !candidate.closing && candidate.cwd === cwd)
+        const thread = byId && !byId.closing ? byId : [...threads.values()].find((candidate) => !candidate.closing && wantedCwds.has(cwdKey(candidate.cwd, platform)))
         const route = thread?.selection?.current ?? await catalog.selection(params?.model, undefined, undefined) ?? catalog.defaultRoute()
         const result = await systemPromptPreview({ systemPrompt, assembleContextFor }, { agent: thread?.agent, cwd, route, custom: previewCustom(params, normalizeCustomInstructions) })
         return { ...result, cwd, threadId: thread?.id ?? null }
@@ -2446,7 +2475,7 @@ export function apply(ctx, config) {
         const id = requireId(params.threadId)
         const target = typeof params.path === 'string' ? params.path : ''
         if (!isAbsolute(target) || !/\.zip$/i.test(target) || target.includes('\0')) throw invalidParams('Choose where to save the .zip file.')
-        return exportSessionLog(ctx, id, target)
+        return exportSessionLog(ctx, id, target, { platform: shellPlatform() })
       }
       case 'codeDesktop/diagnostics': {
         const tools = ctx.get('tools')
@@ -2591,7 +2620,8 @@ export function apply(ctx, config) {
     if (query) headers = (await query.listSessions()).map((record) => record.header)
     else headers = (await ctx.sessionPersistence.list()).map((snapshot) => snapshot.header)
     // cwdKey: on Windows a folder matches whatever its case and slashes (list.js); elsewhere the exact string.
-    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat().map((cwd) => cwdKey(cwd)))
+    const platform = shellPlatform()
+    const cwdFilter = params.cwd === undefined || params.cwd === null ? null : new Set([params.cwd].flat().map((cwd) => cwdKey(cwd, platform)))
     const parentThreadId = typeof params?.codeDesktop?.parentThreadId === 'string' && params.codeDesktop.parentThreadId ? params.codeDesktop.parentThreadId : null
     const wantArchived = params.archived === true
     // subAgent* kinds list sub-agent children (origin 'subagent'); a fork is interactive.
@@ -2603,7 +2633,7 @@ export function apply(ctx, config) {
       if (meta.deleted || meta.workflowAgent) return false
       if (!wantSource(header)) return false
       if (Boolean(meta.archived) !== wantArchived) return false
-      if (cwdFilter && !cwdFilter.has(cwdKey(header.cwd))) return false
+      if (cwdFilter && !cwdFilter.has(cwdKey(header.cwd, platform))) return false
       return true
     })
     // Rows without a projector here come from the projection cache (list.js):

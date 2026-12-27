@@ -44,6 +44,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
+const { renameSyncRetry } = require("./fs-paths.cjs");
+const { deleteEnvKey, normalizeWinEnv } = require("./process-tree.cjs");
 const { createRelayProxy } = require("./relay-proxy.cjs");
 // The model listing, the Test button and the relay listing follow the system proxy (system-fetch.cjs).
 const { systemFetch } = require("./system-fetch.cjs");
@@ -101,9 +103,10 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
 
   function writeAtomic(file, data, mode = 0o600) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const temp = `${file}.${process.pid}.tmp`;
+    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
     fs.writeFileSync(temp, data, { mode });
-    fs.renameSync(temp, file);
+    try { renameSyncRetry(temp, file); }
+    catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
   }
   function readProviders() {
     try { return prefs().normalizeProviders(JSON.parse(fs.readFileSync(providersFile(), "utf8")).providers); } catch { return []; }
@@ -280,11 +283,17 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
       ...(pendingFor("codex") ? { pending: true } : {}) };
   }
   // The variables the Codex child must not inherit: the DeepSeek connection and every Harness-managed key.
-  function codexBlankEnv() {
+  function codexBlankEnv({ env = process.env, platform = process.platform } = {}) {
     const blank = { DEEPSEEK_API_KEY: undefined, DEEPSEEK_BASE_URL: undefined };
     let managed = {};
     try { managed = getHarnessProfile()?.coreEnvKeys?.() ?? {}; } catch {}
     for (const key of Object.keys(managed)) blank[key] = undefined;
+    if (platform === "win32" && env && typeof env === "object") {
+      const upperBlank = new Set(Object.keys(blank).map((key) => key.toUpperCase()));
+      for (const key of Object.keys(env)) {
+        if (upperBlank.has(key.toUpperCase())) blank[key] = undefined;
+      }
+    }
     return blank;
   }
   // What the next Codex spawn gets; refreshed by refreshCodexLaunch().
@@ -303,7 +312,9 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
     const cacheKey = `${command}\0${stat.mtimeMs}\0${stat.size}`;
     let bundled = bundledCache.get(cacheKey);
     if (!bundled) {
-      bundled = await readBundledCatalog(command, { ...process.env, ...Object.fromEntries(Object.keys(codexBlankEnv()).map(key => [key, undefined])) });
+      const catalogEnv = normalizeWinEnv({ ...process.env }) || {};
+      for (const key of Object.keys(codexBlankEnv())) deleteEnvKey(catalogEnv, key);
+      bundled = await readBundledCatalog(command, catalogEnv);
       bundledCache.clear();
       bundledCache.set(cacheKey, bundled);
     }
@@ -345,7 +356,9 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
   // args the next spawn takes. null: no OpenClaude Desktop provider table, so naming one would fail the request.
   function launchedProvider(client) {
     const codex = codexPrefs(), id = codex.CODEX_PROVIDER_ID;
-    const live = Array.isArray(client?.child?.spawnargs) ? client.child.spawnargs : null;
+    const live = Array.isArray(client?.launchArgs) ? client.launchArgs
+      : Array.isArray(client?.connection?.launchArgs) ? client.connection.launchArgs
+      : Array.isArray(client?.child?.spawnargs) ? client.child.spawnargs : null;
     const args = live ?? (process.env.CODEX_BINARY || client?.options?.binary ? [] : codexLaunchState.args);
     if (!args.some(arg => typeof arg === "string" && arg.startsWith(`model_providers.${id}=`))) return null;
     return args.includes(`model_provider=${codex.tomlString(id)}`) ? id : "openai";

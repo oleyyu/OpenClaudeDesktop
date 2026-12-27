@@ -25,8 +25,10 @@
 // and the renderer reloads for its new core (Bypass carry tokens, the boot payload), so an import chained after it in
 // main would answer a window that no longer waits for it. The page switches first, then imports (src/import-history-model.mjs).
 "use strict";
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const fsPaths = require("../fs-paths.cjs");
 
 const NEEDS_CORE_SWITCH = "needs-core-switch";
 const PREFIX_STRATEGIES = new Set(["inject", "handoff"]);
@@ -206,9 +208,9 @@ function createChatImport(deps) {
 
   const folderFor = (session) => {
     const own = text(session?.cwd);
-    if (own && path.isAbsolute(own) && fs.existsSync(own)) return own;
+    if (own && !fsPaths.isUncPath(own) && path.isAbsolute(own) && fs.existsSync(own)) return own;
     const fallback = text(defaultCwd?.());
-    return fallback && path.isAbsolute(fallback) ? fallback : "";
+    return fallback && !fsPaths.isUncPath(fallback) && path.isAbsolute(fallback) ? fallback : "";
   };
 
   function recordImport(threadId, record, prefix) {
@@ -218,9 +220,10 @@ function createChatImport(deps) {
     if (prefix && typeof prefix.json === "string" && PREFIX_STRATEGIES.has(record.strategy) && SAFE_ID.test(threadId)) {
       const file = prefixFile(userDataDir, threadId);
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      const temp = `${file}.${process.pid}.tmp`;
+      const temp = `${file}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
       fs.writeFileSync(temp, `{"version":1,"threadId":${JSON.stringify(threadId)},"importedFrom":${JSON.stringify(record)},"turns":${prefix.json}}`);
-      fs.renameSync(temp, file);
+      try { fsPaths.renameSyncRetry(temp, file); }
+      catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
     }
     save();
     try { notify?.(); } catch {}

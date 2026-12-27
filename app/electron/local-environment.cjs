@@ -12,6 +12,7 @@
 // session (the renderer no longer reconnects).
 const fs = require("node:fs");
 const path = require("node:path");
+const { renameSyncRetry } = require("./fs-paths.cjs");
 
 let prefsModule = null;
 const loading = import("./prefs/local-environment.mjs").then((module) => { prefsModule ??= module; }, () => {});
@@ -20,7 +21,7 @@ function prefs() {
   try { return prefsModule = require("./prefs/local-environment.mjs"); } catch { return null; }
 }
 
-function createLocalEnvironment({ app, safeStorage, file, managedKeys = () => [] } = {}) {
+function createLocalEnvironment({ app, safeStorage, file, managedKeys = () => [], platform = process.platform } = {}) {
   const storage = () => safeStorage ?? (safeStorage = require("electron").safeStorage);
   const target = () => file || path.join(app.getPath("userData"), "local-environment.bin");
   let cache = null;
@@ -43,8 +44,12 @@ function createLocalEnvironment({ app, safeStorage, file, managedKeys = () => []
     if (!storage()?.isEncryptionAvailable?.()) throw new Error("Secure storage is unavailable, so the environment variables can’t be saved.");
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const temp = `${out}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, storage().encryptString(JSON.stringify(variables)), { mode: 0o600 });
-    fs.renameSync(temp, out);
+    try {
+      fs.writeFileSync(temp, storage().encryptString(JSON.stringify(variables)), { mode: 0o600 });
+      renameSyncRetry(temp, out, { platform });
+    } finally {
+      try { fs.rmSync(temp, { force: true }); } catch {}
+    }
     cache = { ...variables };
   }
   const same = (a, b) => {

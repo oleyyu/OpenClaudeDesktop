@@ -14,6 +14,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeAtomic } from './config.js'
+import { parseJsonBom } from './win-paths.js'
 
 const MAX_INPUTS = 400
 const REFRESH_MS = 1000
@@ -48,20 +49,23 @@ export function mergeThreads(disk, memory, dirty) {
 }
 
 export class ThreadStore {
-  constructor(stateDir) {
+  constructor(stateDir, { writeFile = writeAtomic, platform = process.platform } = {}) {
     this.file = path.join(stateDir, 'threads.json')
     this.lockFile = `${this.file}.lock`
+    this.writeFile = writeFile
+    this.platform = platform
     /** @type {Map<string, 'all' | Set<string>>} fields changed here since the last flush */
     this.dirty = new Map()
     this.data = this.readDisk()
     this.stamp = this.diskStamp()
     this.checked = Date.now()
     this.timer = null
+    this.retryCount = 0
   }
 
   readDisk() {
     let value = {}
-    try { value = JSON.parse(fs.readFileSync(this.file, 'utf8')) ?? {} } catch {}
+    try { value = parseJsonBom(fs.readFileSync(this.file, 'utf8')) ?? {} } catch {}
     return isRecord(value) ? value : {}
   }
 
@@ -127,9 +131,10 @@ export class ThreadStore {
     this.schedule()
   }
 
-  schedule() {
+  schedule(delay = 50, { unref = false } = {}) {
     if (this.timer) return
-    this.timer = setTimeout(() => this.flush(), 50)
+    this.timer = setTimeout(() => this.flush(), delay)
+    if (unref) this.timer.unref?.()
   }
 
   /** A short-lived lock file around read-merge-write (a stale one is taken over). */
@@ -137,8 +142,13 @@ export class ThreadStore {
     const deadline = Date.now() + LOCK_WAIT_MS
     for (;;) {
       try { fs.closeSync(fs.openSync(this.lockFile, 'wx', 0o600)); return true } catch (error) {
-        if (error?.code !== 'EEXIST') return false
-        try { if (Date.now() - fs.statSync(this.lockFile).mtimeMs > LOCK_STALE_MS) { fs.rmSync(this.lockFile, { force: true }); continue } } catch { continue }
+        const contention = error?.code === 'EEXIST' || (this.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EACCES') && fs.existsSync(this.lockFile))
+        if (!contention) return false
+        try { if (Date.now() - fs.statSync(this.lockFile).mtimeMs > LOCK_STALE_MS) { fs.rmSync(this.lockFile, { force: true }); continue } } catch {
+          if (Date.now() > deadline) return false
+          pause(10)
+          continue
+        }
         if (Date.now() > deadline) return false
         pause(10)
       }
@@ -152,12 +162,19 @@ export class ThreadStore {
     const locked = this.lock()
     try {
       const merged = mergeThreads(this.readDisk(), this.data, this.dirty)
-      writeAtomic(this.file, JSON.stringify(merged) + '\n', 0o600)
+      this.writeFile(this.file, JSON.stringify(merged) + '\n', 0o600)
       this.data = merged
       this.dirty.clear()
       this.stamp = this.diskStamp()
       this.checked = Date.now()
-    } catch {} finally {
+      this.retryCount = 0
+    } catch {
+      // Transient Windows EPERM/EBUSY lock: keep dirty entries and reschedule instead of silently dropping metadata.
+      if (this.dirty.size > 0 && this.retryCount < 10) {
+        this.retryCount += 1
+        this.schedule(Math.min(5000, 100 * this.retryCount), { unref: true })
+      }
+    } finally {
       if (locked) try { fs.rmSync(this.lockFile, { force: true }) } catch {}
     }
   }

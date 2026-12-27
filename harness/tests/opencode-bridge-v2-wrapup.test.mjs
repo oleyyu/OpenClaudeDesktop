@@ -77,11 +77,13 @@ test('capabilitiesFor: 2.x reports no share links/structured output and enables 
   // (index.js importThread's TODO; opencode-bridge-thread-import.test.mjs).
   assert.equal(v1.threadImport, true)
   assert.equal(v2.threadImport, undefined)
+  assert.equal(v1.rewindCodeOnly, undefined)
+  assert.equal(v2.rewindCodeOnly, true)
   // Everything else is the same capability set (the workflow tool switches name 2.x's tools).
   const rest = (caps) => {
     const {
       structuredOutput: _s, threadShare: _t, workflowToolSwitches: _w, threadImport: _i,
-      contextUsage: _cu, backgroundTerminals: _bt, unsupportedMethods: _um, ...others
+      contextUsage: _cu, backgroundTerminals: _bt, unsupportedMethods: _um, rewindCodeOnly: _rco, ...others
     } = caps
     return others
   }

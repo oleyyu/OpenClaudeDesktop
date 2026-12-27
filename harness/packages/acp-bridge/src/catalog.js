@@ -9,11 +9,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { COMMAND_PATH } from './input.js'
+import { renameSyncRetry } from './store.js'
 
-/** Reads a JSON file (comments and trailing commas tolerated), or the fallback. */
+const stripBom = (text) => (typeof text === 'string' && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+
+/** Reads a JSON file (comments, trailing commas, and UTF-8 BOM tolerated), or the fallback. */
 export function readJsonFile(file, fallback = null) {
   let text
-  try { text = fs.readFileSync(file, 'utf8') } catch { return fallback }
+  try { text = stripBom(fs.readFileSync(file, 'utf8')) } catch { return fallback }
   try { return JSON.parse(text) } catch {}
   try { return JSON.parse(stripJsonComments(text)) } catch { return fallback }
 }
@@ -53,7 +56,7 @@ export function writeJsonFile(file, value, { replace = false } = {}) {
   let text = null
   let mode = null
   if (!replace) {
-    try { text = fs.readFileSync(target, 'utf8'); mode = fs.statSync(target).mode & 0o777 } catch (error) { if (error?.code !== 'ENOENT') throw error }
+    try { text = stripBom(fs.readFileSync(target, 'utf8')); mode = fs.statSync(target).mode & 0o777 } catch (error) { if (error?.code !== 'ENOENT') throw error }
   }
   let next = JSON.stringify(value, null, 2) + '\n'
   if (text !== null && text.trim()) {
@@ -73,7 +76,7 @@ export function writeJsonFile(file, value, { replace = false } = {}) {
   try {
     fs.writeFileSync(temp, next, mode === null ? undefined : { mode })
     if (mode !== null) fs.chmodSync(temp, mode)
-    fs.renameSync(temp, target)
+    renameSyncRetry(temp, target)
   } catch (error) {
     try { fs.rmSync(temp, { force: true }) } catch {}
     throw error

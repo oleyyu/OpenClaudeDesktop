@@ -9,7 +9,7 @@ import { workflowPreview, workflowLabel, WorkflowPhases } from './workflow-outpu
 
 import os from "node:os";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 as win32Path } from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { types as utilTypes } from 'node:util';
 import { WorkflowSchemaMemo } from './workflow-boundary.js';
@@ -74,6 +74,51 @@ function snapshotItems(items) {
     catch { values[index] = undefined; }
   }
   return values;
+}
+
+// Windows: refuse UNC/device paths before readFile contacts a remote SMB/WebDAV host or blocks on a named pipe.
+function stripWinExtendedPrefix(value) {
+  if (typeof value !== "string" || !value) return "";
+  const unc = /^[\\/]{2}\?[\\/]UNC[\\/](.*)$/i.exec(value);
+  if (unc) return "\\\\" + unc[1];
+  const drive = /^[\\/]{2}\?[\\/]([A-Za-z]:(?:[\\/].*)?)$/.exec(value);
+  return drive ? drive[1] : value;
+}
+function isWindowsDevicePath(value) {
+  if (typeof value !== "string") return false;
+  if (/^[\\/]{2}\.(?:[\\/]|$)/.test(value)) return true;
+  if (/^[\\/]{2}\?(?:[\\/]|$)/.test(value)) {
+    if (/^[\\/]{2}\?[\\/]UNC(?:[\\/]|$)/i.test(value)) return false;
+    if (/^[\\/]{2}\?[\\/][A-Za-z]:(?:[\\/]|$)/.test(value)) return false;
+    return true;
+  }
+  return false;
+}
+function isWindowsRemotePath(value, base, platform = process.platform) {
+  if (platform !== "win32" || typeof value !== "string") return false;
+  if (isWindowsDevicePath(value) || /^[\\/]{2}\?(?:[\\/]|$)/.test(value)) return true;
+  const cleanBase = typeof base === "string" && base && !isWindowsDevicePath(base)
+    ? stripWinExtendedPrefix(base)
+    : (typeof base === "string" ? base : "");
+  const resolved = cleanBase ? win32Path.resolve(cleanBase, value) : value;
+  if (isWindowsDevicePath(resolved)) return true;
+  if (!/^[\\/]{2}/.test(value) && !/^[\\/]{2}/.test(resolved)) return false;
+  if (cleanBase && /^[\\/]{2}/.test(cleanBase) && !isWindowsDevicePath(cleanBase)) {
+    const normRoot = win32Path.resolve(cleanBase).toLowerCase();
+    const normTarget = win32Path.resolve(resolved).toLowerCase();
+    const prefix = normRoot.endsWith("\\") ? normRoot : normRoot + "\\";
+    if (normTarget === normRoot || normTarget.startsWith(prefix)) return false;
+  }
+  return true;
+}
+function expandHomeScriptPath(value, platform = process.platform, home = os.homedir()) {
+  if (typeof value !== "string" || !value || typeof home !== "string" || !home) return value;
+  if (value === "~") return home;
+  if (value.startsWith("~/") || (platform === "win32" && value.startsWith("~\\"))) {
+    const rest = value.slice(2);
+    return rest ? (platform === "win32" ? win32Path.join(home, rest) : join(home, rest)) : home;
+  }
+  return value;
 }
 
 // Named-workflow registry: resolve `workflow("name")` to a script file, project
@@ -243,6 +288,8 @@ export function createRuntime({
   executionState = { agentCount: 0 },
   journalScope, // Local: a child workflow's own resume scope (set by the parent's workflow())
   resolveWorkflow, // Local: optional (name) => scriptPath for workflow('name') (the host's saved-workflow registry); else resolveNamedWorkflow
+  validateScriptPath, // Local: optional (scriptPath) => validatedPath for workflow({scriptPath}) (host UNC/device guard)
+  platform = process.platform,
   allowScriptPath = true, // Local: false refuses workflow({scriptPath}) (the host's CLAUDE_WORKFLOW_NAME_ONLY), with scriptPathRefusal
   scriptPathRefusal,
   onSlotFailure, // Local: (message) for a parallel/pipeline slot or nested workflow that failed (Claude getFailures())
@@ -620,7 +667,16 @@ export function createRuntime({
       scriptPath=typeof resolveWorkflow==='function'?await resolveWorkflow(ref):resolveNamedWorkflow(ref);
     } else if (ref && typeof ref === "object" && typeof ref.scriptPath === "string") {
       if (allowScriptPath === false) throw new Error(scriptPathRefusal || 'workflow({scriptPath}) is not allowed in this session — nest with workflow(\'<name>\') instead.');
-      scriptPath = ref.scriptPath;
+      if (typeof validateScriptPath === "function") {
+        scriptPath = await validateScriptPath(ref.scriptPath);
+      } else {
+        const expanded = expandHomeScriptPath(ref.scriptPath, platform);
+        const base = typeof defaults.cwd === "string" && defaults.cwd ? defaults.cwd : process.cwd();
+        if (isWindowsRemotePath(expanded, base, platform)) {
+          throw new Error(`${ref.scriptPath} is a network or device path (\\\\server\\share), which isn’t opened here.`);
+        }
+        scriptPath = expanded;
+      }
     } else {
       throw new TypeError('workflow() expects a workflow name (string) or {scriptPath: string}');
     }

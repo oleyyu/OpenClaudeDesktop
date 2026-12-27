@@ -17,6 +17,8 @@ function connectionMatches(owner, expected) {
 const RECENT_TURNS_LIMIT = 50;
 const fs = require('node:fs');
 const path = require('node:path');
+const { expandHomePath, assertLocalPath, remotePathRefused, samePath, isAbsoluteHostPath, stripWinExtendedPrefix } = require('./fs-paths.cjs');
+const realpathNative = promisify(fs.realpath.native);
 const { coreForEngine } = require('./core-registry.mjs');
 const coreLabelOf = (owner) => coreForEngine(owner?.serverInfo?.engine).name;
 // U-20: names and notes this module writes follow the UI language (the main process's i18n instance: main.cjs imports
@@ -27,17 +29,26 @@ const i18n = require('./i18n/index.mjs');
  * The folder a /cd fork continues in: the path as typed (~ for home, relative to the session's folder), an existing
  * directory that is not the filesystem root, and only while no background terminal of the session still runs.
  */
-async function forkFolder(owner, thread, threadId, value) {
+async function forkFolder(owner, thread, threadId, value, { platform = process.platform, home = require('node:os').homedir(), realpath = realpathNative, stat = fs.promises.stat } = {}) {
   const typed = typeof value === 'string' ? value.trim() : '';
   if (!typed) throw new Error('Name a folder: /cd <path>.');
-  const home = require('node:os').homedir();
-  const expanded = typed === '~' ? home : typed.startsWith('~/') ? path.join(home, typed.slice(2)) : typed;
-  const base = typeof thread.cwd === 'string' && path.isAbsolute(thread.cwd) ? thread.cwd : home;
-  let target = path.resolve(base, expanded);
-  try { target = fs.realpathSync.native(target); } catch { throw new Error(`There is no folder at ${target}.`); }
-  if (!fs.statSync(target).isDirectory()) throw new Error(`${target} isn’t a folder.`);
-  if (path.dirname(target) === target) throw new Error('Choose a directory, not the filesystem root.');
-  if (target === base) throw new Error('This session is already in that folder.');
+  const expanded = expandHomePath(typed, { home, platform });
+  const base = typeof thread.cwd === 'string' && isAbsoluteHostPath(thread.cwd, { platform }) ? thread.cwd : home;
+  // Windows: refuse UNC/device paths before realpath/stat contacts a remote host or freezes the main thread.
+  assertLocalPath(expanded, { base, roots: [base, home].filter(Boolean), platform }, typed);
+  const winDriveStyle = platform === 'win32' && (/^[A-Za-z]:(?:[\\/]|$)/.test(base) || /^[A-Za-z]:(?:[\\/]|$)/.test(expanded));
+  const pathApi = winDriveStyle ? path.win32 : path;
+  let target = pathApi.resolve(base, expanded);
+  try { target = await realpath(target); } catch { throw new Error(`There is no folder at ${target}.`); }
+  if (platform === 'win32') target = stripWinExtendedPrefix(target);
+  let targetStat;
+  try { targetStat = await stat(target); } catch { throw new Error(`There is no folder at ${target}.`); }
+  if (!targetStat.isDirectory()) throw new Error(`${target} isn’t a folder.`);
+  if (pathApi.dirname(target) === target) throw new Error('Choose a directory, not the filesystem root.');
+  let baseReal;
+  try { baseReal = await realpath(base); } catch { baseReal = pathApi.resolve(base); }
+  if (platform === 'win32') baseReal = stripWinExtendedPrefix(baseReal);
+  if (samePath(target, baseReal, { platform })) throw new Error('This session is already in that folder.');
   try {
     const terminals = await owner.request('thread/backgroundTerminals/list', { threadId, limit: 100 });
     const running = (Array.isArray(terminals?.data) ? terminals.data : []).filter((entry) => entry && entry.status !== 'exited' && entry.status !== 'completed');
@@ -81,15 +92,16 @@ function reviewTarget(input, capabilities = {}) {
 // Operations are owned by a single live app-server connection. Compact's empty
 // response only acknowledges submission; its lock survives until real terminal events.
 function createSessionOperations({ getClient, getConfig, save, emit, verifyGit = async (cwd, target) => {
-  await git('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { timeout: 10000 });
+  await git('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { timeout: 10000, windowsHide: true });
   if (target.type === 'baseBranch' || target.type === 'commit') {
     const ref = target.branch || target.sha;
-    const result = await git('git', ['-C', cwd, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], { timeout: 10000 });
+    const result = await git('git', ['-C', cwd, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], { timeout: 10000, windowsHide: true });
     if (!/^[a-f0-9]{40,64}\s*$/.test(result.stdout)) throw new Error('Cannot resolve the review reference.');
     if (target.type === 'commit') return { ...target, sha: result.stdout.trim() };
   }
   return target;
-}, decorateThread = (method, params) => params, onThreadCreated = () => {} }) {
+}, decorateThread = (method, params) => params, onThreadCreated = () => {}, platform = process.platform, home, realpath, stat }) {
+  const folderOptions = { platform, ...(home !== undefined ? { home } : {}), ...(realpath ? { realpath } : {}), ...(stat ? { stat } : {}) };
   // decorateThread(method, params, owner): Settings › Models' Codex provider (model-settings.cjs), so a session
   // recorded under the other provider still forks and resumes; other cores' params pass unchanged.
   const pending = new Map(), active = new Map();
@@ -257,7 +269,7 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         const lastTurnId = chosen ?? (running ? recentTurns.find(turn => turn.status !== 'inProgress')?.id : recentTurns[0].id);
         // /cd <path>: the fork continues in another folder (Codex tui app/working_directory.rs: refused while background
         // terminals run, then fork_thread_at with the new cwd), relative paths from the session's folder.
-        const cwd = payload?.cwd !== undefined ? await forkFolder(owner, thread, threadId, payload.cwd) : null;
+        const cwd = payload?.cwd !== undefined ? await forkFolder(owner, thread, threadId, payload.cwd, folderOptions) : null;
         check();
         dispatched = true; entry.dispatched = true;
         // excludeTurns keeps a paginated fork out of the deprecated path
@@ -267,8 +279,14 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         const result = await owner.request('thread/fork', forkParams);
         // onThreadCreated(params, thread): the agent tools bind the fork's start identity to the new thread (main.cjs).
         if (result.thread?.id && result.thread.id !== threadId) { try { onThreadCreated(forkParams, result.thread); } catch {} }
-        if (cwd && result.thread?.cwd && path.resolve(result.thread.cwd) !== cwd && fs.realpathSync.native(result.thread.cwd) !== cwd)
-          result.warning = i18n.t('The session continues in {folder}: {core} kept its folder.', { folder: result.thread.cwd, core: coreLabelOf(owner) });
+        if (cwd && result.thread?.cwd && !samePath(result.thread.cwd, cwd, { platform })) {
+          let returnedReal = null;
+          if (!remotePathRefused(result.thread.cwd, { base: cwd, roots: [cwd], platform })) {
+            try { returnedReal = await (realpath || realpathNative)(result.thread.cwd); } catch { returnedReal = null; }
+          }
+          if (!returnedReal || !samePath(returnedReal, cwd, { platform }))
+            result.warning = i18n.t('The session continues in {folder}: {core} kept its folder.', { folder: result.thread.cwd, core: coreLabelOf(owner) });
+        }
         if (!result.thread?.id || result.thread.id === threadId) throw coreError(owner, '{core} did not return a new fork.');
         // Persist immediately so a later name failure cannot orphan a real fork.
         const fork = result.thread;
@@ -290,7 +308,7 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
           ...(prefixImport ? { importedFrom: { ...prefixImport, forkOf: threadId } } : {}) };
         save();
         const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim().slice(0, 120)
-          : cwd ? i18n.t('{name} ({folder})', { name: thread.name || i18n.t('Session'), folder: path.basename(cwd) }).slice(0, 120)
+          : cwd ? i18n.t('{name} ({folder})', { name: thread.name || i18n.t('Session'), folder: (platform === 'win32' ? path.win32 : path).basename(cwd) }).slice(0, 120)
             : i18n.t('Fork of {name}', { name: thread.name || i18n.t('session') }).slice(0, 120);
         try {
           check();
@@ -338,4 +356,4 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
   return { run, observe, assertAvailable, stopForRemoval, reserveMessage, isActive: id => active.has(id), activeTurn: id => active.get(id) ?? null, hasWork: () => pending.size > 0 || active.size > 0,
     isReviewing: id => typeof id === 'string' && (reviewing.has(id) || (pending.get(id)?.operation === 'review' && pending.get(id)?.dispatched === true)), snapshot: () => [...pending.values()].filter(e => e.operation !== 'message').map(e => ({ threadId:e.threadId, operation:e.operation, phase:e.phase, turnId:e.turnId || null, activeTurnId:e.activeTurnId || null, error:e.error || null })) };
 }
-module.exports = { createSessionOperations, connectionMatches, reviewTarget };
+module.exports = { createSessionOperations, connectionMatches, reviewTarget, forkFolder };

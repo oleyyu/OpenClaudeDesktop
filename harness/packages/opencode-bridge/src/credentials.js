@@ -15,6 +15,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { parseJsonBom } from './win-paths.js'
 
 // The placeholder keys the agents give their free providers.
 const PUBLIC_KEYS = new Set(['public', 'anonymous'])
@@ -29,7 +30,7 @@ export function authFile(flavor, env = process.env) {
 /** {providerID: 'oauth' | 'api' | 'wellknown' | …} from the agent's auth store. */
 export function storedCredentials(file) {
   let value = null
-  try { value = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
+  try { value = parseJsonBom(fs.readFileSync(file, 'utf8')) } catch {}
   if (!isRecord(value)) return {}
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => isRecord(entry)).map(([id, entry]) => [id, typeof entry.type === 'string' ? entry.type : 'api']))
 }

@@ -6,6 +6,8 @@ const path = require('node:path');
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const { loginShellProxy, loginShellVariables, proxyEnv, shellVariables } = require('./proxy-env.cjs');
 const { hostPath } = require('./host-path.cjs');
+const { getEnvValue, killTree, resolveWindowsCommand, setEnvKey, windowsSpawn } = require('./process-tree.cjs');
+const { renameSyncRetry } = require('./fs-paths.cjs');
 
 const PMSET_OWNER = 'OpenClaudeDesktop';
 const WAKE_SUDOERS_PATH = '/etc/sudoers.d/openclaude-wake';
@@ -156,9 +158,33 @@ function extractConversationId(output) {
   return null;
 }
 
-function findAgyBinary({ env = process.env, existsSync = fs.existsSync, homedir = os.homedir } = {}) {
-  const override = typeof env?.AGY_BINARY === 'string' && env.AGY_BINARY.trim() ? env.AGY_BINARY.trim() : null;
-  if (override && existsSync(override)) return override;
+function findAgyBinary({ env = process.env, existsSync = fs.existsSync, homedir = os.homedir, platform = process.platform } = {}) {
+  const isWin = platform === 'win32';
+  const hasCustomExists = existsSync !== fs.existsSync;
+  const fileExists = (candidate) => {
+    try {
+      if (hasCustomExists) return Boolean(existsSync(candidate));
+      return fs.statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const rawOverride = getEnvValue(env, 'AGY_BINARY', platform);
+  const override = typeof rawOverride === 'string' && rawOverride.trim() ? rawOverride.trim() : null;
+  if (override && fileExists(override)) return override;
+  if (isWin) {
+    const home = getEnvValue(env, 'USERPROFILE', 'win32') || getEnvValue(env, 'HOME', 'win32') || homedir();
+    const appData = getEnvValue(env, 'APPDATA', 'win32') || path.win32.join(home, 'AppData', 'Roaming');
+    const candidates = [
+      path.win32.join(home, '.local', 'bin', 'agy.exe'),
+      path.win32.join(home, '.local', 'bin', 'agy.cmd'),
+      path.win32.join(appData, 'npm', 'agy.cmd'),
+    ];
+    for (const candidate of candidates) {
+      if (fileExists(candidate)) return candidate;
+    }
+    return resolveWindowsCommand('agy', { env: env || {}, exists: fileExists });
+  }
   const home = env?.HOME || homedir();
   const candidates = [
     path.join(home, '.local', 'bin', 'agy'),
@@ -166,23 +192,20 @@ function findAgyBinary({ env = process.env, existsSync = fs.existsSync, homedir 
     '/usr/local/bin/agy',
   ];
   for (const candidate of candidates) {
-    try {
-      if (existsSync(candidate)) return candidate;
-    } catch {}
+    if (fileExists(candidate)) return candidate;
   }
   const pathDirs = String(env?.PATH || '').split(path.delimiter).filter(Boolean);
   for (const dir of pathDirs) {
-    const candidate = path.join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy');
-    try {
-      if (existsSync(candidate)) return candidate;
-    } catch {}
+    const candidate = path.join(dir, 'agy');
+    if (fileExists(candidate)) return candidate;
   }
   return null;
 }
 
-function runExecFile(file, args, options = {}) {
+function runExecFile(file, args, options = {}, { platform = process.platform, execFileImpl = execFile } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, options, (error, stdout, stderr) => {
+    const launch = windowsSpawn(file, args, { ...(platform === 'win32' ? { windowsHide: true } : {}), ...options }, { platform });
+    execFileImpl(launch.command, launch.args, launch.options, (error, stdout, stderr) => {
       if (error) {
         error.stdout = stdout;
         error.stderr = stderr;
@@ -257,26 +280,46 @@ const NOOP_WAKE_SCHEDULER = {
   cancel: async () => {},
 };
 
-function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShellProxy = loginShellProxy, getShellVars = loginShellVariables } = {}) {
+function createAgyRunner({
+  findBinary = findAgyBinary,
+  spawnImpl = spawn,
+  execFileImpl = execFile,
+  getShellProxy = loginShellProxy,
+  getShellVars = loginShellVariables,
+  platform = process.platform,
+  killTreeRun = undefined,
+} = {}) {
   let cachedEnvPromise = null;
   async function buildEnv() {
     if (!cachedEnvPromise) {
       cachedEnvPromise = Promise.all([
         Promise.resolve().then(() => getShellProxy()).catch(() => ({})),
         Promise.resolve().then(() => getShellVars(ANTIGRAVITY_SHELL_ENV)).catch(() => ({})),
-      ]).then(([sp, sv]) => ({
-        ...process.env,
-        PATH: hostPath([path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH]),
-        ...proxyEnv(process.env, sp),
-        ...shellVariables(process.env, sv, ANTIGRAVITY_SHELL_ENV),
-        NO_COLOR: '1',
-      }));
+      ]).then(([sp, sv]) => {
+        const merged = {
+          ...process.env,
+          ...proxyEnv(process.env, sp),
+          ...shellVariables(process.env, sv, ANTIGRAVITY_SHELL_ENV),
+        };
+        const currentPath = getEnvValue(merged, 'PATH', platform) || '';
+        const extraPath = platform === 'win32'
+          ? [
+              path.win32.join(getEnvValue(merged, 'USERPROFILE', 'win32') || os.homedir(), '.local', 'bin'),
+              path.win32.join(getEnvValue(merged, 'APPDATA', 'win32') || path.win32.join(os.homedir(), 'AppData', 'Roaming'), 'npm'),
+              currentPath,
+            ]
+          : [path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', currentPath];
+        setEnvKey(merged, 'PATH', hostPath(extraPath, { platform }), platform);
+        setEnvKey(merged, 'NO_COLOR', '1', platform);
+        return merged;
+      });
     }
     return cachedEnvPromise;
   }
 
   function spawnCollect(binary, args, { env, timeoutMs, parseEarly }) {
-    const detached = process.platform !== 'win32';
+    const isWin = platform === 'win32';
+    const detached = !isWin;
     return new Promise((resolve, reject) => {
       let stdout = '';
       let stderr = '';
@@ -290,6 +333,10 @@ function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShe
       const isAlive = () => Boolean(child && child.pid && !exited && child.exitCode === null && child.signalCode === null);
       const signalChild = (sig) => {
         if (!isAlive()) return;
+        if (isWin) {
+          killTree(child.pid, sig, { platform: 'win32', ...(killTreeRun ? { run: killTreeRun } : {}) });
+          return;
+        }
         if (detached && child.pid) {
           try { process.kill(-child.pid, sig); return; } catch {}
         }
@@ -299,7 +346,12 @@ function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShe
         if (!isAlive()) return;
         signalChild('SIGTERM');
         if (isAlive() && !killTimer) {
-          killTimer = setTimeout(() => { killTimer = null; signalChild('SIGKILL'); }, KILL_GRACE_MS);
+          killTimer = setTimeout(() => {
+            killTimer = null;
+            if (!isAlive()) return;
+            if (isWin) { try { child.kill(); } catch {} return; }
+            signalChild('SIGKILL');
+          }, KILL_GRACE_MS);
           killTimer.unref?.();
         }
       };
@@ -316,7 +368,13 @@ function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShe
       };
 
       try {
-        child = spawnImpl(binary, args, { cwd: os.tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], detached });
+        const launch = windowsSpawn(
+          binary,
+          args,
+          { cwd: os.tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], detached, ...(isWin ? { windowsHide: true } : {}) },
+          { platform },
+        );
+        child = spawnImpl(launch.command, launch.args, launch.options);
       } catch (error) {
         reject(error);
         return;
@@ -407,7 +465,7 @@ function createAgyRunner({ findBinary = findAgyBinary, spawnImpl = spawn, getShe
       const conversationId = extractConversationId(res.stdout);
       if (conversationId) {
         // Best-effort cleanup of the throwaway wake-up conversation so disk/history stay clean.
-        void runExecFile(binary, ['conversations', 'clean', '-y', conversationId], { env, cwd: os.tmpdir(), timeout: 8000 }).catch(() => {});
+        void runExecFile(binary, ['conversations', 'clean', '-y', conversationId], { env, cwd: os.tmpdir(), timeout: 8000 }, { platform, execFileImpl }).catch(() => {});
       }
       return { conversationId };
     },
@@ -482,7 +540,7 @@ function createAntigravityWakeUp({
       };
       const tmp = `${stateFile}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify(payload) + '\n', { mode: 0o600 });
-      fs.renameSync(tmp, stateFile);
+      renameSyncRetry(tmp, stateFile, { platform });
     } catch {}
   }
 
@@ -882,6 +940,7 @@ module.exports = {
   evaluateWakeUpQuota,
   extractConversationId,
   findAgyBinary,
+  createAgyRunner,
   checkWakeScheduleSudoPermission,
   ensureWakeScheduleSudoPermission,
   createAntigravityWakeUp,

@@ -7,10 +7,11 @@
 // ctx.access: { get() → Promise<{access: "read-only"|"workspace-write"|"danger-full-access", permission}> }  (main.cjs)
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import fsPaths from "../fs-paths.cjs";
 
-const { assertLocalPath } = fsPaths;
+const { assertLocalPath, expandHomePath, isAbsoluteHostPath, isInsideRoot, stripWinExtendedPrefix } = fsPaths;
 
 export const group = "notebook";
 export const native = "NotebookEdit";
@@ -20,19 +21,28 @@ export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
  * A notebook path the agent names, as a real .ipynb file inside the session folder. Windows: a UNC or device path is
  * refused before any fs call (fs-paths.cjs remotePathRefused). platform: tests only.
  */
-export function notebookFile(requested, root, { platform = process.platform } = {}) {
+export function notebookFile(requested, root, { platform = process.platform, home = os.homedir(), realpath, stat } = {}) {
   if (typeof requested !== "string" || !requested.trim() || requested.includes("\0")) throw new Error("notebook_path is required.");
-  if (typeof root !== "string" || !path.isAbsolute(root)) throw new Error("This session has no working folder.");
+  if (typeof root !== "string" || !isAbsoluteHostPath(root, { platform })) throw new Error("This session has no working folder.");
   const raw = requested.trim();
-  if (path.extname(raw).toLowerCase() !== ".ipynb") throw new Error("File must be a Jupyter notebook (.ipynb file). For editing other file types, use your file edit tool.");
-  assertLocalPath(raw, { base: root, platform }, raw);
+  const winStyle = platform === "win32" && (process.platform === "win32" || /^[A-Za-z]:/.test(root) || /^[\\/]{2}/.test(root));
+  const pApi = winStyle ? path.win32 : path;
+  if (pApi.extname(raw).toLowerCase() !== ".ipynb") throw new Error("File must be a Jupyter notebook (.ipynb file). For editing other file types, use your file edit tool.");
+  const expanded = expandHomePath(raw, { home, platform: winStyle ? "win32" : platform === "win32" ? (raw.startsWith("~\\") ? "win32" : process.platform) : platform });
+  assertLocalPath(expanded, { base: root, roots: [home], platform }, raw);
+  const realFn = realpath ?? (platform === "win32" ? (fs.realpathSync.native || fs.realpathSync) : fs.realpathSync);
+  const statFn = stat ?? fs.statSync;
   let real, realRoot;
-  try { realRoot = fs.realpathSync(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
-  try { real = fs.realpathSync(path.resolve(realRoot, raw)); } catch { throw new Error(`Notebook file does not exist: ${raw}`); }
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new Error(`${raw} is outside the session’s working folder, so it can’t be edited here.`);
-  const stat = fs.statSync(real);
-  if (!stat.isFile()) throw new Error(`${raw} is not a file.`);
-  if (stat.size > MAX_NOTEBOOK_BYTES) throw new Error(`${raw} is too large to edit (over 50 MB).`);
+  try { realRoot = realFn(root); } catch { throw new Error("The session’s working folder doesn’t exist."); }
+  try { real = realFn(pApi.resolve(realRoot, expanded)); } catch { throw new Error(`Notebook file does not exist: ${raw}`); }
+  if (platform === "win32") {
+    realRoot = stripWinExtendedPrefix(realRoot);
+    real = stripWinExtendedPrefix(real);
+  }
+  if (!isInsideRoot(real, realRoot, { platform })) throw new Error(`${raw} is outside the session’s working folder, so it can’t be edited here.`);
+  const info = statFn(real);
+  if (!info.isFile()) throw new Error(`${raw} is not a file.`);
+  if (info.size > MAX_NOTEBOOK_BYTES) throw new Error(`${raw} is too large to edit (over 50 MB).`);
   return real;
 }
 

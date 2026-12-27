@@ -97,8 +97,12 @@ const AUTOMOUNT_ROOTS = new Set(["net", ".vol", ".file"]);
 const shellName = (shell) => String(shell ?? "").split(/[\\/]/).pop() || String(shell ?? "");
 /** c643524cf: PowerShell (Windows builds), which only takes a full drive path. */
 export function isPowerShell(shell) {
-  const name = shellName(shell);
+  const name = shellName(shell).toLowerCase();
   return name === "powershell.exe" || name === "pwsh.exe";
+}
+/** True when the shell path names Windows cmd.exe. */
+export function isCmdShell(shell) {
+  return /^cmd(?:\.exe)?$/i.test(shellName(shell));
 }
 /** shared-28 ek: an automounter path (/net, /.vol, /.file, also behind /Volumes/X or /System/Volumes/Data) a stat would mount. */
 export function isAutomountPath(value) {
@@ -148,7 +152,18 @@ export function quoteShellPath(value, shell, { skipShellCheck = false, windows =
     if (!/^[A-Za-z]:[\\/]/.test(value) || value.includes("::") || QUOTE_OR_HISTORY.test(value) || /[&|<>%^]/.test(value)) return null;
     return `'${value.replaceAll("\\", "/")}'`;
   }
-  if (windows) return /^[A-Za-z]:[\\/]/.test(value) ? `'${value.replace(/'/g, "''")}'` : null;
+  if (windows) {
+    if (!/^[A-Za-z]:[\\/]/.test(value)) return null;
+    if (isCmdShell(shell)) {
+      // cmd.exe does not quote with single quotes; double quotes protect spaces and &/^/(), while ", %, !, |, <, >
+      // cannot be quoted safely across interactive cmd.exe / batch contexts.
+      if (/["%!|<>]/.test(value)) return null;
+      if (/^[A-Za-z]:\\$/.test(value)) return value;
+      const clean = value.length > 3 ? value.replace(/[\\/]+$/, "") : value;
+      return `"${clean}"`;
+    }
+    return `'${value.replace(/'/g, "''")}'`;
+  }
   if (value.includes("\\")) return null;
   if (QUOTE_OR_HISTORY.test(value) && !skipShellCheck && !LITERAL_SHELLS.has(shellName(shell))) return null;
   return `'${normalizePosixPath(value).replace(/'/g, "'\\''")}'`;
@@ -290,8 +305,8 @@ export function safeWebUrl(text) {
 }
 // A file path token: absolute, ./ ../ ~/ relative, or dir/name, or name.ext; optional :line[:col] or (line,col).
 const PATH_PATTERN = /(?<![\w./~-])((?:~|\.{1,2})?\/?(?:[\w@+.-]+\/)*[\w@+-][\w@+.-]*\.[A-Za-z][\w]{0,11}|(?:~|\.{1,2})?\/(?:[\w@+.-]+\/)*[\w@+.-]+|(?:[\w@+.-]+\/)+[\w@+.-]+)(?::(\d{1,7})(?::(\d{1,5}))?|\((\d{1,7}),(\d{1,5})\))?/g;
-// Windows output: also drive paths (C:\\Users\\me\\a.ts, C:/x/a.ts) and backslash relative paths.
-const WIN_PATH_PATTERN = /(?<![\w./\\~:-])([A-Za-z]:[\\/](?:[\w@+.$-]+[\\/])*[\w@+.$-]+|(?:(?:~|\.{1,2})\\)?(?:[\w@+.$-]+\\)+[\w@+.$-]+|(?:~|\.{1,2})\\[\w@+.$-]+|(?:~|\.{1,2})?\/?(?:[\w@+.-]+\/)*[\w@+-][\w@+.-]*\.[A-Za-z][\w]{0,11}|(?:~|\.{1,2})?\/(?:[\w@+.-]+\/)*[\w@+.-]+|(?:[\w@+.-]+\/)+[\w@+.-]+)(?::(\d{1,7})(?::(\d{1,5}))?|\((\d{1,7}),(\d{1,5})\))?/g;
+// Windows output: also drive paths (C:\\Users\\me\\a.ts, C:/x/a.ts) and backslash relative paths, including Unicode names.
+const WIN_PATH_PATTERN = /(?<![A-Za-z0-9_./\\~:-])([A-Za-z]:[\\/](?:[\p{L}\p{N}\p{M}_@+.$-]+[\\/])*[\p{L}\p{N}\p{M}_@+.$-]+|(?:(?:~|\.{1,2})\\)?(?:[\p{L}\p{N}\p{M}_@+.$-]+\\)+[\p{L}\p{N}\p{M}_@+.$-]+|(?:~|\.{1,2})\\[\p{L}\p{N}\p{M}_@+.$-]+|(?:~|\.{1,2})?\/?(?:[\p{L}\p{N}\p{M}_@+.-]+\/)*[\p{L}\p{N}\p{M}_@+-][\p{L}\p{N}\p{M}_@+.-]*\.[A-Za-z][\w]{0,11}|(?:~|\.{1,2})?\/(?:[\p{L}\p{N}\p{M}_@+.-]+\/)*[\p{L}\p{N}\p{M}_@+.-]+|(?:[\p{L}\p{N}\p{M}_@+.-]+\/)+[\p{L}\p{N}\p{M}_@+.-]+)(?::(\d{1,7})(?::(\d{1,5}))?|\((\d{1,7}),(\d{1,5})\))?/gu;
 /** Links on one line of terminal text: [{ kind: "web"|"file", start, end, text, url? , path?, line?, column? }]. */
 export function findLinks(text, { windows = isWindowsHost() } = {}) {
   if (typeof text !== "string" || !text) return [];

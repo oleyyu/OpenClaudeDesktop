@@ -52,6 +52,7 @@ import { randomUUID } from 'node:crypto'
 import { RpcError, INVALID_PARAMS } from '../transport.js'
 import { CLAUDE_MIN_VERSION, CLAUDE_SETUP_URL, loginKey } from './claude.js'
 import { claudeAuthFailure } from '../projection.js'
+import { sameRealHostPath } from '../win-paths.js'
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const route = (id, tail = '') => `/api/integration/${encodeURIComponent(id)}${tail}`
@@ -718,7 +719,7 @@ export const ACCOUNT_V2 = {
     for (const wake of [...(this.v2.accountWakes ?? [])]) wake()
     if (event.type === 'model.updated' || event.type === 'models-dev.refreshed') return
     // integration.updated and provider.updated are per folder: only the home folder's describe the account.
-    if (event.directory && event.directory !== this.homeDir() && event.type !== 'credential.updated' && event.type !== 'credential.switched') return
+    if (event.directory && !sameRealHostPath(event.directory, this.homeDir()) && event.type !== 'credential.updated' && event.type !== 'credential.switched') return
     this.accountUpdatedV2()
   },
 
