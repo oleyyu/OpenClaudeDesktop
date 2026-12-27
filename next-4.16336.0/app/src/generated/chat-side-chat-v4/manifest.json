@@ -108,7 +108,7 @@
       "target": "side-chat-panel.mjs",
       "source": "ca2ef848d-DA54buzo.js",
       "sourceSha256": "3d169ec3667c864eba04f72356f90aa55b2057354dd3fbb8e26d953d47840220",
-      "sha256": "73e65bc1f9854237994ea9889d32fe8149625a43dcc970e4a9a064fc95480398",
+      "sha256": "3639681e79b0f159b7b0407091eb186028741d5d479226dd20c6548f9760b0bc",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -569,12 +569,100 @@
   ],
   "rewrites": [
     {
+      "binding": "ca2ef848d-DA54buzo.js#m0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#tt (tr-14c): side-chat composer wrapper uses 1px border-t",
+      "fromSha256": "2e876681d05ed21211a4890fe226a3f97b93e37788cd3a828f952c22ca81e601",
+      "toSha256": "0c62d7b195b5aa677855a8a8b67af90536e2e675d8fe080bdd3205143de6a71e",
+      "from": "\"shrink-0 px-3 pb-3 pt-2 border-t-0.5\"",
+      "to": "\"shrink-0 px-3 pb-3 pt-2 border-t\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#m0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#tt (tr-14c): side-chat composer box uses 1px border, bg-ground, shadow-wash, focus-within:border-stronger and high-contrast borders",
+      "fromSha256": "334f77f51106ac15e69583ca158ea8704bc37b3011761819203fb62aa2974ad4",
+      "toSha256": "d960ffdf98f72c18785ed994ecbc7383f45212ede873e80facdb1b6a0365025c",
+      "from": "\"flex items-end gap-2 rounded-2xl border-0.5 border-strong bg-surface-3 px-3 py-1.5 shadow-[0_2px_10px_color-mix(in_srgb,var(--cds-black)_4%,transparent)] transition-colors focus-within:border-border-400\"",
+      "to": "\"flex items-end gap-2 rounded-2xl border border-strong bg-ground px-3 py-1.5 shadow-wash transition-colors focus-within:border-stronger contrast-more:!border-alpha-5 contrast-more:focus-within:!border-alpha-8\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#m0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#tt (tr-14c): side-chat textarea uses placeholder:text-placeholder",
+      "fromSha256": "76ad53ed7f759c240ae6954c2778f5b56f60c8822f0b26c8c3db1a012bd9e53a",
+      "toSha256": "d07c059819e4925f90799d1643a83c95ad63a0390fce63df88d2f75a0bc90f99",
+      "from": "\"flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-muted min-h-[20px] max-h-[120px]\"",
+      "to": "\"flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-placeholder min-h-[20px] max-h-[120px]\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#h0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#th (tr-14d): Thinking status label uses text-secondary",
+      "fromSha256": "9fa6c20a85fecdb9777ad97131c1dc540f8fc7392cf86ec42d6993796b6dd6bf",
+      "toSha256": "b3d081460848e00f2e6f5f97588c27317da18984e34fec8acf67face891116ab",
+      "from": "\"px-1 text-caption-regular font-sans text-muted-as-secondary\"",
+      "to": "\"px-1 text-caption-regular font-sans text-secondary\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#h0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#th (tr-14d): empty state renders Chats xl icon and EmptyState layout (CdsEmptyState component itself blocked by cds-core 4.16)",
+      "fromSha256": "d223c5c2d1c708ccf98b1d513509521e417c588ee3cf0ed3cdcd01bbe27b4bf3",
+      "toSha256": "94c34f9319bf1f9806dd715362ce7a2da275678e41b1694e7e6a2e9393f828fc",
+      "from": "u(\"div\",{className:\"flex-1 min-h-0 px-4 py-6 flex items-center justify-center\",children:u(\"p\",{className:\"max-w-[280px] text-center text-caption-regular font-sans text-muted-as-secondary\",children:u(Q,{defaultMessage:\"Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.\",id:\"ctWkktQM0M\"})})})",
+      "to": "f(\"div\",{className:\"flex flex-col gap-md wrap-anywhere whitespace-normal text-primary items-center justify-center px-md text-center min-h-0 flex-1 py-lg\",children:[u(Oe,{name:\"Chats\",size:\"xl\",className:\"text-secondary\"}),u(\"div\",{className:\"flex max-w-xs flex-col gap-xs text-balance\",children:u(\"p\",{className:\"m-0 text-body font-medium outline-none\",children:u(Q,{defaultMessage:\"Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.\",id:\"ctWkktQM0M\"})})})]})"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#g0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#to (tr-14b): inherited-context bar Eye icon uses text-secondary",
+      "fromSha256": "452a49fd44f962c78f36d109492d1b73b15b563eb4bdb13ef755913fcbdec144",
+      "toSha256": "13b3dd9c2e14fb80a5f5ad6177982bfdbb1af852e39a0c3efb367c8b99aa13e1",
+      "from": "{name:\"Eye\",size:\"xs\",className:\"text-muted-as-secondary\"}",
+      "to": "{name:\"Eye\",size:\"xs\",className:\"text-secondary\"}"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#g0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#to (tr-14b): inherited-context bar read-only label uses text-secondary",
+      "fromSha256": "3a682b8af8255dfb97bcb98ac0eb3238b80a35e5302d2fd7b83603183cdc2cc4",
+      "toSha256": "2359fddd66d3443c6a8ce84f4ac248fdc67363167603494e7bbf9902fb56e4c5",
+      "from": "\"ms-auto text-caption-regular font-sans text-muted-as-secondary\"",
+      "to": "\"ms-auto text-caption-regular font-sans text-secondary\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#g0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#to (tr-14b): inherited-context bar drops bg-bg-100/60 and uses 1px border-b",
+      "fromSha256": "b99dc8553272402194015b503f3fcca27a257439bc9a89b7fb878663683b6536",
+      "toSha256": "3e90486ce51996c24a02446a70ef250d0ab128d9d968a95cd2494ab14ecdc920",
+      "from": "\"flex w-full items-center gap-1.5 px-3 py-2 border-b-0.5 bg-bg-100/60\"",
+      "to": "\"flex w-full items-center gap-1.5 px-3 py-2 border-b\""
+    },
+    {
       "binding": "ca2ef848d-DA54buzo.js#b0",
       "why": "6.28899.6 c04a1223c-DVf1fCeh.js#fR (chat-10): the close button carries its test id",
       "fromSha256": "0238488069f2d90e17a2a7f59257605df426961a785183ca65a03ca978b51d82",
       "toSha256": "418bbf9381f664853ccb3ddfad78cf766322231510af2d1680c77baa7b7aa4f5",
       "from": "icon:\"X\",\"aria-label\":re,onClick:d",
       "to": "icon:\"X\",\"aria-label\":re,\"data-testid\":\"side-chat-close\",onClick:d"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#b0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#P (tr-14a): drawer drops data-surface, uses 1px border, shadow-popover, transition-opacity duration-base, and explicit open/closed classes",
+      "fromSha256": "d2eda41bf2550c8958eec7858fbae67c50ff2aac94524dd62148e16f03923a4a",
+      "toSha256": "f8c2bdf1dd99836fcfe7a6038bf72be54ee313929cf808ba9ece1c2e9ec35514",
+      "from": "u(\"aside\",{\"data-surface\":\"popover\",ref:D,\"aria-label\":H,inert:U,\"aria-hidden\":W,\"data-open\":ee,onKeyDownCapture:V,className:\"fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border-0.5 border-strong bg-surface-popover shadow-[0_24px_60px_color-mix(in_srgb,var(--cds-black)_18%,transparent),0_4px_16px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] transition-[opacity,transform] duration-200 ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left opacity-0 scale-95 pointer-events-none data-[open]:opacity-100 data-[open]:scale-100 data-[open]:pointer-events-auto\"",
+      "to": "u(\"aside\",{ref:D,\"aria-label\":H,inert:U,\"aria-hidden\":W,\"data-open\":ee,onKeyDownCapture:V,className:`fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border bg-surface-popover shadow-popover transition-opacity duration-base ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left ${l?\"pointer-events-auto scale-100\":\"pointer-events-none scale-95 opacity-0\"}`"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#b0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#P (tr-14a): header uses 1px border-b",
+      "fromSha256": "b07e41dead49fd5ee455792e517de31bfc99583a259f66fe37b3c878461c62b5",
+      "toSha256": "55c292b2625d3b2911705dcb626782dfc550f6834d5b8c7ad6f5c22b154b7464",
+      "from": "\"flex shrink-0 items-center gap-1 border-b-0.5 px-3 py-2\"",
+      "to": "\"flex shrink-0 items-center gap-1 border-b px-3 py-2\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#b0",
+      "why": "web-live-482626c0a9 shared-531-CMXHUGct.js#P (tr-14a): outside-dismiss listens on pointerdown",
+      "fromSha256": "c643938ce44bf1848a0d52da243b90f3521d9bc9f07b5b3f5393f65d9188c780",
+      "toSha256": "4460cc7f11cfd066e615da478822aa4317e94311fa2d18ff1b2de5a0d1aa231d",
+      "from": "return n.addEventListener(\"mousedown\",r),n.addEventListener(\"touchstart\",r),()=>{n.removeEventListener(\"mousedown\",r),n.removeEventListener(\"touchstart\",r)}",
+      "to": "return n.addEventListener(\"pointerdown\",r),()=>{n.removeEventListener(\"pointerdown\",r)}"
     }
   ],
   "publicAssets": []

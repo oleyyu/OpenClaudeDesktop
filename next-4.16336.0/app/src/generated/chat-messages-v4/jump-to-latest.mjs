@@ -56,10 +56,8 @@ function c(c) {
       ? g
         ? "transition-[opacity,border-color] duration-200"
         : "transition-opacity duration-200"
-      : g
-        ? "transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]"
-        : "transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]",
-    A = m && "border-accent-brand/30",
+      : "transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]",
+    A = m && "not-hover:not-focus-visible:border-clay-emphasized/30",
     j = e(_ && "group/latest", T && "not-focus-visible:outline-none"),
     M = l
       ? "opacity-100 pointer-events-auto"
@@ -77,12 +75,13 @@ function c(c) {
             "z-[1] size-9 inline-flex items-center justify-center",
             "absolute left-1/2 -translate-x-1/2",
             p,
-            "border-0.5 overflow-hidden !rounded-full p-1",
+            "border overflow-hidden !rounded-full p-1",
             "shadow-md hover:shadow-lg",
-            "bg-bg-000/80",
+            "bg-surface-3/80",
             "backdrop-blur",
             "before:absolute before:inset-0 before:transition-colors before:duration-200 hover:before:bg-fill-ghost-hover",
             k,
+            "data-yields:not-hover:opacity-0 data-yields:not-hover:backdrop-blur-none",
             A,
             j,
             M,
@@ -134,6 +133,8 @@ function c(c) {
         O,
         n("button", {
           "data-testid": "jump-to-latest",
+          "data-jump-to-latest": !0,
+          "data-tinted-rim": (T && m) || void 0,
           onClick: u,
           onMouseDown: keepEditableFocusOnMouseDown,
           "aria-label": E,

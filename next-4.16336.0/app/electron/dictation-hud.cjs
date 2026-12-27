@@ -57,18 +57,35 @@ function hudHtml() {
     const subEl = document.getElementById("sub");
     const orbs = [...document.querySelectorAll(".orb")];
     const weights = [0.55, 0.85, 1.0, 0.82, 0.52];
+    let targetLevel = 0;
+    let currentLevel = 0;
+    let currentState = "recording";
+    let rafId = 0;
+    function renderOrbs(now) {
+      const target = currentState === "recording" ? targetLevel : 0;
+      currentLevel += (target - currentLevel) * (target > currentLevel ? 0.36 : 0.14);
+      const t = now / 160;
+      orbs.forEach((orb, i) => {
+        const wave = currentState === "recording" ? 0.25 + 0.75 * Math.abs(Math.sin(t + i * 0.9)) : 0.18;
+        const h = 5 + (16 * weights[i]) * Math.max(0.18, currentLevel * 0.92 + wave * (currentState === "recording" ? 0.24 : 0.08));
+        orb.style.height = h.toFixed(1) + "px";
+      });
+      if (currentState === "recording" || currentLevel > 0.01) {
+        rafId = requestAnimationFrame(renderOrbs);
+      } else {
+        rafId = 0;
+      }
+    }
     window.__updateHud = function(state) {
       if (!state) return;
-      pill.dataset.state = state.state || "recording";
+      currentState = state.state || "recording";
+      pill.dataset.state = currentState;
       pill.dataset.mode = state.mode || "dictate";
-      const lvl = Math.max(0, Math.min(1, Number(state.level) || 0));
-      const t = performance.now() / 160;
-      orbs.forEach((orb, i) => {
-        const wave = state.state === "recording" ? 0.25 + 0.75 * Math.abs(Math.sin(t + i * 0.9)) : 0.2;
-        const h = Math.round(5 + (16 * weights[i]) * Math.max(0.18, lvl * 0.9 + wave * 0.25));
-        orb.style.height = h + "px";
-      });
-      textEl.textContent = state.text || state.placeholder || "Listening…";
+      targetLevel = Math.max(0, Math.min(1, Number(state.level) || 0));
+      if (!rafId) rafId = requestAnimationFrame(renderOrbs);
+      const rawText = state.text || state.placeholder || "Listening…";
+      const live = currentState === "recording" || currentState === "finishing";
+      textEl.textContent = live && rawText.length > 64 ? "…" + rawText.slice(-63) : rawText;
       subEl.textContent = state.subtitle || "";
       subEl.style.display = state.subtitle ? "block" : "none";
     };

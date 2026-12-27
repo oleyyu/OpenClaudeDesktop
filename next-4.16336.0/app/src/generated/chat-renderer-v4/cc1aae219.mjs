@@ -5,7 +5,7 @@ import { StandardMarkdown as Uv } from "./c89efce1a.mjs";
 import { memo as w } from "react";
 import { jsx as m } from "react/jsx-runtime";
 var EP = w((e) => {
-  let $ = J9(23),
+  let $ = J9(25),
     {
       text: t,
       blockCitations: n,
@@ -56,6 +56,8 @@ var EP = w((e) => {
     t,
     p,
     d,
+    e.boldBesideLetters,
+    e.extraCellsInLastCell,
   )
     ? K5(
         $,
@@ -82,6 +84,8 @@ var EP = w((e) => {
         t,
         p,
         d,
+        e.boldBesideLetters,
+        e.extraCellsInLastCell,
         m(Uv, {
           text: t,
           blockCitations: n,
@@ -97,6 +101,8 @@ var EP = w((e) => {
           headingLevelOffset: f,
           typography: p,
           smartQuotes: h,
+          boldBesideLetters: e.boldBesideLetters,
+          extraCellsInLastCell: e.extraCellsInLastCell,
           mathPlaceholders: g,
           useStreamingFadeIn: !0,
           onFirstPaint: _,
@@ -108,6 +114,6 @@ var EP = w((e) => {
           rubyAnnotations: C,
         }),
       )
-    : $[22];
+    : $[24];
 });
 export { EP as ChatTextMarkdown };

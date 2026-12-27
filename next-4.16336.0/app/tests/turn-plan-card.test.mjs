@@ -259,7 +259,7 @@ test('the settled receipt (c96d752d0 Itt): recap, question and the answer the us
 test('wiring: main.jsx drops ccd_turn rows, renders the settled receipts and gives the box a sender; state.js is untouched', () => {
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
   assert.equal(count(main, 'import { withTurnBoxRows } from "./turn-plan-model.mjs";'), 1);
-  assert.equal(count(main, 'const toolRuns = withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows);'), 1);
+  assert.equal(count(main, '() => withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows),'), 1);
   assert.equal(count(main, '<SourceSettledTurnBox {...item.settledTurnBox}/>'), 1);
   assert.equal(count(main, 'onSend: (text) => sendFixedTurn(text, [], { queueWhileRunning: true })'), 1);
   assert.equal(count(fs.readFileSync(path.join(app, 'src/state.js'), 'utf8'), 'turn-plan'), 0);

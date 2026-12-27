@@ -14,6 +14,8 @@ import { hasNativeWorkflowEngine, workflowEngineChoice } from './session-command
 import { coreName, coreForEngine, coreSandboxed } from '../electron/core-registry.mjs';
 import { SavedWorkflowsList } from './source-saved-workflows.jsx';
 
+const isMacPlatform = () => (typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || '')) || (typeof process !== 'undefined' && process.platform === 'darwin');
+
 /** The effective workflow settings for the renderer: saved config, plus what main reported of the environment. */
 export function workflowSettingsFor(boot, config, { coreId, models } = {}) {
   return resolveWorkflowSettings({ config: config || boot?.config || {}, env: boot?.workflowEnv || {}, managed: boot?.workflowManaged || {}, parallelism: boot?.workflowParallelism ?? 4,
@@ -30,7 +32,7 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
   const shown = (key) => shownValue(key, config[key]);
   // The Workflow agents' model is saved per core (workflowSubagentModels[core id]).
   const coreId = coreForEngine(typeof engine === 'string' ? engine : engine?.engine).id;
-  const resolved = workflowSettingsFor(boot, { ...config, ...Object.fromEntries(['dynamicWorkflows', 'workflowKeywordTrigger', 'workflowSizeGuideline', 'workflowPromptProvenance', 'workflowEngines', 'workflowMaxConcurrentAgents', 'workflowStructuredOutputRetries', 'workflowPrefixStaggerMs', 'workflowSizeWarningAgents', 'workflowSizeWarningTokens', 'workflowSubagentModel', 'workflowSubagentModels'].map((key) => [key, shown(key)]).filter(([, value]) => value !== undefined)) }, { coreId, models });
+  const resolved = workflowSettingsFor(boot, { ...config, ...Object.fromEntries(['dynamicWorkflows', 'workflowKeywordTrigger', 'workflowAskBeforeRun', 'workflowSizeGuideline', 'workflowPromptProvenance', 'workflowAntiStall', 'workflowKeepAwakeLidClosed', 'workflowAgentStallTimeoutSec', 'workflowWakeGraceSec', 'workflowEngines', 'workflowMaxConcurrentAgents', 'workflowStructuredOutputRetries', 'workflowPrefixStaggerMs', 'workflowSizeWarningAgents', 'workflowSizeWarningTokens', 'workflowSubagentModel', 'workflowSubagentModels'].map((key) => [key, shown(key)]).filter(([, value]) => value !== undefined)) }, { coreId, models });
   const row = (id, label, description, control, extra = {}) => ({ id, label, description, control, searchText: typeof description === 'string' ? description : '', ...extra });
   // Only a hard off from the environment locks the switch (CLAUDE_CODE_DISABLE_WORKFLOWS, CLAUDE_CODE_WORKFLOWS=false):
   // CLAUDE_CODE_WORKFLOWS=true just makes them on by default, so the user can still turn them off (Claude Code 2.1.280).
@@ -69,6 +71,8 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
   const managedNote = t('Set by your organization’s managed settings.');
   const managedText = (text, locked) => locked ? <>{text}<span className="ss-workflow-note"> {managedNote}</span></> : text;
   rows.push(
+    row('workflowAskBeforeRun', t('Ask before running workflows'), t('Approve each workflow before it starts, even in Bypass permissions. Ultracode runs them without asking.'),
+      <SettingSwitch label={t('Ask before running workflows')} checked={resolved.askBeforeRun} onChange={(value) => save('workflowAskBeforeRun', value)} />, { indent: true }),
     row('workflowKeywordTrigger', t('Ultracode keyword trigger'), managedText(t('Including the keyword “ultracode” in a message opts that turn into a dynamic workflow.'), resolved.managed?.keywordTrigger),
       <SettingSwitch label={t('Ultracode keyword trigger')} checked={resolved.keywordTrigger} disabled={!!resolved.managed?.keywordTrigger} onChange={(value) => save('workflowKeywordTrigger', value)} />,
       { indent: true, searchText: t('Including the keyword “ultracode” in a message opts that turn into a dynamic workflow.') }),
@@ -78,6 +82,16 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
           { value: 'small', label: t('Small'), description: t('Fewer than 5 agents') },
           { value: 'medium', label: t('Medium'), description: t('Fewer than 10 agents (default)') },
           { value: 'large', label: t('Large'), description: t('Fewer than 50 agents') }]} />, { indent: true, searchText: t('How many agents a workflow should aim for. A guideline for DeepSeek, not a hard limit.') }),
+    row('workflowAntiStall', t('Workflow stall protection'),
+      <>{t('Recover workflows automatically after sleep, screen lock, or hung agents — probes connections on wake, bounds tool timeouts, and resumes from journal.')}{resolved.antiStall?.source === 'env' && <span className="ss-workflow-note"> {envNote(resolved.antiStall)}</span>}</>,
+      <SettingSwitch label={t('Workflow stall protection')} checked={resolved.antiStall?.value !== false} disabled={resolved.antiStall?.source === 'env'} onChange={(value) => save('workflowAntiStall', value)} />,
+      { indent: true, searchText: t('Recover workflows automatically after sleep, screen lock, or hung agents — probes connections on wake, bounds tool timeouts, and resumes from journal.') }),
+    ...(isMacPlatform() && resolved.antiStall?.value !== false ? [
+      row('workflowKeepAwakeLidClosed', t('Keep Mac awake with lid closed during workflows'),
+        t('Prevent macOS system sleep when the lid is closed while any dynamic workflow is running. Automatically turns off if your Mac overheats.'),
+        <SettingSwitch label={t('Keep Mac awake with lid closed during workflows')} checked={resolved.keepAwakeLidClosed === true} onChange={(value) => save('workflowKeepAwakeLidClosed', value)} />,
+        { indent: true, searchText: t('Prevent macOS system sleep when the lid is closed while any dynamic workflow is running. Automatically turns off if your Mac overheats.') }),
+    ] : []),
     // The saved workflows the chosen engine runs (OpenClaude Desktop's .claude/workflows, or the core's own library: ZCode's
     // .zcode/workflows), with their arguments, file and, for a core library, delete and run history.
     ...(desktopCall ? [row('workflowSaved', t('Saved workflows'), t('Workflows saved for this project and for all your projects. Run one with /<name> in a session.'), null,
@@ -91,7 +105,7 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
   if (!advanced) return { tab: 'code', title: 'Dynamic workflows', rows };
   // A numeric row: blank is the default (shown as the placeholder); the environment variable, when set, decides.
   const numberRow = (key, label, description, { placeholder, step = 1, runnerOnly = false } = {}) => {
-    const entry = resolved[{ workflowMaxConcurrentAgents: 'maxConcurrentAgents', workflowStructuredOutputRetries: 'structuredOutputRetries', workflowPrefixStaggerMs: 'prefixStaggerMs', workflowSizeWarningAgents: 'sizeWarningAgents', workflowSizeWarningTokens: 'sizeWarningTokens' }[key]];
+    const entry = resolved[{ workflowMaxConcurrentAgents: 'maxConcurrentAgents', workflowStructuredOutputRetries: 'structuredOutputRetries', workflowPrefixStaggerMs: 'prefixStaggerMs', workflowSizeWarningAgents: 'sizeWarningAgents', workflowSizeWarningTokens: 'sizeWarningTokens', workflowAgentStallTimeoutSec: 'agentStallTimeoutSec', workflowWakeGraceSec: 'wakeGraceSec' }[key]];
     const [min, max] = WORKFLOW_RANGES[key], fromEnv = entry?.source === 'env';
     // A value the field refuses is a validation message of its own (rowErrors[`${key}:invalid`]), kept apart from
     // rowErrors[key], which SettingRow reads as a failed save ('Couldn’t save the setting. Try again.'): one bad value
@@ -118,6 +132,8 @@ export function workflowSettingsGroup({ config, boot, engine, shownValue, save, 
       { indent: true, searchText: t('Mark each agent’s task as computed by the script, not typed by you.') }),
     numberRow('workflowSizeWarningAgents', t('Large workflow warning: agents'), t('The Tasks pane warns when a run schedules more agents than this.'), { placeholder: String(WORKFLOW_DEFAULTS.sizeWarningAgents) }),
     numberRow('workflowSizeWarningTokens', t('Large workflow warning: tokens'), t('…or when its tokens pass this.'), { placeholder: WORKFLOW_DEFAULTS.sizeWarningTokens.toLocaleString('en-US'), step: 1000 }),
+    numberRow('workflowAgentStallTimeoutSec', t('Agent stall timeout (s)'), t('Restart a workflow agent that makes no progress for this long.'), { placeholder: String(WORKFLOW_DEFAULTS.agentStallTimeoutSec), step: 30, runnerOnly: true }),
+    numberRow('workflowWakeGraceSec', t('Post-wake grace period (s)'), t('After sleep or screen lock, restart agents that stay silent for this long.'), { placeholder: String(WORKFLOW_DEFAULTS.wakeGraceSec), step: 15, runnerOnly: true }),
     row('workflowSubagentModel', t('Workflow agents’ model'), <>{t('Used unless a script picks a model for an agent.')}{resolved.subagentModel.source === 'env' && <span className="ss-workflow-note"> {envNote(resolved.subagentModel)}</span>}{resolved.subagentModel.force && <span className="ss-workflow-note"> {t('CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set: a model a script picks for an agent is ignored.')}</span>}{resolved.subagentModel.unavailable && resolved.subagentModel.source !== 'env' && <span className="ss-workflow-note"> {t('{model} isn’t available on {core}, so workflow agents use the session model.', { model: resolved.subagentModel.unavailable, core: coreName(engine) })}</span>}{runnerNote && <span className="ss-workflow-note"> {runnerNote}</span>}</>,
       <SourceSelect label={t('Workflow agents’ model')} align="end" className="sselect-width-220" disabled={resolved.subagentModel.source === 'env' || !!runnerNote}
         value={resolved.subagentModel.source === 'env' ? resolved.subagentModel.value : resolved.subagentModel.value || ''}

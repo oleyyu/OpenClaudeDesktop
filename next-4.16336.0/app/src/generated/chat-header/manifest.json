@@ -668,7 +668,7 @@
       "target": "top-bar.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "029476d03371b2a28fc28942f33a01652026829d6b89a083cd4d271544d38b47",
+      "sha256": "2591c8302ed99c77908215507d040c5e059c68f4052456f628f549f6897404c3",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1130,12 +1130,36 @@
   "callSites": [],
   "rewrites": [
     {
+      "binding": "shared-20-DUEo90UF.js#Ix",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#b6 (SH-16): IncognitoToggle button directly carries data-incognito-ghost when disabled",
+      "fromSha256": "b109dfae62b54d361fb4ba07da17ca557d65a2bcbe82678ee835d826ad4d65b7",
+      "toSha256": "44785207f57df6401b7d1fdc3a040ba42c1254680d258e899934d0eb86c13932",
+      "from": "tooltip:!1,className:_,\"aria-label\":f,disabled:p,onClick:n",
+      "to": "tooltip:!1,className:_,\"aria-label\":f,\"data-incognito-ghost\":t?void 0:\"\",disabled:p,onClick:n"
+    },
+    {
       "binding": "shared-20-DUEo90UF.js#Xw",
       "why": "6.28899.6 index-BGZ9T-YP.js#Fdn (chat-17): incognito label type size",
       "fromSha256": "71af50038a75bdd87d818e18699dc868cda0c147747bbefa514e9262ec8899a0",
       "toSha256": "02926ab70534e54b24357ddabbafb9105f76956c3cd23de1787be1204b63cfe0",
       "from": "i(\"span\",{className:\"text-sm select-none\",children:i(X,{...c.incognito})})",
       "to": "i(\"span\",{className:\"text-body-medium select-none\",children:i(X,{...c.incognito})})"
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#Xw",
+      "why": "web-live-482626c0a9 shared-950-Cj1Cn6mz.js#sg (SH-15): DesktopTopBarRow incognito label uses text-on-primary token",
+      "fromSha256": "e86649670f9d9149d55eef60b9fffb758e81c382321c3328e086b5aca948103b",
+      "toSha256": "5838f9ad6632cb887ad78e247a481e20273022f2e296d3058c2bf3cecb7002ea",
+      "from": "className:\"flex items-center gap-2 text-bg-000\"",
+      "to": "className:\"flex items-center gap-2 text-on-primary\""
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#Zw",
+      "why": "web-live-482626c0a9 shared-950-Cj1Cn6mz.js#kg (SH-16): TopBarIncognitoToggle drops the !r guard so it can render Use incognito on /new as well as Exit incognito",
+      "fromSha256": "fe78c2642ceaecb0ea967ffcde1d325fce69b594dcdfe03a10861767245f5d80",
+      "toSha256": "f667a7717ac6fe96947faf39e395eb2ce9cf107247bc49f30c16479441589d0c",
+      "from": "if(n||!(s||r)||!r)return null;",
+      "to": "if(n||!(s||r))return null;"
     }
   ],
   "publicAssets": []

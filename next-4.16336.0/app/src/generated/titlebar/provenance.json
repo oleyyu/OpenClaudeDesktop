@@ -7,7 +7,14 @@
     "bindings": [
       "cc44b66a7-CBE7MOEW.js#M",
       "cc43287c9-dzfX-J5i.js#SY"
-    ]
+    ],
+    "live": {
+      "version": "web-live-482626c0a9",
+      "module": "scripts/shell-live-ports.mjs",
+      "bindings": [
+        "shared-20-DUEo90UF.js#uv"
+      ]
+    }
   },
   "pins": "scripts/titlebar-v4.pins.json",
   "roots": {

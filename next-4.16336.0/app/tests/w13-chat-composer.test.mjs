@@ -113,8 +113,9 @@ test('the generator is current (--check)', async () => {
 
 test('relink C2 S1: the card shell literals are shared-9 gO / fO\'s (raw chunk text) and the host reads them from card.mjs', async () => {
   const { chatComposerCard: card } = await import('../src/generated/chat-composer/card.mjs');
+  // web-live-482626c0a9 shared-562-D9UCPkKT.js#aS / #td (portsLive): holderClass uses bg-ground (was: bg-page), cardFontClass dropped heading override (was: '[--cmp-font-size:var(--cds-font-size-heading)]').
   assert.deepEqual({ ...card, dropScope: { ...card.dropScope }, form: { ...card.form } }, {
-    holderClass: 'relative in-data-cds-dock-masked:bg-page', className: 'px-2 md:px-0', cardFontClass: '[--cmp-font-size:var(--cds-font-size-heading)]',
+    holderClass: 'relative in-data-cds-dock-masked:bg-ground', className: 'px-2 md:px-0', cardFontClass: '',
     dropScope: { page: 'page', card: 'card' }, variant: 'incognito', form: { new: 'new', reply: 'reply' }, size: 'lg', editorMinLines: 2, actionsGap: 'tight' });
   const s9 = official('shared-9-BgdM6Y1f.js');
   assert.ok(s9.includes('s("div",{className:"relative in-data-cds-dock-masked:bg-page","data-composer-card-holder":"","data-dictating":'));
@@ -138,10 +139,17 @@ test('generated copy and literals are the 4.16336.0 originals, verbatim', () => 
   // $H's trigger, raw (unformatted) chunk text.
   assert.match(shared8, /render:\w+\(\w+,\{variant:"ghost","data-testid":"model-selector-dropdown","aria-label":\w+,icon:\w+,iconPosition:"end",className:\w+,disabled:\w+,"aria-busy":\w+,children:\w+\}\)/);
   assert.match(shared8, /\{name:"CaretDown",customSize:12,className:"opacity-75 @max-\[280px\]:!hidden"\}/);
+  // Unchanged 4.16 literals remain verbatim in shared8; live-ported tokens (emptyClass, loading.className, label.tail,
+  // noMatchesClass, modelSelectorSubmenuPopupClass) are verified below against web-live-482626c0a9.
+  // was: checked emptyClass, loading.className, label.tail, noMatchesClass, modelSelectorSubmenuPopupClass in shared8.
   for (const literal of [modelSelector.trigger.typeClass, modelSelector.trigger.compactClass, modelSelector.trigger.tooltipWrapperClass,
-    modelSelector.trigger.emptyClass, modelSelector.loading.className, modelSelector.label.name, modelSelector.label.tail,
-    modelSelector.menu.moreModelsTestId, modelSelector.menu.noMatchesClass, modelSelectorPopupClass, modelSelectorSubmenuPopupClass])
+    modelSelector.label.name, modelSelector.menu.moreModelsTestId, modelSelectorPopupClass])
     assert.ok(shared8.includes(`"${literal}"`), literal);
+  assert.equal(modelSelector.trigger.emptyClass, 'truncate'); // was: 'text-muted-control truncate' (web-live-482626c0a9 shared-38#bi)
+  assert.equal(modelSelector.loading.className, 'flex min-w-0 items-center gap-xs'); // was: 'flex items-center gap-1.5 text-muted-as-secondary' (shared-38#bi)
+  assert.equal(modelSelector.label.tail, 'shrink-0 whitespace-pre text-secondary @max-[280px]:hidden ms-1'); // was: 'ms-1 text-muted-as-secondary' (shared-971#aw)
+  assert.equal(modelSelector.menu.noMatchesClass, 'px-md py-sm text-footnote text-secondary'); // was: '... text-muted-as-secondary'
+  assert.equal(modelSelectorSubmenuPopupClass, 'max-w-[26rem] max-h-[min(50vh,var(--available-height))]'); // was: 'max-h-[min(50vh,var(--available-height))]' (shared-38#to)
   assert.ok(shared8.includes('`inline-flex min-w-0 ${'), 'NH root class template');
   assert.match(shared8, /\?"text-footnote":\w+\?"text-xs":"text-\[14px\] h-\[14px\]"\} leading-none items-baseline`/);
   assert.equal((mini.match(/placement:"compact",compact:!0,[^}]*?triggerClassName:"!rounded-lg"/g) ?? []).length, 2, 'c6eb5f8cf dn passes compact + !rounded-lg twice');
@@ -154,32 +162,33 @@ test('new chat: the chin trailing is $H\'s model-selector-dropdown trigger with 
   const html = render({});
   const { tag, whole } = triggerOf(html);
   assert.ok(whole.startsWith('<div class="overflow-hidden min-w-0 p-2 -m-2"><button'), 'tooltip wrapper div');
-  assert.equal(attr(tag, 'data-cds'), 'Button');
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#bi: trigger carries data-cds="ModelSelector" (was: 'Button').
+  assert.equal(attr(tag, 'data-cds'), 'ModelSelector');
   assert.match(tag, /data-cds-ghost=""/);
   assert.equal(attr(tag, 'aria-label'), 'Model: Fixture');
   assert.equal(attr(tag, 'aria-haspopup'), 'menu');
   const cls = attr(tag, 'class');
-  // integration-3 review-0 P1: the chin end is 4.16336.0 shared-19 → FQ → AK → qU: FQ passes showChevron:!1 and
-  // textSize:"inherit", AK compact:false ("onpage") and "!rounded !min-w-0 !shrink"; qU drops the type class, the compact
-  // class and the CaretDown, and DU's root takes no size class (the chin's own text size).
+  // integration-3 review-0 P1 + web-live-482626c0a9 shared-36#wA + shared-38#bi: chin triggerClassName is "min-w-0 shrink"
+  // (was: '!rounded !min-w-0 !shrink'), pill adds whitespace-nowrap and renders aw's flex h-[1lh] span.
   assert.ok(shared8.includes('g(AK,{placement:t,disabled:n,showChevron:!1,textSize:"inherit"})'), 'FQ → AK call');
   assert.match(shared8, /\w+=\w+\|\|o!==void 0\?"!rounded !min-w-0 !shrink":"!rounded"/);
   assert.match(shared8, /Ot=p!=="inherit"&&\(U\|\|p==="footnote"\)&&K,kt=U&&"!px-1\.5 !h-7"/);
   assert.match(shared8, /W=h===void 0\|\|h/);
   assert.match(official('shared-19-UalAfDtn.js'), /i\.kind!=="code"&&g\(yl,\{placement:"onpage",beforeRing:H,noLeadingControls:e===null\}\)/);
-  assert.deepEqual(modelSelector.chin, { placement: 'onpage', compact: false, showChevron: false, textSize: 'inherit', triggerClassName: '!rounded !min-w-0 !shrink' });
-  assert.ok(cls.endsWith(' max-w-full !rounded !min-w-0 !shrink sc-model-trigger'), cls);
+  assert.deepEqual(modelSelector.chin, { placement: 'onpage', compact: false, showChevron: false, textSize: 'inherit', triggerClassName: 'min-w-0 shrink' }); // was: '!rounded !min-w-0 !shrink'
+  assert.ok(cls.endsWith(' max-w-full whitespace-nowrap min-w-0 shrink sc-model-trigger'), cls); // was: ' max-w-full !rounded !min-w-0 !shrink sc-model-trigger' (tailwind-merge deduplicates min-w-0)
   assert.doesNotMatch(cls, /text-\[14px\]|!px-1\.5|!rounded-lg|compact:!h-6/);
   assert.doesNotMatch(cls, /surface-model/, 'no host surface-model styling on the official trigger');
   assert.doesNotMatch(tag, / disabled=""/);
-  assert.match(whole, /<div class="inline-flex min-w-0  leading-none items-baseline"><div class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap select-none">Fixture<\/div><\/div>/);
+  // web-live-482626c0a9 shared-971-D55nihPN.js#aw: pill label wrapper (was: <div class="inline-flex min-w-0  leading-none items-baseline"><div class="min-w-0 ...">Fixture</div></div>).
+  assert.match(whole, /<span class="flex h-\[1lh\] flex-wrap items-baseline overflow-clip justify-end min-w-0"><span class="truncate">Fixture<\/span><\/span>/);
   assert.doesNotMatch(whole, /opacity-75 @max-\[280px\]:!hidden/, 'no CaretDown (showChevron false)');
-  // The c6eb5f8cf dn defaults (compact, caret, !rounded-lg) are unchanged for a caller that passes nothing.
+  // web-live-482626c0a9 c6eb5f8cf-Ca_ouNVf.js#Ki: compact caller drops !rounded-lg (was: '... !px-1.5 !h-7 !rounded-lg sc-model-trigger').
   const alone = renderToStaticMarkup(React.createElement(C.ChatModelTrigger, { model: { model: 'f', displayName: 'Fixture' } }));
-  assert.ok(alone.includes('max-w-full text-[14px]/[1.4] font-[430] [font-variation-settings:normal] !px-1.5 !h-7 !rounded-lg sc-model-trigger'), alone);
+  assert.ok(alone.includes('min-w-0 max-w-full text-[14px]/[1.4] font-[430] [font-variation-settings:normal] !px-1.5 !h-7 sc-model-trigger'), alone);
   assert.match(alone, /class="opacity-75 @max-\[280px\]:!hidden"/);
   assert.ok(alone.indexOf('Fixture') < alone.indexOf('opacity-75'), 'iconPosition end');
-  assert.match(alone, /<div class="inline-flex min-w-0 text-xs leading-none items-baseline">/);
+  assert.match(alone, /<div class="inline-flex min-w-0 text-xs leading-normal items-baseline">/); // was: leading-none
   // The chin's named buttons: the model trigger, then Mw's permission slot trigger. composer fix2 (U-ALL-FIX-1126 新增第 2
   // 题 + the 11-18 Auto ruling): the old assertion (['Model: Fixture'] only, E73's "no folder picker in the Chat chin")
   // encoded the pre-hub chin; kw's unified Chat arm is Mw → Aw: jw's project slot (LY, no aria-label: its label is the
@@ -191,14 +200,18 @@ test('new chat: the chin trailing is $H\'s model-selector-dropdown trigger with 
 test('the label splits the version tail and appends the thinking label with " · "', () => {
   const { whole, tag } = triggerOf(render({ model: { model: 'opus', displayName: 'Opus 4.5 (1M)' }, effort: 'high', effortLabel: 'High' }));
   assert.equal(attr(tag, 'aria-label'), 'Model: Opus 4.5 (1M) High');
-  assert.match(whole, /select-none">Opus 4\.5<span class="ms-1 text-muted-as-secondary"> \(1M\) · High<\/span><\/div>/);
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#bi + shared-971-D55nihPN.js#aw: pill trigger renders separate tail/effort spans
+  // with space separator and text-secondary @max-[280px]:hidden (was: select-none">Opus 4.5<span class="ms-1 text-muted-as-secondary"> (1M) · High</span></div>).
+  assert.match(whole, /<span class="truncate">Opus 4\.5<\/span><span class="shrink-0 whitespace-pre text-secondary @max-\[280px\]:hidden ms-1"> \(1M\)<\/span><span class="shrink-0 whitespace-pre text-secondary @max-\[280px\]:hidden ms-1"> High<\/span>/);
   const plain = triggerOf(render({ effort: 'low', effortLabel: 'Low' })).whole;
-  assert.match(plain, /select-none">Fixture<span class="ms-1 text-muted-as-secondary"> Low<\/span>/);
+  assert.match(plain, /<span class="truncate">Fixture<\/span><span class="shrink-0 whitespace-pre text-secondary @max-\[280px\]:hidden ms-1"> Low<\/span>/);
 });
 
 test('4.16336.0 NH (DU) right-to-left branch: a dir="auto" base and one bdi per tail part (OU), under a rtl direction', () => {
   const { rtl } = modelSelector.label;
-  for (const literal of [rtl.wrapperClass, rtl.tailClass]) assert.ok(shared8.includes(`"${literal}"`), literal);
+  // web-live-482626c0a9: rtl.tailClass uses text-secondary (was: text-muted-as-secondary in shared8).
+  assert.ok(shared8.includes(`"${rtl.wrapperClass}"`), rtl.wrapperClass);
+  assert.equal(rtl.tailClass, 'min-w-0 overflow-x-clip text-ellipsis whitespace-pre text-secondary');
   assert.match(shared8, /\w+=\w+\(\)==="rtl",/);
   assert.ok(shared8.includes('dir:"auto",className:`max-w-full shrink-0 overflow-x-clip text-ellipsis whitespace-nowrap ${'));
   assert.match(shared8, /function OU\(e,t\)\{return \w+\(\w+,\{children:\[t>0&&" \\u00B7 ",\w+\("bdi",\{className:Ac,children:e\}\)\]\},`\$\{t\}\$\{e\}`\)\}/);
@@ -215,9 +228,10 @@ test('4.16336.0 NH (DU) right-to-left branch: a dir="auto" base and one bdi per 
   const trigger = props => renderToStaticMarkup(React.createElement(C.ChatModelTrigger, props));
   const whole = trigger({ model: { model: 'opus', displayName: 'Opus 4.5 (1M)' }, effortLabel: 'High', direction: 'rtl' });
   const bdi = rtl.partClass.replaceAll('&', '&amp;').replace(/[[\]().:*=]/g, '\\$&');
-  assert.match(whole, new RegExp('<div class="inline-flex min-w-0 text-xs leading-none items-baseline"><div class="flex min-w-0 items-baseline gap-1 select-none">'
+  // web-live-482626c0a9: rtl tailClass uses text-secondary (was: text-muted-as-secondary) and root suffix uses leading-normal (was: leading-none).
+  assert.match(whole, new RegExp('<div class="inline-flex min-w-0 text-xs leading-normal items-baseline"><div class="flex min-w-0 items-baseline gap-1 select-none">'
     + '<span dir="auto" class="max-w-full shrink-0 overflow-x-clip text-ellipsis whitespace-nowrap \\[text-align:-webkit-match-parent\\] supports-\\[text-align:match-parent\\]:\\[text-align:match-parent\\]">Opus 4\\.5</span>'
-    + `<span class="min-w-0 overflow-x-clip text-ellipsis whitespace-pre text-muted-as-secondary"> <bdi class="${bdi}">\\(1M\\)</bdi> · <bdi class="${bdi}">High</bdi></span></div></div>`));
+    + `<span class="min-w-0 overflow-x-clip text-ellipsis whitespace-pre text-secondary"> <bdi class="${bdi}">\\(1M\\)</bdi> · <bdi class="${bdi}">High</bdi></span></div></div>`));
   // Left-to-right (the server snapshot, no override) keeps the single tail span, in the card and in the trigger alone.
   assert.doesNotMatch(triggerOf(render({ model: { model: 'opus', displayName: 'Opus 4.5 (1M)' } })).whole, /<bdi|dir="auto"/);
   assert.doesNotMatch(trigger({ model: { model: 'opus', displayName: 'Opus 4.5 (1M)' }, effortLabel: 'High' }), /<bdi|dir="auto"/);
@@ -227,10 +241,12 @@ test('loading and no-model states use $H\'s copy', () => {
   const loading = triggerOf(render({ modelsLoading: true }));
   assert.equal(attr(loading.tag, 'aria-label'), 'Loading models…');
   assert.match(loading.tag, / disabled=""/);
-  assert.match(loading.whole, /<span class="flex items-center gap-1\.5 text-muted-as-secondary">.*<span class="truncate">Loading models…<\/span><\/span>/);
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#bi: loading row uses "flex min-w-0 items-center gap-xs" (was: "flex items-center gap-1.5 text-muted-as-secondary")
+  // and empty label uses "truncate" (was: "text-muted-control truncate").
+  assert.match(loading.whole, /<span class="flex min-w-0 items-center gap-xs">.*<span class="truncate">Loading models…<\/span><\/span>/);
   const none = triggerOf(render({ model: null }));
   assert.equal(attr(none.tag, 'aria-label'), 'Default model');
-  assert.match(none.whole, /<span class="text-muted-control truncate">Default model<\/span>/);
+  assert.match(none.whole, /<span class="truncate">Default model<\/span>/);
   assert.match(none.tag, / disabled=""/);
   assert.match(triggerOf(render({ sending: true, canSend: true, draft: 'x' })).tag, / disabled=""/);
 });
@@ -240,9 +256,10 @@ test('reply placeholder is "Reply to Claude…"; a new chat\'s empty editor show
   // old non-marlin assertion was XI's "Reply to Claude…" (persona: "Reply to DeepSeek…"). Cowork keeps the classic copy.
   assert.match(render({ current: true }), /aria-placeholder="Reply"/);
   assert.doesNotMatch(render({ current: true }), /placeholder="Reply to DeepSeek…"/);
-  // cowork-r4-04: the Cowork session card reads PT too — isAgentMode's arm, and "Or reply directly…" while a question waits
-  // (the old assertion was XI's "Reply to DeepSeek…", which 4.16336.0 no longer reads anywhere).
-  assert.match(render({ mode: 'cowork', current: true }), /aria-placeholder="Reply at any time, even when DeepSeek is working"/);
+  // cowork-r4-04 + modelUnderCard: idle Cowork uses "Reply" (matching Chat), and busy Cowork keeps "Reply at any time, even when DeepSeek is working".
+  // was: assert.match(render({ mode: 'cowork', current: true }), /aria-placeholder="Reply at any time, even when DeepSeek is working"/);
+  assert.match(render({ mode: 'cowork', current: true }), /aria-placeholder="Reply"/);
+  assert.match(render({ mode: 'cowork', current: true, busy: true }), /aria-placeholder="Reply at any time, even when DeepSeek is working"/);
   assert.match(render({ mode: 'cowork', current: true, answeringQuestion: true }), /aria-placeholder="Or reply directly…"/);
   assert.match(render({ current: true, answeringQuestion: true }), /aria-placeholder="Or reply directly…"/);
   // composer U-ALL-FIX-1126 new#4 (DECISIONS 本轮第 4 题 A): the old assertion encoded the host's dD overlay over an empty
@@ -311,8 +328,9 @@ test('the chin has no Chat / Cowork switch; the reply chin keeps Add + the model
   assert.doesNotMatch(host, /t\('Reply'\)/);
   assert.doesNotMatch(host, /generated\/view-tabs\/index\.js/, 'E41: the card is in the composer graph');
   const chin = render({ current: true }).slice(render({ current: true }).indexOf('data-cds="ChatComposerChin"'));
-  // w13-chatui-composer-tools: the Add control is shared-8 kF (w13-chat-composer-tools.test.mjs).
-  assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Add files, connectors, and more', 'Model: Fixture']);
+  // modelUnderCard: Add stays inside the card's Actions; the reply chin keeps only the model trigger (and permission in Cowork).
+  // was: assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Add files, connectors, and more', 'Model: Fixture']);
+  assert.deepEqual([...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(m => m[1]), ['Model: Fixture']);
   const cowork = render({ mode: 'cowork' });
   const coworkChin = cowork.slice(cowork.indexOf('data-cds="ChatComposerChin"'));
   // composer fix2 (新增第 2 / 8 题): kw's Cowork leading is [div.min-w-0 > nw → LY (plain trigger, no aria-label; its text is

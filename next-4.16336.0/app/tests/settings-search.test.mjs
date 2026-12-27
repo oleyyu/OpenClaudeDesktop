@@ -59,7 +59,7 @@ test('nav-hidden sections leave the nav but stay searchable; Usage is listed',as
  assert.match(text,/\{!usagePage&&<nav className="sl-nav" aria-label=\{t\('Settings'\)\}>\s*\{searchField\}\s*<div className="sl-nav-list scroll-fade-x scroll-fade-size-16">\{navItems\.map\(/,'the nav draws navItems');
  for(const gone of ['<SettingsNavStacked','<SettingsRailWithLocalGroups','<CdsTabs.'])assert.equal(text.includes(gone),false,gone);
  assert.match(text,/settingsSearch\(searchTabs,/,'search receives the unfiltered sections');
- assert.match(text,/const searchTabs=[^\n]*\?tabs:tabs\.map\(/,'every section, only the Models keywords narrowed per core');
+ assert.match(text,/const searchTabs=tabs\.map\(entry=>\{[\s\S]*?entry\.id==='models'[\s\S]*?entry\.id==='account'[\s\S]*?entry\.id==='code'/,'every section, with engine/capability keywords narrowed per core');
  const main=fs.readFileSync(path.resolve(import.meta.dirname,'../src/main.jsx'),'utf8');
  const settingsItem=main.indexOf('data-testid="user-menu-settings"'),usageItem=main.indexOf('data-testid="user-menu-usage"');
  assert.ok(settingsItem>0&&usageItem>settingsItem&&main.slice(settingsItem,usageItem).split('<CdsDropdown.Item').length===2,'Usage follows Settings in the account menu');

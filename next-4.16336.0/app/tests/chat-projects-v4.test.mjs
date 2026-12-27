@@ -146,7 +146,8 @@ test('production (round-3 switch S6): the host imports the 4.16336.0 graph; the 
 
 test('SSR roots: the 4.16336.0 empty state (error variant, no CTA) and the rail divider', () => {
   const error = strip(renderToStaticMarkup(h(gen.ProjectsEmptyState, { headline: 'Couldn’t load your projects', description: 'Refresh the page to try again.', variant: 'error' })));
-  assert.match(error, /<h3 class="max-w-xs font-medium text-secondary">Couldn’t load your projects<\/h3>/);
+  // web-live-482626c0a9 shared-frame-CnPzUlNh.js#og: EmptyState headline inherits text-primary (was: text-secondary)
+  assert.match(error, /<h3 class="max-w-xs font-medium text-primary">Couldn’t load your projects<\/h3>/);
   assert.match(error, /<p class="max-w-xs text-footnote text-secondary">Refresh the page to try again\.<\/p>/);
   assert.doesNotMatch(error, /<button/);
   assert.equal(renderToStaticMarkup(h(gen.ProjectRailDivider)), '<div class="h-[0.5px] w-full bg-border"></div>');
@@ -159,10 +160,12 @@ test('SSR host page over the 4.16336.0 graph (cutover edits): projects list as C
   assert.equal(count(html, '<div data-cds="Card" data-grid-cell=""'), 2);
   assert.equal(count(html, 'data-cds="CardLink" data-primary="true"'), 2);
   assert.ok(html.indexOf('>Project b</a>') < html.indexOf('>Project a</a>'), 'pinned first');
-  assert.equal(count(html, 'class="ms-2 shrink-0 text-muted-as-secondary"'), 1, 'only the pinned card has the pin mark');
+  // web-live-482626c0a9 c17beaa76-DzAUUKr2.js#wo: pin icon uses text-secondary (was: text-muted-as-secondary)
+  assert.equal(count(html, 'class="ms-2 shrink-0 text-secondary"'), 1, 'only the pinned card has the pin mark');
   assert.match(html, /<span aria-hidden="true" class="truncate">a<\/span><span class="sr-only">\/Users\/me\/work\/a<\/span>/);
   const empty = strip(list([]));
-  assert.match(empty, /<h3 class="max-w-xs font-medium text-secondary">Looking to start a project\?<\/h3>/);
+  // web-live-482626c0a9 shared-frame-CnPzUlNh.js#og: EmptyState headline inherits text-primary (was: text-secondary)
+  assert.match(empty, /<h3 class="max-w-xs font-medium text-primary">Looking to start a project\?<\/h3>/);
   const loading = list(null);
   assert.match(loading, /role="status"/);
   assert.match(loading, /aria-label="Search projects"/);

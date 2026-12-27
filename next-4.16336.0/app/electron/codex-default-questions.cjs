@@ -19,7 +19,7 @@ function defaultModeQuestions(method, params, { native = false, stages = null } 
   if (!flag || flag.enabled) return params;
   const config = params.config && typeof params.config === "object" && !Array.isArray(params.config) ? params.config : {};
   if (Object.hasOwn(config, `features.${FLAG}`)) return params;
-  const otherUnstable = [...stages].some(([name, value]) => name !== FLAG && value?.enabled === true && value.stage === "underDevelopment");
+  const otherUnstable = [...stages].some(([name, value]) => name !== FLAG && value?.enabled === true && value.defaultEnabled !== true && value.stage === "underDevelopment");
   const quiet = flag.stage === "underDevelopment" && !otherUnstable && !Object.hasOwn(config, "suppress_unstable_features_warning");
   params.config = { ...config, [`features.${FLAG}`]: true, ...(quiet ? { suppress_unstable_features_warning: true } : {}) };
   return params;

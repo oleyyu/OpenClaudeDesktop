@@ -2716,7 +2716,7 @@
       "target": "pierre-changes.mjs",
       "source": "c44d00c7f-Cr1FDL2F.js",
       "sourceSha256": "31874ce56a3c398f49d0a45143082e60f53a56f163fe23ffe99e3379a36754c0",
-      "sha256": "c545b6fe70f96d8147fa61863e13f801ce0024a990e943ffc3ec430267d4faf1",
+      "sha256": "491f52c628a2c9450285c439982f01a80c3cf21a08d57fdd1095db60b1c776d3",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -5403,6 +5403,32 @@
         "onAnnotationSaved: ne,",
         "onStepPrComment: Nt,"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c44d00c7f-Cr1FDL2F.js#aa",
+      "why": "19.39161.7 c9741ff64-BtNWt3W7.js#d2 (diff-counts): the added count is text-success, grouped, and left out when it is 0",
+      "fromSha256": "d9ff276d082da0062dbcf3fe828fad420ed2ae553e01e2d911609fef0d1dadb3",
+      "toSha256": "8cf898f225f00105e8c35153cbc475e9457450fe8e90ac36390e124ed30279dc",
+      "from": "n(\"span\",{className:\"text-git-added\",children:n(J,{defaultMessage:\"+{count}\",id:\"jNJRxPKuXP\",values:{count:i}})})",
+      "to": "i>0&&n(\"span\",{\"aria-hidden\":!0,className:\"text-success in-data-highlighted:text-primary\",children:n(J,{defaultMessage:\"+{count}\",id:\"jNJRxPKuXP\",values:{count:i.toLocaleString()}})})"
+    },
+    {
+      "binding": "c44d00c7f-Cr1FDL2F.js#aa",
+      "why": "19.39161.7 c9741ff64-BtNWt3W7.js#d2 (diff-counts): the removed count is text-danger, grouped, and left out when it is 0",
+      "fromSha256": "90022a6d688e8a9462db794aa9661b9b61b1a13fe993b7f404d5dc07df83fe24",
+      "toSha256": "0fffc125adec74ea79be8a53a681a064df516725c90eb4e29c549edfc855ce46",
+      "from": "n(\"span\",{className:\"text-git-removed\",children:n(J,{defaultMessage:\"\\u2212{count}\",id:\"usoerJl4T8\",values:{count:a}})})",
+      "to": "a>0&&n(\"span\",{\"aria-hidden\":!0,className:\"text-danger in-data-highlighted:text-primary\",children:n(J,{defaultMessage:\"\\u2212{count}\",id:\"usoerJl4T8\",values:{count:a.toLocaleString()}})})"
+    },
+    {
+      "binding": "c44d00c7f-Cr1FDL2F.js#aa",
+      "why": "19.39161.7 c9741ff64-BtNWt3W7.js#d2 (diff-counts): the counts use case-sensitive forms, name themselves for assistive technology, and draw nothing for 0 / 0",
+      "fromSha256": "5c5c69f8545ad7657ceaf864c9eb4b4872fec91d39728214d63a740fff40f5b0",
+      "toSha256": "8db408683abf9e50f9af35492cb4e0c090e595a03f4611d2213526527c25f531",
+      "from": "o(\"span\",{dir:\"ltr\",className:\"flex shrink-0 items-center gap-0.5 text-body tabular-nums\",children:[L,te]})",
+      "to": "(i>0||a>0)&&o(\"span\",{dir:\"ltr\",className:\"flex shrink-0 items-center gap-0.5 tabular-nums [font-feature-settings:'case'] text-body\",children:[L,te,n(\"span\",{className:\"sr-only\",children:n(J,{defaultMessage:\"{additions} added, {deletions} removed\",id:\"AUUK+jFHU3\",values:{additions:i,deletions:a}})})]})"
     }
   ],
   "publicAssets": []

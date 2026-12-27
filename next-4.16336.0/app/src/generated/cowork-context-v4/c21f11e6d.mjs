@@ -152,7 +152,7 @@ var NT = x((e) => {
           d,
           f(
             "w-full flex items-center justify-between gap-3 px-3 py-3",
-            "border-b-0.5 first:rounded-t-lg",
+            "border-b first:rounded-t-lg",
             "transition-colors duration-150",
             !d && [
               "hover:bg-fill-ghost-hover active:bg-neutral-30",
@@ -216,8 +216,8 @@ var NT = x((e) => {
             s,
           )
         : $[20],
-    _ = d ? "text-muted-as-secondary" : "text-secondary",
-    y = J1($, 21, _) ? K1($, 21, _, f("text-xs", _)) : $[22],
+    _ = "text-secondary",
+    y = J1($, 21, _) ? K1($, 21, _, f("text-caption", _)) : $[22],
     b = J2($, 23, t.name, y)
       ? I2($, 23, p("span", { className: y, children: t.name }), t.name, y)
       : $[25],
@@ -248,8 +248,7 @@ var NT = x((e) => {
                   })
                 : t.requestState === "requested"
                   ? p("span", {
-                      className:
-                        "text-caption text-muted-as-secondary flex-shrink-0",
+                      className: "text-caption text-secondary flex-shrink-0",
                       children: p(Q, {
                         defaultMessage: "Requested",
                         id: "jDG/zHUMzK",
@@ -420,7 +419,11 @@ var FT = x((e) => {
           $,
           5,
           y,
-          f("-mx-3 mt-auto border-t-0.5", "transition-opacity duration-200", y),
+          f(
+            "-mx-3 mt-auto border-t",
+            "transition-opacity duration-base starting:opacity-0",
+            y,
+          ),
         )
       : $[6],
     x = J0($, 7)
@@ -428,7 +431,7 @@ var FT = x((e) => {
           $,
           7,
           p("span", {
-            className: "font-medium text-sm text-primary",
+            className: "font-medium text-body text-primary",
             children: p(Q, {
               defaultMessage: "Suggested connectors",
               id: "4lWgUGlrk4",
@@ -466,7 +469,7 @@ var FT = x((e) => {
           s,
           w,
           h("div", {
-            className: "flex items-center justify-between px-4 pt-4 pb-0",
+            className: "flex items-center justify-between px-4 pt-3",
             children: [
               x,
               p("button", {
@@ -488,7 +491,7 @@ var FT = x((e) => {
           d,
           d &&
             p("p", {
-              className: "px-4 pt-2 pb-2 text-xs text-muted-as-secondary",
+              className: "px-4 py-2 text-caption text-secondary",
               children: g
                 ? p(Q, {
                     defaultMessage:
@@ -541,7 +544,7 @@ var FT = x((e) => {
   $[24] === J8
     ? ((k = f(
         "w-full flex items-center justify-between gap-2 px-3 py-2",
-        "text-xs text-muted-as-secondary hover:text-secondary-control",
+        "text-caption text-secondary hover:text-primary",
         "transition-colors duration-150 hover:bg-fill-ghost-hover",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-100",
       )),
@@ -554,7 +557,7 @@ var FT = x((e) => {
       (j = p(Y, {
         name: "CaretRight",
         size: "md",
-        className: "text-muted-as-secondary",
+        className: "text-secondary",
       })),
       ($[24] = k),
       ($[25] = A),
@@ -580,7 +583,7 @@ var FT = x((e) => {
           O,
           M,
           h("div", {
-            className: "mx-4 mt-4 mb-1 rounded-lg border-0.5",
+            className: "mx-4 mt-4 mb-1 rounded-lg border",
             children: [O, M],
           }),
         )
@@ -614,7 +617,7 @@ var mE = x(function (e) {
           $,
           1,
           p("p", {
-            className: "text-muted-as-secondary text-caption-regular font-sans",
+            className: "text-secondary text-caption-regular font-sans",
             children: p(Q, {
               defaultMessage:
                 "Track tools and referenced files used in this task.",
@@ -720,16 +723,9 @@ function gE(e) {
     } = e,
     N = l && l.length > 0,
     P = Ff(),
-    F = J1($, 0, t)
-      ? K1(
-          $,
-          0,
-          t,
-          t
-            ? p(Q, { defaultMessage: "Used in this session", id: "d2ykzrGcrl" })
-            : p(Q, { defaultMessage: "Context", id: "Qrvq7+mBse" }),
-        )
-      : $[1],
+    F = J0($, 0)
+      ? K0($, 0, p(Q, { defaultMessage: "Context", id: "Qrvq7+mBse" }))
+      : $[0],
     I = J2($, 2, n, r) ? K2($, 2, n, r, () => r(!n)) : $[4],
     L = !!a,
     R = J3($, 5, s, o, P)

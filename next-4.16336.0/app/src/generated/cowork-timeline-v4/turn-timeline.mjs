@@ -141,7 +141,7 @@ function ER() {
 function kR(e, t) {
   return p(
     "flex flex-col gap-2",
-    !t && (e === "sheet" ? "pb-2 pt-4" : "py-2"),
+    !t && "pb-2 pt-4",
     "ps-[var(--msg-block-inset,0.5rem)]",
   );
 }
@@ -485,9 +485,8 @@ function IU(e) {
             m("span", {
               "data-testid": "tool-status-caret",
               className: p(
-                "inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100",
-                W.working &&
-                  "text-secondary dark:text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                "inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100 touch:opacity-100",
+                W.working && "text-secondary",
               ),
               children: m(q, {
                 name: "CaretDown",
@@ -517,8 +516,8 @@ function IU(e) {
           });
         })
       : $[21],
-    se = ne ? "text-text-300" : "text-text-500",
-    le = ne ? "hover:text-text-200" : "hover:text-text-300",
+    se = "text-secondary",
+    le = "",
     ue = J2($, 22, se, le)
       ? K2(
           $,
@@ -526,10 +525,8 @@ function IU(e) {
           se,
           le,
           p(
-            "group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start",
+            "group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary",
             "cursor-pointer",
-            se,
-            le,
           ),
         )
       : $[24],
@@ -539,8 +536,7 @@ function IU(e) {
           25,
           se,
           p(
-            "group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start",
-            se,
+            "group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary",
           ),
         )
       : $[26],
@@ -559,7 +555,7 @@ function IU(e) {
               ),
               children: m("div", {
                 className: p(
-                  "pt-1 motion-reduce:transition-none",
+                  "motion-reduce:transition-none",
                   ne
                     ? "opacity-100 transition-opacity duration-150"
                     : "opacity-0",

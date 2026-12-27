@@ -82,7 +82,7 @@ export async function runStructuredAgent({client,threadParams,prompt,opts,runTur
     settle(n.params.turnId);
   };
   client.on('notification',observe);
-  const state={activeTools:new Set(),toolCalls:0};
+  const state={activeTools:new Map(),toolCalls:0};
   try{
     let input=prompt;
     for(;;){

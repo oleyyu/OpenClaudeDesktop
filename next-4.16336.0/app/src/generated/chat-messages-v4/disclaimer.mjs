@@ -293,9 +293,9 @@ function a$() {
 var o$ = 300;
 function s$(e) {
   let $ = J9(11),
-    { activity: t, handsOver: n } = e,
+    { activity: t, handsOver: n, unseen: _u } = e,
     r = n !== void 0 && n,
-    i = se(),
+    i = se() || (_u !== void 0 && _u),
     a = J0($, 0) ? K0($, 0, []) : $[0];
   w(c$, a);
   let [o, s] = m(t);
@@ -325,7 +325,7 @@ function s$(e) {
         o !== void 0 &&
           u("span", {
             className: l(
-              "absolute inset-0 flex items-center justify-center transition-[scale,opacity] duration-300 ease-out",
+              "absolute inset-0 flex items-center justify-center transition-motion duration-300 ease-out",
               c && "scale-0 opacity-0",
             ),
             children: u(jS, { standalone: !r, activity: o }),
@@ -486,14 +486,14 @@ var Zce = b(function (e) {
           n,
           c,
           o
-            ? u(s$, { activity: s, handsOver: C && !n })
+            ? u(s$, { activity: s, handsOver: C && !n, unseen: n || S })
             : u(W$, { state: n || S ? "idle" : a, isInteractive: !c }),
         )
       : $[7],
     T = S ? "collapsed" : n ? "hidden" : "shown",
-    E = C ? "working-row" : void 0,
+    E = void 0,
     D = C
-      ? "-translate-x-[6px] translate-y-[calc(var(--cds-h-control)/2-var(--cds-icon)-16px)] [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-[6px]"
+      ? "-translate-x-1.5 [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-1.5"
       : "-translate-x-px [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-px",
     O = (n || S) && "invisible",
     k = S && "-me-1 w-0 min-w-0 overflow-hidden px-0",
@@ -564,12 +564,12 @@ function H9(e) {
     I = d
       ? S === "all"
         ? Ep.centred
-        : y
+        : y && (e.inTaskChin || !C)
           ? Ep.cowork
           : C && !w
             ? Ep.besideControls
             : Ep.centred
-      : "pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary",
+      : "pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-secondary",
     L = p && "invisible",
     R = J2($, 4, I, L) ? K2($, 4, I, L, l(I, L)) : $[6],
     z = p ? !0 : void 0,
@@ -604,7 +604,7 @@ function H9(e) {
                           target: "_blank",
                           rel: "noopener noreferrer",
                           className:
-                            "not-hover:not-focus-visible:text-muted hover:underline underline-offset-2",
+                            "not-hover:not-focus-visible:text-secondary hover:underline underline-offset-2",
                           children:
                             i && !w
                               ? u(Q, {
@@ -621,10 +621,8 @@ function H9(e) {
                                     }),
                                     !w &&
                                       f("span", {
-                                        className: l(
-                                          "hidden @[38rem]:inline",
-                                          "group-data-[disclaimer-tight]/chin-trail:!hidden @max-[60rem]:group-data-[short-line]/chin-trail:!hidden",
-                                        ),
+                                        className:
+                                          "hidden @[38rem]:inline @max-[60rem]:group-data-[short-line]/chin-trail:!hidden",
                                         children: [
                                           " ",
                                           u(Q, {
@@ -643,7 +641,10 @@ function H9(e) {
                             children: [
                               " ",
                               u(H, {
-                                className: "text-inherit",
+                                className: l(
+                                  "text-inherit",
+                                  C && "@max-[36rem]:hidden",
+                                ),
                                 onClick: M,
                                 children: u(Q, {
                                   defaultMessage: "Give us feedback",
@@ -683,7 +684,7 @@ function H9(e) {
                           target: "_blank",
                           rel: "noopener noreferrer",
                           className:
-                            "not-hover:not-focus-visible:text-muted hover:text-secondary transition",
+                            "not-hover:not-focus-visible:text-secondary hover:text-secondary transition",
                           children: i
                             ? u(Q, {
                                 defaultMessage:

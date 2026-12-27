@@ -458,7 +458,7 @@
       "target": "composer-session-chin.mjs",
       "source": "c227f4d5e-DGDdGBTz.js",
       "sourceSha256": "5fd91f00568b82a2c636e6dd557e9f3386cc96fbeafad9d38e6c79cd9fd1a7bc",
-      "sha256": "fc59496857b48ef68d1c365fee4ee8fa51f99c7274130bd19dc7283c89d143d6",
+      "sha256": "b842f8931215b53b3951970bedb3ab39508258983a0e304351eda851d6c7d8f8",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1077,6 +1077,24 @@
         "l=t===\"row\"",
         "n.setState({pickerRowMounted:!0})"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c227f4d5e-DGDdGBTz.js#X6",
+      "why": "web-live-482626c0a9 c080e4a8b-R2e6p5iB.js#Wn (CMP-10-trailing-grid): live Wn trailing grid drops 24px control-var override (Nn) and compact:me-1 (Pn)",
+      "fromSha256": "c7deb57e2ad378d7c2ddf8dfa04684abb59f248f831d2638bd2aada7a291359d",
+      "toSha256": "5560cc588de44d028175d6c0dc7b974baeb070a8bf0eb3144a0d6938b54ff793",
+      "from": "Be(fp,\"gap-1\",Nn,Pn)",
+      "to": "Be(fp,\"gap-1\")"
+    },
+    {
+      "binding": "c227f4d5e-DGDdGBTz.js#X6",
+      "why": "web-live-482626c0a9 c080e4a8b-R2e6p5iB.js#Wn (CMP-10-row-leading): live Wn row leading span carries block h-6 in-data-box-over:hidden",
+      "fromSha256": "8356d87dbf7f8c69c05eca3f923d5c6653f473a594c0d489338538b511e6db5c",
+      "toSha256": "6aa8806a49798c96ca642b633cf9e4ed520e5b68d23a614b6b337a42f8fc5d22",
+      "from": "tt?ln&&p(\"span\",{\"aria-hidden\":!0})",
+      "to": "tt?ln&&p(\"span\",{\"aria-hidden\":!0,className:\"block h-6 in-data-box-over:hidden\"})"
     }
   ],
   "publicAssets": []

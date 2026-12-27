@@ -27,6 +27,8 @@ import { useModalPresence } from './use-modal-presence';
 // W12 settings: the stacked tabs are CDS Tabs (shared-46 Zh Xd = shared-10 Qr) in a CDS layer above the z-500 backdrop.
 // 4.16336.0 host wiring (frame): the narrow nav's LayerProvider and Tabs are one cds-core graph, so the Tabs read the 500 base.
 import { CdsLayerProvider, CdsTabs } from './cds-core.mjs';
+import { CdsBadge } from './cds-core.mjs';
+import { ANTIGRAVITY_CLOUD_DEFAULT_ID, ANTIGRAVITY_CLOUD_WORKER_PREFIX, cloudEnvironmentSubtitle, isAntigravityCloudEnvironment } from '../electron/antigravity-cloud-model.mjs';
 import { SettingsCdsLayers } from './settings-layers.jsx';
 // 4.16336.0 settings-nav (scripts/extract-settings-nav-v4.mjs): the official rail (shared-55 z_), stacked tabs (ev),
 // group rows (J_) and the official settings modal store (shared-183 yg, one copy) over the host's SettingsNavHost value.
@@ -128,7 +130,7 @@ const tabs = [
   {id:'preferences',label:'Appearance',icon:'Palette',group:'Settings',keywords:['preferences','general','dark mode','light mode','language']},
   // U-SET-HANDWRITE (2026-11-12, hand-written simple settings): Account and Notifications are their own pages; their
   // groups are moved here from General and Code (see SETTINGS_RETAB below).
-  {id:'account',label:'Account',icon:'User',group:'Settings',keywords:['account','profile','name','sign in','log in','log out','persona']},
+  {id:'account',label:'Account',icon:'User',group:'Settings',keywords:['account','profile','name','sign in','log in','log out','persona','cloud','remote agent','google oauth']},
   {id:'notifications',label:'Notifications',icon:'Notification',group:'Settings',keywords:['notifications','notification sound','banner','alerts','draw attention']},
   // w13-chatfn-history: shared-46's Privacy entry (id data-privacy-controls, icon Dp = LockShield) after General: Export data.
   {id:'privacy',label:'Privacy',icon:'LockShield',group:'Settings',keywords:['export data','export conversations','download my data','data-privacy-controls'],page:SourceSettingsPrivacyCompact},
@@ -137,7 +139,7 @@ const tabs = [
   // w13-chatfn-memory: shared-46's Memory entry (id memory, icon Memory) after Capabilities, which has no local page.
   {id:'memory',label:'Memory',icon:'Memory',group:'Settings',keywords:['memory','remember','past chats','search and reference chats','reset memory','pause memory'],page:SourceSettingsMemory},
   {id:'theme',label:'Theme',icon:'Palette',group:'Settings',keywords:['accent','colors','font size','corner radius','density','appearance'],page:SourceThemeSettings},
-  {id:'code',label:'Code',icon:'Code',group:'Settings'},
+  {id:'code',label:'Code',icon:'Code',group:'Settings',keywords:['environments','saved environments','cloud','remote agent']},
   // w13-coworkui-settings: shared-46 pushes Cowork (id cowork, icon Fp = Tasks) right after Claude Code (c71860c77 De).
   {id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',keywords:['global instructions','cowork files','trusted cowork folders','use memory in sessions','allowed sites','open links in built-in browser'],page:SourceCoworkSettings},
   {id:'instructions',label:'Instructions',icon:'BookText',group:'Settings',keywords:['custom instructions','system prompt','agents.md','project instructions'],page:SourceInstructionsSettings},
@@ -250,7 +252,7 @@ export function SourceSettings({ open = true, ...props }) {
   const presence = useModalPresence(open);
   return presence.present ? <SettingsContent {...props} presence={presence}/> : null;
 }
-function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, initialSection, surface = 'code', readUsage, initialUsage = null, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
+function SettingsContent({ presence, config, model, effort, permission, boot, busy, coreBusy, cloudBusy = false, cloudStatus = null, onRefreshCloudStatus = null, savedEnvironments = null, onSelectEnvironment = null, onEditEnvironment = null, onDeleteEnvironment = null, cloudUsage = null, initialSection, surface = 'code', readUsage, initialUsage = null, usageActions, desktopCall, customize, onSave, onFolder, onReconnect, onSwitchCore, onQuickSetup, onLogin, onAccountAction, onRefreshAccount, onReveal, onClose }) {
   // initialSection 'tab' or 'tab#rowId' (the Mode menu's Bypass 'Enable' opens 'code#bypass': the page, then the row's anchor highlight).
   const [section,anchorRow]=String(initialSection??'').split('#');
   const [tab,setTab]=useState(()=>hostTabOf(initialSection)), [query,setQuery]=useState(''), [pending,setPending]=useState(''), [error,setError]=useState(''), [build,setBuild]=useState(null), [focus,setFocus]=useState(null);
@@ -476,7 +478,70 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const claudeCodeSave=React.useCallback(patch=>{if(patch.allowBypassPermissions===true&&!bypass.allowed&&!bypassChecking)return Promise.reject(Error(t(bypass.reason)));return appearanceSave(patch);},[appearanceSave,bypass.allowed,bypass.reason,bypassChecking]);
   const claudeCodePickDirectory=React.useCallback(async()=>{const picked=await desktopCall('desktop-worktree-folder');if(!picked?.worktreeDirectory)return undefined;await onSave({worktreeLocation:picked.worktreeLocation});setDesktopRevision(n=>n+1);return [picked.worktreeDirectory];},[desktopCall,onSave]);
   const claudeCodeDeepLink=React.useMemo(()=>section==='code'&&anchorRow==='bypass'?{param:'highlight',value:'bypass_permissions',highlight:elementId=>{const target=presence.popup.current?.querySelector(`#${CSS.escape(elementId)}`);if(target)highlightSettingsTarget(target,()=>{});}}:null,[section,anchorRow,presence.popup]);
-  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url}),onModelSettings:payload=>desktopCall('model-settings',payload),onReconnect});
+  const supportsCloud=coreSupports(engine,'remoteAgents');
+  const [fallbackCloudStatus,setFallbackCloudStatus]=useState(null);
+  useEffect(()=>{
+    if(!supportsCloud||!visibleHosts.has('account')||cloudStatus!==null)return undefined;
+    const call=globalThis.desktop?.cloudTerminal?.call;
+    if(typeof call!=='function')return undefined;
+    let alive=true;
+    Promise.resolve(call('status')).then(value=>{if(alive&&value)setFallbackCloudStatus(value);},()=>{});
+    return()=>{alive=false;};
+  },[supportsCloud,visibleHosts.has('account'),cloudStatus]);
+  const effectiveCloudStatus=cloudStatus??fallbackCloudStatus;
+  const refreshCloudStatus=React.useCallback(async()=>{
+    if(typeof onRefreshCloudStatus==='function')return onRefreshCloudStatus();
+    const call=globalThis.desktop?.cloudTerminal?.call;
+    if(typeof call!=='function')return null;
+    const next=await call('status',{force:true});
+    if(next)setFallbackCloudStatus(next);
+    return next;
+  },[onRefreshCloudStatus]);
+  const accountRows=useAccountSettings({snapshot:boot?.account,auth:boot?.auth,connected:boot?.connected,busy,engine:boot?.connected?engine:accountCore(boot,config),onLogin,onAccountAction,onRefreshAccount,onOpenExternal:url=>desktopCall('external',{url}),onModelSettings:payload=>desktopCall('model-settings',payload),onReconnect,cloudStatus:effectiveCloudStatus,onRefreshCloudStatus:supportsCloud?refreshCloudStatus:null});
+  const savedEnvList=Array.isArray(savedEnvironments?.environments)?savedEnvironments.environments:[];
+  const showEnvironmentsGroup=savedEnvironments!=null||supportsCloud;
+  const envLeading=isCloud=><span className="sbl ss-account-glyph" style={{'--sbl-size':'32px'}} aria-hidden="true"><Icon name={isCloud?'Cloud':'Laptop'} size={16}/></span>;
+  const environmentsGroup=showEnvironmentsGroup?{tab:'code',title:'Environments',rows:[
+    ...(supportsCloud?[(()=>{
+      const isDefault=savedEnvironments?.selectedId===ANTIGRAVITY_CLOUD_DEFAULT_ID;
+      return {
+        id:'env-antigravity-cloud-default',
+        leading:envLeading(true),
+        label:t('Antigravity Cloud'),
+        searchLabel:'Antigravity Cloud default cloud environment remote agent',
+        description:<span className="inline-flex flex-wrap items-center gap-1.5"><CdsBadge variant="neutral">{t('Cloud')}</CdsBadge>{isDefault&&<CdsBadge variant="accent">{t('Default')}</CdsBadge>}<span>{t('Run coding tasks in Antigravity Remote Agents.')}</span></span>,
+        control:<div className="ss-account-controls">
+          {!isDefault&&onSelectEnvironment&&<SourceSettingsButton size="sm" variant="ghost" onClick={()=>onSelectEnvironment(ANTIGRAVITY_CLOUD_DEFAULT_ID)}>{t('Set default')}</SourceSettingsButton>}
+          {onEditEnvironment&&<SourceSettingsButton size="sm" variant="secondary" onClick={()=>onEditEnvironment(null,{kind:'cloud',worker:{type:'environment',id:ANTIGRAVITY_CLOUD_WORKER_PREFIX},repos:[]})}>{t('New cloud environment')}</SourceSettingsButton>}
+        </div>,
+      };
+    })()]:[]),
+    ...savedEnvList.map(env=>{
+      const isCloud=isAntigravityCloudEnvironment(env);
+      const isDefault=savedEnvironments?.selectedId===env.id;
+      const subtitle=isCloud?(cloudEnvironmentSubtitle(env)||t('Antigravity Cloud')):(env.target?.cwd||'');
+      return {
+        id:`env-${env.id}`,
+        leading:envLeading(isCloud),
+        label:env.name,
+        searchLabel:`${env.name} ${isCloud?'cloud environment remote agent':'local environment'}`,
+        description:<span className="inline-flex flex-wrap items-center gap-1.5"><CdsBadge variant="neutral">{isCloud?t('Cloud'):t('Local')}</CdsBadge>{isDefault&&<CdsBadge variant="accent">{t('Default')}</CdsBadge>}{subtitle&&<span>{subtitle}</span>}</span>,
+        control:<div className="ss-account-controls">
+          {!isDefault&&onSelectEnvironment&&<SourceSettingsButton size="sm" variant="ghost" onClick={()=>onSelectEnvironment(env.id)}>{t('Set default')}</SourceSettingsButton>}
+          {onEditEnvironment&&<SourceSettingsButton size="sm" variant="secondary" onClick={()=>onEditEnvironment(env.id)}>{t('Edit')}</SourceSettingsButton>}
+          {onDeleteEnvironment&&<SourceSettingsButton size="sm" variant="ghost" onClick={()=>onDeleteEnvironment(env)}>{t('Delete')}</SourceSettingsButton>}
+        </div>,
+      };
+    }),
+    ...((onEditEnvironment||savedEnvList.length===0)?[{
+      id:'env-new',
+      leading:(supportsCloud||savedEnvList.length>0)?<span aria-hidden="true"/>:undefined,
+      label:t('Saved environments'),
+      searchLabel:'Saved environments new environment cloud local',
+      description:savedEnvList.length===0?t('No saved environments yet.'):t('Reuse folders, cloud projects, and repository defaults across sessions.'),
+      control:onEditEnvironment?<div className="ss-account-controls"><SourceSettingsButton size="sm" variant="secondary" onClick={()=>onEditEnvironment(null)}>{t('New environment')}</SourceSettingsButton></div>:null,
+    }]:[]),
+  ]}:null;
   const groups=[
     // Round 4 (settings lane general): General keeps the official c0db37792 zn order — Profile (zn's first group, Et =
     // c547d6690 gr) then Appearance (Hn). The official Profile reads / saves the claude.ai account profile and reaches
@@ -540,9 +605,9 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
       // c71860c77:2180-2245: the Dynamic workflows switch comes straight after Bypass; OpenClaude Desktop's extra workflow rows
       // (source-settings-workflows.jsx: engine, keyword, size, Advanced) nest beneath it, indented, only while it is on.
       ...workflowSettingsGroup({config,boot,engine,shownValue,save,rowErrors,setRowErrors,models,advanced:workflowAdvanced,setAdvanced:setWorkflowAdvanced,desktopCall,cwd:customize?.cwd??config.cwd??null}).rows,
-      // c71860c77-DzP8HoeV cr (:877-899), right after keep-awake (:1201-1202): listed where the running core suggests a
-      // next prompt (capabilities.promptSuggestion); main.jsx hides the composer suggestion when it is off.
-      ...(coreSupports(engine,'promptSuggestion')?[booleanRow('promptSuggestions',t('Prompt suggestions'),t('Show a suggested next prompt in the message box after {core} replies. Suggestions add a little to your usage.',{core:coreName(engine)}),{checked:promptSuggestionsEnabled(shownValue('promptSuggestions',config.promptSuggestions))})]:[]),
+      // c71860c77-DzP8HoeV cr (:877-899), right after keep-awake (:1201-1202): the desktop predicts a
+      // next prompt when the core has no predictor; main.jsx hides the composer suggestion when it is off.
+      booleanRow('promptSuggestions',t('Prompt suggestions'),t('Show a suggested next prompt in the message box after {core} replies. Suggestions add a little to your usage.',{core:coreName(engine)}),{checked:promptSuggestionsEnabled(shownValue('promptSuggestions',config.promptSuggestions))}),
       // c71860c77:2376-2398 g: the custom choice goes through the folder picker; only the saved location shows.
       // settings-01 (2.42304.0 cd19fedd2 worktreeLocation P0gQiUc0+j): "…on this computer." The SSH variant (c71860c77
       // dnMG5c8GDx, only while SSH connections are available) has no local counterpart: no core runs over SSH.
@@ -567,6 +632,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
     // same two preferences (cdc95db1a f / p: Open links in built-in browser, Allowed sites), always shown. While Cowork is
     // on the page the Browser group leaves them to it, so each row appears once whether Browser tools is on or off; without
     // Cowork (CODE_DESKTOP_COWORK=0) they stay here under Browser tools.
+    ...(environmentsGroup?[environmentsGroup]:[]),
     {tab:'code',title:'Browser',rows:[
       booleanRow('agentPreview',t('Browser tools'),t('DeepSeek can start dev servers, open a live preview, and verify code changes with screenshots, snapshots, and DOM inspection.'),{checked:browserTools}),
       ...(browserTools?[
@@ -755,7 +821,21 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   const generalSlots=groups.flatMap((group,index)=>group.tab==='preferences'?[index]:[]);
   generalSlots.map(index=>groups[index]).sort((a,b)=>generalRank(a)-generalRank(b)).forEach((group,i)=>{groups[generalSlots[i]]=group;});
   // Only DeepSeek's Models page has a key field (its connection rows): elsewhere 'api key' doesn't lead there.
-  const searchTabs=(coreForEngine(typeof engine==='string'?engine:engine?.engine).id==='deepseek'?tabs:tabs.map(tab=>tab.id==='models'?{...tab,keywords:tab.keywords.filter(word=>word!=='api key')}:tab)).filter(entry=>entry.id!=='cowork'||boot?.coworkEnabled===true); // w13-coworkui-settings
+  const searchTabs=tabs.map(entry=>{
+    let keywords=entry.keywords;
+    if(entry.id==='models'&&coreForEngine(typeof engine==='string'?engine:engine?.engine).id!=='deepseek'){
+      keywords=(keywords||[]).filter(word=>word!=='api key');
+    }else if(entry.id==='account'&&!supportsCloud){
+      keywords=(keywords||[]).filter(word=>word!=='cloud'&&word!=='remote agent'&&word!=='google oauth');
+    }else if(entry.id==='code'){
+      keywords=(keywords||[]).filter(word=>{
+        if(!supportsCloud&&(word==='cloud'||word==='remote agent'))return false;
+        if(!showEnvironmentsGroup&&(word==='environments'||word==='saved environments'))return false;
+        return true;
+      });
+    }
+    return keywords===entry.keywords?entry:{...entry,keywords};
+  }).filter(entry=>entry.id!=='cowork'||boot?.coworkEnabled===true); // w13-coworkui-settings
   // fix-r2 U-27: a result names the nav page that draws its host page (entryOfHost; U-SET-HANDWRITE folded Privacy,
   // Memory, Cores, System… into Account, Your Claude, Models, Desktop app…). A host page name that differs becomes the
   // hit's subtitle, so a match on it still reads; matching and destinations are unchanged.
@@ -780,7 +860,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // onOpenSetting(tab,rowId): a page's link to a setting whose home is another page (Theme › Light or dark → Preferences
   // › Theme), opened with the same anchor highlight as 'tab#rowId'.
   const openSetting=(section,rowId)=>{if(!tabs.some(entry=>entry.id===section))return;setTab(section);setUsageFocused(false);setQuery('');setFocus(null);if(rowId)setHighlight({id:rowId});};
-  const pageProps={config,boot,model,effort,busy,coreBusy:coreBusy??busy,engine,desktopCall,onSave,onReconnect,onSwitchCore,onQuickSetup,onOpenSetting:openSetting,customize,cwd:customize?.cwd??config.cwd,threadId:customize?.threadId??null};
+  const pageProps={config,boot,model,effort,busy,coreBusy:coreBusy??busy,engine,cloudBusy:!!cloudBusy,desktopCall,onSave,onReconnect,onSwitchCore,onQuickSetup,onOpenSetting:openSetting,customize,cwd:customize?.cwd??config.cwd,threadId:customize?.threadId??null};
   const customizePage=activeTab?.customize&&customize ? <SourceCustomize key={JSON.stringify([tab,customize.cwd,customize.threadId])} section={tab} store={customize.store} threadId={customize.threadId} cwd={customize.cwd} call={customize.call}
     core={boot?.core} onEditConfig={boot?.connected?()=>desktopCall('desktop-edit-config'):undefined}
     onUseSkill={customize.onUseSkill} onOpenExternal={customize.onOpenExternal} onRevealPath={customize.onRevealPath} focus={focus} mcpDefinitions={desktop?.mcpDefinitions} mcpServers={desktop?.servers}
@@ -812,7 +892,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
   // menus W3 (shared-frame Xv/Zv): the stacked popup does not scroll itself; its body "isolate flex min-h-0 flex-1
   // flex-col overflow-y-auto scroll-fade-y rounded-[inherit] p-xl break-words" holds the header, the tabs and the pane.
   const stackedBody = children => narrow ? <div className="ss-stacked-body scroll-fade-y">{children}</div> : children;
-  const usageIdentity=JSON.stringify([boot?.connected,account?.type,account?.email,account?.planType]);
+  const usageIdentity=JSON.stringify([boot?.connected,boot?.core?.engine,account?.type,account?.email,account?.planType]);
   // shared-22:4511-4515 ye and cc011544b's page header CloseButton: both are named 'Close'.
   const closeButton = <button type="button" className="ss-close" aria-label={t('Close')} onClick={onClose}><Icon name="X" size={16}/></button>;
   // 4.16336.0 settings-nav (productionPlan P3/P4). The official nav selects through the official settings modal store
@@ -854,7 +934,7 @@ function SettingsContent({ presence, config, model, effort, permission, boot, bu
         {id==='developer'&&<CdsLayerProvider base={500}><SettingsDeveloperPage theme={shownValue('theme',config.theme??'system')} motion={shownValue('motion',prefs.motion)} interfaceFont={shownValue('interfaceFont',prefs.interfaceFont)} desktop={desktop} removeServer={developerRemoveServer} revealConfig={developerRevealConfig}/></CdsLayerProvider>}
         {hostEntry?.customize&&id===tab?customizePage:null}
         {hostEntry?.page&&<hostEntry.page {...pageProps}/>}
-        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} initialData={initialUsage?.data??null} initialUpdatedAt={initialUsage?.updatedAt??null} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
+        {id==='usage'&&<SourceUsage key={usageIdentity} readUsage={readUsage} initialData={initialUsage?.data??null} initialUpdatedAt={initialUsage?.updatedAt??null} consumeResetCredit={usageActions?.consumeResetCredit} sendCreditsNudge={usageActions?.sendCreditsNudge} engine={engine} models={models} cloudUsage={cloudUsage} onOpenLink={url=>Promise.resolve(desktopCall('external',{url})).catch(()=>{})}/>}
       </>}
       {list.map(renderGroup)}
     </React.Fragment>;

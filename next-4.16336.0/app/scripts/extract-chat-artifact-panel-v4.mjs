@@ -33,6 +33,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -244,42 +245,115 @@ export async function extractChatArtifactPanelV4({ check = false, dryRun = false
   await assertAdapterModule();
   const linked = {};
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
-  // claude-6.28899.6-1to1-20261130 chat-12 (FIDELITY POLICY 3; scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6
-  // cbaae0d6d-DDAoi368.js Hr (the artifact pane header, 4.16 Sr) wraps the copy split button in div.contents
-  // [data-testid=artifact-pane-actions] and tests the close X as artifact-detail-close. Not ported: the "Loading…" busy /
-  // disabled labels (they ride on 6-only state: Cn(S) for comment mode, the new previewHasLoaded prop for Refresh), the
-  // Copy to project menu rows (no project copy backend here), the p1cgvix8 (Pe, row-hidden) branch (gate off), and the
-  // "Shared" message id change (same copy).
+  // claude-6.28899.6-1to1-20261130 chat-12 (still live in 482626c0a9): div.contents[data-testid=artifact-pane-actions] and
+  // "Shared" message id 2P6QfR3+3Q. (artifact-detail-close, Refresh disabled/Loading…, and B_ in-data-keep-idle-overlays
+  // were superseded in live 482626c0a9 and replaced by portsLive below.)
   const HEADER = `${DETAIL}#Sr`;
-  const rewrites = await ports6([
-    { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
-      from: 'i(s,{children:[oe,se,T,a,ce]})', to: 'i(s,{children:[oe,se,r("div",{className:"contents","data-testid":"artifact-pane-actions",children:T}),a,ce]})',
-      evidence: ['i("div",{className:"contents","data-testid":"artifact-pane-actions",children:ie})', 'n(t,{children:[se,le,z,a,ue]})'],
-      why: 'the copy split button sits in div.contents[data-testid=artifact-pane-actions]' },
-    { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
-      from: 'icon:"X",onClick:Ee,"aria-label":ut', to: 'icon:"X",onClick:Ee,"data-testid":"artifact-detail-close","aria-label":ut',
-      evidence: ['icon:"X",onClick:ke,"data-testid":"artifact-detail-close","aria-label":Et'], why: 'the close X carries its test id' },
-    // claude-6.28899.6-1to1 chat-12 (r2-fix): 6 Hr's Refresh is disabled with the reason "Loading…" while the sandbox loads a
-    // preview that has not loaded yet, and busy only while one that had loaded refreshes (`disabled:_&&!v, busy:_&&v`, v the
-    // new previewHasLoaded prop). Gate-off: no host passes previewHasLoaded (undefined), so this is 6's branch for it:
-    // disabled while loading, never busy (the 4.16 memo slot keeps its deps; v is constant). The host passes
-    // isSandboxLoading={false}, so the button draws as before until a sandbox exists. The comment toggle's busy / busyLabel
-    // ride on 6-only Cn(S) and comment mode (no host) and are not ported. "Shared" moved to id 2P6QfR3+3Q (same copy).
-    { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
-      from: 'icon:"ArrowClockwise",busy:_,onClick:v,',
-      to: 'icon:"ArrowClockwise",disabled:_,disabledReason:B.formatMessage({defaultMessage:"Loading\\u2026",id:"T4VxQNSBvZ"}),busy:!1,onClick:v,',
-      evidence: ['icon:"ArrowClockwise",disabled:_&&!v,disabledReason:B.formatMessage({defaultMessage:"Loading\\u2026",id:"T4VxQNSBvZ"}),busy:_&&v,onClick:b,'],
-      why: 'Refresh: disabled with "Loading…" while the sandbox loads (previewHasLoaded not provided)' },
-    { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
-      from: 'r(J,{defaultMessage:"Shared",id:"kWI6zXRaHY"})', to: 'r(J,{defaultMessage:"Shared",id:"2P6QfR3+3Q"})',
-      evidence: ['i(G,{defaultMessage:"Shared",id:"2P6QfR3+3Q"})'], why: '"Shared" message id' },
-    // claude-6.28899.6-1to1 chat-21 (fix2): 6.28899.6 cbaae0d6d-DDAoi368.js Nr (ArtifactDetail, the 4.16 fr whose region
-    // the host draws) restates 4.16 B_ inline with the ring parked invisible (after:invisible, a visibility+opacity
-    // transition) and made visible again on the escape landing, under in-data-keep-idle-overlays and on coarse pointers.
-    { item: 'chat-21', official: 'cbaae0d6d-DDAoi368.js#Nr', binding: `${FOCUS}#B_`,
-      from: '"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-opacity after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:opacity-100"', to: '"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 in-data-keep-idle-overlays:after:[visibility:inherit] pointer-coarse:after:[visibility:inherit]"', evidence: ['"own-scroll-layer-host bg-surface-3 flex h-full flex-col relative outline-none","relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 in-data-keep-idle-overlays:after:[visibility:inherit] pointer-coarse:after:[visibility:inherit]"'],
-      why: 'the region focus ring is parked invisible and shown through visibility on the escape landing / keep-idle overlays / coarse pointers' },
-  ]);
+  const rewrites = mergeRewrites(
+    await ports6([
+      { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
+        from: 'i(s,{children:[oe,se,T,a,ce]})', to: 'i(s,{children:[oe,se,r("div",{className:"contents","data-testid":"artifact-pane-actions",children:T}),a,ce]})',
+        evidence: ['i("div",{className:"contents","data-testid":"artifact-pane-actions",children:ie})', 'n(t,{children:[se,le,z,a,ue]})'],
+        why: 'the copy split button sits in div.contents[data-testid=artifact-pane-actions]' },
+      { item: 'chat-12', official: 'cbaae0d6d-DDAoi368.js#Hr', binding: HEADER,
+        from: 'r(J,{defaultMessage:"Shared",id:"kWI6zXRaHY"})', to: 'r(J,{defaultMessage:"Shared",id:"2P6QfR3+3Q"})',
+        evidence: ['i(G,{defaultMessage:"Shared",id:"2P6QfR3+3Q"})'], why: '"Shared" message id' },
+    ]),
+    // chat-cowork-live-482626-20261219 (library lane): align ArtifactHeader (Sr/yr/Er/Dn/kn/gr), focus ring (B_),
+    // and SVG rasterization (c20cdd8b7#d) to claude.ai 482626c0a9.
+    await portsLive([
+      { item: 'lib-panel-01', official: 'cbaae0d6d-C567Gs40.js#Zr', binding: `${DETAIL}#yr`,
+        from: 'yr=480', to: 'yr=504', evidence: ['Yr(504+'],
+        why: 'narrow header breakpoint raised from 480 to 504' },
+      { item: 'lib-panel-02', official: 'cbaae0d6d-C567Gs40.js#Xr', binding: HEADER,
+        from: 'className:"text-muted-as-secondary",children:"\\u00B7"',
+        to: 'className:"text-secondary",children:"\\u00B7"',
+        evidence: ['I("span","text-secondary","\\u00B7")'],
+        why: 'version separator dot uses text-secondary' },
+      { item: 'lib-panel-03', official: 'cbaae0d6d-C567Gs40.js#Zr', binding: HEADER,
+        from: 'menuLabel:l,label:g,onPrimaryClick:Pe',
+        to: 'menuLabel:l,busyLabel:nt,label:g,onPrimaryClick:Pe',
+        evidence: ['busyLabel:S,label:I("span","relative"'],
+        why: 'Copy split button receives busyLabel ("Preparing…")' },
+      { item: 'lib-panel-04', official: 'cbaae0d6d-C567Gs40.js#Zr', binding: HEADER,
+        from: 'p=J5($,208,Ke,q,Ze,Xe,a,o,s,c,u,d,f)?K5($,208,Ke,q,Ze,Xe,a,o,s,c,u,d,f,i(b.Popup,{align:"end",children:[a,o,s,c,u,q,Ke,d,f,Ze,Xe]})):$[219]',
+        to: 'p=i(b.Popup,{align:"end",children:[a,o,s,c,u,q,Ke,ue?.show?r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:"Copy to project",id:"Xmf/Sp7n9T"})},"add-to-project"):null,d,f,Ze,Xe]})',
+        evidence: ['b(Qe,{onClick:Z.Y(T),children:ue}),h,'],
+        why: 'narrow More options menu includes Copy to project via shared export items' },
+      { item: 'lib-panel-05a', official: 'cbaae0d6d-C567Gs40.js#$r', binding: HEADER,
+        from: 'icon:"ArrowClockwise",busy:_,onClick:v,',
+        to: 'icon:"ArrowClockwise",onClick:v,',
+        evidence: ['icon:n,"aria-label":r,onClick:i'],
+        why: 'Refresh button drops busy/Loading… disabled state' },
+      { item: 'lib-panel-05b', official: 'cbaae0d6d-C567Gs40.js#Qr', binding: HEADER,
+        from: 'Ye&&r(b.Item,{disabled:_,onClick:v,children:r(J,{defaultMessage:"Refresh",id:"rELDbByu8U"})},"refresh")',
+        to: 'Ye&&r(b.Item,{onClick:v,children:r(J,{defaultMessage:"Refresh",id:"rELDbByu8U"})},"refresh")',
+        evidence: ['b(Qe,{onClick:i,children:r},n)'],
+        why: 'narrow Refresh menu item is not disabled by sandbox loading' },
+      { item: 'lib-panel-06', official: 'cbaae0d6d-C567Gs40.js#Br', binding: `${DETAIL}#Er`,
+        from: 'case K.Code:return W[e.type].extension(e)??null',
+        to: 'case K.Code:return W[e.type].extension(e)?.toUpperCase()??null',
+        evidence: ['Fr[t.type]??Xn(t).toUpperCase()'],
+        why: 'Code download label uppercases the file extension' },
+      { item: 'lib-panel-07', official: 'cbaae0d6d-C567Gs40.js#Ci', binding: `${FOCUS}#B_`,
+        from: '"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-opacity after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:opacity-100"',
+        to: '"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 [&[data-escape-landing=around]:focus-within]:after:[visibility:inherit] [&[data-escape-landing=around]:focus-within]:after:opacity-100 pointer-coarse:after:[visibility:inherit]"',
+        evidence: ['"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 [&[data-escape-landing=around]:focus-within]:after:[visibility:inherit] [&[data-escape-landing=around]:focus-within]:after:opacity-100 pointer-coarse:after:[visibility:inherit]"'],
+        why: 'escape-landing focus ring uses data-escape-landing=around:focus-within instead of in-data-keep-idle-overlays' },
+      { item: 'lib-panel-08a', official: 'cbaae0d6d-C567Gs40.js#Hr', binding: `${DETAIL}#Dn`,
+        from: 'function Dn(e){let $=J9(61),{conversationUuid:l,currentArtifact:u,hasMenuOpen:f,setHasMenuOpen:p,popupHostOutsideToolbar:v,triggerKeepsItsBox:ee}=e,b=ee!==void 0&&ee,x=_(),S=Be(),te=g(null),w=J1($,0,p)?K1($,0,p,()=>{p(!1)}):$[1],T=V(l),E=Ze(),D=J1($,2,T)?K1($,2,T,Object.values(T).reverse().sort(On)):$[3],[O,ne]=o(u),k=J1($,4,E)?K1($,4,E,e=>{queueMicrotask(()=>{let t=e.versions[e.versions.length-1];E({type:"SELECT_ARTIFACT",id:e.id,versionUuid:t.uuid,toolUseId:t.toolUseId})})}):$[5],A=J3($,6,D,w,k)?K3($,6,D,w,k,e=>{w();let t=D[e];ne(t),k(t)}):$[9],j=Ft(),M=ot();if(D.length<2)return null;let N=J1($,10,p)?K1($,10,p,e=>p(e)):$[11],P=J1($,12,x)?K1($,12,x,Pt("inline-end",x)):$[13],F=J2($,14,f,M)?K2($,14,f,M,f?"":M.formatMessage({defaultMessage:"Switch between artifacts",id:"mYiLqlDMdl"})):$[16],re=!b&&"both",I=J1($,17,M)?K1($,17,M,M.formatMessage({defaultMessage:"Switch between artifacts",id:"mYiLqlDMdl"})):$[18],ie=J2($,19,I,re)?K2($,19,I,re,r(c,{render:r(y,{variant:"ghost",iconOnly:!0,icon:"ListBullet",tooltip:!1,flush:re,"aria-label":I})})):$[21],ae=J3($,22,ie,P,F)?K3($,22,ie,P,F,r(C,{side:P,content:F,delay:800,children:ie})):$[25],oe=J0($,26)?K0($,26,r("span",{ref:te,className:"absolute"})):$[26],se=v??te,ce=J1($,27,S)?K1($,27,S,{zIndex:S}):$[28],le=J2($,29,O,k)?K2($,29,O,k,r("ul",{className:`\n                relative\n                w-max max-w-[var(--available-width)]\n                overflow-y-auto\n                max-h-[min(var(--available-height),var(--dropdown-max-height))]\n                flex flex-col gap-1\n                py-2 pe-3\n              `,onMouseLeave:()=>k(O)})):$[31],ue;if(J5($,32,j,D,O,x,M,k,A)){let e=J5($,40,j,O,x,M,k,A)?K5($,40,j,O,x,M,k,A,(e,t)=>{let a=e.type?j[e.type]:null,o=O.id===e.id,c=M.formatMessage({defaultMessage:"versions",id:"bhuRmwJBaN"}),l=e.versions.length>1?`${e.versions.length}`:"",u=e.versions.length>1&&a?" \\u00B7 ":"";return r("li",{className:"animate-artifact-list-row motion-reduce:animate-none",style:{animationDelay:`${t*35}ms`},role:"none",children:i(m,{className:n("bg-surface-popover border-0.5 can-focus","flex flex-col py-2 ps-3 pe-4 w-full max-w-72 mb-px rounded-lg overflow-hidden","text-sm text-start transition duration-300 drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] dark:drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_16%,transparent)]",o?"border-accent-100 shadow-[0_0_0_1px_var(--cds-fill-accent)]":"text-secondary-control hover:text-primary border-strong hover:border-accent-100 focus-within:border-accent-100 focus-within:text-primary"),onClick:()=>A(t),onMouseEnter:()=>{k(e)},"aria-label":`${e.title}${a?`, ${a}`:""}${l?`, ${l} ${c}`:""}`,children:[r("div",{dir:x==="rtl"?"auto":void 0,className:"line-clamp-2",children:e.title}),i("span",{className:"text-secondary",children:[e.versions.length>1?i(s,{children:[l," ",c]}):null,u?r(s,{children:u}):null,a]})]},e.id)},e.id)}):$[46];ue=D.map(e),K5($,32,j,D,O,x,M,k,A,ue)}else ue=$[39];let L=J2($,47,le,ue)?K2($,47,le,ue,r(h,{render:le,children:ue})):$[49],de=J2($,50,ce,L)?K2($,50,ce,L,r(t,{align:"start",style:ce,children:L})):$[52],fe=J2($,53,se,de)?K2($,53,se,de,r(d,{container:se,children:de})):$[55];return J4($,56,f,ae,fe,N)?K4($,56,f,ae,fe,N,i(a,{open:f,onOpenChange:N,children:[ae,oe,fe]})):$[60]}',
+        to: 'function Dn(e){let{conversationUuid:l,currentArtifact:u,hasMenuOpen:f,setHasMenuOpen:p,triggerKeepsItsBox:ee}=e,T=V(l),E=Ze(),D=Object.values(T).reverse().sort(On),j=Ft(),M=ot();if(D.length<2)return null;let I=M.formatMessage({defaultMessage:"Switch between artifacts",id:"mYiLqlDMdl"}),o=M.formatMessage({defaultMessage:"versions",id:"bhuRmwJBaN"}),n=u?.id;return i(b.Root,{open:f,onOpenChange:p,sheetTitle:I,children:[r(b.Trigger,{render:r(y,{variant:"ghost",iconOnly:!0,icon:"ListBullet",className:ee?"ms-1":void 0,"aria-label":I})}),r(b.Popup,{children:r(b.Group,{children:D.map(e=>{let{id:t,title:a,type:s,versions:c}=e,{uuid:l,toolUseId:u}=c[c.length-1],d=c.length>1&&`${c.length} ${o}`;return r(b.Item,{checked:t===n,checkedRole:"radio",labelDir:"auto",description:[d,j[s]].filter(Boolean).join(" \\u00B7 "),"aria-label":[a,j[s],d].filter(Boolean).join(", "),onClick:()=>E({type:"SELECT_ARTIFACT",id:t,versionUuid:l,toolUseId:u}),children:a},t)})})})]})} ',
+        evidence: ['checkedRole:"radio",labelDir:"auto"', 'sheetTitle:e', 'icon:"ListBullet"'],
+        why: 'Artifact switcher rebuilt on standard CdsDropdown with radio items, labelDir=auto, description, and sheetTitle' },
+      { item: 'lib-panel-08b', official: 'cbaae0d6d-C567Gs40.js#Hr', binding: `${DETAIL}#kn`,
+        from: 'e.conversationUuid===t.conversationUuid&&e.hasMenuOpen===t.hasMenuOpen',
+        to: 'e.conversationUuid===t.conversationUuid&&e.currentArtifact?.id===t.currentArtifact?.id&&e.hasMenuOpen===t.hasMenuOpen',
+        evidence: ['{conversationUuid:t,currentArtifactId:n}=e'],
+        why: 'switcher memo compares currentArtifact.id so radio checked state updates on switch' },
+      { item: 'lib-panel-09a', official: 'cbaae0d6d-C567Gs40.js#Rr', binding: `${DETAIL}#gr`,
+        from: '{mutateAsync:o,data:s,reset:c}=pt(t??""),l=s!==void 0,{addError:u}=Le()',
+        to: '{mutateAsync:o,data:s,reset:c}=pt(t??""),l=!1,{addError:u,addSuccess:__addSuccess}=Le(),__intl=ot()',
+        evidence: ['{addApiError:c,addSuccess:l}=pe()'],
+        why: 'Copy to project reads addSuccess and keeps menu item enabled instead of locking for 12s' },
+      { item: 'lib-panel-09b', official: 'cbaae0d6d-C567Gs40.js#Rr', binding: `${DETAIL}#gr`,
+        from: 'await o({file_name:`${n.title}.${W[n.type].extension()}`,content:n.versions[i].resultState??""})',
+        to: 'await o({file_name:`${n.title}.${W[n.type].extension()}`,content:n.versions[i].resultState??""}),__addSuccess(__intl.formatMessage({defaultMessage:"Copied to project",id:"KYVs6Ta+VU"}))',
+        evidence: ['l(k(o,"Copied to project","KYVs6T"))'],
+        why: 'Copy to project announces success toast ("Copied to project")' },
+      { item: 'lib-panel-09c', official: 'cbaae0d6d-C567Gs40.js#Rr', binding: HEADER,
+        from: 'ue?.show?je?r(b.Item,{disabled:!0,children:r(J,{defaultMessage:"Copied to project",id:"KYVs6Ta+VU"})},"added-to-project"):r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:"Copy to project",id:"Xmf/Sp7n9T"})},"add-to-project"):null',
+        to: 'ue?.show?r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:"Copy to project",id:"Xmf/Sp7n9T"})},"add-to-project"):null',
+        evidence: ['F(Y,"Copy to project","Xmf/Sp")'],
+        why: 'Copy to project menu item stays enabled and always displays "Copy to project"' },
+      { item: 'lib-panel-10', official: 'c20cdd8b7-BOhmieZF.js#i', binding: `${RASTER}#d`,
+        from: 'if(l===null||t(l)||n(l))return null;',
+        to: 'if(l===null||t(l)||n(l)||/<foreignObject/i.test(e))return null;',
+        evidence: ['/<foreignObject/i.test(i)'],
+        why: 'reject SVGs containing <foreignObject> before rasterization' },
+      { item: 'lib-panel-10b', official: 'c20cdd8b7-BOhmieZF.js#i', binding: `${RASTER}#d`,
+        from: 'return l.setAttribute("width",String(p)),l.setAttribute("height",String(m)),{source:new XMLSerializer().serializeToString(l),width:p,height:m}',
+        to: 'l.setAttribute("width",String(p)),l.setAttribute("height",String(m));let __inf=e=>Array.from(e).flatMap(e=>{let t="cssRules"in e&&typeof globalThis.CSSRuleList=="function"&&e.cssRules instanceof globalThis.CSSRuleList?__inf(e.cssRules):[];return e instanceof CSSStyleRule&&(e.style.animationIterationCount||e.style.animation.replace(/\\([^()]*\\)/g,"")).split(",").every(e=>e.includes("infinite"))?[e.selectorText,...t]:t}),__sel=`:not(:is(${[\'[style*="infinite"]\',...Array.from(l.ownerDocument?.styleSheets??[]).flatMap(e=>{try{return __inf(e.cssRules)}catch{return[]}})].join()}))`;for(let e of l.querySelectorAll("style"))e.append(`${__sel} { animation-delay: -1000000s !important; transition: none !important }`);for(let e of l.querySelectorAll("animate, animateTransform, animateMotion, set")){let t=/^[+-]?[\\d.]+(?:m?s)?$/.test(e.getAttribute("dur")??"");!/^[+-]?[\\d.]+(?:m?s)?$/.test(e.getAttribute("begin")??"0")||["end","repeatCount","repeatDur"].some(t=>e.hasAttribute(t))||!t&&e.localName!=="set"||(!t||e.getAttribute("fill")==="freeze"?(e.setAttribute("dur","1000s"),e.setAttribute("begin","-999.999s"),e.setAttribute("fill","freeze")):e.remove())}return{source:new XMLSerializer().serializeToString(l),width:p,height:m}',
+        evidence: ['animation-delay: -1000000s !important; transition: none !important', 'animate, animateTransform, animateMotion, set'],
+        why: 'freeze finite CSS and SMIL animations before serializing SVG to PNG' },
+      { item: 'lib-panel-11', official: 'cbaae0d6d-C567Gs40.js#Xr', binding: HEADER,
+        from: 'let t=e===void 0?B.formatMessage({defaultMessage:"Switch artifact version",id:"QRpL6J6Txn"}):B.formatMessage({defaultMessage:"Switch artifact version, currently version {versionNum}",id:"ig8B3bgm/r"},{versionNum:e})',
+        to: 'let __f=B.formatMessage({defaultMessage:"Switch artifact version",id:"QRpL6J6Txn"}),__l=!Je&&o===a-1?B.formatMessage({defaultMessage:"Latest",id:"adThp5MDl0"}):void 0,t=e===void 0?__f:[`v${e}`,__l].reduce((t,s)=>s?.trim()?B.formatMessage({defaultMessage:"{name}, {detail}",id:"0w62mf"},{name:t,detail:s}):t,__f)',
+        evidence: ['f=k(e,"Switch artifact version","QRpL6J")', 'e=p?Je(e,f,p,l):f'],
+        why: 'version trigger aria-label composes Switch artifact version, v{n}[, Latest] via {name}, {detail}' },
+      // C27 (2026-12-25): official Zr renders shared-55#c7 -> shared-37#nY -> shared-frame#ng (.cds-toolbar-row.cds-toolbar-line,
+      // height 45px = --toolbar-lined-h, pad 8/8/9 + 1px divider) instead of 4.16 hn() with inline height: 52px (mI).
+      { item: 'lib-panel-12a', official: 'shared-37-C-jfYABJ.js#nY', binding: `${DETAIL}#hn`,
+        from: 'function hn(e){let t=e?[A,"draggable"]:null;return{className:n("pe-2 ps-3 flex items-center justify-between gap-2 select-none",t??"py-2"),boxClassName:n("select-none",t),inPanel:t?"artifact in the Mac app":"artifact",leadClassName:"flex min-w-0 flex-1 items-center gap-2"}}',
+        to: 'function hn(e){let t=e?["draggable"]:null;return{className:n("cds-toolbar-row cds-toolbar-line flex items-center justify-between select-none",t),boxClassName:n("select-none",t),inPanel:t?"artifact in the Mac app":"artifact",leadClassName:"flex min-w-0 flex-1 items-center gap-1"}}',
+        evidence: ['"cds-toolbar-line"', '"cds-toolbar-row"'],
+        why: 'panel header row uses cds-toolbar-row cds-toolbar-line (45px lined toolbar) instead of legacy shadow/52px Mac row' },
+      { item: 'lib-panel-12b', official: 'cbaae0d6d-C567Gs40.js#Zr', binding: HEADER,
+        from: 'ft=V?oe:void 0,',
+        to: 'ft=void 0,',
+        evidence: ['keepsLine:s'],
+        why: 'drop legacy inline height: 52px (mI) so ArtifactHeader aligns to the 45px --toolbar-lined-h Chat titlebar' },
+    ]),
+  );
   const cfg = {
     ...chatArtifactPanelV4Config(),
     rewrites,

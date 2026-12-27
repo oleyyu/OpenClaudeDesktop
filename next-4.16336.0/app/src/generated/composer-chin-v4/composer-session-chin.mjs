@@ -1031,7 +1031,11 @@ var X6 = A(function (e) {
           ln,
           F,
           tt
-            ? ln && p("span", { "aria-hidden": !0 })
+            ? ln &&
+                p("span", {
+                  "aria-hidden": !0,
+                  className: "block h-6 in-data-box-over:hidden",
+                })
             : _(T, {
                 children: [
                   Xt,
@@ -1187,9 +1191,7 @@ var X6 = A(function (e) {
       tt &&
       "[--cds-h-control:calc(1.5rem*var(--cds-rem-scale,1))] [--cds-pad-md:calc(0.375rem*var(--cds-rem-scale,1))] [--cds-font-size-body:calc(0.8125rem*var(--cds-rem-scale,1))] [--cds-leading-body:calc(1.25rem*var(--cds-rem-scale,1))]",
     Pn = tt && "compact:me-1",
-    Fn = J2($, 250, Nn, Pn)
-      ? K2($, 250, Nn, Pn, Be(fp, "gap-1", Nn, Pn))
-      : $[252],
+    Fn = J2($, 250, Nn, Pn) ? K2($, 250, Nn, Pn, Be(fp, "gap-1")) : $[252],
     In = J2($, 253, Fn, jn)
       ? K2($, 253, Fn, jn, p("div", { className: Fn, children: jn }))
       : $[255];

@@ -57,7 +57,9 @@ test('U-05: the overlay arms are c21f11e6d AT\'s (backdrop `as`, aside `ln`), an
 
 test('U-09: the transcript-end disclaimer keeps the official band classes but drops its -mt-10 tuck', () => {
   const generated = read('generated/chat-messages-v4/disclaimer.mjs');
-  assert.match(generated, /"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary"/);
+  // was: assert.match(generated, /"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary"/);
+  // web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): disclaimer tone uses text-secondary.
+  assert.match(generated, /"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-secondary"/);
   assert.match(read('source-transcript.jsx'), /<SourceChatDisclaimer conversationUuid=\{messageActions\.threadId\}/);
   assert.match(read('source-transcript.css'), /\.source-transcript-content > \[data-disclaimer\] \{ margin-top: 0; \}/);
 });

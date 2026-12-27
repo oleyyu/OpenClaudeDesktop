@@ -107,8 +107,8 @@ test('main.jsx mounts the window as split sides; only the focused side takes win
   // W14-code r2 fr2-02: closing a side asks about its unsent draft first (shared-16 bv → closeSplitSide).
   assert.match(jsx, /onCloseSplit=\{side !== 0 && splitView\.open \? \(\) => void closeSplitSide\(side, splitStore\.close\) : undefined\}\n\s+popoutWindow=\{SESSION_POPOUT \? /);
   assert.match(jsx, /if \(split\) splitStore\.restore\(split, \{ known \}\);/);
-  // Every extra pane (not only the second) opens the session it was created for.
-  assert.match(jsx, /if \(side > 0 && initialSession && b\.connected\) navigate\(initialSession\);/);
+  // Every extra pane (not only the second) opens the session it was created for, including Cloud panes when ACP is offline.
+  assert.match(jsx, /if \(side > 0 && initialSession && b\.connected\) \(navigateRef\.current \?\? navigate\)\(initialSession\);\n\s+else if \(side > 0 && typeof initialSession === "string" && initialSession\.startsWith\("cloud:"\)\) \(navigateRef\.current \?\? navigate\)\(initialSession\);/);
   // The session header's ⋮ menu ends with this pane's move items and Close split view (shared-21 Qse).
   assert.match(jsx, /const items = paneMenuItems\(splitStore\.getState\(\), side\);/);
   assert.match(jsx, /item\.kind === "close" \? void closeSplitSide\(side, splitStore\.close\) : splitStore\.move\(side, item\.target\)/);

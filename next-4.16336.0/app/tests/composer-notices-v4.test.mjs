@@ -146,9 +146,17 @@ test('SSR: the stack renders the polite live region with a CDS banner and a cust
     { key: 'b', content: { render: ({ leaving }) => h('span', { 'data-fixture': 'custom' }, leaving ? 'leaving' : 'Fixture custom row') } },
     { key: 'c', content: { kind: 'banner', copy: '   ' } },
   ];
-  const html = renderToStaticMarkup(h(gen.ChatComposerNotices, { items, onDismiss() {}, 'data-testid': 'notices-fixture' }));
+  const html = renderToStaticMarkup(h(gen.ChatComposerNotices, { items, masked: true, onDismiss() {}, 'data-testid': 'notices-fixture' }));
   assert.match(html, /data-cds="ChatComposerNotices"/);
   assert.match(html, /data-cds-dock-group=""/);
+  // web-live-482626c0a9 shared-974-Cd4SWtBq.js#pl / #e0 (portsLive): root uses "relative w-full outline-none",
+  // data-cds-landing-label="Notices", and masked rows use bg-ground / in-data-cds-dock-masked:bg-ground (never bg-page).
+  assert.match(html, /data-cds-landing-label="Notices"/);
+  assert.match(html, /class="relative w-full outline-none"/);
+  assert.match(html, /relative z-0 bg-ground/);
+  assert.match(html, /in-data-cds-dock-masked:bg-ground/);
+  assert.doesNotMatch(html.slice(0, html.indexOf('data-cds="Banner"')), /bg-page/);
+  assert.doesNotMatch(html, /in-data-cds-dock-masked:bg-page/);
   assert.match(html, /tabindex="-1"/);
   assert.match(html, /data-testid="notices-fixture"/);
   assert.match(html, /role="status" aria-live="polite" aria-atomic="false"/);

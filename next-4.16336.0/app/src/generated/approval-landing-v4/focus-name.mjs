@@ -2,7 +2,7 @@
 // Edit the extractor, never this file.
 import { questionStopNameAttribute as e } from "./question-stop-name.mjs";
 var t = "data-fallback-name";
-var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;
+var n = `h1, h2, h3, h4, h5, h6, td, th, [aria-labelledby], [aria-label]:not([${t}])`;
 
 var r = `[${t}]:not([aria-label])`;
 var i = 0;
@@ -12,7 +12,7 @@ function a(e, ...t) {
     o = t.length === 0 ? [e] : t,
     s = o.filter((e) => e.id === "");
   for (let e of s) ((i += 1), (e.id = `named-by-text-${i}`));
-  let c = !e.hasAttribute("role");
+  let c = !e.hasAttribute("role") && !e.matches("dd, dt");
   (c && e.setAttribute("role", "group"), e.removeAttribute("aria-label"));
   let l = o.map((e) => e.id).join(" ");
   return (
@@ -26,6 +26,7 @@ function a(e, ...t) {
     }
   );
 }
+
 function s(e) {
   return a(e, ...c(e));
 }

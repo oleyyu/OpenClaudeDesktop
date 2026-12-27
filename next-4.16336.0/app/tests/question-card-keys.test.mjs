@@ -289,7 +289,8 @@ test('multiSelect: digits and ↵ toggle, arrows move only the highlight, which 
   // `J && L === -1 ? "bg-alpha-2"` surface.
   const highlightedRows = () => [
     ...findAll(card.tree, n => n.props?.isHighlighted === true).map(n => n.props.option.label),
-    ...findAll(card.tree, n => typeof n.props?.className === 'string' && n.props.className.startsWith('flex flex-col gap-[12px] rounded-[5px]')
+    // ask-ui-live-482626-20261220 (web-live-482626c0a9 shared-904 oz; was: 'flex flex-col gap-[12px] rounded-[5px]').
+    ...findAll(card.tree, n => typeof n.props?.className === 'string' && n.props.className.startsWith('flex flex-col gap-sm rounded-md')
       && / bg-alpha-2$/.test(n.props.className)).map(() => 'Other'),
   ];
   assert.deepEqual(highlightedRows(), [], 'no highlight until a key or click sets one');

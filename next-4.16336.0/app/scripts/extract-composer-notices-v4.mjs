@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -231,8 +232,35 @@ export async function extractComposerNoticesV4({ check = false, dryRun = false }
   const linkedRoots = await assertLinkedRoots();
   const linked = {};
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
+  // chat-cowork-live-482626-20261219 (CMP-11, port-with-citation; cds-core stays 4.16336.0):
+  // live shared-974-Cd4SWtBq.js#e0 uses bg-ground (bg-page removed from compiled masked CSS), and shared-974-Cd4SWtBq.js#pl
+  // updates the stack root class to "relative w-full outline-none" with data-cds-landing-label="Notices" (tabIndex=-1 stays
+  // on 4.16 bH because 4.16 dH/fH/pH focus the root directly).
+  const rewrites = await portsLive([
+    { item: 'CMP-11-bg-ground', official: 'shared-974-Cd4SWtBq.js#e0', binding: `${S26}#_H`,
+      from: 'I=m&&"relative z-0 bg-page"',
+      to: 'I=m&&"relative z-0 bg-ground"',
+      evidence: ['b=g&&"relative z-0 bg-ground"'],
+      why: 'live e0 uses bg-ground when masked (bg-page removed in CSS)' },
+    { item: 'CMP-11-masked-bg-ground', official: 'shared-974-Cd4SWtBq.js#e0', binding: `${S26}#_H`,
+      from: 'l(fm,ee,pm,I,R)',
+      to: 'l(fm,ee,pm.replace("in-data-cds-dock-masked:bg-page","in-data-cds-dock-masked:bg-ground"),I,R)',
+      evidence: ['in-data-cds-dock-masked:relative in-data-cds-dock-masked:z-0 in-data-cds-dock-masked:bg-ground'],
+      why: 'live e0 dock-masked notice row uses in-data-cds-dock-masked:bg-ground' },
+    { item: 'CMP-11-root-class', official: 'shared-974-Cd4SWtBq.js#pl', binding: `${S26}#bH`,
+      from: 'H("w-full",c)',
+      to: 'H("relative w-full outline-none",c)',
+      evidence: ['t3("relative w-full outline-none",h)'],
+      why: 'live pl root uses relative w-full outline-none' },
+    { item: 'CMP-11-landing-label', official: 'shared-974-Cd4SWtBq.js#pl', binding: `${S26}#bH`,
+      from: '"data-cds":"ChatComposerNotices",...B,',
+      to: '"data-cds":"ChatComposerNotices",...B,"data-cds-landing-label":"Notices",',
+      evidence: ['"data-cds-landing-label":d'],
+      why: 'live pl root adds data-cds-landing-label="Notices" (shared-974 ca.b)' },
+  ]);
   const cfg = {
     ...composerNoticesV4Config(),
+    rewrites,
     async artifacts(m) {
       // assertNoAdapters: every import resolves to the official graph (cds-core, linked areas, React), none to the host.
       const adapterImports = m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => `${mod.target} ${i.local} <- ${i.via}`));

@@ -204,14 +204,16 @@ test('D1 writer contract: no binding this graph cuts writes another module\'s st
   assert.deepEqual(importWrites(path.join(app, out)), []);
 });
 
-test('the staged double output: the 3.6556.2 graph and generator are still the ones the host reads', () => {
+test('the cutover: src/source-cowork-settings.jsx reads the -v4 graph; the 3.6556.2 graph stays on disk', () => {
   const old = JSON.parse(local('src/generated/cowork-settings/manifest.json'));
   assert.equal(old.referenceVersion, '3.6556.2');
   assert.equal(old.generator, 'scripts/extract-cowork-settings.mjs');
-  assert.match(local('src/source-cowork-settings.jsx'), /from '\.\/generated\/cowork-settings\/index\.mjs'/);
+  // web-live-482626c0a9 c71860c77-BpRkoa8D.js#me: Settings › Cowork cut over to cowork-settings-v4 (+ live ports).
+  // was: assert.match(local('src/source-cowork-settings.jsx'), /from '\.\/generated\/cowork-settings\/index\.mjs'/);
+  assert.match(local('src/source-cowork-settings.jsx'), /from '\.\/generated\/cowork-settings-v4\/index\.mjs'/);
   for (const name of fs.readdirSync(path.join(app, 'src'))) {
-    if (!/\.(jsx|mjs|js)$/.test(name)) continue;
-    assert.doesNotMatch(local(`src/${name}`), /from ['"][^'"]*generated\/cowork-settings-v4/, `src/${name} does not import the staged graph`);
+    if (!/\.(jsx|mjs|js)$/.test(name) || name === 'source-cowork-settings.jsx') continue;
+    assert.doesNotMatch(local(`src/${name}`), /from ['"][^'"]*generated\/cowork-settings-v4/, `src/${name} does not import the cowork-settings-v4 graph`);
   }
 });
 
@@ -228,17 +230,20 @@ test('frame-sidebar-nav loads in isolation (wave 7): the page module evaluates; 
   assert.match(be, /from "\.\.\/frame-sidebar-nav\/shared-25-D-aF0gt9\.js"/);
 });
 
-test('SSR on this computer: main.flex.flex-col.gap-7, the official sections in Q order and copy, account rows closed', { todo: BLOCKED }, async () => {
+// web-live-482626c0a9: frame-sidebar-nav-host.jsx now installs useRouterState cleanly in isolation (main.jsx already mounts frame-sidebar-nav-body.jsx),
+// so the full SSR test is unblocked and runs directly (was: `{ todo: BLOCKED }`).
+test('SSR on this computer: main.flex.flex-col.gap-7, the official sections in Q/live order and copy, account rows closed', async () => {
   await load();
   await server.ssrLoadModule('/src/frame-sidebar-nav-host.jsx'); // installs the nav host table (installFrameSidebarNavHost)
   const html = render({ customInstructions: { enabled: true, global: 'Be brief.', projects: {} } });
   assert.ok(html.startsWith('<main class="flex flex-col gap-7">'), html.slice(0, 120));
   const shown = text(html);
   order(shown, ['Trusted Cowork folders', 'Manage', 'Open links in built-in browser', 'Allowed sites', 'Manage', 'Global instructions', 'Edit']);
+  // web-live-482626c0a9 cdc95db1a#g + cabd7b1c1#xe: Manage buttons link to row labels via aria-describedby.
+  assert.equal([...html.matchAll(/aria-describedby="[^"]+"[^>]*>.*?>Manage</g)].length, 2);
   const copy = [
     ['cabd7b1c1-CAF7rZLU.js', 'Trusted Cowork folders'],
     ['cdc95db1a-Dwi18fP3.js', 'Links open in the built-in browser instead of your default browser.'],
-    ['cdc95db1a-Dwi18fP3.js', 'Sites where Claude can use its Browser tools without a permission prompt.'],
     ['ced6780ff-BmLhI5uX.js', 'Instructions here apply to all Cowork sessions. Use this for preferences, conventions, or context that Claude should always know.'],
   ];
   // U-SET-LITE: a long official sentence renders its short line (concise.mjs); a title without one renders as is.
@@ -247,6 +252,10 @@ test('SSR on this computer: main.flex.flex-col.gap-7, the official sections in Q
     const line = conciseCopy(message, 'en-US') ?? message;
     assert.ok(shown.includes(line), `shown: ${line}`);
   }
+  // web-live-482626c0a9 cdc95db1a-BvWJwO7K.js#g: Allowed sites updated to "built-in browser tools" (concise.mjs entry queued in shared-edits.md).
+  // was: ['cdc95db1a-Dwi18fP3.js', 'Sites where Claude can use its Browser tools without a permission prompt.']
+  const liveAllowedSites = 'Sites where Claude can use its built-in browser tools without a permission prompt.';
+  assert.ok(shown.includes(conciseCopy(liveAllowedSites, 'en-US') ?? liveAllowedSites), 'live Allowed sites description shown');
   assert.ok(!shown.includes('Links open in the built-in browser instead of your default browser.'), 'the long sentence is gone');
   // The account-only rows take their official closed branch (no account, no organization, no sessions bridge).
   for (const absent of ['Dispatch', 'Require trusted devices', 'guest pass', 'Cowork isn’t enabled for your organization', 'Use memory in sessions'])

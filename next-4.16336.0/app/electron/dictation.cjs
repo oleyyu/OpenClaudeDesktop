@@ -1,16 +1,15 @@
 // Composer dictation, main process: the desktop:call "dictation" action over computer_use.node's on-device recognizer
-// (native/computer-use Dictation.swift). The official chin's Dictate button (c47a58ae1 mS) streams the microphone to
-// claude.ai's speech_to_text service; this build transcribes on the Mac with SFSpeechRecognizer instead, so no audio
-// leaves the computer and no account is needed.
+// (native/computer-use Dictation.swift: macOS 26+ SpeechAnalyzer/SpeechTranscriber with SFSpeechRecognizer fallback).
 //
 // Ops (p.op):
-//   availability {locale?}  → {available, reason, authorization, microphone, locale, devices[{uid, name}]}
-//   start {locale?, uid?}   → {session, locale}: asks for the microphone first (systemPreferences, as watch-record does),
-//                              then native start (which asks for speech recognition the first time). One session app-wide;
-//                              its owner is the sender's webContents, and the session is dropped when that one goes away.
-//   state                   → {state: idle|recording|finishing|error, session, text, level, error?} (the renderer polls)
-//   stop / cancel           → stop listening and let the recognizer finish / drop the session at once
-//   open-settings {pane}    → System Settings › Privacy & Security › Microphone | Speech Recognition, or Keyboard (Dictation)
+//   availability {locale?}         → {available, reason, authorization, microphone, locale, engine, installedLocales, devices}
+//   start {locale?, uid?, terms?, engine?}
+//                                  → {session, locale, engine, rev}: asks for microphone first, then starts native
+//                                    recognition + an event-driven `dictationWait` push pump that emits live state
+//                                    updates directly to the owning webContents and any in-process subscribers (HUD).
+//   state                          → {state: idle|recording|finishing|error, session, rev, engine, text, committed, partial, level, error?}
+//   stop / cancel                  → stop listening and let the recognizer finalize / drop the session at once
+//   open-settings {pane}           → System Settings › Privacy & Security › Microphone | Speech Recognition, or Keyboard (Dictation)
 // Errors carry `code` (the native refusal or microphone_denied) so the renderer can say what is missing.
 "use strict";
 
@@ -27,39 +26,167 @@ function coded(code, message) {
   return error;
 }
 
-const localeParam = (value) => (typeof value === "string" && /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/.test(value) ? value : undefined);
+const localeParam = (value) => (typeof value === "string" && (value.toLowerCase() === "auto" || /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/.test(value)) ? (value.toLowerCase() === "auto" ? "auto" : value) : undefined);
 const uidParam = (value) => (typeof value === "string" && value.length > 0 && value.length <= 512 ? value : undefined);
+const engineParam = (value) => (value === "speech_analyzer" || value === "sf_speech" ? value : undefined);
+const termsParam = (value) => {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set();
+  const out = [];
+  for (const raw of value) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 60) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+    if (out.length >= 200) break;
+  }
+  return out.length > 0 ? out : undefined;
+};
 
-function createDictation({ native, systemPreferences, openExternal = async () => {}, platform = process.platform, testAudioFile = null }) {
+function createDictation({
+  native,
+  systemPreferences,
+  openExternal = async () => {},
+  onEvent = null,
+  getDefaultTerms = null,
+  platform = process.platform,
+  testAudioFile = null,
+}) {
   let owner = null; // webContents of the session's composer
   let ownerGone = null;
+  let pumpSession = null;
+  let pumpToken = 0;
+  let lastRev = 0;
+  const subscribers = new Set();
 
   const microphoneStatus = () => {
     try { return systemPreferences?.getMediaAccessStatus?.("microphone") ?? "unknown"; } catch { return "unknown"; }
   };
+
+  const stopPump = () => {
+    pumpToken += 1;
+    pumpSession = null;
+    lastRev = 0;
+  };
+
   const release = () => {
+    stopPump();
     if (owner && ownerGone) { try { owner.removeListener("destroyed", ownerGone); } catch {} }
     owner = null; ownerGone = null;
   };
+
   const claim = (sender) => {
-    release();
+    if (owner && ownerGone) { try { owner.removeListener("destroyed", ownerGone); } catch {} }
+    owner = null; ownerGone = null;
     if (!sender || typeof sender.once !== "function") return;
     owner = sender;
-    ownerGone = () => { owner = null; ownerGone = null; native.call("dictationCancel").catch(() => {}); };
+    ownerGone = () => {
+      stopPump();
+      owner = null; ownerGone = null;
+      native.call("dictationCancel").catch(() => {});
+    };
     sender.once("destroyed", ownerGone);
   };
 
+  const emitState = (state, targetOwner = owner) => {
+    if (!state || typeof state !== "object") return;
+    const payload = { kind: "dictation-state", ...state };
+    if (targetOwner && !(typeof targetOwner.isDestroyed === "function" && targetOwner.isDestroyed())) {
+      if (typeof onEvent === "function") {
+        try { onEvent(targetOwner, payload); } catch {}
+      } else if (typeof targetOwner.send === "function") {
+        try { targetOwner.send("desktop:event", payload); } catch {}
+      }
+    }
+    for (const fn of [...subscribers]) {
+      try { fn(payload); } catch {}
+    }
+  };
+
+  // Event-driven push pump using native `dictationWait` (blocks on an NSCondition on a libuv worker thread and wakes
+  // immediately whenever text, state, or throttled audio level changes). Gracefully skips if the native stub/fixture
+  // does not implement `dictationWait` (existing callers fall back to `op: "state"`).
+  const startPump = (sessionId, initialRev, targetOwner) => {
+    stopPump();
+    if (sessionId === undefined || sessionId === null) return;
+    const token = ++pumpToken;
+    pumpSession = sessionId;
+    lastRev = typeof initialRev === "number" ? initialRev : 0;
+
+    const loop = async () => {
+      while (token === pumpToken && pumpSession === sessionId) {
+        let next;
+        try {
+          next = await native.call("dictationWait", { session: sessionId, afterRev: lastRev, timeoutMs: 250 });
+        } catch (err) {
+          // Fixtures / older native builds without dictationWait: stop pumping silently and let callers poll `state`.
+          if (err?.code === "unknown_method" || /Unknown method/i.test(String(err?.message ?? ""))) return;
+          return;
+        }
+        if (token !== pumpToken || pumpSession !== sessionId || !next) return;
+        if (typeof next.session === "number" && next.session !== sessionId) {
+          stopPump();
+          return;
+        }
+        const rev = typeof next.rev === "number" ? next.rev : lastRev + 1;
+        const settled = next.state !== "recording" && next.state !== "finishing";
+        if (rev > lastRev || settled) {
+          lastRev = rev;
+          emitState(next, targetOwner);
+        }
+        if (settled) {
+          release();
+          return;
+        }
+      }
+    };
+    void loop();
+  };
+
   async function availability(p) {
-    if (platform !== "darwin") return { available: false, reason: "unsupported_platform", authorization: "unknown", microphone: "unknown", locale: localeParam(p.locale) ?? null, devices: [] };
+    if (platform !== "darwin") {
+      return {
+        available: false,
+        reason: "unsupported_platform",
+        authorization: "unknown",
+        microphone: "unknown",
+        locale: localeParam(p.locale) ?? null,
+        engine: "none",
+        installedLocales: [],
+        devices: [],
+      };
+    }
     let result;
     try { result = await native.call("dictationAvailability", { locale: localeParam(p.locale) }); }
-    catch (error) { return { available: false, reason: error.code || "native_unavailable", authorization: "unknown", microphone: microphoneStatus(), locale: localeParam(p.locale) ?? null, devices: [] }; }
+    catch (error) {
+      return {
+        available: false,
+        reason: error.code || "native_unavailable",
+        authorization: "unknown",
+        microphone: microphoneStatus(),
+        locale: localeParam(p.locale) ?? null,
+        engine: "none",
+        installedLocales: [],
+        devices: [],
+      };
+    }
     let devices = [];
     try { devices = (await native.call("dictationDevices"))?.devices ?? []; } catch {}
     const microphone = microphoneStatus();
     const reason = result?.reason ?? (microphone === "denied" || microphone === "restricted" ? "microphone_denied" : null);
-    return { available: result?.available === true && !reason, reason, authorization: result?.authorization ?? "unknown", microphone,
-      locale: result?.locale ?? localeParam(p.locale) ?? null, devices: Array.isArray(devices) ? devices.filter((d) => typeof d?.uid === "string") : [] };
+    return {
+      available: result?.available === true && !reason,
+      reason,
+      authorization: result?.authorization ?? "unknown",
+      microphone,
+      locale: result?.locale ?? localeParam(p.locale) ?? null,
+      engine: result?.engine ?? "sf_speech",
+      installedLocales: Array.isArray(result?.installedLocales) ? result.installedLocales : [],
+      devices: Array.isArray(devices) ? devices.filter((d) => typeof d?.uid === "string") : [],
+    };
   }
 
   async function start(p, sender) {
@@ -71,11 +198,24 @@ function createDictation({ native, systemPreferences, openExternal = async () =>
       microphone = granted ? "granted" : microphoneStatus();
     }
     if (microphone !== "granted" && !testAudioFile) throw coded("microphone_denied", "Microphone access is off for this app.");
+    const terms = termsParam(p.terms) ?? termsParam(getDefaultTerms?.());
+    const engine = engineParam(p.engine);
     const result = await native.call("dictationStart", {
-      locale: localeParam(p.locale), uid: uidParam(p.uid), ...(testAudioFile ? { file: testAudioFile } : {}),
+      locale: localeParam(p.locale),
+      uid: uidParam(p.uid),
+      ...(terms ? { terms } : {}),
+      ...(engine ? { engine } : {}),
+      ...(testAudioFile ? { file: testAudioFile } : {}),
     });
     claim(sender);
+    if (p.push !== false) startPump(result?.session, result?.rev ?? 0, sender);
     return result;
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== "function") return () => {};
+    subscribers.add(listener);
+    return () => { subscribers.delete(listener); };
   }
 
   async function call(p = {}, sender = null) {
@@ -98,7 +238,14 @@ function createDictation({ native, systemPreferences, openExternal = async () =>
     }
   }
 
-  return { call, dispose: () => { if (owner) native.call("dictationCancel").catch(() => {}); release(); } };
+  return {
+    call,
+    subscribe,
+    dispose: () => {
+      if (owner || pumpSession !== null) native.call("dictationCancel").catch(() => {});
+      release();
+    },
+  };
 }
 
 module.exports = { createDictation, SETTINGS_PANES };

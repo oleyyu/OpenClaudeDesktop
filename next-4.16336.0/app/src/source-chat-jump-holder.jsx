@@ -52,6 +52,10 @@ function focusComposerNear(node) {
   (scope.querySelector(COMPOSER_INPUT) ?? node.ownerDocument.querySelector(COMPOSER_INPUT))?.focus();
 }
 
+// web-live-482626c0a9 shared-165-B2Z6DbOO.js#rv + shared-frame-CnPzUlNh.js#ld (Nh(300)):
+// scroll threshold read from the holder's computed scrollMarginBottom.
+const JUMP_HOLDER_STYLE = { scrollMarginBottom: "max(200px, calc(18.75rem * var(--cds-rem-scale, 1)) - 100px)" };
+
 export function SourceChatJumpHolder({ visible = false, showFade = false, isStreaming = false, onJump, getScrollElement = null, onWheel = null }) {
   const holder = useRef(null);
   useDockBleed(holder, getScrollElement, showFade);
@@ -60,11 +64,12 @@ export function SourceChatJumpHolder({ visible = false, showFade = false, isStre
     const button = event.currentTarget, active = button.ownerDocument.activeElement;
     if (event.detail === 0 && (active === button || active === button.ownerDocument.body)) focusComposerNear(button);
   };
-  return <div ref={holder} className="relative h-0" data-transcript-jump-wrap="" onWheel={onWheel ?? undefined}>
+  return <div ref={holder} className="relative h-0" style={JUMP_HOLDER_STYLE} data-transcript-jump-wrap="" onWheel={onWheel ?? undefined}>
     <div aria-hidden="true" data-testid="transcript-bottom-fade" className={`${FADE} ${showFade ? "visible opacity-100" : "invisible opacity-0"}`}>
       <div data-testid="transcript-bottom-backing-start" className={`${BACKING} left-0 w-[var(--bleed-start,0px)]`} />
       <div data-testid="transcript-bottom-backing-end" className={`${BACKING} right-0 w-[var(--bleed-end,0px)]`} />
-      <div data-testid="transcript-bottom-gap" className="absolute inset-x-0 bottom-0 h-[calc(1px_+_var(--cds-ring-outer,0px))] bg-page" />
+      {/* web-live-482626c0a9 shared-41-BZlYP5ZC.js#_t: gap height is var(--cds-ring-outer,0px) without the +1px offset. */}
+      <div data-testid="transcript-bottom-gap" className="absolute inset-x-0 bottom-0 h-[var(--cds-ring-outer,0px)] bg-page" />
     </div>
     <ChatJumpToLatest visible={!!visible} onClick={onClick} isStreaming={!!isStreaming} placementClassName={CHAT_JUMP_PLACEMENT} />
   </div>;

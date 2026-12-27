@@ -955,7 +955,7 @@ function Zt(l) {
                     children: gn,
                   }),
                   t("span", {
-                    className: "text-footnote text-muted-as-secondary",
+                    className: "text-footnote text-secondary",
                     children: w,
                   }),
                 ],

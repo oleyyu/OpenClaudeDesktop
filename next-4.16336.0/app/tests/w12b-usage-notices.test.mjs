@@ -199,12 +199,11 @@ test('client (3.6556.2 legacy graph): the countdown ticks every second within th
   });
 });
 
-test('Usage page: reset captions are lU over the minute clock (Resets in … hr … min within the day)', () => {
+test('Usage page: plan rows caption their reset with hp, the credit limit keeps lU (Resets in … hr … min within the day)', () => {
   const source = local('src/source-usage.jsx');
-  assert.ok(!source.includes('usageResetLabel'), 'fU (usageResetLabel) is the plan popover specCopy, not the Usage page');
   assert.ok(source.includes("import {useMinuteNow} from './generated/session-rail-sections/minute-clock.mjs';"));
-  // claude.ai Settings › Usage (2026-11-27) writes a later reset with the full weekday ('Resets Saturday 6:08 PM').
-  assert.ok(source.includes("const reset=usageResetCountdown(row.resetsAt,row.minutes,{now,locale:getLocale(),weekday:'long'});"));
+  // Claude 19.39161.7 c71860c77 mt: 'Resets at 4:50 AM' today, else the weekday, in full on a weekly row.
+  assert.ok(source.includes("usageResetLabel(row.resetsAt,row.minutes,locale,now,row.minutes===300?'short':'long')"));
   const resetsAt = Math.floor(Date.now() / 1000) + 3 * 3600 + 30 * 60;
   const meter = renderToStaticMarkup(h(Usage.CreditsSection, { entry: { credit: null, spend: { key: 'spend', percent: 40, resetsAt, variant: 'accent', detail: '$4 of $10' } } }));
   // The meter row reads like the plan rows: label over its reset caption, the meter, then the amount at the end.

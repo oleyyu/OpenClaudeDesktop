@@ -53,11 +53,11 @@
     },
     {
       "file": "public/assets/official-4.16-restated.css (host restatement)",
-      "sha256": "b189f2ff69b6710174d0e5110c24ca38f51f5952ec23359a8d36fab3da35bf17"
+      "sha256": "f98b17af75b6edb992e2ce5b558a537a60193701ae1c37588067f99f6f1717be"
     }
   ],
   "output": "assets/legacy-utilities.css",
-  "outputSha256": "752649ff22905c3f586bae20a1dd74b69e06f18701147679108a611aab026f27",
+  "outputSha256": "c0a4aa840eef2f70733cee75827f8a37a39280a77f44f916ec8aa91c187429c2",
   "note": "Only absent utilities whose exact class token is still named by a src string literal, template fragment or CSS selector, plus their missing theme tokens. Hits list the owning file/binding, its generator and source version; reachable is informational (rules are never dropped for it). Remove as owning modules migrate.",
   "scanner": {
     "mode": "class-token",
@@ -3520,7 +3520,7 @@
               "binding": "wC",
               "generator": "scripts/extract-cowork-settings-v4.mjs",
               "sourceVersion": "3.6556.2",
-              "reachable": true
+              "reachable": false
             }
           ]
         }
@@ -3647,11 +3647,201 @@
         }
       ],
       "fragmentSha256": "86cbde4351ec869cd6cb43fb6d8234c0174d5acfc5e9dd5bb509976f4086dfca"
+    },
+    {
+      "selector": ".bg-tint-aqua-opaque",
+      "references": [
+        {
+          "className": "bg-tint-aqua-opaque",
+          "hits": [
+            {
+              "file": "src/live-482626-cds.css",
+              "binding": "css:& .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tin",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/live-482626-utilities.css",
+              "binding": "css:.bg-tint-aqua-opaque",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/source-chat-artifact-card.jsx",
+              "binding": "RESOURCE_ACTIVE_BG",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "baseline": "installed-2.42304.0-20261017/ion-dist/assets/v1/c6a992d55-sXiDGMFQ.css",
+      "baselineVersion": "2.42304.0",
+      "start": 341799,
+      "end": 341868,
+      "sha256": "6352a14dfb87b96fe0f3fafd077226db15f5fa3b5505158e585bf67c9b310f9a",
+      "contexts": [],
+      "fragmentSha256": "6352a14dfb87b96fe0f3fafd077226db15f5fa3b5505158e585bf67c9b310f9a"
+    },
+    {
+      "selector": ".bg-tint-blue-opaque",
+      "references": [
+        {
+          "className": "bg-tint-blue-opaque",
+          "hits": [
+            {
+              "file": "src/live-482626-cds.css",
+              "binding": "css:& .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tin",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/live-482626-utilities.css",
+              "binding": "css:.bg-tint-blue-opaque",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/source-chat-artifact-card.jsx",
+              "binding": "RESOURCE_ACTIVE_BG",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "baseline": "installed-2.42304.0-20261017/ion-dist/assets/v1/c6a992d55-sXiDGMFQ.css",
+      "baselineVersion": "2.42304.0",
+      "start": 341923,
+      "end": 341992,
+      "sha256": "158a8496cd198a861947d74bfb3c65040004c0b5d0052f4e48e5203d99a1b391",
+      "contexts": [],
+      "fragmentSha256": "158a8496cd198a861947d74bfb3c65040004c0b5d0052f4e48e5203d99a1b391"
+    },
+    {
+      "selector": ".bg-tint-magenta-opaque",
+      "references": [
+        {
+          "className": "bg-tint-magenta-opaque",
+          "hits": [
+            {
+              "file": "src/live-482626-cds.css",
+              "binding": "css:& .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tin",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/live-482626-utilities.css",
+              "binding": "css:.bg-tint-magenta-opaque",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/source-chat-artifact-card.jsx",
+              "binding": "RESOURCE_ACTIVE_BG",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "baseline": "installed-2.42304.0-20261017/ion-dist/assets/v1/c6a992d55-sXiDGMFQ.css",
+      "baselineVersion": "2.42304.0",
+      "start": 342181,
+      "end": 342256,
+      "sha256": "9826a97d97ce2a75f58ba6c5e14ff00b2f28270d36dd9cc49f00372acf6e6ccf",
+      "contexts": [],
+      "fragmentSha256": "9826a97d97ce2a75f58ba6c5e14ff00b2f28270d36dd9cc49f00372acf6e6ccf"
+    },
+    {
+      "selector": ".bg-tint-red-opaque",
+      "references": [
+        {
+          "className": "bg-tint-red-opaque",
+          "hits": [
+            {
+              "file": "src/live-482626-cds.css",
+              "binding": "css:& .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tin",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/live-482626-utilities.css",
+              "binding": "css:.bg-tint-red-opaque",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/source-chat-artifact-card.jsx",
+              "binding": "RESOURCE_ACTIVE_BG",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "baseline": "installed-2.42304.0-20261017/ion-dist/assets/v1/c6a992d55-sXiDGMFQ.css",
+      "baselineVersion": "2.42304.0",
+      "start": 342441,
+      "end": 342508,
+      "sha256": "12aba7b0887fcc4f4794366e3afdae74f8f8541005523a277b2811b3aa9fa9a1",
+      "contexts": [],
+      "fragmentSha256": "12aba7b0887fcc4f4794366e3afdae74f8f8541005523a277b2811b3aa9fa9a1"
+    },
+    {
+      "selector": ".bg-tint-yellow-opaque",
+      "references": [
+        {
+          "className": "bg-tint-yellow-opaque",
+          "hits": [
+            {
+              "file": "src/live-482626-cds.css",
+              "binding": "css:& .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tin",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/live-482626-utilities.css",
+              "binding": "css:.bg-tint-yellow-opaque",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            },
+            {
+              "file": "src/source-chat-artifact-card.jsx",
+              "binding": "RESOURCE_ACTIVE_BG",
+              "generator": "host",
+              "sourceVersion": null,
+              "reachable": true
+            }
+          ]
+        }
+      ],
+      "baseline": "installed-2.42304.0-20261017/ion-dist/assets/v1/c6a992d55-sXiDGMFQ.css",
+      "baselineVersion": "2.42304.0",
+      "start": 342699,
+      "end": 342772,
+      "sha256": "9e163dc0305e5035db4396a96d84ea103b58674ac9087a7137c4319de93a4396",
+      "contexts": [],
+      "fragmentSha256": "9e163dc0305e5035db4396a96d84ea103b58674ac9087a7137c4319de93a4396"
     }
   ],
   "tokens": [],
   "legacyDebt": {
-    "rules": 112,
+    "rules": 117,
     "regionRules": 104,
     "tokens": [],
     "owners": [
@@ -4080,6 +4270,52 @@
         ]
       },
       {
+        "owner": "host:src/live-482626-cds.css",
+        "kind": "host",
+        "generator": "host",
+        "area": null,
+        "sourceVersions": [
+          "host"
+        ],
+        "files": [
+          "src/live-482626-cds.css"
+        ],
+        "classes": [
+          "bg-tint-aqua-opaque",
+          "bg-tint-blue-opaque",
+          "bg-tint-magenta-opaque",
+          "bg-tint-red-opaque",
+          "bg-tint-yellow-opaque"
+        ],
+        "rules": 5,
+        "baselines": [
+          "2.42304.0"
+        ]
+      },
+      {
+        "owner": "host:src/live-482626-utilities.css",
+        "kind": "host",
+        "generator": "host",
+        "area": null,
+        "sourceVersions": [
+          "host"
+        ],
+        "files": [
+          "src/live-482626-utilities.css"
+        ],
+        "classes": [
+          "bg-tint-aqua-opaque",
+          "bg-tint-blue-opaque",
+          "bg-tint-magenta-opaque",
+          "bg-tint-red-opaque",
+          "bg-tint-yellow-opaque"
+        ],
+        "rules": 5,
+        "baselines": [
+          "2.42304.0"
+        ]
+      },
+      {
         "owner": "host:src/source-background-tasks.jsx",
         "kind": "host",
         "generator": "host",
@@ -4097,6 +4333,29 @@
         "rules": 2,
         "baselines": [
           "3.6556.2"
+        ]
+      },
+      {
+        "owner": "host:src/source-chat-artifact-card.jsx",
+        "kind": "host",
+        "generator": "host",
+        "area": null,
+        "sourceVersions": [
+          "host"
+        ],
+        "files": [
+          "src/source-chat-artifact-card.jsx"
+        ],
+        "classes": [
+          "bg-tint-aqua-opaque",
+          "bg-tint-blue-opaque",
+          "bg-tint-magenta-opaque",
+          "bg-tint-red-opaque",
+          "bg-tint-yellow-opaque"
+        ],
+        "rules": 5,
+        "baselines": [
+          "2.42304.0"
         ]
       },
       {
@@ -4255,9 +4514,12 @@
       }
     ],
     "hostDebt": {
-      "rules": 8,
+      "rules": 13,
       "owners": [
+        "host:src/live-482626-cds.css",
+        "host:src/live-482626-utilities.css",
         "host:src/source-background-tasks.jsx",
+        "host:src/source-chat-artifact-card.jsx",
         "host:src/source-preview-pane.jsx",
         "host:src/source-sidebar-drag.jsx",
         "host:src/source-task-backlog.jsx",
@@ -4361,6 +4623,76 @@
           "files": [
             "src/source-tile-layout.css",
             "src/source-tile-layout.jsx"
+          ]
+        },
+        {
+          "selector": ".bg-tint-aqua-opaque",
+          "baselineVersion": "2.42304.0",
+          "start": 341799,
+          "sha256": "6352a14dfb87b96fe0f3fafd077226db15f5fa3b5505158e585bf67c9b310f9a",
+          "classes": [
+            "bg-tint-aqua-opaque"
+          ],
+          "files": [
+            "src/live-482626-cds.css",
+            "src/live-482626-utilities.css",
+            "src/source-chat-artifact-card.jsx"
+          ]
+        },
+        {
+          "selector": ".bg-tint-blue-opaque",
+          "baselineVersion": "2.42304.0",
+          "start": 341923,
+          "sha256": "158a8496cd198a861947d74bfb3c65040004c0b5d0052f4e48e5203d99a1b391",
+          "classes": [
+            "bg-tint-blue-opaque"
+          ],
+          "files": [
+            "src/live-482626-cds.css",
+            "src/live-482626-utilities.css",
+            "src/source-chat-artifact-card.jsx"
+          ]
+        },
+        {
+          "selector": ".bg-tint-magenta-opaque",
+          "baselineVersion": "2.42304.0",
+          "start": 342181,
+          "sha256": "9826a97d97ce2a75f58ba6c5e14ff00b2f28270d36dd9cc49f00372acf6e6ccf",
+          "classes": [
+            "bg-tint-magenta-opaque"
+          ],
+          "files": [
+            "src/live-482626-cds.css",
+            "src/live-482626-utilities.css",
+            "src/source-chat-artifact-card.jsx"
+          ]
+        },
+        {
+          "selector": ".bg-tint-red-opaque",
+          "baselineVersion": "2.42304.0",
+          "start": 342441,
+          "sha256": "12aba7b0887fcc4f4794366e3afdae74f8f8541005523a277b2811b3aa9fa9a1",
+          "classes": [
+            "bg-tint-red-opaque"
+          ],
+          "files": [
+            "src/live-482626-cds.css",
+            "src/live-482626-utilities.css",
+            "src/source-chat-artifact-card.jsx"
+          ]
+        },
+        {
+          "selector": ".bg-tint-yellow-opaque",
+          "baselineVersion": "2.42304.0",
+          "start": 342699,
+          "sha256": "9e163dc0305e5035db4396a96d84ea103b58674ac9087a7137c4319de93a4396",
+          "classes": [
+            "bg-tint-yellow-opaque"
+          ],
+          "files": [
+            "src/live-482626-cds.css",
+            "src/live-482626-utilities.css",
+            "src/source-chat-artifact-card.jsx"
           ]
         }
       ],

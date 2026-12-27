@@ -273,7 +273,7 @@ function N(e) {
   let $ = J9(11),
     { open: t, group: r } = e,
     i = ye("icons"),
-    a = Ce(),
+    a = !0,
     o = i ? Xe : void 0,
     s = a ? Ye : "text-muted",
     c = t ? "text-secondary" : qe[r],
@@ -431,7 +431,7 @@ var et = u(function (t, r) {
 });
 function tt() {
   let $ = J9(5),
-    e = Ce() ? Ye : "text-muted",
+    e = Ye,
     t = J1($, 0, e)
       ? K1(
           $,
@@ -1038,7 +1038,7 @@ var Et = u(function (r, a) {
     [it, at] = f(rt && F);
   rt && F && !it && at(!0);
   let ot = ye("type"),
-    st = Ce(),
+    st = !0,
     ct = !F && !Xe && !A,
     {
       labelRef: L,
@@ -1941,7 +1941,7 @@ var Ft = u(function (c, l) {
       )
     : $[114];
   let An = ye("type"),
-    jn = Ce(),
+    jn = !0,
     Mn = I !== null && !On && !ft && !K,
     {
       labelRef: Nn,

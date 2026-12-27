@@ -801,8 +801,8 @@ function QO(e) {
     Ne = J1($, 49, b) ? K1($, 49, b, El("inline-end", b)) : $[50],
     Pe = l ? D : void 0,
     Fe = l
-      ? "epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0"
-      : "epitaxy-root break-words [--preview-card-min-w:340px] [--preview-card-max-w:340px]",
+      ? "epitaxy-root w-[440px] break-words [--preview-card-max-w:min(440px,var(--available-width))] !px-0 !py-0"
+      : "epitaxy-root w-[340px] break-words [--preview-card-max-w:min(340px,var(--available-width))]",
     Ie = J5($, 51, l, r, de, o, n, D, W)
       ? K5(
           $,

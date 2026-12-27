@@ -18697,7 +18697,7 @@
       "target": "diff-counts.mjs",
       "source": "c227f4d5e-B-FYKrwT.js",
       "sourceSha256": "2c0354bdee6fb13985d759692e43f0ef91f15991b8adb68cb3ab576561d9bc28",
-      "sha256": "596302ba4544c99548fe464345689050bbe75b1b12237fbc3ef8fb4bd3eb716b",
+      "sha256": "7884566624f2b07363d45b117132b725352940cae9dfeb5d79176b02c2adaaa0",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -42188,6 +42188,38 @@
     }
   ],
   "rewrites": [
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#ET",
+      "why": "19.39161.7 c225c65b8-CZuLsxu-.js#sQ (diff-counts): the added count is plain text in --cds-text-diff-added, grouped, and left out when it is 0",
+      "fromSha256": "e803ce93ee2703a039eea9190618e12dc5b3575bf2458fab3a37c0f1335b2541",
+      "toSha256": "6c9ab39353b68348278b75aef8af30cf4412d06b2dd5ab5cbe78f354008db107",
+      "from": "let d=i?CT:ST,f=`${d} ${wT}`,p=J0($,9)?K0($,9,y(\"span\",{children:_T})):$[9],m=J2($,10,t,f)?K2($,10,t,f,E(\"span\",{\"aria-hidden\":!0,className:f,children:[p,t]})):$[12],",
+      "to": "let f=\"text-[color:var(--cds-text-diff-added)]\",p=J0($,9)?K0($,9,y(\"span\",{className:\"cds-diff-sign\",children:_T})):$[9],m=J2($,10,t,f)?K2($,10,t,f,t>0&&E(\"span\",{\"aria-hidden\":!0,className:f,children:[p,t.toLocaleString()]})):$[12],"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#ET",
+      "why": "19.39161.7 c225c65b8-CZuLsxu-.js#sQ (diff-counts): the removed count is plain text in text-danger, grouped, and left out when it is 0",
+      "fromSha256": "59bc81aebb54bc4a8dc18834f8dc2e1de37d3ae6ce285466f5bab145bf3c38fd",
+      "toSha256": "eb494f4198fd0e67020d2e290ae445f0f1326e7b4e0e7add8b6265edb9d8161c",
+      "from": "h=`${d} ${TT}`,g=J0($,13)?K0($,13,y(\"span\",{children:vT})):$[13],_=J2($,14,n,h)?K2($,14,n,h,E(\"span\",{\"aria-hidden\":!0,className:h,children:[g,n]})):$[16],",
+      "to": "h=\"text-danger\",g=J0($,13)?K0($,13,y(\"span\",{className:\"cds-diff-sign\",children:vT})):$[13],_=J2($,14,n,h)?K2($,14,n,h,n>0&&E(\"span\",{\"aria-hidden\":!0,className:h,children:[g,n.toLocaleString()]})):$[16],"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#ET",
+      "why": "19.39161.7 c225c65b8-CZuLsxu-.js#sQ (diff-counts): the counts' box is .cds-diff-counts (gap-xs, no fill, the text size of an assistant message)",
+      "fromSha256": "2a0c88959a7aac451d154d7695317f90d5eaedb65df51989f6ea0eebcf3ed509",
+      "toSha256": "2e3fb979ea0523cf119a13f98b7f6a3855e5b89c59ef0819ffe3f2e7484bdf9e",
+      "from": "S=i?xT:bT;",
+      "to": "S=\"cds-diff-counts font-medium\";"
+    },
+    {
+      "binding": "c227f4d5e-B-FYKrwT.js#ET",
+      "why": "19.39161.7 c225c65b8-CZuLsxu-.js#sQ (diff-counts): the clickable counts have no hover fill to group",
+      "fromSha256": "4e80c56d076ad859fca6cd8ee87a7177295ce29cebcf95776f3a06d8d428fe0d",
+      "toSha256": "bec072bfddfe620d72f5257f10e80fa7f30f9db8941513e37853dc5c749fce07",
+      "from": "\"cds-reset group/diff outline-none focus-visible:outline-hidden",
+      "to": "\"cds-reset outline-none focus-visible:outline-hidden"
+    },
     {
       "binding": "cced621b6-BqCKLL3Y.js#n",
       "why": "6.28899.6 shared-frame-DeSSgTpM.js#hO (code-06): DisclosureCaret uses CaretDownSmall without CaretRightFilled override",

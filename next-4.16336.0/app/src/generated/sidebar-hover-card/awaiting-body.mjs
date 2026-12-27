@@ -221,7 +221,7 @@ function U() {
           children: [
             e,
             r("span", {
-              className: "text-body text-muted-as-secondary",
+              className: "text-body text-secondary",
               children: r(O, {
                 defaultMessage: "Open the session to respond",
                 id: "cbTtulMUaI",
@@ -549,7 +549,8 @@ var ye = c((e) => {
                       "h-auto min-h-control max-w-full whitespace-normal text-start",
                     onClick: () => y(e.label, "question_option"),
                     children: r("span", {
-                      className: "py-0.75 wrap-anywhere",
+                      className:
+                        "py-0.75 wrap-anywhere [unicode-bidi:plaintext]",
                       children: B(e.label),
                     }),
                   },
@@ -575,7 +576,7 @@ var ye = c((e) => {
                     describedById: x,
                   })
                 : r("span", {
-                    className: "text-footnote text-muted-as-secondary",
+                    className: "text-footnote text-secondary",
                     children: r(O, {
                       defaultMessage:
                         "{count, plural, one {# question} other {# questions}} \u2014 open to answer",
@@ -658,7 +659,7 @@ var q = c((e) => {
           $,
           9,
           r("span", {
-            className: "text-footnote text-muted-as-secondary",
+            className: "text-footnote text-secondary",
             children: r(O, {
               defaultMessage: "Open the session to approve",
               id: "JNrKHzhNQC",
@@ -837,12 +838,7 @@ function Q(e) {
   let $ = J9(7),
     { eyebrow: t, bodyId: n, children: a } = e,
     o = J1($, 0, t)
-      ? K1(
-          $,
-          0,
-          t,
-          r("span", { className: "text-muted-as-secondary", children: t }),
-        )
+      ? K1($, 0, t, r("span", { className: "text-secondary", children: t }))
       : $[1],
     s = J0($, 2)
       ? K0(
@@ -850,7 +846,7 @@ function Q(e) {
           2,
           r("span", {
             "aria-hidden": !0,
-            className: "text-muted-as-secondary",
+            className: "text-secondary",
             children: " \u00B7 ",
           }),
         )

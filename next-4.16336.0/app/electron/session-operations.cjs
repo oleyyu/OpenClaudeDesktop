@@ -285,7 +285,8 @@ function createSessionOperations({ getClient, getConfig, save, emit, verifyGit =
         // duplicates for it, main.cjs session-action).
         const imported = config.sessionMetadata[threadId]?.importedFrom;
         const prefixImport = imported && typeof imported === 'object' && (imported.strategy === 'inject' || imported.strategy === 'handoff') ? imported : null;
-        config.sessionMetadata[fork.id] = { ...(config.sessionMetadata[threadId]?.surface ? { surface: config.sessionMetadata[threadId].surface } : {}), additionalFolders: [...(config.sessionMetadata[threadId]?.additionalFolders || [])], forkedFrom: threadId, ...(chosen ? { forkedAtTurn: chosen } : {}),
+        const parentIncognito = config.sessionMetadata[threadId]?.incognito === true;
+        config.sessionMetadata[fork.id] = { ...(config.sessionMetadata[threadId]?.surface ? { surface: config.sessionMetadata[threadId].surface } : {}), ...(parentIncognito ? { incognito: true } : {}), additionalFolders: [...(config.sessionMetadata[threadId]?.additionalFolders || [])], forkedFrom: threadId, ...(chosen ? { forkedAtTurn: chosen } : {}),
           ...(reminders && typeof reminders === 'object' ? { workflowReminders: { ...reminders } } : {}),
           ...(prefixImport ? { importedFrom: { ...prefixImport, forkOf: threadId } } : {}) };
         save();

@@ -16,6 +16,8 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { turnPermissionParams, threadPermissionParams, nativeCollaborationMode } from '../electron/permission-policy.mjs';
 
+import { registerCodexPack } from './codex-pack.mjs';
+registerCodexPack();
 const require = createRequire(import.meta.url);
 const binary = process.env.CODEX_INTEGRATION_BINARY || path.join(os.homedir(), '.local/bin/codex');
 const skip = process.env.CODEX_INTEGRATION !== '1' ? 'set CODEX_INTEGRATION=1 to run against the real Codex binary'
@@ -101,7 +103,7 @@ test('Accept edits, Manual and Plan on the real Codex binary', { skip, timeout: 
     });
     const params = { threadId, model: 'relay-a', effort: 'low', input: [{ type: 'text', text: `FILE=${file}`, text_elements: [] }], ...turnPermissionParams({ permission, cwd: work }) };
     const collaborationMode = nativeCollaborationMode(params);
-    assert.ok(collaborationMode, permission);
+    assert.equal(collaborationMode?.mode, permission === 'plan' ? 'plan' : 'default');
     params.collaborationMode = collaborationMode;
     const before = approvals.length, sent = requests.length;
     await client.request('turn/start', params);
@@ -129,6 +131,7 @@ test('Accept edits, Manual and Plan on the real Codex binary', { skip, timeout: 
   const planText = plan.calls[0].input + plan.calls[0].instructions, acceptText = accept.calls[0].input + accept.calls[0].instructions;
   // Codex 0.155.1's built-in mode instructions (developer_instructions null): Plan's, and Default's after it.
   assert.match(planText, /<collaboration_mode># Plan Mode/, 'the model is told it is in plan mode');
-  assert.match(acceptText, /<collaboration_mode># Collaboration Mode: Default/, 'other modes run in the default mode');
+  // Recent Codex versions omit the default-mode reminder on a fresh thread.
+  assert.doesNotMatch(acceptText, /You are now in Plan mode/);
   assert.doesNotMatch(acceptText, /<collaboration_mode># Plan Mode/);
 });

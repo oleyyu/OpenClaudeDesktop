@@ -40,3 +40,11 @@
 .source-transcript-content [data-cds="AssistantMessage"] > :first-child:has(> [data-turn-mark-home]:only-child:empty) { display: none; }
 /* A loaded but empty thread has no preceding row and therefore no turn gap. */
 .source-transcript-content > .source-transcript-status:first-child { margin-top: 0; }
+
+/* The blocked line's "Needs your input" pill: the official Badge's own warning look (bg-tint-yellow, no outline), as
+   19.39161.1 draws it. The 3.6556.2 Badge's `stacks:` skin, which this host runs in, outlines it on a clear ground. */
+.source-transcript-status[data-transcript-status="approval"] [data-cds="Badge"] {
+  background-color: var(--cds-bg-tint-yellow, var(--cds-bg-warning));
+  border-color: transparent;
+  background-clip: border-box;
+}

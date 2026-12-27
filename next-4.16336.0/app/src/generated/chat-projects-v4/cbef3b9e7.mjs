@@ -64,7 +64,11 @@ var s = (s) => {
           0,
           T,
           M,
-          e("flex flex-col gap-md whitespace-normal text-body", M, T),
+          e(
+            "flex flex-col gap-md wrap-anywhere whitespace-normal text-body",
+            M,
+            T,
+          ),
         )
       : $[2],
     P = J4($, 3, D, h, m, E)
@@ -92,7 +96,7 @@ var s = (s) => {
               ref: u,
               tabIndex: u === void 0 ? void 0 : -1,
               className: e(
-                "max-w-xs font-medium text-secondary",
+                "max-w-xs font-medium text-primary",
                 u !== void 0 &&
                   "rounded outline-none focus-visible:shadow-focus focus-visible:outline-hidden",
               ),

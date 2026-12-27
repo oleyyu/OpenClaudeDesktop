@@ -6,9 +6,9 @@ export function workflowEvent(run,event,at){
  const progress=next.workflowProgress,agents=progress.filter(p=>p.type==='workflow_agent');
  const phase=(title,details={})=>{let found=progress.findLast(p=>p.type==='workflow_phase'&&p.title===title);if(!found){found={type:'workflow_phase',index:details.index??Math.max(0,...progress.filter(p=>p.type==='workflow_phase').map(p=>p.index))+1,title,...details.kind?{kind:details.kind}:{}};progress.push(found);}return found;};
  if(event.type==='metadata'){if(event.name)next.name=event.name;if(typeof event.title==='string')next.title=event.title;if(event.description)next.description=event.description;}
- // Keep compatibility notices visible in Tasks and in event replay. Ordinary
+ // Keep compatibility and anti-stall recovery notices visible in Tasks and in event replay. Ordinary
  // script logs are not notices. Bound and de-duplicate messages across agents.
- if(event.type==='log'&&typeof event.message==='string'&&(/^(Workflow compatibility|model:)/.test(event.message)||/^workflow agent .*compatibility:/.test(event.message))){
+ if(event.type==='log'&&typeof event.message==='string'&&(/^(Workflow compatibility|model:|System woke from sleep|Workflow stalled|No workflow progress detected after system wake)/.test(event.message)||/^workflow agent .*compatibility:/.test(event.message))){
   const message=event.message.replace(/^Workflow compatibility \[[^\]]*\]/,'Workflow compatibility').slice(0,2000);
   const notices=run.compatibilityNotes||[];
   if(!notices.includes(message))next.compatibilityNotes=[...notices,message].slice(0,32);
@@ -39,7 +39,8 @@ export function workflowEvent(run,event,at){
  next.usage={totalTokens:progress.reduce((sum,p)=>sum+(p.tokens||0),0)};
  return next;
 }
-export const workflowAgentState=(agent,now)=>agent.state==='progress'?(agent.progressSupported!==false&&!(agent.activeTools>0)&&Number.isFinite(agent.lastProgressAt)&&now-agent.lastProgressAt>90000?'stalled':'running'):agent.state==='done'?'done':agent.state==='error'?'error':agent.state==='skipped'?'skipped':'pending';
+const TOOL_UI_STALL_MS=600000;
+export const workflowAgentState=(agent,now)=>agent.state==='progress'?(agent.progressSupported!==false&&Number.isFinite(agent.lastProgressAt)&&(agent.activeTools>0?now-agent.lastProgressAt>TOOL_UI_STALL_MS:now-agent.lastProgressAt>90000)?'stalled':'running'):agent.state==='done'?'done':agent.state==='error'?'error':agent.state==='skipped'?'skipped':'pending';
 // c62da1b56 ge/he: agents without a phase gather in one last group, 'Agents' (or 'Other agents' beside real phases);
 // a settled run's phase whose agents never started reads 'Not run' (status notRun), not 'Pending'.
 export const WORKFLOW_AGENTS_GROUP=Number.MAX_SAFE_INTEGER;

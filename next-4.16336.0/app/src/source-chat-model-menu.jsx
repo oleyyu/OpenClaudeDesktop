@@ -82,18 +82,19 @@ function ModelRow({ model, checked, showDescription, onPick, name = modelName(mo
   const { menu } = modelSelector;
   const disabled = !checked && !!model.disabled;
   const badge = typeof model.badge?.message === 'string' && model.badge.message ? model.badge : null;
-  // A provider submenu's digit row (ProviderSubmenu) is shared-7 LI's: no check column, a menuitemradio whose trailing
-  // size-icon slot holds the accent Check on the current model, else its muted digit; the popup's keydown picks by digit.
+  // A provider submenu's digit row (ProviderSubmenu) is shared-7 LI's / web-live-482626c0a9 shared-38-DiI-8RJs.js#TH:
+  // no check column, menuitemradio whose trailing slot holds the accent Check (unbold) or secondary digit.
   const digitRow = digit ? {
     role: 'menuitemradio', 'aria-checked': checked, 'data-number-key': String(digit), 'aria-keyshortcuts': String(digit),
     trailing: <span aria-hidden className="-me-1 flex size-icon shrink-0 items-center justify-center">{checked
-      ? <CdsIcon name="Check" size="auto" bold style={{ color: 'var(--cds-fill-accent)' }} />
-      : <span className="pointer-coarse:hidden text-footnote text-muted">{digit}</span>}</span>,
+      ? <CdsIcon name="Check" size="auto" style={{ color: 'var(--cds-fill-accent)' }} />
+      : <span className="pointer-coarse:hidden text-footnote text-secondary">{digit}</span>}</span>,
   } : null;
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#b$: row name sits in a truncate span inside flex min-w-0 items-center gap-xs.
   const item = <CdsDropdown.Item data-testid={menu.row.testId} onClick={() => { if (!checked && !disabled) onPick?.(model); }} disabled={disabled}
     checked={digitRow ? undefined : checked} checkedRole={menu.row.checkedRole} description={showDescription && hasText(model.description) ? model.description : undefined}
     data-model-id={modelKey(model)} {...digitRow}>
-    <span className={menu.rowNameClass}><RowName name={name} />
+    <span className={menu.rowNameClass}><span className="truncate"><RowName name={name} /></span>
       {badge && <CdsBadge variant={badge.variant} size={menu.badge.size} truncate data-testid={menu.badge.testId}>{badge.message}</CdsBadge>}</span>
   </CdsDropdown.Item>;
   return <ModelRowTooltip content={disabled ? model.disabled_reason?.message : undefined}>{disabled ? <div>{item}</div> : item}</ModelRowTooltip>;
@@ -153,15 +154,15 @@ function ProviderSubmenu({ group, currentId, onPick }) {
   </CdsDropdown.Submenu>;
 }
 
-/** shared-33 hE (Jx) rows as gE lists them: every thinking mode but "off" / "standard"; a toggle picks it, or none. The
- * trailing switch sits in a span that stops the click (Zx) so only the row toggles. */
+/** shared-33 hE (Jx) / web-live-482626c0a9 shared-38-DiI-8RJs.js#kM: thinking-mode toggle rows use role="menuitemcheckbox",
+ * aria-checked, and an inert aria-hidden sm CdsSwitch so the menuitem carries the accessible toggle state. */
 function ThinkingRows({ options = [], value, onToggle }) {
   const { thinkingRow } = modelSelector;
   return <>{options.filter(option => option.id !== 'off' && option.id !== 'standard').map(option => {
     const active = value === option.id;
     const toggle = () => onToggle?.(active ? 'off' : option.id);
-    return <CdsDropdown.Item key={option.id} data-testid={thinkingRow.testId} data-thinking-mode={option.id} keepOpen onClick={toggle}
-      trailing={<span onClick={event => event.stopPropagation()}><CdsSwitch aria-label={option.name} checked={active} onCheckedChange={toggle} tabIndex={-1} /></span>}>
+    return <CdsDropdown.Item key={option.id} data-testid={thinkingRow.testId} data-thinking-mode={option.id} role="menuitemcheckbox" aria-checked={active} keepOpen onClick={toggle}
+      trailing={<div aria-hidden="true" className="pointer-events-none inline-flex items-center"><span inert className="inline-flex"><CdsSwitch size="sm" checked={active} /></span></div>}>
       <span className={thinkingRow.copyClass}><span className={thinkingRow.titleClass}>{option.name}</span>
         {hasText(option.description) && <span className={thinkingRow.descriptionClass}>{option.description}</span>}</span>
     </CdsDropdown.Item>;
@@ -173,7 +174,8 @@ function ThinkingRows({ options = [], value, onToggle }) {
 const EFFORT_POPUP_COLLISION = Object.freeze({ align: 'shift' });
 const MODEL_POPUP_COLLISION = Object.freeze({ top: modelSelector.trigger.popupCollisionTop });
 
-/** shared-33 wE: the Effort submenu, its level rows (TE) and gE's thinking rows after them. */
+/** shared-33 wE / web-live-482626c0a9 shared-38-DiI-8RJs.js#Tw + #Ea + #b$: Effort submenu, level rows with data-effort-id,
+ * truncated 160px hint text, pro tier styling, and thinking rows. */
 function EffortSubmenu({ levels = [], value, onPick, thinking, defaultOpen = false }) {
   const { effortMenu } = modelSelector;
   const options = levels.map(level => ({ id: effortId(level), name: effortName(effortId(level), levels), badge: typeof level === 'object' ? level.badge : undefined }))
@@ -186,15 +188,16 @@ function EffortSubmenu({ levels = [], value, onPick, thinking, defaultOpen = fal
     <CdsDropdown.Submenu defaultOpen={defaultOpen}>
       <CdsDropdown.SubmenuTrigger data-testid={effortMenu.trigger.testId}>
         <span className={effortMenu.trigger.rowClass}><span className={effortMenu.labelClass}><span className={effortMenu.labelTextClass}>{label}</span></span>
-          {selected?.name && <span className={effortMenu.hintClass}>{selected.name}</span>}</span>
+          {selected?.name && <span className={effortMenu.hintClass}><span className={effortMenu.hintTextClass}>{selected.name}</span></span>}</span>
       </CdsDropdown.SubmenuTrigger>
       <CdsDropdown.Popup align={effortMenu.popupAlign} collisionAvoidance={EFFORT_POPUP_COLLISION}>
         <CdsDropdown.Header className={effortMenu.headerClass}>{message(effortMenuMessages.header)}</CdsDropdown.Header>
         <CdsDropdown.Group>{options.map(option => {
           const warning = option.badge?.variant === 'warning';
+          const pro = option.id === 'ultracode';
           return <CdsDropdown.Item key={option.id} onClick={() => { if (option.id !== value) onPick?.(option.id); }} data-testid={`${effortMenu.optionTestIdPrefix}${option.id}`}
-            checked={option.id === value} checkedRole="radio">
-            <span className={effortMenu.optionNameClass}>{option.name}
+            data-effort-id={option.id} checked={option.id === value} checkedRole="radio">
+            <span className={effortMenu.optionNameClass}><span className={pro ? 'truncate text-pro font-medium' : 'truncate'}>{option.name}</span>
               {option.badge?.message && (warning
                 ? <CdsBadge variant="warning" size={effortMenu.defaultBadge.size} icon="Warning" className="min-w-0 shrink"><span className="truncate">{option.badge.message}</span></CdsBadge>
                 : <CdsBadge variant={option.badge.variant ?? effortMenu.defaultBadge.variant} size={effortMenu.defaultBadge.size} truncate>{option.badge.message}</CdsBadge>)}</span>
@@ -223,8 +226,8 @@ export function SourceChatModelMenu({ models = [], selected = null, defaultModel
   const currentId = modelKey(current);
   const pick = model => { if (modelKey(model) !== currentId) onSelect?.(model); };
   const levels = Array.isArray(effort?.levels) ? effort.levels : [];
-  // r2 chat-home-r2-04: $H's `collisionPadding: { top: gt }`, gt = 52 on the mac desktop window.
-  return <CdsDropdown.Popup side="top" sideOffset={modelSelector.trigger.popupSideOffset} align={modelSelector.trigger.alignDefault}
+  // r2 chat-home-r2-04 + web-live-482626c0a9 shared-38-DiI-8RJs.js#Mi: popup carries data-cds="ModelSelector" and top collisionPadding 52.
+  return <CdsDropdown.Popup data-cds="ModelSelector" side="top" sideOffset={modelSelector.trigger.popupSideOffset} align={modelSelector.trigger.alignDefault}
     collisionPadding={MODEL_POPUP_COLLISION} className={modelSelectorPopupClass}>
     {legacy && <CdsDropdown.Header>{t(modelSelectorMessages.legacyModel.defaultMessage, { legacyModel: legacy, defaultModel: modelName(current) })}</CdsDropdown.Header>}
     {providers

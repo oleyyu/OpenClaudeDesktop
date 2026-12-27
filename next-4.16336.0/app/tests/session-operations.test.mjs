@@ -257,7 +257,7 @@ test('stopForRemoval: an idle session goes on at once; a dropped connection rele
 test('main.cjs: thread/archive and thread/delete stop a running session first (no more running refusal in the renderer)', async () => {
  const { readFileSync } = await import('node:fs');
  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
- assert.match(main, /if \(p\.method === "thread\/archive" \|\| p\.method === "thread\/delete"\) await sessionOperations\.stopForRemoval\(params\.threadId, \{ interrupt: \(threadId, turnId\) => \{/);
+ assert.match(main, /if \(!isForeignDelete && \(p\.method === "thread\/archive" \|\| p\.method === "thread\/delete"\)\) await sessionOperations\.stopForRemoval\(params\.threadId, \{ interrupt: \(threadId, turnId\) => \{/);
  assert.match(main, /const sent = interruptTurn\(client, \{ threadId, turnId, expected: \{ connectionId: connection\?\.approvalConnectionId, connectionEpoch: connection\?\.approvalConnectionEpoch \},\s*\.\.\.\(activeGoals\.has\(threadId\) \? \{ pauseGoal: true \} : \{\}\) \}\);/);
  assert.match(main, /if \(\['thread\/archive', 'thread\/delete'\]\.includes\(p\.method\)\) await sessionOperations\.stopForRemoval\(params\.threadId, \{ interrupt: \(threadId, turnId\) => coworkSessions\.request\('turn\/interrupt', \{ threadId, turnId \}\) \}\);/);
  assert.doesNotMatch(main, /if \(p\.method === "thread\/archive"\) sessionOperations\.assertAvailable/);

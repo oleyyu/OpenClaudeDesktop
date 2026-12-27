@@ -53,28 +53,41 @@ var M = new WeakSet();
 function N(e) {
   if (M.has(e)) return;
   M.add(e);
-  let t = () => void j.delete(e);
+  let t = () => void j.delete(e),
+    _leaving = null;
   (e.addEventListener(
     "keydown",
     (n) => {
+      _leaving = null;
       let r = j.get(e);
       if (r === void 0 || u.has(n.key)) return;
       if (r.at !== null && e.document.activeElement !== r.at) {
         t();
         return;
       }
-      let i = n.metaKey || n.ctrlKey;
-      n.key === "Enter"
-        ? (i
-            ? n.shiftKey && r.drawn()?.chordActsAnywhere !== !0
-            : r.onCard && (!r.picked || !F(n))) &&
-          (n.preventDefault(), n.stopImmediatePropagation())
-        : r.onCard
-          ? n.key.length === 1 &&
-            !/[\d ]/.test(n.key) &&
-            !i &&
-            r.drawn()?.toComposer?.(r.from)
-          : n.repeat || t();
+      let i = n.metaKey || n.ctrlKey,
+        _ch = n.key.length === 1 && !/[\d ]/.test(n.key) && !i;
+      r.onButtonOf
+        ? (_ch ||
+            (i &&
+              !n.altKey &&
+              (n.key.toLowerCase() === "v" ||
+                (n.code === "KeyV" && !/^[a-z]$/i.test(n.key))))) &&
+          r.drawn()?.toComposer?.(r.from)
+        : n.key === "Enter"
+          ? i
+            ? n.shiftKey &&
+              r.drawn()?.chordActsAnywhere !== !0 &&
+              (n.preventDefault(), n.stopImmediatePropagation())
+            : r.onCard &&
+              (!r.picked || !F(n)
+                ? (n.preventDefault(), n.stopImmediatePropagation())
+                : (_leaving = r.at))
+          : r.onCard
+            ? _ch
+              ? r.drawn()?.toComposer?.(r.from)
+              : n.key.startsWith("Arrow") && (_leaving = r.at)
+            : n.repeat || t();
     },
     !0,
   ),
@@ -89,12 +102,23 @@ function N(e) {
     e.addEventListener(
       "focusout",
       (n) => {
-        let r = j.get(e)?.at;
-        n.target === r && e.document.activeElement !== r && t();
+        let r = j.get(e),
+          a = r?.at;
+        if (n.target !== a || e.document.activeElement === a) return;
+        let _rel = o(n.relatedTarget),
+          _wasLeaving = _leaving === a;
+        _leaving = null;
+        let _root = r?.onButtonOf ?? (r?.onCard && _wasLeaving ? a : null);
+        r &&
+        _root?.contains?.(_rel) &&
+        _rel?.matches?.('button, [role="button"]')
+          ? j.set(e, { ...r, at: _rel, onCard: !1, onButtonOf: _root })
+          : t();
       },
       !0,
     ));
 }
+
 function P(e) {
   let t = j.get(l(e));
   return t?.onCard === !0 && t.at === e;
@@ -144,12 +168,10 @@ function R(e, t) {
           n.addEventListener("focusin", l, !0),
           n.addEventListener("pointerdown", f, !0),
           n.addEventListener("keydown", p, !0),
-          n.addEventListener("click", m, !0),
           () => {
             (n.removeEventListener("focusin", l, !0),
               n.removeEventListener("pointerdown", f, !0),
               n.removeEventListener("keydown", p, !0),
-              n.removeEventListener("click", m, !0),
               performance.now() - r < L && w(e.ownerDocument) && t(e));
           }
         );
@@ -159,6 +181,7 @@ function R(e, t) {
     : ((n = $[2]), (a = $[3])),
     r(n, a));
 }
+
 function z(e) {
   let $ = J9(4),
     { place: t, onLeft: n } = e,
@@ -201,13 +224,15 @@ function B(i) {
     r(b, x));
   let S = J0($, 7)
       ? K0($, 7, (e) => {
-          let t = e.parentElement;
+          let t = e.parentElement,
+            _ae = e.ownerDocument.activeElement,
+            _inForm = _ae?.matches?.("form *");
           (j.delete(l(e)),
             queueMicrotask(() => {
               let e = y.current,
                 n = t?.ownerDocument;
               if (t === null || n === void 0 || e === null || !w(n)) return;
-              if (e.landing !== null && !e.hasDraft() && _(l(t))) {
+              if (!_inForm && e.landing !== null && !e.hasDraft() && _(l(t))) {
                 let t = ae(e.landing);
                 if (t !== null) {
                   let e = l(t).getComputedStyle(t).position !== "static";
@@ -232,6 +257,7 @@ function B(i) {
       : $[10];
   return J1($, 11, C) ? K1($, 11, C, { setSlot: m, watch: C }) : $[12];
 }
+
 export {
   B as useApprovalCardLanding,
   ae as approvalCardRoot,

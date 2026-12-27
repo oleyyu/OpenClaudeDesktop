@@ -208,8 +208,7 @@ function x(e) {
           18,
           s,
           t("div", {
-            className:
-              "text-body-regular font-sans text-muted-as-secondary ms-3",
+            className: "text-body-regular font-sans text-secondary ms-3",
             children: t(f, {
               defaultMessage: "<format>{count}</format> selected",
               id: "N0IAIYom8U",

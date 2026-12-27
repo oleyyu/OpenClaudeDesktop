@@ -107,7 +107,7 @@ test('acp-bridge sudo-policy helpers', () => {
   assert.equal(latestUserText([{ items: [{ type: 'userMessage', content: [{ type: 'text', text: 'please inspect pmset' }] }] }]), 'please inspect pmset')
 })
 
-test('acp-bridge antigravity: sudo asks in Auto, double-checks with current model in Bypass', async () => {
+test('acp-bridge antigravity: sudo asks in Auto, runs automated security review with current model in Bypass', async () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-sudo-')))
   const cwd = path.join(tmp, 'work')
   const stateDir = path.join(tmp, 'state')
@@ -184,16 +184,19 @@ test('acp-bridge antigravity: sudo asks in Auto, double-checks with current mode
     await waitTurn(threadId, 'RUN:sudo pmset -g', 'gemini-4-hydrogen', 'auto')
     assert.equal(approvals.length, 1)
     assert.equal(approvals[0].sessionGrantable, false)
+    assert.equal(approvals[0].codeDesktop?.sudoCommand, true)
     assert.match(approvals[0].reason, /sudo/i)
 
-    // 2. Bypass mode + approved by current model double check: NO approval card shown.
+    // 2. Bypass mode + approved by automated security review: NO approval card shown.
     await waitTurn(threadId, 'RUN:sudo pmset -g', 'gemini-4-hydrogen', 'bypass')
     assert.equal(approvals.length, 1)
 
-    // 3. Bypass mode + rejected by double check: escalates to approval card with warning.
+    // 3. Bypass mode + rejected by automated security review: escalates to approval card with warning.
     await waitTurn(threadId, 'RUN:sudo rm -rf /', 'gemini-4-hydrogen', 'bypass')
     assert.equal(approvals.length, 2)
     assert.equal(approvals[1].sessionGrantable, false)
+    assert.equal(approvals[1].codeDesktop?.sudoCommand, true)
+    assert.deepEqual(approvals[1].codeDesktop?.sudoReview, { rejected: true, reason: 'Destructive root wipe' })
     assert.match(approvals[1].reason, /Destructive root wipe/)
 
     // 4. Bypass mode + malformed reviewer output: fail-closed, escalates to approval card.

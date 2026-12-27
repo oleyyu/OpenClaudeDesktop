@@ -50,33 +50,36 @@ for (const [name, props] of [['new chat', {}], ['new cowork', { mode: 'cowork' }
     assert.ok(!labels.some(label => /Dictat|voice/i.test(label)), `no microphone or voice button (${labels.join(', ')})`);
   });
 
-test('the reply chin leading holds the Add control alone (no Microphone + CaretDown pair)', () => {
-  const chin = leadingChin(render({ current: true }));
-  const labels = [...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(match => match[1]);
-  // w13-chatui-composer-tools: the Add control is shared-8 kF (aria-label "Add files, connectors, and more").
-  assert.equal(labels[0], 'Add files, connectors, and more');
-  assert.ok(!labels.includes('Dictate'));
+test('the reply card Actions hold Add + Send while the chin keeps Model alone (no Microphone + CaretDown pair)', () => {
+  // was: assert.equal(labels[0], 'Add files, connectors, and more') in chin; under modelUnderCard Add stays inside ChatComposerActions.
+  const html = render({ current: true });
+  const chin = leadingChin(html);
+  const actions = html.slice(html.indexOf('data-cds="ChatComposerActions"'), html.indexOf('data-cds="ChatComposerChin"'));
+  const actionLabels = [...actions.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(match => match[1]);
+  const chinLabels = [...chin.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(match => match[1]);
+  assert.equal(actionLabels[0], 'Add files, connectors, and more');
+  assert.deepEqual(chinLabels, ['Model: Fixture']);
+  assert.ok(!chinLabels.includes('Dictate'));
   assert.equal(chin.split('data-cds="ChatComposerChin"').length - 1, 1);
 });
 
-// marlin-chin fix2 (U-MARLIN): the marlin Chat conversation's chin-mic slot is shared-9 n_: rendered only with a control
-// (t_, source-composer.jsx passes one only for stableDictationAvailable), its frame "ms-1 flex items-center" plus
-// "opacity-40" and inert while the composer is disabled or a send is in flight (n_ p = disabled || $g).
+// modelUnderCard (web-live-482626c0a9 shared-562#my): dictation sits in the card's Actions trailing slot
+// (`data-testid="composer-dictate"`), dimmed (opacity-40) and inert while disabled or sending.
 const fakeMic = React.createElement('button', { type: 'button', 'aria-label': 'Dictate' });
-const micFrame = html => /<div class="([^"]*)" data-testid="chin-mic"([^>]*)>/.exec(html);
-test('marlin chin: no control → no chin-mic slot (n_ returns null without t_)', () => {
+const micFrame = html => /<div class="([^"]*)" data-testid="composer-dictate"([^>]*)>/.exec(html);
+test('card dictation: no control → no composer-dictate slot', () => {
   assert.equal(micFrame(render({ current: true })), null);
 });
-test('marlin chin: an available control sits in n_ / k_ frames, undimmed at rest', () => {
+test('card dictation: an available control sits in composer-dictate inside the card, undimmed at rest', () => {
   const frame = micFrame(render({ current: true, dictationControl: fakeMic }));
-  assert.ok(frame, 'chin-mic rendered');
-  assert.equal(frame[1], 'ms-1 flex items-center');
+  assert.ok(frame, 'composer-dictate rendered');
+  assert.equal(frame[1], 'flex items-center');
   assert.doesNotMatch(frame[2], /inert/);
 });
 for (const [name, props] of [['sending', { sending: true }], ['disabled', { disabled: true }]])
-  test(`marlin chin: ${name} dims the chin-mic frame (opacity-40, inert)`, () => {
+  test(`card dictation: ${name} dims the composer-dictate frame (opacity-40, inert)`, () => {
     const frame = micFrame(render({ current: true, dictationControl: fakeMic, ...props }));
-    assert.ok(frame, 'chin-mic rendered');
-    assert.equal(frame[1], 'ms-1 flex items-center opacity-40');
+    assert.ok(frame, 'composer-dictate rendered');
+    assert.equal(frame[1], 'flex items-center opacity-40');
     assert.match(frame[2], /inert=""/);
   });

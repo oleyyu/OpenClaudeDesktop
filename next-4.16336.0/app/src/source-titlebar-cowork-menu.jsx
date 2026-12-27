@@ -49,9 +49,11 @@ export function SourceCoworkTitleMenu({ session, metadata = {}, archived = false
   useEffect(() => {
     const handler = (event) => {
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key === "Backspace" || event.key === "Delete" ? "backspace" : event.key.length === 1 ? event.key.toLowerCase() : null;
+      if (!key) return;
       if (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR)) return;
-      const action = hotkeys.current.get(event.key.toLowerCase());
+      const action = hotkeys.current.get(key);
       if (!action) return;
       event.preventDefault(); event.stopPropagation();
       runRef.current(action);

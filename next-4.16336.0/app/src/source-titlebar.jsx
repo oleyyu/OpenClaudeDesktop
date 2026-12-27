@@ -22,7 +22,7 @@ import { CdsContextMenu, CdsDropdown, CdsRoot } from "./cds-core.mjs";
 // shared-19 Dj (shared-21 `xn as nx`): a held Enter / Space does not repeat the click.
 const suppressKeyRepeat = (event) => { event.repeat && (event.key === "Enter" || event.key === " ") && event.preventDefault(); };
 import { SourceTooltip, SourceTooltipGroup } from "./source-tooltip";
-import { menuTriggerProps } from "./source-menu";
+import { SourceMenu, menuTriggerProps } from "./source-menu";
 import { SourceDialog } from "./source-dialog.jsx";
 import { SourceShortcut } from "./source-shortcut.jsx";
 import { ACTION_ERROR_COPY } from "./action-error-model.mjs";
@@ -164,11 +164,43 @@ export function SourceCollapsedChrome({ onExpand, peekOpen = false, onPeekEnter,
 // title or its edit field) and I, the CaretDown menu trigger; the folder pill sits outside it (c73f45bc3 ry gap-xs).
 // verify:titlebar: 4.16336.0 cc43287c9 FX `h("div", {className: A, children: [N, L, C, R]})`, A = `w ? Df : jf` (w = jb() =
 // shared-120 qe): inside the titlebar frame the group is shared-18 Bw (titleGroupPanelsClass); outside it stays cg.
-// sidebar-titlebar r4-05: ca2ef848d U5's box (`rounded h-control`, `px-md`, flush `ms-outset` + B5) and its H5 input.
-const TITLE_FIELD_BOX_CLASS = "flex min-w-0 items-center bg-surface-3 ring-1 ring-inset ring-fill-accent rounded h-control max-w-[calc(100%+var(--cds-outset-x,0px))] px-md ms-outset";
-const TITLE_FIELD_BOX_STYLE = { "--cds-outset-x": "var(--cds-pad-md)" };
-const TITLE_FIELD_INPUT_CLASS = "[text-align:-webkit-match-parent] [text-align:match-parent] bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus:border-transparent text-body font-normal font-control text-primary min-w-[3rem] max-w-full [field-sizing:content]";
-const TITLE_FIELD_INPUT_STYLE = { outline: "none", boxShadow: "none" };
+// web-live-482626c0a9 shared-frame-rest#sd / shared-779#re,li / c6a992d55 .cds-rename (T18):
+// Chat / Cowork inline title rename uses RenameField.cds-rename (size="sm"): no white card / blue ring / border-radius,
+// padding 0 9px, margin -4px -9px, resting bg-fill-ghost-hover, transparent background when focused, font-weight 435.
+const TITLE_FIELD_BOX_CLASS = "cds-rename flex min-w-0 items-center self-center text-body font-control text-primary transition-none data-[invalid]:ring-1 data-[invalid]:ring-inset data-[invalid]:ring-fill-danger";
+const TITLE_FIELD_BOX_STYLE = {
+  "--rename-pad": "min(var(--cds-pad-md, 12px), var(--cds-button-pad-max, 9px))",
+  marginBlock: "-4px",
+  marginInline: "calc(-1 * var(--rename-pad))",
+  paddingInline: "var(--rename-pad)",
+  maxInlineSize: "calc(100% + 2 * var(--rename-pad))",
+  blockSize: "calc(1lh + 8px)",
+  borderRadius: 0,
+  boxShadow: "none",
+  fontWeight: "var(--cds-font-weight-control, 435)",
+};
+const TITLE_FIELD_INPUT_CLASS = "[text-align:-webkit-match-parent] [text-align:match-parent] bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus:border-transparent font-control text-primary min-w-[3rem] max-w-full [field-sizing:content]";
+const TITLE_FIELD_INPUT_STYLE = { outline: "none", boxShadow: "none", font: "inherit", color: "inherit" };
+
+// web-live-482626c0a9 c78a6fb39#el (C34): compute the Cowork activity panel button label —
+// "Step {current} of {total}" when todos exist, else formatted outputsCount when > 0, else null.
+function coworkActivityStep(todos) {
+  if (!Array.isArray(todos) || todos.length === 0) return null;
+  const activeIdx = todos.findIndex((step) => step?.status === "in_progress" || step?.status === "inProgress" || step?.status === "running");
+  if (activeIdx >= 0) return { current: activeIdx + 1, total: todos.length };
+  const completed = todos.filter((step) => step?.status === "completed").length;
+  return { current: completed >= todos.length ? todos.length : Math.min(completed + 1, todos.length), total: todos.length };
+}
+function resolveActivityButtonLabel({ activityLabel, activityTodos, activityOutputsCount }) {
+  if (typeof activityLabel === "string") return activityLabel.trim() || null;
+  const step = coworkActivityStep(activityTodos);
+  if (step) return t("Step {current} of {total}", { current: step.current, total: step.total });
+  if (Number.isFinite(activityOutputsCount) && activityOutputsCount > 0) {
+    try { return new Intl.NumberFormat(getLocale()).format(activityOutputsCount); }
+    catch { return String(activityOutputsCount); }
+  }
+  return null;
+}
 function TitleLead({ wrap, children }) {
   const titlebarPanels = useTitlebarPanelsScope();
   if (!wrap) return children;
@@ -185,7 +217,8 @@ function cloudOriginIconTone(status) {
   switch (status) {
     case "disconnected": return "text-danger";
     case "waitingForYou": return "text-warning";
-    case "connecting": return "text-accent";
+    case "connecting": return "text-accent animate-pulse motion-reduce:animate-none";
+    case "working": return "text-accent";
     default: return "text-primary";
   }
 }
@@ -215,13 +248,197 @@ function CloudOriginGutter({ cloudOrigin, titlebarPanels, menuKind, onMenu }) {
             onMenu?.("cloud-origin", event.currentTarget, cloudOrigin);
           }}
           icon={
-            <span className={iconToneClass}>
-              <CdsIcon name={disconnected ? "CloudSlash" : "Cloud"} size={titlebarPanels ? "auto" : "sm"} />
+            <span className={iconToneClass} data-slot="origin-glyph" data-testid="epitaxy-origin-indicator">
+              {titlebarPanels
+                ? <CdsIcon name={disconnected ? "CloudSlash" : "Cloud"} size="auto" />
+                : <CdsIcon name={disconnected ? "CloudSlash" : "Cloud"} customSize={18} />}
             </span>
           }
         />
       </CdsTooltip>
     </span>
+  );
+}
+
+const CLOUD_MENU_EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+/**
+ * Dedicated Code titlebar session menu for Antigravity Cloud sessions (`case "session-title"`):
+ * uniform iconless CDS menu style matching SourceSidebarSessionMenu / official ce4f4374c, with capture-phase
+ * single-key hotkeys (`r` Rename, `e` Export, submenu digit keys `1`-`9` for Open in), cleanly separated
+ * Transcript view group, and disabledReason tooltips on unavailable actions.
+ */
+export function SourceCloudSessionTitleMenu({
+  session,
+  canSlash = false,
+  restarting = false,
+  settingsItems = null,
+  onClose,
+  onOpenWindow,
+  onOpenSplit,
+  onRename,
+  onExport,
+  onEditEnvironment,
+  onOpenProjects,
+  onOpenResume,
+  onRestart,
+  onCloseSession,
+}) {
+  const openSubmenu = useRef(null);
+  const hotkeys = useRef(new Map());
+  const digitActions = useRef(new Map());
+
+  useEffect(() => {
+    const handler = (event) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+      if (event.target instanceof Element && event.target.closest(CLOUD_MENU_EDITABLE_SELECTOR)) return;
+      const run = openSubmenu.current
+        ? digitActions.current.get(openSubmenu.current)?.get(event.key)
+        : hotkeys.current.get(event.key.toLowerCase());
+      if (!run) return;
+      event.preventDefault();
+      event.stopPropagation();
+      run();
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, []);
+
+  const trackSubmenu = (name) => (open) => {
+    if (open) openSubmenu.current = name;
+    else if (openSubmenu.current === name) openSubmenu.current = null;
+  };
+
+  const openInEntries = [];
+  if (typeof onOpenSplit === "function") {
+    openInEntries.push({
+      key: "split",
+      label: t("Split view"),
+      testId: "open-in-split-trigger",
+      run: () => { onClose?.(); onOpenSplit(session); },
+    });
+  }
+  if (typeof onOpenWindow === "function") {
+    openInEntries.push({
+      key: "window",
+      label: t("New window"),
+      testId: "open-in-new-window-trigger",
+      run: () => { onClose?.(); onOpenWindow(session); },
+    });
+  }
+
+  hotkeys.current = new Map([
+    ...(typeof onRename === "function" ? [["r", () => { onClose?.(); onRename(); }]] : []),
+    ...(typeof onExport === "function" ? [["e", () => { onClose?.(); onExport(); }]] : []),
+  ]);
+  digitActions.current = new Map(
+    openInEntries.length > 0
+      ? [["open-in", new Map(openInEntries.slice(0, 9).map((entry, index) => [String(index + 1), entry.run]))]]
+      : [],
+  );
+
+  const hasCloudActions = typeof onEditEnvironment === "function"
+    || typeof onOpenProjects === "function"
+    || typeof onOpenResume === "function"
+    || typeof onRestart === "function";
+
+  return (
+    <div className="source-session-menu-contents" data-cloud-title-menu="">
+      {openInEntries.length > 0 && (
+        <>
+          <SourceMenu.Group>
+            <SourceMenu.Submenu onOpenChange={trackSubmenu("open-in")}>
+              <SourceMenu.SubmenuTrigger label={t("Open in")}>{t("Open in")}</SourceMenu.SubmenuTrigger>
+              <SourceMenu.Popup label={t("Open in")}>
+                {openInEntries.map((entry, index) => {
+                  const digit = index < 9 ? String(index + 1) : undefined;
+                  return (
+                    <SourceMenu.Item
+                      key={entry.key}
+                      data-testid={entry.testId}
+                      shortcut={digit}
+                      digit={digit}
+                      onClick={entry.run}
+                    >
+                      {entry.label}
+                    </SourceMenu.Item>
+                  );
+                })}
+              </SourceMenu.Popup>
+            </SourceMenu.Submenu>
+          </SourceMenu.Group>
+          <SourceMenu.Separator />
+        </>
+      )}
+      <SourceMenu.Group>
+        {typeof onRename === "function" && (
+          <SourceMenu.Item shortcut="r" onClick={() => { onClose?.(); onRename(); }}>
+            {t("Rename")}
+          </SourceMenu.Item>
+        )}
+        {typeof onExport === "function" && (
+          <SourceMenu.Item shortcut="e" onClick={() => { onClose?.(); onExport(); }}>
+            {t("Export")}
+          </SourceMenu.Item>
+        )}
+      </SourceMenu.Group>
+      {settingsItems && (
+        <>
+          <SourceMenu.Separator />
+          <SourceMenu.Group>{settingsItems}</SourceMenu.Group>
+        </>
+      )}
+      {hasCloudActions && (
+        <>
+          <SourceMenu.Separator />
+          <SourceMenu.Group>
+            {typeof onEditEnvironment === "function" && (
+              <SourceMenu.Item onClick={() => { onClose?.(); onEditEnvironment(); }}>
+                {t("Edit cloud environment")}
+              </SourceMenu.Item>
+            )}
+            {typeof onOpenProjects === "function" && (
+              <SourceMenu.Item
+                disabled={!canSlash}
+                disabledReason={t("Session is disconnected")}
+                onClick={() => { onClose?.(); onOpenProjects(); }}
+              >
+                {t("Manage remote projects (/projects)")}
+              </SourceMenu.Item>
+            )}
+            {typeof onOpenResume === "function" && (
+              <SourceMenu.Item
+                disabled={!canSlash}
+                disabledReason={t("Session is disconnected")}
+                onClick={() => { onClose?.(); onOpenResume(); }}
+              >
+                {t("Switch remote conversation (/resume)")}
+              </SourceMenu.Item>
+            )}
+            {typeof onRestart === "function" && (
+              <SourceMenu.Item
+                disabled={restarting}
+                disabledReason={restarting ? t("Restarting…") : undefined}
+                onClick={() => { onClose?.(); onRestart(); }}
+              >
+                {restarting ? t("Restarting…") : t("Restart session")}
+              </SourceMenu.Item>
+            )}
+          </SourceMenu.Group>
+        </>
+      )}
+      {typeof onCloseSession === "function" && (
+        <>
+          <SourceMenu.Separator />
+          <SourceMenu.Group>
+            <SourceMenu.Item variant="danger" onClick={() => { onClose?.(); onCloseSession(); }}>
+              {t("Close session")}
+            </SourceMenu.Item>
+          </SourceMenu.Group>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -231,16 +448,21 @@ export function SourceTitlebar({
   onToggleActivity,
   // w13-close-main-jsx-tests (coworkui-panel-03): main.jsx binds c21f11e6d cN's ⇧⌘S for this side (shared-16 Oc `C = vc(kc)`).
   activityShortcut = false,
+  // web-live-482626c0a9 c78a6fb39#el (C34): optional Cowork activity panel button badge/label props for Wave B main.jsx.
+  activityLabel = null,
+  activityTodos = null,
+  activityOutputsCount = 0,
+  activityWorking = false,
   // w13-close-main-jsx-tests: shared-20 Iy's toggle while the Chat / Cowork page or session is incognito (main.jsx incognitoKey).
   onExitIncognito,
-  // Official Claude claude-web-live-20261215 shared-960 header.end / 19.9903.1 lvc: Ghost button on fresh Chat & Cowork pages.
+  // Official Claude claude-web-live-20261215 shared-960 header.end / 19.9903.1 lvc: Ghost button on fresh Chat, Cowork & Code pages.
   onStartIncognito,
+  incognito = false,
   collapsed,
   onExpand,
   // cc43287c9 Vh data-top-left: this header is the frame's top-left pane header (the primary session pane).
   topLeft = true,
   section,
-  sectionLabel,
   session,
   panes = new Set(),
   onTogglePane,
@@ -298,10 +520,12 @@ export function SourceTitlebar({
   railToggle,
   railToggleRef,
   onRailToggleFoldChange,
-  // R4f-rail fix (cc43287c9 jre `railMode: tn` → wW `railMode: g` → c73f45bc3 w_): in rail mode the session lead is t_
-  // with `origin: null, pill: null` — no origin glyph (an empty Ih slot instead) and no folder pill, the rail's
-  // Environment card carrying both. Off by default; main.jsx does not pass it yet (see the R4f-rail fix report).
+  // R4f-rail fix (cc43287c9 jre `railMode: tn` → wW `railMode: g` → c73f45bc3 w_): in rail mode Local sessions drop
+  // the static origin glyph and folder pill because the rail's Environment card carries both. Cloud sessions keep
+  // CloudOriginGutter visible in rail mode for live remote status & recovery, and show the Cloud repo pill whenever
+  // the Session Rail is not visibly on screen (`!railMode || !railOnScreen`).
   railMode = false,
+  railOnScreen = railToggle?.onScreen ?? false,
   // w10-shell-titlebar (3.6556.2 cc43287c9 oG `isSessionNotFound: T`, N): the core has no history for this Code session
   // (main.jsx historyUnavailable, as the rail is told). oG then draws no lead, no pane toggles and no ⋮, and the rail
   // toggle stays inert and unseen (titlebarSessionState).
@@ -315,8 +539,12 @@ export function SourceTitlebar({
   // Antigravity Cloud: when set on a Code session, renders the Cloud origin gutter button + repo/environment pill and
   // scopes the pane toggles to Terminal only (zero change when null/omitted).
   cloudOrigin = null,
+  // Antigravity Cloud startup lead ({ id, type: "remote", repoInfo?: { name } }): renders TitlebarSpawnLead with a
+  // pulsing remote Cloud origin while a new Cloud session is starting without flashing local pane toggles.
+  cloudSpawn = null,
 }) {
   const [editing, setEditing] = useState(false);
+  const [renameFocused, setRenameFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [renameError, setRenameError] = useState("");
@@ -349,13 +577,29 @@ export function SourceTitlebar({
   const folder =
     session?.cwd?.split(/[\\/]/).filter(Boolean).at(-1) || t("Workspace");
   const cloudPillLabel = cloudOrigin
-    ? (cloudOrigin.primaryRepo
-      ? (cloudOrigin.extraRepoCount > 0 ? `${cloudOrigin.primaryRepo} +${cloudOrigin.extraRepoCount}` : cloudOrigin.primaryRepo)
-      : (cloudOrigin.project || cloudOrigin.environmentName || t("Cloud")))
+    ? (cloudOrigin.primaryRepo || cloudOrigin.project || cloudOrigin.environmentName || t("Cloud"))
     : "";
+  const cloudPillExtraCount = cloudOrigin && cloudOrigin.primaryRepo && cloudOrigin.extraRepoCount > 0
+    ? cloudOrigin.extraRepoCount
+    : 0;
   const cloudPillEnv = cloudOrigin && (cloudOrigin.primaryRepo || cloudOrigin.project)
     ? (cloudOrigin.environmentName || undefined)
     : undefined;
+  const cloudPillTooltip = useMemo(() => {
+    if (!cloudOrigin) return undefined;
+    if (cloudOrigin.pillTooltip) return cloudOrigin.pillTooltip;
+    const repos = Array.isArray(cloudOrigin.repos)
+      ? cloudOrigin.repos.filter((repo) => typeof repo?.key === "string" && repo.key.trim())
+      : [];
+    if (repos.length > 0) {
+      const repoList = repos.map((repo) => (repo.branch ? `${repo.key} (${repo.branch})` : repo.key)).join(", ");
+      return cloudOrigin.environmentName ? `${cloudOrigin.environmentName} · ${repoList}` : repoList;
+    }
+    return cloudOrigin.environmentName || undefined;
+  }, [cloudOrigin]);
+  const showCloudPill = !!cloudOrigin && (!railMode || !railOnScreen);
+  const effectiveSpawning = spawning || !!cloudSpawn;
+  const effectiveSpawn = spawn ?? cloudSpawn;
   sessionId.current = session?.id;
   // R3-topbar TT-03 (2.42304.0 cc43287c9 wW; 3.6556.2 oG): the official fold measure (3.6556.2 cd54a5401 nn, generated
   // titlebar-fold-measure.mjs, W2 w2-titlebar-current) watches the row (.st-inner, wW's sectionsRef) and the toggle group (wW `he`) and
@@ -373,7 +617,7 @@ export function SourceTitlebar({
   const sessionState = titlebarSessionState({ session, loading, spawning, sessionNotFound: notFound, starting });
   // oG mounts FW only for `ae||o||re.origin` (sessionState.togglesMounted): a not-found session has no pane toggles.
   const specs = sessionState.togglesMounted
-    ? titlebarOwnerSpecs(sessionState.toggleOwner, { surface, cloud: !!cloudOrigin, terminalAvailable, previewAvailable, filesAvailable, panes }) : [];
+    ? titlebarOwnerSpecs(sessionState.toggleOwner, { surface, cloud: !!cloudOrigin || !!cloudSpawn, terminalAvailable: cloudSpawn ? false : terminalAvailable, previewAvailable, filesAvailable, panes }) : [];
   const foldable = surface === "code" && !!session && section === "new";
   const ownRailToggleRef = useRef(null);
   const railRef = railToggleRef ?? ownRailToggleRef;
@@ -568,11 +812,13 @@ export function SourceTitlebar({
   // surfaces wave 3 (titlebar frame): the lead box is RX's gt in the frame (`group/lead relative z-[1] ${fn} ${En}
   // draggable-none`, data-pills-compact) and the host st-lead box elsewhere; its content is the same host lead either way.
   const leadClassName = framed ? TITLEBAR_LEAD_CLASS : "st-lead group/lead";
-  const leadNode = (section !== "new" ? (
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#sg: over a Chat or Cowork page (Projects, Artifacts, Scheduled, the list
+  // page) the bar names nothing, the page's own heading does; the empty lead box keeps the bar's layout. Code keeps its label.
+  const leadNode = (section !== "new" && surface === "code" ? (
     <span className="session-title st-section-title">
-      {sectionLabel ?? t(section[0].toUpperCase() + section.slice(1))}
+      {t(section[0].toUpperCase() + section.slice(1))}
     </span>
-  ) : notFound ? (
+  ) : section !== "new" || notFound ? (
     // w10-shell-titlebar (notdone 20, oG `lt=N?null:…` inside `p("div",{"data-pills-compact":ct,className:`group/lead …`})`):
     // a session the core has no history for keeps the empty lead box, with no origin, title, caret or folder pill.
     <div className={leadClassName} data-pills-compact={pillsCompact || undefined} />
@@ -586,13 +832,16 @@ export function SourceTitlebar({
       {/* R4f-rail fix (c73f45bc3 w_ → t_ `e===null?c("span",{className:o?Kt:Bt})`): no origin in rail mode. */}
       {/* verify:titlebar: 4.16336.0 c73f45bc3 Qb `t === null ? r("span", {className: l ? bi : Ci})` (l = Ei() = shared-120 qe,
           bi = shared-38 gn "ps-md shrink-0", Ci = hn, the 3.6556.2 qh copy): the panels box inside the frame. */}
-      {surface === "code" && railMode && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={titlebarPanels ? titlebarLeadNoOriginPanelsClass : LEAD_NO_ORIGIN_CLASS} />} />}
-      {surface === "code" && !railMode && (cloudOrigin ? (
+      {surface === "code" && railMode && !cloudOrigin && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={titlebarPanels ? titlebarLeadNoOriginPanelsClass : LEAD_NO_ORIGIN_CLASS} />} />}
+      {surface === "code" && cloudOrigin && (
         <TitlebarPanelsScoped render={(titlebarPanels) => <CloudOriginGutter cloudOrigin={cloudOrigin} titlebarPanels={titlebarPanels} menuKind={menuKind} onMenu={onMenu} />} />
-      ) : <span className="st-origin">
+      )}
+      {surface === "code" && !railMode && !cloudOrigin && <span className="st-origin">
         <SourceTooltip content={t("Local")}>
+          {/* web-live-482626c0a9 c1fc9616a-itxbZV0C.js#am: origin indicator carries data-slot="origin-glyph" */}
           <span
             className="st-origin-glyph"
+            data-slot="origin-glyph"
             data-testid="epitaxy-origin-indicator"
             role="img"
             aria-label={t("Local")}
@@ -600,20 +849,24 @@ export function SourceTitlebar({
             <Icon name="Laptop" size={18} />
           </span>
         </SourceTooltip>
-      </span>)}
+      </span>}
       <div className="st-title-and-pill">
         <TitleLead wrap={surface === "code" && !loading}>
         {editing && surface !== "code" ? (
-          // sidebar-titlebar r4-05: ca2ef848d U5 (not ruled, not boxAligned, flush) → H5: the accent-ringed surface-3 box
-          // around a bare input; data-testid name-chat / name-session, aria-label lc / He titleNameField ("Name" HAlOn1ZsuY
-          // for a chat, "Session name" mvdlXjfNEZ for a session). Host: the draft / saving / error state stays the host's
-          // (data-invalid marks a failed rename on the box).
-          <div role="presentation" className={TITLE_FIELD_BOX_CLASS} style={TITLE_FIELD_BOX_STYLE} data-invalid={renameError ? "" : undefined}
+          // web-live-482626c0a9 shared-frame-rest#sd / shared-779#re,li (T18): RenameField.cds-rename (size="sm") —
+          // no white card / blue ring / border-radius, pad 0 9, margin -4 -9, transparent bg on focus, fw 435.
+          <div role="presentation" data-cds="RenameField" data-size="sm" className={TITLE_FIELD_BOX_CLASS}
+            style={{ ...TITLE_FIELD_BOX_STYLE, background: renameFocused ? "transparent" : "var(--cds-fill-ghost-hover)" }}
+            data-invalid={renameError ? "" : undefined}
             onClick={(event) => event.stopPropagation()}>
             <input
               ref={input}
               type="text"
               dir="auto"
+              spellCheck={false}
+              autoComplete="off"
+              enterKeyHint="done"
+              data-title-rename=""
               className={TITLE_FIELD_INPUT_CLASS}
               style={TITLE_FIELD_INPUT_STYLE}
               data-testid={`name-${titleSplitKind}`}
@@ -623,11 +876,15 @@ export function SourceTitlebar({
               value={draft}
               readOnly={saving}
               aria-busy={saving || undefined}
+              onFocus={() => setRenameFocused(true)}
               onChange={(event) => {
                 setDraft(event.target.value);
                 setRenameError("");
               }}
-              onBlur={commit}
+              onBlur={() => {
+                setRenameFocused(false);
+                commit();
+              }}
               onKeyDown={(event) => {
                 event.stopPropagation();
                 if (event.nativeEvent.isComposing || event.repeat) return;
@@ -747,17 +1004,16 @@ export function SourceTitlebar({
               <CdsContextMenu.Trigger render={heading} />
               <CdsRoot density="comfortable" className="contents"><CdsContextMenu.Popup>{titleMenuItems.current}</CdsContextMenu.Popup></CdsRoot>
             </CdsContextMenu.Root>; })()}
-            {/* eae: Y.Root {open, onOpenChange} > [be(Tooltip) > Y.Trigger {render: the caret}, V(density comfortable,
-                "contents") > Y.Popup {align: "end"}]. */}
+            {/* web-live-482626c0a9 shared-779#le (T10 / C42): DotsHorizontal (md = 20x20), -ms-1.5 (-6px), Popup align="start". */}
             {titleMenu ? <CdsDropdown.Root open={menuKind === sessionMenuKind && !menuAtPointer} onOpenChange={(next) => titleMenu.setOpen(next)}>
               <CdsTooltip content={sessionMenuTooltip}>
-                <CdsDropdown.Trigger disabled={loading || undefined} render={<CdsButton variant="ghost" iconOnly icon={<CdsIcon name="CaretDown" size="sm" />} aria-label={sessionMenuLabel} tooltip={false}
-                  disabled={loading || undefined} className="-ms-2" />} />
+                <CdsDropdown.Trigger disabled={loading || undefined} render={<CdsButton variant="ghost" iconOnly icon={<CdsIcon name="DotsHorizontal" size="md" />} aria-label={sessionMenuLabel} data-testid="session-title-menu" tooltip={false}
+                  disabled={loading || undefined} className="-ms-1.5" style={{ marginInlineStart: "-0.375rem" }} />} />
               </CdsTooltip>
-              <CdsRoot density="comfortable" className="contents"><CdsDropdown.Popup align="end">{titleMenuItems.current}</CdsDropdown.Popup></CdsRoot>
+              <CdsRoot density="comfortable" className="contents"><CdsDropdown.Popup align="start">{titleMenuItems.current}</CdsDropdown.Popup></CdsRoot>
             </CdsDropdown.Root> : <CdsTooltip content={sessionMenuTooltip}>
-              <CdsButton variant="ghost" iconOnly icon={<CdsIcon name="CaretDown" size="sm" />} aria-label={sessionMenuLabel} tooltip={false}
-                disabled={loading || undefined} className="-ms-2"
+              <CdsButton variant="ghost" iconOnly icon={<CdsIcon name="DotsHorizontal" size="md" />} aria-label={sessionMenuLabel} data-testid="session-title-menu" tooltip={false}
+                disabled={loading || undefined} className="-ms-1.5" style={{ marginInlineStart: "-0.375rem" }}
                 aria-haspopup="menu" aria-expanded={menuKind === sessionMenuKind && !menuAtPointer} onClick={(event) => openSessionMenu(event)} />
             </CdsTooltip>}
           </div>
@@ -792,11 +1048,14 @@ export function SourceTitlebar({
             `hidden group-data-[pills-compact]/lead:inline-flex`, label `truncate group-data-[pills-compact]/lead:sr-only`,
             so a compact pill keeps its accessible name): loading `${x ? Fv : Nv} cursor-default`, ready
             `O.Trigger({className: x ? Iv : Pv})`. st-folder is only the host fold's data-folder-hidden hook. */}
-        {surface === "code" && !railMode && loading && (session.name || session.preview) && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={`${titlebarPanels ? originPillStaticPanelsClass : originPillStaticClass} cursor-default st-folder`}>
-          {cloudOrigin ? <TitlebarOriginLabel label={cloudPillLabel} environmentName={cloudPillEnv} repository /> : <TitlebarOriginLabel label={folder} />}
+        {surface === "code" && loading && (session.name || session.preview) && (showCloudPill || (!railMode && !cloudOrigin)) && <TitlebarPanelsScoped render={(titlebarPanels) => <span className={`${titlebarPanels ? originPillStaticPanelsClass : originPillStaticClass} cursor-default st-folder`}>
+          {cloudOrigin ? <>
+            <TitlebarOriginLabel label={cloudPillLabel} environmentName={cloudPillEnv} repository />
+            {cloudPillExtraCount > 0 && <span className="shrink-0 text-muted-as-secondary group-data-[pills-compact]/lead:sr-only" data-testid="epitaxy-origin-extra-count">{`+ ${cloudPillExtraCount}`}</span>}
+          </> : <TitlebarOriginLabel label={folder} />}
         </span>} />}
-        {surface === "code" && !railMode && !loading && (cloudOrigin ? (
-          <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={cloudOrigin.pillTooltip || undefined} open={menuKind === "cloud-repo" ? false : undefined}>
+        {surface === "code" && !loading && showCloudPill && (
+          <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={cloudPillTooltip} open={menuKind === "cloud-repo" ? false : undefined}>
           <button
             type="button"
             className={`${titlebarPanels ? folderPillTriggerPanelsClass : folderPillTriggerClass} st-folder`}
@@ -811,9 +1070,11 @@ export function SourceTitlebar({
             }}
           >
             <TitlebarOriginLabel label={cloudPillLabel} environmentName={cloudPillEnv} repository />
+            {cloudPillExtraCount > 0 && <span className="shrink-0 text-muted-as-secondary group-data-[pills-compact]/lead:sr-only" data-testid="epitaxy-origin-extra-count">{`+ ${cloudPillExtraCount}`}</span>}
           </button>
           </SourceTooltip>} />
-        ) : <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={session.cwd || undefined} open={menuKind === "folder" ? false : undefined}>
+        )}
+        {surface === "code" && !loading && !railMode && !cloudOrigin && <TitlebarPanelsScoped render={(titlebarPanels) => <SourceTooltip content={session.cwd || undefined} open={menuKind === "folder" ? false : undefined}>
         <button
           type="button"
           className={`${titlebarPanels ? folderPillTriggerPanelsClass : folderPillTriggerClass} st-folder`}
@@ -828,7 +1089,7 @@ export function SourceTitlebar({
         >
           <TitlebarOriginLabel label={folder} />
         </button>
-        </SourceTooltip>} />)}
+        </SourceTooltip>} />}
       </div>
       {renameError && (
         <span id={errorId} className="sr-only" role="alert">
@@ -841,7 +1102,7 @@ export function SourceTitlebar({
         </span>
       )}
     </div>
-  ) : surface === "code" && section === "new" && !spawning
+  ) : surface === "code" && section === "new" && !effectiveSpawning
     // R2-topbar TT-02 (2.42304.0 cc43287c9 wW `Me`, generated titlebar-draft-title.mjs): the draft page's
     // h1[data-pane-title] "draggable truncate ps-2.5 text-body font-medium font-control text-muted-as-secondary".
     // R4g-small SM1: not while the first send spawns (shared-20 ah needs phase "draft").
@@ -850,8 +1111,8 @@ export function SourceTitlebar({
     ? framed ? <div className={leadClassName} data-pills-compact={pillsCompact || undefined} /> : titlebarDraftTitle(null, undefined, t("New session"))
     // w12c-wiring (cc43287c9 oG `t||o?p(EP,…):Y?null:st`): while the first send spawns, the lead is EP
     // (c73f45bc3 ay, source-titlebar-spawn-lead.jsx) instead of nothing.
-    : surface === "code" && section === "new" && spawning
-      ? <SourceTitlebarSpawnLead spawn={spawn} episodeKey="draft" railMode={railMode} pillsCompact={pillsCompact} leadClassName={leadClassName} /> : null);
+    : surface === "code" && section === "new" && effectiveSpawning
+      ? <SourceTitlebarSpawnLead spawn={effectiveSpawn} episodeKey={cloudSpawn ? "cloud-draft" : "draft"} railMode={cloudSpawn ? false : railMode} pillsCompact={pillsCompact} leadClassName={leadClassName} /> : null);
   // RX Pt's order over the host controls: the trailing slot (bt: Exit incognito / What's new), the rail toggle and its rule
   // (St), the toggle group (Tt), View options (Et), Close pane (jt), the popout controls (Nt).
   const clusterNode = (<>
@@ -910,9 +1171,24 @@ export function SourceTitlebar({
             p = vendor-frame Ia useDirection): under an RTL document TV("end") is Sidebar.
             r3 sidebar-titlebar-r3-01: Cowork only. A Chat route has no KM, and shared-20 $w (topbar-activity-panel-toggle)
             is `!e||a?null:…` with e = Mi() (a local agent session), so Chat draws nothing here. */}
-        {surface === "cowork" && onToggleActivity && <ToolButton label={t("Activity panel")} icon={globalThis.document?.documentElement?.dir === "rtl" ? "Sidebar" : "SidebarRight"}
-          className={titlebarControlClass(activityOpen)} active={activityOpen} aria-pressed={activityOpen}
-          tooltip={{content:t("Sidebar"), shortcut:activityShortcut ? "cmd+shift+s" : undefined, side:"bottom", automatic:false, open:menuKind ? false : undefined}} onClick={onToggleActivity} />}
+        {/* web-live-482626c0a9 shared-100#zn & c78a6fb39#el (C33 / C34): Cowork activity panel toggle uses neutral
+            pressedVariant="selected" and shows optional "Step n of m" or outputs count label when available. */}
+        {surface === "cowork" && onToggleActivity && (() => {
+          const activityIcon = globalThis.document?.documentElement?.dir === "rtl" ? "Sidebar" : "SidebarRight";
+          const resolvedLabel = resolveActivityButtonLabel({ activityLabel, activityTodos, activityOutputsCount });
+          const hasStep = !!coworkActivityStep(activityTodos);
+          const labelStopped = !activityWorking && hasStep;
+          const ariaLabel = resolvedLabel ? `${t("Activity panel")}, ${resolvedLabel}` : t("Activity panel");
+          return <CdsTooltip content={t("Sidebar")} shortcut={activityShortcut ? "cmd+shift+s" : undefined} side="bottom" open={menuKind ? false : undefined}>
+            {resolvedLabel ? <CdsButton variant="ghost" pressed={activityOpen} pressedVariant="selected"
+              icon={activityIcon} aria-label={ariaLabel} tooltip={false} className="max-w-64"
+              data-chorus-callout="activity-panel" onClick={onToggleActivity}>
+              <span className={`min-w-0 truncate tabular-nums${labelStopped ? " text-primary dark:text-secondary" : ""}`}>{resolvedLabel}</span>
+            </CdsButton> : <CdsButton variant="ghost" iconOnly pressed={activityOpen} pressedVariant="selected"
+              icon={activityIcon} aria-label={ariaLabel} tooltip={false}
+              data-chorus-callout="activity-panel" onClick={onToggleActivity} />}
+          </CdsTooltip>;
+        })()}
         {/* c73f45bc3 Zh: the ⋮ trigger is `inert: held` (no disabled look) and text-secondary. */}
         {/* R4f-rail SR-6 (wW `railToggleRef: De ? b : void 0`, Zh `te`): while the rail toggle is folded, ⋮
             holds its ref, so the overlay rail and the fold hand-off focus ⋮ instead. */}
@@ -999,8 +1275,8 @@ export function SourceTitlebar({
     // counterpart) and no --titlebar-pill-max (RX's pill room measure qd is not sliced). The host keeps its own tooltip group
     // (SourceTooltipGroup) inside the provider for the host-tooltip controls, and aria-busy while a session loads or renames.
     return (
-      <TitlebarFrame lifted={false} label={t("Session tools")} barRef={bar} sectionsRef={inner} startScreen={!session && !spawning}
-        paneAtEnd={false} staticTitle={!session && !spawning ? titlebarDraftTitle(null, undefined, t("New session")) : null}
+      <TitlebarFrame lifted={false} label={t("Session tools")} barRef={bar} sectionsRef={inner} startScreen={!session && !effectiveSpawning}
+        paneAtEnd={false} staticTitle={!session && !effectiveSpawning && !incognito ? titlebarDraftTitle(null, undefined, t("New session")) : null}
         lead={leadNode} grip={undefined} cluster={<CdsTooltipProvider><SourceTooltipGroup>{clusterNode}</SourceTooltipGroup></CdsTooltipProvider>}
         seeThrough={false} data-top-left={topLeft || undefined} {...perfRegion("header")} style={titlebarTextVars}
         aria-busy={loading || saving || undefined} />

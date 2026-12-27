@@ -212,8 +212,7 @@ function zb(e) {
           0,
           t,
           p("span", {
-            className:
-              "min-w-0 flex-1 truncate text-caption text-muted-as-secondary",
+            className: "min-w-0 flex-1 truncate text-caption text-secondary",
             children: t,
           }),
         )
@@ -226,7 +225,7 @@ function zb(e) {
           s,
           p("span", {
             className:
-              "flex h-5 w-5 shrink-0 items-center justify-center text-muted-as-secondary",
+              "flex h-5 w-5 shrink-0 items-center justify-center text-secondary",
             children: p(Y, {
               name: "CaretRight",
               size: "xs",
@@ -356,12 +355,7 @@ var Hb = x((e) => {
     : ((u = $[15]), (d = $[16]));
   let m = t ? "CaretDown" : "CaretRight",
     g = J1($, 17, m)
-      ? K1(
-          $,
-          17,
-          m,
-          p(Y, { name: m, size: "sm", className: "text-muted-as-secondary" }),
-        )
+      ? K1($, 17, m, p(Y, { name: m, size: "sm", className: "text-secondary" }))
       : $[18],
     _ = J3($, 19, t, n, g)
       ? K3(
@@ -1418,7 +1412,7 @@ var IS = x((e) => {
     u = t.rowKind === "file",
     d = t.openWith.via === "none",
     m = u && d,
-    g = m ? "text-muted" : "text-muted-as-secondary",
+    g = m ? "text-muted" : "text-secondary",
     _ = t.rowKind === "memory" && d,
     v = t.rowKind === "command" || m || _,
     y = J1($, 0, t) ? K1($, 0, t, DS(t)) : $[1],
@@ -1754,7 +1748,7 @@ var IS = x((e) => {
               variant: "ghost",
               size: "sm",
               className:
-                "!size-5 text-muted-as-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity",
+                "!size-5 text-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity",
               "aria-label": l.formatMessage({
                 defaultMessage: "Show in Folder",
                 id: "qJzHPN7NHs",
@@ -1800,9 +1794,7 @@ function LS(e) {
   let a =
       r &&
       "[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",
-    o = J1($, 2, a)
-      ? K1($, 2, a, f("text-muted-as-secondary text-xs", a))
-      : $[3],
+    o = J1($, 2, a) ? K1($, 2, a, f("text-secondary text-xs", a)) : $[3],
     s = r ? "auto" : void 0,
     c;
   if (J3($, 4, n, i, r)) {
@@ -1984,10 +1976,7 @@ function VS(e) {
           $,
           10,
           s,
-          p("span", {
-            className: "text-muted-as-secondary text-xs",
-            children: s,
-          }),
+          p("span", { className: "text-secondary text-xs", children: s }),
         )
       : $[11],
     m =
@@ -2278,7 +2267,7 @@ var JS = x((e) => {
           c &&
             p("div", {
               className:
-                "flex items-center gap-1.5 w-full py-1 text-caption-regular font-sans text-muted-as-secondary",
+                "flex items-center gap-1.5 w-full py-1 text-caption-regular font-sans text-secondary",
               children: p("span", { id: g, children: f }),
             }),
         )
@@ -3057,7 +3046,7 @@ var ET = x((e) => {
             onClick: a,
             "aria-expanded": i,
             className:
-              "flex items-center gap-1 w-full py-1.5 px-1 -mx-1 rounded text-caption-regular font-sans text-muted-as-secondary hover:bg-fill-ghost-hover transition-colors",
+              "flex items-center gap-1 w-full py-1.5 px-1 -mx-1 rounded text-caption-regular font-sans text-secondary hover:bg-fill-ghost-hover transition-colors",
             children: [g, _],
           }),
         )
@@ -3216,7 +3205,7 @@ var GT = x((e) => {
                   icon: "Folder",
                   variant: "ghost",
                   size: "xxs",
-                  className: "text-muted-as-secondary",
+                  className: "text-secondary",
                   "aria-label": b.formatMessage({
                     defaultMessage: "Go to folder",
                     id: "Fk7Y4kOEei",
@@ -3269,7 +3258,7 @@ var GT = x((e) => {
           N,
           p("span", {
             className:
-              "inline-flex h-5 w-5 items-center justify-center text-muted-as-secondary flex-shrink-0",
+              "inline-flex h-5 w-5 items-center justify-center text-secondary flex-shrink-0",
             children: p(Y, {
               name: "CaretRight",
               size: "sm",
@@ -3301,8 +3290,7 @@ var GT = x((e) => {
           A,
           p("span", {
             id: G6id,
-            className:
-              "truncate text-caption-regular font-sans text-muted-as-secondary",
+            className: "truncate text-caption-regular font-sans text-secondary",
             children: A,
           }),
         )
@@ -3353,7 +3341,7 @@ var GT = x((e) => {
               variant: "ghost",
               size: "sm",
               className:
-                "!size-5 text-muted-as-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
+                "!size-5 text-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity",
               "aria-label": b.formatMessage({
                 defaultMessage: "Go to folder",
                 id: "Fk7Y4kOEei",
@@ -3544,8 +3532,7 @@ var cE = x(() => {
           children: [
             e,
             p("p", {
-              className:
-                "text-muted-as-secondary text-caption-regular font-sans",
+              className: "text-secondary text-caption-regular font-sans",
               children: p(Q, {
                 defaultMessage: "Progress on longer tasks appears here.",
                 id: "cKZ0dC17TM",
@@ -3589,8 +3576,7 @@ function lE(e) {
               4,
               !o && !r && n
                 ? p("span", {
-                    className:
-                      "text-muted-as-secondary text-caption-regular font-sans",
+                    className: "text-secondary text-caption-regular font-sans",
                     children: p(Q, {
                       defaultMessage: "{count} of {count}",
                       id: "BYBvgncezG",
@@ -3667,8 +3653,7 @@ var uE = x(() => {
           children: [
             e,
             p("p", {
-              className:
-                "text-muted-as-secondary text-caption-regular font-sans",
+              className: "text-secondary text-caption-regular font-sans",
               children: p(Q, {
                 defaultMessage: "View and open files created during this task.",
                 id: "p41Nenxyun",
@@ -3686,7 +3671,7 @@ var dE = x(() => {
         $,
         0,
         p("p", {
-          className: "text-muted-as-secondary text-caption-regular font-sans",
+          className: "text-secondary text-caption-regular font-sans",
           children: p(Q, {
             defaultMessage: "View and open files created during this task.",
             id: "p41Nenxyun",
@@ -3776,7 +3761,7 @@ function fE(e) {
                   icon: "Folder",
                   variant: "ghost",
                   size: "sm",
-                  className: "text-muted-as-secondary",
+                  className: "text-secondary",
                   "aria-label": G.formatMessage({
                     defaultMessage: "Go to folder",
                     id: "EAUt85Zlu/",
@@ -3811,7 +3796,7 @@ function fE(e) {
                   children: [
                     p("div", {
                       className:
-                        "flex-shrink-0 w-6 h-6 flex items-center justify-center bg-alpha-1 rounded-md text-muted-as-secondary",
+                        "flex-shrink-0 w-6 h-6 flex items-center justify-center bg-alpha-1 rounded-md text-secondary",
                       children: p(Y, { name: "File", size: "sm" }),
                     }),
                     h("span", {
@@ -3822,7 +3807,7 @@ function fE(e) {
                           id: "Cntk+3fYyG",
                         }),
                         p("span", {
-                          className: "text-muted-as-secondary",
+                          className: "text-secondary",
                           children: " \u00B7 CLAUDE.md",
                         }),
                       ],
@@ -3872,7 +3857,7 @@ function fE(e) {
                                       children: [
                                         p("div", {
                                           className:
-                                            "flex-shrink-0 w-6 h-6 flex items-center justify-center bg-alpha-1 rounded-md text-muted-as-secondary",
+                                            "flex-shrink-0 w-6 h-6 flex items-center justify-center bg-alpha-1 rounded-md text-secondary",
                                           children: p(Y, {
                                             name: "File",
                                             size: "sm",
@@ -3887,8 +3872,7 @@ function fE(e) {
                                               id: "Cntk+3fYyG",
                                             }),
                                             p("span", {
-                                              className:
-                                                "text-muted-as-secondary",
+                                              className: "text-secondary",
                                               children: " \u00B7 CLAUDE.md",
                                             }),
                                           ],

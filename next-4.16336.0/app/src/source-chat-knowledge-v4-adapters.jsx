@@ -170,18 +170,21 @@ function AddTextContentForm({ draft, isOpen, isSaving, saveError, titleRef, onFo
   return <form onSubmit={submit}>
     <CdsField validationMode="onSubmit" className="mb-2">
       <CdsFieldLabel><FormattedMessage defaultMessage="Title" id="9a9+wwWy4u" /></CdsFieldLabel>
-      <CdsTextInput ref={titleRef} placeholder={intl.formatMessage({ defaultMessage: "Name your content", id: "MirIhXdmV+" })} size="lg"
+      {/* web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Jn: title input carries autoFocus */}
+      <CdsTextInput ref={titleRef} autoFocus placeholder={intl.formatMessage({ defaultMessage: "Name your content", id: "MirIhXdmV+" })} size="lg"
         value={held.title} readOnly={isSaving} onFocus={onFocus} onChange={onTitle} required />
     </CdsField>
     <CdsField validationMode="onSubmit">
       <CdsFieldLabel><FormattedMessage defaultMessage="Content" id="OUJrcdFssd" /></CdsFieldLabel>
+      {/* web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Jn: textarea uses max-h-[50dvh] */}
       <CdsTextArea placeholder={intl.formatMessage({ defaultMessage: "Type or paste in content...", id: "3cbXrVBYVm" })} rows={12} autosize
-        value={held.content} readOnly={isSaving} onFocus={onFocus} onChange={onContent} required className="max-h-[50vh] overflow-y-auto" />
+        value={held.content} readOnly={isSaving} onFocus={onFocus} onChange={onContent} required className="max-h-[50dvh] overflow-y-auto" />
     </CdsField>
     {held.saveError !== null && <CdsBanner role="alert" variant="danger" className="mt-3">{held.saveError}</CdsBanner>}
     <CdsDialog.Footer>
       <CdsButton variant="secondary" onClick={onCancel}><FormattedMessage defaultMessage="Cancel" id="47FYwba+bI" /></CdsButton>
-      <CdsButton ref={submitRef} type="submit" variant="primary" busy={isSaving}><FormattedMessage defaultMessage="Add Content" id="sl4oDC5LIS" /></CdsButton>
+      {/* web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Jn: submit button adds busyLabel "Uploading..." */}
+      <CdsButton ref={submitRef} type="submit" variant="primary" busy={isSaving} busyLabel={intl.formatMessage({ defaultMessage: "Uploading...", id: "JEsxDw" })}><FormattedMessage defaultMessage="Add Content" id="sl4oDC5LIS" /></CdsButton>
     </CdsDialog.Footer>
   </form>;
 }
@@ -205,7 +208,8 @@ export function AddTextContentDialog({ isOpen, isSaving = false, saveError = nul
     keepFocus(); setConfirming(true);
   };
   const onConfirmOpenChange = open => { if (!open) swallowHeldEnter(ownerWindow(titleRef.current).document); setConfirming(open); };
-  return <CdsDialog.Root open={isOpen} onOpenChange={open => { if (!open) cancel(); }}>
+  // web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Qn: Add text dialog marks data-zone-exempt="opened-by-a-press"
+  return <CdsDialog.Root open={isOpen} data-zone-exempt="opened-by-a-press" onOpenChange={open => { if (!open) cancel(); }}>
     <CdsDialog.Popup size="lg" finalFocus={finalFocus}>
       <CdsDialog.Header><FormattedMessage defaultMessage="Add text content" id="wgxHbQ7D69" /></CdsDialog.Header>
       <AddTextContentForm draft={draft} isOpen={isOpen} isSaving={isSaving} saveError={saveError} titleRef={titleRef} onFocus={onFocus} onCancel={cancel} onSave={onSave} />

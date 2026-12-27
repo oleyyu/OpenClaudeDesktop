@@ -27,6 +27,8 @@ import { runSlicer, readSource, featureText, assertFeatures } from './extract-wo
 import * as official from './official-4.16336.0.mjs';
 // shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 4.16336.0 roots (each cites its 6 chunk#local).
 import { titlebarPorts } from './shell-6-ports.mjs';
+import { mergeRewrites, portVersion as livePortVersion } from './official-live-ports.mjs';
+import { titlebarLivePorts } from './shell-live-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -119,8 +121,8 @@ export function sliceConfig(pins) {
     generatedRoot, output,
     adapterModule: '../../titlebar-adapter.mjs', adapterFile: 'src/titlebar-adapter.mjs',
     adapters: {}, localAdapters: localAdapters(pins), sharedGraph: 'cds-core', linkedAreas, linkedCopies, modules,
-    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs): recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
-    rewrites: titlebarPorts,
+    // Ported 6.28899.6 + web-live-482626c0a9 changes: recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
+    rewrites: mergeRewrites(titlebarPorts, titlebarLivePorts),
   };
 }
 
@@ -227,7 +229,8 @@ export async function extractTitlebar(options = {}) {
   return runSlicer({ ...sliceConfig(pins),
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
-      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(titlebarPorts) },
+      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(titlebarPorts),
+        live: { version: livePortVersion, module: 'scripts/shell-live-ports.mjs', bindings: Object.keys(titlebarLivePorts) } },
       pins: 'scripts/titlebar-v4.pins.json', roots: pins.roots, boundaries: pins.boundaries, cdsCore: pins.cdsCore, adapterSha256: sha(adapter),
       linkedAreas, linkedCopies,
       sharedGraphImports: [...new Set(m.modules.flatMap(x => x.imports.filter(i => i.kind === 'shared-graph').map(i => `${i.name} <- ${i.via}`)))].sort(),

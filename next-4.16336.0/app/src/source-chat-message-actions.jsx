@@ -21,7 +21,8 @@ import { MessageContextMenu } from './generated/chat-messages-v4/index.mjs';
 import { ChatDisclaimer } from './generated/chat-messages-v4/index.mjs';
 // w13-close-chat-messages (chatui-message-actions-02): shared-6 iT, the details form OF opens (ChatFeedbackForm adapter).
 import { ChatFeedbackDialog } from './generated/chat-messages-v4/index.mjs';
-import { ChatFeedbackContext, ChatIncognitoContext, ChatLinkContext, incognitoNotice } from './source-chat-messages-adapters.jsx';
+import { ChatDisclaimerInlineContext, ChatDisclaimerSurfaceContext, ChatFeedbackContext, ChatIncognitoContext, ChatLinkContext, ChatMemoryEnabledContext, incognitoNotice } from './source-chat-messages-adapters.jsx';
+import { useChatReplyMessage } from './source-chat-assistant-message.jsx';
 import { feedbackMessage, retryPrompt } from './chat-feedback-model.mjs';
 import { markdownToClipboardHtml } from './rich-copy-html.mjs';
 import { guardClickThrough } from './source-chat-click-through-guard.mjs';
@@ -62,28 +63,38 @@ import { applyMetadataPatch, normalizeGroups, showVersionNav, turnIndexIn, versi
 //                     when the conversation can turn it on (Ps canTurnOn, composer not locked).
 export function SourceChatMessageActions({ conversationUuid, itemId, text, feedback = null, onFeedback = null, onRetry = null,
   retryBlocked = false, retryBlockedReason, streaming = false, versions = null, onVersion = null, createdAt = null, last = false,
-  webSearchNudge = false, onTurnOnWebSearch = null, onReturnFocus = null }) {
+  webSearchNudge = false, onTurnOnWebSearch = null, onReturnFocus = null, surface = 'chat' }) {
+  const reply = useChatReplyMessage();
+  const reportActions = reply?.reportActions;
+  useEffect(() => {
+    reportActions?.(true);
+    return () => { reportActions?.(false); };
+  }, [reportActions]);
+  const isStreaming = !!streaming || !!reply?.isStreaming;
   const message = useMemo(() => feedbackMessage(itemId, feedback), [itemId, feedback]);
   const host = useMemo(() => ({
     onRatingClick: () => {},
     onSubmit: ({ type, reason }) => onFeedback?.({ itemId, type, reason }),
     Dialog: ChatFeedbackDialog,
   }), [itemId, onFeedback]);
-  const className = [MESSAGE_ACTIONS_INSET, '-mt-1', streaming && 'invisible'].filter(Boolean).join(' ');
-  const heading = responseHeading(text, { streaming });
+  // Hub AssistantMessage (web-live-482626c0a9 shared-970#a3; C08/C30): parent owns `gap-xs` (8px) with no pb-3,
+  // so drop legacy `-mt-1`; during streaming reserve the 24px row invisibly (`invisible h-6 pointer-events-none`).
+  const className = [MESSAGE_ACTIONS_INSET, 'cds-message-actions-outset', isStreaming && 'invisible h-6 pointer-events-none'].filter(Boolean).join(' ');
+  const heading = responseHeading(text, { streaming: isStreaming });
   const nudge = webSearchNudge
     ? <ChatMessageWarning showWebSearchNudge action={last && onTurnOnWebSearch ? <ChatTurnOnWebSearch onTurnOn={onTurnOnWebSearch} onReturnFocus={onReturnFocus} /> : undefined} />
     : null;
   return <>{nudge}<ChatFeedbackContext.Provider value={host}>
-    <MessageActions data-testid="message-actions" wrap={true} defer={true} alwaysVisible={!!last && !streaming}
+    <MessageActions data-testid="message-actions" data-surface={surface} wrap={true} defer={!isStreaming} alwaysVisible={!!last && !isStreaming}
+      aria-hidden={isStreaming || undefined}
       showActionsLabel={heading ? t('Show message actions for {heading}', { heading }) : undefined} className={className}>
       <MessageActions.CopyAction data-testid="action-bar-copy" getText={() => text ?? ''}
         getRichText={() => { try { return markdownToClipboardHtml(text ?? ''); } catch { return ''; } }} />
-      {onFeedback && <ChatMessageFeedback conversationUuid={conversationUuid} message={message} agentMode={false} cdsPresets={true} />}
+      {onFeedback && <ChatMessageFeedback conversationUuid={conversationUuid} message={message} agentMode={surface === 'cowork'} cdsPresets={true} />}
       {onRetry && <ChatRetryAction data-testid="action-bar-retry" blocked={retryBlocked} blockedReason={retryBlockedReason}
         onRetry={() => onRetry()} />}
       {/* w13-chatfn-branches: r1's next child `Y.showOptionSelector && t.changeDisplayedConversationPath && h(lI, …)`. */}
-      {versions && onVersion && showVersionNav({ isStreaming: streaming, optionCount: versions.nOptions })
+      {versions && onVersion && showVersionNav({ isStreaming, optionCount: versions.nOptions })
         && <SourceChatVersionNav message={{ ...versions, sender: 'assistant' }} changeDisplayedConversationPath={onVersion} />}
       {Number.isFinite(createdAt) && <MessageActions.Timestamp date={createdAt} locale={getLocale()} revealOnHover={true} />}
     </MessageActions>
@@ -198,9 +209,15 @@ export function SourceChatMessageMenu({ point, container, onAttach, onClose }) {
 // (`n ? r : …`) in place of the support link, and Vee (useIncognitoChat) reads true.
 // marlin-chin (U-MARLIN): with the marlin design Zle renders no disclaimer here (`!zo && !Y && fe === null && u(H9, …)`);
 // the chin's GQ child is H9 `inline: !0` (src/source-chat-composer.jsx ChatMarlinChin), which takes `inline`.
-export function SourceChatDisclaimer({ conversationUuid, onOpenLink = null, incognito = false, inline = false, surface = 'chat' }) {
+export function SourceChatDisclaimer({ conversationUuid, onOpenLink = null, incognito = false, inline = false, surface = 'chat', memoryEnabled = false }) {
   return <ChatLinkContext.Provider value={onOpenLink}><ChatIncognitoContext.Provider value={!!incognito}>
-    <ChatDisclaimer conversationUuid={conversationUuid} isTemporary={!!incognito} incognitoString={incognito ? incognitoNotice(surface) : undefined} hasWebSearchResponse={false} inline={inline || undefined} />
+    <ChatDisclaimerSurfaceContext.Provider value={surface}>
+      <ChatDisclaimerInlineContext.Provider value={!!inline}>
+        <ChatMemoryEnabledContext.Provider value={!!memoryEnabled}>
+          <ChatDisclaimer conversationUuid={conversationUuid} isTemporary={!!incognito} incognitoString={incognito ? incognitoNotice(surface) : undefined} hasWebSearchResponse={false} inline={inline || undefined} />
+        </ChatMemoryEnabledContext.Provider>
+      </ChatDisclaimerInlineContext.Provider>
+    </ChatDisclaimerSurfaceContext.Provider>
   </ChatIncognitoContext.Provider></ChatLinkContext.Provider>;
 }
 

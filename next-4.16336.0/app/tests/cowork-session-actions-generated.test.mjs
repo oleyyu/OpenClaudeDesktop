@@ -90,22 +90,23 @@ const T = {
   unsupported: 'Messages in this task can’t be edited or restarted from. Send what you need as a new message instead.',
   remoteEmpty: 'This message can’t be restarted from here.',
   localEmpty: 'Couldn’t restart from this message. Try again, or pick another message.',
-  'turn running': 'Claude is still working on this task. Stop the task or let it finish, then try again.',
-  'commands queued': 'This task has queued messages waiting to send. Let them send, then try again.',
-  'stale target': 'Right now this task can only be edited or restarted from its latest message. If a newer message isn’t shown here, reload the page.',
-  'unseen later turn': 'This task has a newer message than the ones shown here, possibly sent from another window. Reload the page, then try again.',
-  'target not found': 'This message can’t be edited or restarted from: it was sent while Claude was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.',
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA: snake_case rejection reason keys (was: space-separated 'turn running', 'commands queued', 'stale target', 'unseen later turn', 'target not found').
+  turn_running: 'Claude is still working on this task. Stop the task or let it finish, then try again.',
+  commands_queued: 'This task has queued messages waiting to send. Let them send, then try again.',
+  stale_target: 'Right now this task can only be edited or restarted from its latest message. If a newer message isn’t shown here, reload the page.',
+  unseen_later_turn: 'This task has a newer message than the ones shown here, possibly sent from another window. Reload the page, then try again.',
+  target_not_found: 'This message can’t be edited or restarted from: it was sent while Claude was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.',
   rejectedDefault: 'Couldn’t edit or restart from this message right now. Try again in a moment.',
 };
 const surfaces = ['restart', 'edit', 'refusal_retry'];
-const err = Object.assign(Error('boom'), { reason: 'turn running' });
+const err = Object.assign(Error('boom'), { reason: 'turn_running' }); // was: 'turn running'
 const cases = [];
 for (const isRemoteSession of [false, true]) for (const surface of surfaces) {
   const kind = surface === 'edit' ? 'edit rewind' : 'rewind';
   cases.push([{ kind: 'sent' }, surface, isRemoteSession, null]);
   cases.push([{ kind: 'timeout' }, surface, isRemoteSession, { message: T.timeout, options: { messageForLogging:
     surface === 'edit' ? 'CoworkSessionView edit rewind timeout' : 'CoworkSessionView rewind confirm timeout' } }]);
-  for (const reason of ['turn running', 'commands queued', 'stale target', 'unseen later turn', 'target not found', 'other'])
+  for (const reason of ['turn_running', 'commands_queued', 'stale_target', 'unseen_later_turn', 'target_not_found', 'other']) // was: space-separated keys
     cases.push([{ kind: 'rejected', error: { reason } }, surface, isRemoteSession, { message: T[reason] ?? T.rejectedDefault,
       options: { error: { reason }, messageForLogging: `CoworkSessionView ${kind} rejected by CLI` } }]);
   cases.push([{ kind: 'error', error: err }, surface, isRemoteSession, { message: T[surface], options: { error: err,
@@ -139,8 +140,18 @@ test('CW1 dO: every outcome maps to the original toast, text compared with the E
 });
 
 test('CW1 cO / lO / uO / dk directly', () => {
-  assert.equal(remoteRewindRejectionMessage('stale target', intl), T['stale target']);
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA: snake_case key (was: 'stale target').
+  assert.equal(remoteRewindRejectionMessage('stale_target', intl), T.stale_target);
   assert.equal(remoteRewindRejectionMessage(undefined, intl), T.rejectedDefault);
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#xA: already_read, timeout.mayStillLand, rejected.handled, error.dead.
+  assert.deepEqual(rewindOutcomeToast({ kind: 'already_read' }, { surface: 'edit' }, intl), {
+    message: 'Claude has already read this message, so your edit wasn’t sent. It’s still in the editor.',
+    options: { messageForLogging: 'CoworkSessionView edit after read' },
+  });
+  assert.equal(rewindOutcomeToast({ kind: 'timeout', mayStillLand: true }, { surface: 'restart' }, intl).message,
+    'Couldn’t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.');
+  assert.equal(rewindOutcomeToast({ kind: 'rejected', handled: true, error: { reason: 'turn_running' } }, { surface: 'restart' }, intl), null);
+  assert.equal(rewindOutcomeToast({ kind: 'error', dead: true, error: err }, { surface: 'restart' }, intl).message, T.dead);
   assert.equal(localRewindRefusalMessage(LocalRewindRefusal.Dead, intl), T.dead);
   assert.equal(localRewindRefusalMessage(LocalRewindRefusal.Unknown, intl), undefined);
   assert.equal(localRewindRefusalMessage(undefined, intl), undefined);
@@ -159,7 +170,8 @@ test('CW1 vm / ym: bridge detection, rewindV2 normalisation, legacy rewind, miss
   const calls = [];
   const v2 = refusal => ({ async rewindV2(...args) { calls.push(args); return { prefill: 'again', refusal }; } });
   assert.deepEqual(await rewindLocalSession(v2(undefined), 's1', 'u1'), { prefill: 'again', refusal: undefined });
-  assert.deepEqual(calls, [['s1', 'u1']]);
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#ww: forwards optional 4th arg to rewindV2 (was: [['s1', 'u1']]).
+  assert.deepEqual(calls, [['s1', 'u1', undefined]]);
   assert.deepEqual(await rewindLocalSession(v2('dead'), 's1', 'u1'), { prefill: 'again', refusal: 'dead' });
   assert.deepEqual(await rewindLocalSession(v2('something-new'), 's1', 'u1'), { prefill: 'again', refusal: 'unknown' });
   assert.deepEqual(await rewindLocalSession({ async rewind() { return 'old'; } }, 's1', 'u1'), { prefill: 'old' });

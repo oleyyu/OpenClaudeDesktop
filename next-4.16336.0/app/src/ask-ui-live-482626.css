@@ -1,0 +1,30 @@
+/* AskUserQuestion card (ask-ui-live-482626-20261220): utilities the live claude.ai build 482626c0a9 question card uses that the
+   pinned entry sheets (c6a992d55-8S23x7Br.css / shared-styles-DyIGYKNa.css) and the earlier live patch
+   (live-482626-utilities.css) lack. Rules are copied verbatim from
+   reference/snapshots/claude-web-live-20261219/v2/assets/v1/c6a992d55-4tbbpOsf.css, except where noted. */
+
+@layer utilities {
+  /* shared-904 oo: the picked row's inset ring. */
+  .\[box-shadow\:inset_0_0_0_1px_light-dark\(var\(--cds-border\)\,transparent\)\]{box-shadow:inset 0 0 0 1px var(--lightningcss-light,var(--cds-border))var(--lightningcss-dark,transparent)}
+
+  /* shared-904 F1: the digit hint hides while the card that asks for focus (data-digits-need-focus) does not hold it. */
+  [data-digits-need-focus] button:not(:focus) .\[\[data-digits-need-focus\]_button\:not\(\:focus\)_\&\]\:invisible,[data-digits-need-focus]:not(:where([data-digits-need-focus]:focus-within)[data-digits-need-focus]) .\[\[data-digits-need-focus\]\:not\(\:focus-within\)_\&\]\:invisible{visibility:hidden}
+
+  /* shared-904 S6: the "Scroll down" cue's label gives way in a narrow footer. */
+  @container not (width>=244px){.\@max-\[244px\]\:sr-only{clip-path:inset(50%);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}}
+  @container not (width>=304px){.\@max-\[304px\]\:sr-only{clip-path:inset(50%);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}}
+
+  /* c2f6611a3 ki: the card presentation's header wraps the pager above the title in a narrow card. */
+  @container not (width>=20rem){.\@max-xs\:flex-wrap-reverse{flex-wrap:wrap-reverse}}
+
+  /* c2f6611a3 Hr / shared-frame u$: the radio mark is the CDS check. Live: `.cds-check{…}` sits before `.bg-fill-accent` /
+     `.border-transparent` in the same layer, so a checked mark's fill wins. This sheet loads after the pinned utilities, so
+     the selector is wrapped in :where() (zero specificity) to keep that outcome; the declarations are verbatim. */
+  :where(.cds-check){width:var(--cds-checkbox);height:var(--cds-checkbox);border:1px solid var(--cds-checkbox-edge,var(--cds-border-strong));border-radius:var(--cds-checkbox-radius);background-color:#0000;flex-shrink:0;justify-content:center;align-items:center;display:flex}
+  @media (forced-colors:active){:where(.cds-check){overflow:clip}}
+}
+
+/* web-live-482626c0a9 c2f6611a3: the style c2f6611a3 injects (id c572aa7f7, an unlayered <style>), verbatim. Every rule is scoped
+   to the __gb__451963306 footer markers (epitaxy-question-paged / -solo / -asks, epitaxy-card-pager-end), which the host
+   draws only when the Code card is given `pagedFooter`. */
+@container (width<=393px){.epitaxy-question-paged [data-cds=Shortcut]{display:none}}@container (width<=267px){.epitaxy-question-paged [data-approval-whole]{clip-path:inset(50%);width:1px;height:1px;position:absolute;overflow:hidden}.epitaxy-question-paged [data-approval-short]{display:inline-flex}.epitaxy-question-paged button:has([data-approval-short]){aspect-ratio:1;padding-inline:0}}@container (width<=263px){.epitaxy-question-solo [data-cds=Shortcut]{display:none}}.epitaxy-question-asks:not(.epitaxy-approval-actions){flex-wrap:wrap}.epitaxy-card-pager-end [data-cds-part=paint]{background:0 0}.epitaxy-card-pager-end{--button-held-layer-override:transparent}@container (width<=359px){.epitaxy-question-paged .epitaxy-scroll-down-cue [data-scroll-down-label],.epitaxy-question-solo .epitaxy-scroll-down-cue [data-scroll-down-label]{clip-path:inset(50%);width:1px;height:1px;position:absolute;overflow:hidden}.epitaxy-question-paged .epitaxy-scroll-down-cue,.epitaxy-question-solo .epitaxy-scroll-down-cue{aspect-ratio:1;padding-inline:0}}

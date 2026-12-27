@@ -28,13 +28,20 @@ function isProse(width, cell) {
   const text = cell.replace(CJK_CHAR, ' x');
   return text.length > width && WORD_GAP.test(text);
 }
-// #kp
+// #kp / web-live-482626c0a9 shared-970-C4hVEa2B.js#ba: a no-language (or column-layout language) fence that reads as a table.
+const HAS_ALNUM = /[\p{L}\d]/u; // web-live-482626c0a9 shared-970-C4hVEa2B.js#ba (i0)
 export function codeReadsAsTable(text) {
-  let rows = 0, prose = 0;
+  let rows = 0, wideBox = false, prose = 0;
   for (const [index, line] of text.slice(0, 4e3).split('\n').entries()) {
-    if ((index === 8 && rows < 2) || line.split(CELL_GAP).some((cell) => isProse(80, cell))) return false;
-    if (TABLE_RULE.test(line.replace(LIST_MARK, '').replace(CJK_LABEL_GAP, ''))) rows += 1;
-    else if (isProse(40, line) && ((prose += 1), prose > Math.max(rows, 2))) return false;
+    if (index === 8 && rows < 2) return false;
+    const isTableRow = TABLE_RULE.test(line.replace(LIST_MARK, '').replace(CJK_LABEL_GAP, ''));
+    const widthLimit = wideBox && !isTableRow ? 100 : 80;
+    const cells = line.split(CELL_GAP);
+    if (cells.some((cell) => isProse(widthLimit, cell))) return false;
+    if (isTableRow) {
+      rows += 1;
+      wideBox ||= line.trimEnd().length >= 75 && HAS_ALNUM.test(line) && !cells.some((cell) => isProse(40, cell));
+    } else if (isProse(40, line) && ((prose += 1), prose > Math.max(rows, 2))) return false;
   }
   return rows >= 2;
 }
@@ -143,13 +150,33 @@ function directionSegments(text) {
   }
   return segments;
 }
-// #xp: (normalised text, lower-cased language)
+// #xp / web-live-482626c0a9 shared-31-QKey9fim.js#vw & #eE: (normalised text, lower-cased language)
+const PLAIN_LANGUAGES = ['', 'text', 'txt', 'plaintext', 'plain'];
+const INLINE_HASH_COMMENT = lazy(() => RegExp('\\S[ )]{1,2}#(?:[\\u0640\\u115F\\u1160\\u3164\\uFFA0]|(?![\\p{L}\\p{N}]))', 'u')); // web-live-482626c0a9 shared-31-QKey9fim.js#eE
 export function codeLinesInOwnDirection(text, language) {
-  if ((language !== '' && language !== 'text' && language !== 'txt') || text.length > 2e4 || text.trim() === '' || SHELL_LIKE.test(text)) return false;
+  if (!PLAIN_LANGUAGES.includes(language) || text.length > 2e4 || text.trim() === '' || SHELL_LIKE.test(text) || INLINE_HASH_COMMENT().test(text)) return false;
   const lines = text.split('\n'), last = lines.at(-1) ?? '';
   return lines.slice(0, /\p{L}/u.test(last) ? void 0 : -1).every((line) => line.trim() === '' || startsWithRtlLetter().test(line))
     && startsWithRtlLetter().test(text.trimStart())
     && directionSegments(text).length === 1;
+}
+
+// web-live-482626c0a9 shared-31-QKey9fim.js#Rb: plain-text/diagram languages that preserve column layout when table-shaped.
+const COLUMN_LAYOUT_LANGUAGES = new Set(['text', 'txt', 'plaintext', 'plain', 'ascii', 'diagram', 'tree', 'output']);
+export function isColumnLayoutLanguage(language) {
+  return COLUMN_LAYOUT_LANGUAGES.has(language);
+}
+
+// web-live-482626c0a9 shared-55-BXxG1-aZ.js#hp (called from shared-26-HtpI0ov4.js#wg onFocus):
+// temporarily labels a focused horizontal-scroll code container for assistive tech until blur.
+export function announceSidewaysScroll(element, label) {
+  if (!element || element.hasAttribute('role')) return;
+  element.setAttribute('role', 'group');
+  element.setAttribute('aria-label', label);
+  element.addEventListener('blur', () => {
+    element.removeAttribute('role');
+    element.removeAttribute('aria-label');
+  }, { once: true });
 }
 
 // shared-5-psTP1UDv.js#lv / #Dv / #Ov: with linesInOwnDirection the highlighter draws each line (its newline kept) as

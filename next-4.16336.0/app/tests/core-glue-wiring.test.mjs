@@ -1,4 +1,5 @@
 import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
+import {codexPackCore} from './codex-pack.mjs';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -23,6 +24,8 @@ before(async () => {
   const { createServer } = await import('vite'), react = (await import('@vitejs/plugin-react')).default;
   server = await createServer({ configFile: false, root: app, plugins: [react()],
     server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
+  const registry = await server.ssrLoadModule('/electron/core-registry.mjs');
+  registry.registerCores([codexPackCore()]);
   ({ SourceSettings: Settings } = await server.ssrLoadModule('/src/source-settings.jsx'));
   account = await server.ssrLoadModule('/src/source-account-settings.jsx');
   i18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
@@ -68,11 +71,11 @@ test('the harness bridge reports coreCommands and refuses an execute without per
 
 test('Dynamic workflows: one group on every core; the engine choice only where the core has its own engine', () => {
   const codex = page('code', { boot: { core: { engine: 'codex', capabilities: {} } } });
-  assert.match(codex, /Let DeepSeek write scripts that run many agents|Let Codex write scripts that run many agents/);
-  assert.match(codex, /no workflow engine of its own, so OpenClaude Desktop runs its workflows/);
+  assert.match(codex, /Run many agents in parallel. Uses more quota./);
+  assert.match(codex, /Run by the app for Codex/);
   // OpenCode: no engine of its own — OpenClaude Desktop's engine runs it.
   const opencode = page('code', { boot: { core: { engine: 'opencode', capabilities: { structuredOutput: false } } } });
-  assert.match(opencode, /write scripts that run many agents in parallel/);
+  assert.match(opencode, /Run many agents in parallel. Uses more quota./);
   assert.doesNotMatch(opencode, /Not available with OpenCode yet/);
   // Antigravity runs workflows natively (capabilities.modelWorkflows): its row offers the engine choice.
   const agy = page('code', { boot: { core: { engine: 'antigravity', capabilities: { structuredOutput: false } } } });

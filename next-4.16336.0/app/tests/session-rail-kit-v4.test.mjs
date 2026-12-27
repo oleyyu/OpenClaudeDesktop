@@ -126,13 +126,14 @@ test('only 4.16336.0 graphs link session-rail-kit-v4, each by a D1 declaration; 
     }
   };
   walk(SRC);
-  // 4.16336.0 rail cutover (2026-11-13): source-session-rail.jsx provides the v4 RailFlatContext (shared-18 iw) around
-  // the v4 SessionRail body; it is the one host importer, and it imports only that context.
+  // 4.16336.0 rail cutover (2026-11-13) + Cloud rail v4 kit primitives (Track D): source-session-rail.jsx provides the
+  // v4 RailFlatContext (shared-18 iw) around the v4 SessionRail body and consumes v4 rail kit row/chip primitives for
+  // CloudSessionRailHostView.
   // claude-6.28899.6-1to1 panes-10: the computer-use rail card left the 3.6556.2 rail-card for this kit's RailCard (6.28899.6
   // c73f45bc3#eg through the kit's cited ports), so it is the second host importer.
   assert.deepEqual(hostLinking, ['src/source-session-rail-computer-use.jsx', 'src/source-session-rail.jsx'], 'only the rail host and the computer-use card import session-rail-kit-v4');
   assert.match(fs.readFileSync(path.join(SRC, 'source-session-rail-computer-use.jsx'), 'utf8'), /import \{ RailCard, RailCardGripContext, useRailFlat \} from "\.\/generated\/session-rail-kit-v4\/index\.mjs";/);
-  assert.match(fs.readFileSync(path.join(SRC, 'source-session-rail.jsx'), 'utf8'), /import \{ RailFlatContext as RailFlatContextV4 \} from "\.\/generated\/session-rail-kit-v4\/index\.mjs";/);
+  assert.match(fs.readFileSync(path.join(SRC, 'source-session-rail.jsx'), 'utf8'), /import \{[\s\S]*?\bRailFlatContext as RailFlatContextV4\b[\s\S]*?\} from "\.\/generated\/session-rail-kit-v4\/index\.mjs";/);
   // (1)-(3) The linkers: non-empty, all 4.16336.0, each declaring the graph in linkedAreas, every import of it kind 'linked'.
   const linking = new Set();
   for (const area of fs.readdirSync(GENERATED)) {

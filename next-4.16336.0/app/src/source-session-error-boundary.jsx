@@ -29,7 +29,12 @@ export const SESSION_DRAFT_MOUNT_KEY = 'draft';
 export const SESSION_AUTO_RECOVER_DELAY_MS = 180;
 export const SESSION_AUTO_RECOVER_COOLDOWN_MS = 60_000;
 
-// The boundary's props for one mount: the call sites' componentName / tags / metadata, resetOn the mount key.
+/**
+ * The boundary's props for one mount: the call sites' componentName / tags / metadata, resetOn the mount key.
+ * `sessionId` accepts both unprefixed Local session IDs (`<id>`) and prefixed Cloud session keys (`cloud:<id>`),
+ * which `source-session-load-error-adapters.jsx` normalizes when clearing transcript scroll anchors and tool
+ * group/row expansion state on auto-recovery or manual "Try again".
+ */
 export function sessionErrorBoundaryProps({ sessionId, mountKey, pane } = {}) {
   const id = typeof sessionId === 'string' && sessionId ? sessionId : undefined;
   return {

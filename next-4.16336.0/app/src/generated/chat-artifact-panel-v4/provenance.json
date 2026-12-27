@@ -8,12 +8,12 @@
   },
   "linkedAreas": {
     "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
-    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "cowork-scheduled-v4": "fd4eb1e7aeb78f8c96f95a67ed7b1e3f50abadaba5ca44a6641615dd781eb832",
     "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
-    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
+    "cowork-progress-v4": "4a533710e7a99f60dcf4df7c483b0dc10c4d537844eec65ad5337b643a7e7d78",
     "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
-    "chat-projects-v4": "64d1bb9bf003ed9d4b8120ee8fc784d4415f2edf2723f8fb55d60e18f4160c1a",
-    "titlebar-frame": "eee30a0c899c1ff9ae5663e45bcdcc64516db654b1e9ed205bd0805554e07328"
+    "chat-projects-v4": "32cebf58b2e229280084a468ad0a7bf8fac864d987e0c56e63b0feb85dfb40d7",
+    "titlebar-frame": "4ed5bd41f3ec1ef78434c38c049595a770fe9beb24bbed613b8b9bbebc457d0e"
   },
   "roots": [
     {

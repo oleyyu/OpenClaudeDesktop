@@ -25,10 +25,24 @@ export const ENVIRONMENT_DELETE_BULK_MESSAGES = Object.freeze({
 
 /**
  * c6aeda0b7 k + A: the sessions started from `environmentId`, keyed by id, with c6aeda0b7 O's running and the pin.
- * @param {{ sessions: Array<{id: string, archived?: boolean}>, sessionMetadata?: object, recordedEnvironment?: (id: string) => string|undefined,
- *   isRunning?: (id: string) => boolean, pinnedIds?: Iterable<string> }} source
+ * Extends cleanly to Antigravity Cloud sessions (`cloudSessions`) whose `environmentId` matches `environmentId`.
+ * @param {{ sessions?: Array<{id: string, archived?: boolean}>, cloudSessions?: Array<{id: string, environmentId?: string, archived?: boolean}>,
+ *   sessionMetadata?: object, recordedEnvironment?: (id: string) => string|undefined,
+ *   isRunning?: (id: string) => boolean, isCloudRunning?: (cloudId: string, session: object) => boolean,
+ *   pinnedIds?: Iterable<string> }} source
  */
-export function environmentDeleteTargets(environmentId, { sessions = [], sessionMetadata = {}, recordedEnvironment = () => undefined, isRunning = () => false, pinnedIds = [] } = {}) {
+export function environmentDeleteTargets(
+  environmentId,
+  {
+    sessions = [],
+    cloudSessions = [],
+    sessionMetadata = {},
+    recordedEnvironment = () => undefined,
+    isRunning = () => false,
+    isCloudRunning = () => false,
+    pinnedIds = [],
+  } = {},
+) {
   const pinned = new Set(pinnedIds);
   const targets = new Map();
   for (const session of sessions) {
@@ -41,6 +55,20 @@ export function environmentDeleteTargets(environmentId, { sessions = [], session
     const recorded = recordedEnvironment(session.id);
     if ((typeof recorded === "string" ? recorded : started) !== environmentId) continue;
     targets.set(session.id, { target: session, running: isRunning(session.id) === true, pinned: pinned.has(session.id) });
+  }
+  for (const cs of cloudSessions) {
+    if (!cs || typeof cs.id !== "string" || cs.archived === true) continue;
+    const started = cs.environmentId;
+    if (started !== environmentId) continue;
+    const targetId = cs.id.startsWith("cloud:") ? cs.id : `cloud:${cs.id}`;
+    const cloudId = cs.id.startsWith("cloud:") ? cs.id.slice(6) : cs.id;
+    const recorded = recordedEnvironment(targetId);
+    if ((typeof recorded === "string" ? recorded : started) !== environmentId) continue;
+    targets.set(targetId, {
+      target: { ...cs, id: targetId, cloudId, isCloud: true },
+      running: isCloudRunning(cloudId, cs) === true,
+      pinned: pinned.has(targetId) || pinned.has(cloudId),
+    });
   }
   return targets;
 }

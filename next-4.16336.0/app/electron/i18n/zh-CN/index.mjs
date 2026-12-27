@@ -25,6 +25,7 @@ import persona from './persona.mjs'; // U-14 / U-18: the assistant / app name se
 import multiCore from './multi-core.mjs'; // Multi-core sidebar (src/foreign-sessions-model.mjs), moving a session to another core
 import claudeSignIn from './claude-signin.mjs'; // Claude through OpenCode: the sign-in dialog and Settings › Account's Claude row
 import diffOverview from './diff-overview.mjs'; // Diff overview (Explain changes: src/source-diff-overview.jsx), merged first
+import updates from './updates.mjs'; // Auto-update notifications, dialog and Settings › Desktop › Updates
 
 // common.mjs is merged last: its wording wins where areas disagree.
-export default Object.freeze({ ...diffOverview, ...officialV4, ...persona, ...codeTranscript,...transcriptRest, ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...multiCore, ...dictation, ...claudeSignIn, ...surfaces, ...common });
+export default Object.freeze({ ...diffOverview, ...officialV4, ...persona, ...codeTranscript,...transcriptRest, ...app, ...session, ...sidebar, ...customize, ...settings, ...panes, ...models, ...menus, ...terminal, ...windows, ...preview, ...workflows, ...agentTools, ...computerUse, ...chatImport, ...multiCore, ...dictation, ...claudeSignIn, ...updates, ...surfaces, ...common });

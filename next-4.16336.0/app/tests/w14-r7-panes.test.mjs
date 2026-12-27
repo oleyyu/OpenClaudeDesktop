@@ -171,3 +171,17 @@ test('css7-toc-entry-tooltip-menu: FC wraps the row in the CDS Tooltip and a Cla
   assert.match(html, /<button type="button" aria-describedby="([^"]+)"[^>]*>[^]*?<span id="\1" hidden="">Write it<\/span><\/button>/);
   assert.match(html, /-webkit-touch-callout:none/, 'the Claude chapter row is the context menu trigger');
 });
+
+test('Codex running task card shows the activity and keeps the Bash metadata', async () => {
+  const { backgroundTasks } = await server.ssrLoadModule('/src/background-tasks-model.mjs');
+  const [task] = backgroundTasks({ background: { s: { terminals: [{ itemId: 'cmd', processId: '42' }] } }, items: { s: [{
+    type: 'commandExecution', source: 'unifiedExecStartup', id: 'cmd', processId: '42',
+    status: 'inProgress', startedAtMs: Date.now() - 4000, description: 'Command',
+    command: "/bin/zsh -lc 'cd app && npm run build'",
+  }] } }, 's');
+  const html = renderToStaticMarkup(h(B.TaskCard, { task, sessionId: 's', expanded: false, stopping: false }));
+  assert.match(html, /aria-label="Background task: Build project"/);
+  assert.match(html, />Build project<\/span>/);
+  assert.match(html, />Bash<\/span>/);
+  assert.doesNotMatch(html, />Command<\/span>/);
+});

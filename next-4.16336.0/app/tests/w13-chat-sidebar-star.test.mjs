@@ -144,8 +144,9 @@ test('host wiring: the sidebar picks the Chat row menu for a single Chat row and
   assert.equal(count(sidebar, '{menu.kind === "session" && !(mode === "chat" && !menu.multi) && !(mode !== "code" && menu.multi) && <SourceSidebarSessionMenu '), 1);
   assert.equal(count(sidebar, '{menu.kind === "session" && mode !== "code" && menu.multi && (() => {'), 1);
   assert.equal(count(sidebar, 'setConfirm({ title: t(copy.title), body: t(copy.body), confirmLabel: t(copy.confirmLabel), danger: true, onConfirm: () => onSessionAction("delete", target) });'), 1);
-  // pin / unpin / pinned-order / mark-read run through main.jsx's sessionAction (metadata pinned is the starred flag).
+  // pin / unpin / pinned-order / mark-read run through main.jsx's sessionAction (metadata pinned is the starred flag;
+  // cloud:* sessions route through cloudSessionStore while local sessions keep updateSessionMetadata).
   const main = src('src/main.jsx');
-  assert.ok(main.includes('case "pin": return updateSessionMetadata(target.id, { pinned: true });'));
-  assert.ok(main.includes('case "unpin": return updateSessionMetadata(target.id, { pinned: false });'));
+  assert.match(main, /case "pin": \{\n\s+if \(typeof target\?\.id === "string" && target\.id\.startsWith\("cloud:"\)\) \{\n\s+cloudSessionStore\.setPinned\(target\.id\.slice\(6\), true\);\n\s+return true;\n\s+\}\n\s+return updateSessionMetadata\(target\.id, \{ pinned: true \}\);\n\s+\}/);
+  assert.match(main, /case "unpin": \{\n\s+if \(typeof target\?\.id === "string" && target\.id\.startsWith\("cloud:"\)\) \{\n\s+const cid = target\.id\.slice\(6\);\n\s+cloudSessionStore\.setPinned\(cid, false\);\n\s+clearCloudPin\(cid\);\n\s+return true;\n\s+\}\n\s+return updateSessionMetadata\(target\.id, \{ pinned: false \}\);\n\s+\}/);
 });

@@ -134,7 +134,11 @@ function createQuickEntry({ BrowserWindow, screen, ipcMain, Menu, app = null, fs
     pushDictation({ state: "connecting" });
     try {
       const opts = getDictationOptions?.() || {};
-      const started = await svc.call({ op: "start", ...(opts.locale ? { locale: opts.locale } : {}) }, live() ? window.webContents : null);
+      const started = await svc.call({
+        op: "start",
+        locale: opts.locale || "auto",
+        ...(Array.isArray(opts.terms) && opts.terms.length ? { terms: opts.terms } : {}),
+      }, live() ? window.webContents : null);
       if (qeDictation !== active) { await svc.call({ op: "cancel" }).catch(() => {}); return false; }
       active.session = started?.session ?? null;
       pushDictation({ state: "recording", text: "", level: 0 });

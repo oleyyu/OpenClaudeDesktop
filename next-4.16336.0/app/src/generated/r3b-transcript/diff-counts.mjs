@@ -34,8 +34,8 @@ function Qe(t) {
       removedClassName: u,
       hideZeroSide: T,
     } = t,
-    d = l === void 0 ? "text-git-added" : l,
-    f = u === void 0 ? "text-git-removed" : u,
+    d = l === void 0 ? "text-success dark:text-git-added" : l,
+    f = u === void 0 ? "text-danger" : u,
     p = _(),
     m = J1($, 0, c)
       ? K1($, 0, c, e("tabular-nums [font-feature-settings:'case']", c))

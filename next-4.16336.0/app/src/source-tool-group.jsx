@@ -92,7 +92,7 @@ function ToolGroupBody({ item, renderItem, pendingApprovalItemIds, transcriptVie
     <button type="button" className="stg-trigger" aria-expanded={open} aria-controls={id} aria-label={!live && shownSummary.segments.some(segment=>segment.isError) ? [shownSummary.label,(shownCounts.added||shownCounts.removed)?`+${shownCounts.added} -${shownCounts.removed}`:null,isAwaiting?t('Needs approval'):state==='unknown'?t('Status unavailable'):null].filter(Boolean).join(' ') : undefined} onClick={toggle}>
       <SourceMorphText morphKey={live?heldKey:'settled'} live={mountedLive} className="stg-label" slotClassName="stg-morph">
       <span className={live ? 'source-shimmer stg-summary' : 'stg-summary'}>{live ? [live.label, live.meta].filter(Boolean).join(' ') : shownSummary.segments.map((segment,index)=><React.Fragment key={index}>{index>0?t(', '):null}<span data-summary-error={segment.isError||undefined}>{segment.verb}</span>{segment.meta?' '+segment.meta:null}</React.Fragment>)}</span>
-      {!live && (shownCounts.added || shownCounts.removed) ? <span className="stg-counts"><span className="stg-add">+{shownCounts.added}</span><span className="stg-remove">-{shownCounts.removed}</span></span> : null}
+      {!live && (shownCounts.added || shownCounts.removed) ? <span className="stg-counts">{shownCounts.added > 0 && <span className="stg-add">+{shownCounts.added.toLocaleString()}</span>}{shownCounts.removed > 0 && <span className="stg-remove">−{shownCounts.removed.toLocaleString()}</span>}</span> : null}
       {isAwaiting && !live && <span className="stg-warning">{t("Needs approval")}</span>}
       {state === 'unknown' && !live && <span>{t("Status unavailable")}</span>}
       </SourceMorphText>

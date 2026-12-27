@@ -164,7 +164,8 @@ test('SSR: no activity — "Context", the official empty body over the session-c
   const words = text(html);
   assert.match(words, /^Context /, words);
   assert.ok(words.includes('Track tools and referenced files used in this task.'), words);
-  assert.ok(html.includes('<p class="text-muted-as-secondary text-caption-regular font-sans">'), 'mE copy class');
+  // web-live-482626c0a9 c78a6fb39#Oc / c21f11e6d#PT: text-secondary (was: text-muted-as-secondary).
+  assert.ok(html.includes('<p class="text-secondary text-caption-regular font-sans">'), 'mE copy class');
   assert.ok(html.includes('background-image:url(/images/illustrations/session-context.svg)'), 'sE art (iE light)');
   assert.ok(html.includes('background-image:url(/images/illustrations/session-context-dark.svg)'), 'sE art (iE dark)');
   assert.ok(html.includes('<div class="flex flex-col flex-1 min-h-0">'), 'hE (not inside an embedded artifact)');
@@ -211,8 +212,9 @@ test('SSR: the "Suggested connectors" card FT (the official markup, generated fo
   assert.ok(html.includes('aria-label="Dismiss suggested connectors"'));
   assert.ok(words.includes('See all connectors') && words.includes('Notion') && words.includes('Linear'), words);
   assert.ok(words.includes('Cowork uses connectors to browse websites, manage tasks, and more.'), words);
-  // claude-6.28899.6-1to1 cowork-06 (6.28899.6 ce5658dc8 Tm/FT): the footer border takes the default border colour.
-  assert.ok(html.includes('-mx-3 mt-auto border-t-0.5 transition-opacity duration-200 opacity-100'));
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT: border-t, duration-base, starting:opacity-0
+  // (was: '-mx-3 mt-auto border-t-0.5 transition-opacity duration-200 opacity-100').
+  assert.ok(html.includes('-mx-3 mt-auto border-t transition-opacity duration-base starting:opacity-0 opacity-100'));
 });
 
 test('SSR zh-CN: the section title and the empty body copy are translated', () => {

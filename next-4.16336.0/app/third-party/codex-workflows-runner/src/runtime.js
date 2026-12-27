@@ -49,7 +49,23 @@ export function stallWindowMs(env = process.env) {
   if (text && Number.isSafeInteger(chosen) && chosen >= 0) return chosen;
   return 600_000;
 }
+export function toolStallWindowMs(env = process.env) {
+  const anti = String(env.CODE_DESKTOP_WORKFLOW_ANTI_STALL ?? '').trim().toLowerCase();
+  if (['0', 'false', 'no', 'off'].includes(anti)) return 0;
+  const text = String(env.CODE_DESKTOP_WORKFLOW_TOOL_STALL_MS ?? '').trim(), chosen = Number(text);
+  if (text && Number.isSafeInteger(chosen) && chosen >= 0) return chosen;
+  return 900_000;
+}
+export function wakeGraceWindowMs(env = process.env) {
+  const anti = String(env.CODE_DESKTOP_WORKFLOW_ANTI_STALL ?? '').trim().toLowerCase();
+  if (['0', 'false', 'no', 'off'].includes(anti)) return 0;
+  const text = String(env.CODE_DESKTOP_WORKFLOW_WAKE_GRACE_MS ?? '').trim(), chosen = Number(text);
+  if (text && Number.isSafeInteger(chosen) && chosen >= 0) return chosen;
+  return 90_000;
+}
 const STALL_MS = stallWindowMs();
+const TOOL_STALL_MS = toolStallWindowMs();
+const WAKE_GRACE_MS = wakeGraceWindowMs();
 const CANCEL_GRACE_MS = 6_000; // the app waits up to 8s (workflow-service.cjs STOP_GRACE_MS) once the runner says it is stopping
 
 // Local: scopes namespace human()/session extensions in nested workflows.
@@ -454,9 +470,26 @@ export function createRuntime({
           const controller = new AbortController();
           member.controller = controller; member.action = null;
           const signal = AbortSignal.any([executionState.runAbort.signal, ...defaults.signal ? [defaults.signal] : [], controller.signal]);
-          let timer, activeTools = 0, attemptToolCalls = 0;
-          const stallMs = opts.stallMs ?? STALL_MS, attemptStartedAt = Date.now();
-          const arm = () => { clearTimeout(timer); if (!activeTools && stallMs > 0) timer = setTimeout(() => { member.action='stall'; controller.abort('stalled'); }, stallMs); };
+          let timer, wakeTimer, activeTools = 0, attemptToolCalls = 0;
+          const stallMs = opts.stallMs ?? STALL_MS;
+          const toolStallMs = opts.toolStallMs ?? TOOL_STALL_MS;
+          const wakeGraceMs = opts.wakeGraceMs ?? WAKE_GRACE_MS;
+          const attemptStartedAt = Date.now();
+          const arm = () => {
+            clearTimeout(timer);
+            if (activeTools > 0) {
+              if (toolStallMs > 0) timer = setTimeout(() => { member.action='stall'; controller.abort('stalled'); }, toolStallMs);
+            } else if (stallMs > 0) {
+              timer = setTimeout(() => { member.action='stall'; controller.abort('stalled'); }, stallMs);
+            }
+          };
+          const clearWake = () => { if (wakeTimer) { clearTimeout(wakeTimer); wakeTimer = undefined; } };
+          member.onWake = () => {
+            if (wakeGraceMs <= 0) return;
+            clearWake();
+            wakeTimer = setTimeout(() => { member.action = 'stall'; controller.abort('stalled-after-wake'); }, wakeGraceMs);
+            wakeTimer.unref?.();
+          };
           attempts++;
           onEvent?.({type:'progress',id:key,label,attempt:attempts});
           workflowOutput?.agent(invocation,{attempt:attempts});
@@ -470,8 +503,8 @@ export function createRuntime({
               ...merged, defaultModel, pinnedModel, log: onLog, signal, framePrompt: framed, ...defaults.runId ? { worktreeName: `${defaults.runId}-${invocation}` } : {},
               onMetrics: m => { reportedTokens ||= m.tokens?.total!=null; attemptToolCalls=m.toolCalls??attemptToolCalls; workflowOutput?.agent(invocation,{...m.agentId?{agentId:m.agentId}:{},...m.tokens?.total==null?{}:{tokens:totalTokens+m.tokens.total},...m.toolCalls==null?{}:{toolCalls:totalToolCalls+m.toolCalls}}); metrics=m; totalTokens += m.tokens?.total ?? 0; outputTokens += m.tokens?.output ?? 0; },
               // Local: activity.tokens is this attempt's spend so far; earlier attempts' totals come first.
-              onActivity: activity => { const tokens=Number.isFinite(activity.tokens)?{tokens:totalTokens+activity.tokens}:{}; attemptToolCalls=activity.toolCalls??attemptToolCalls; workflowOutput?.agent(invocation,{lastProgressAt:Date.now(),...activity.toolCalls===undefined?{}:{toolCalls:totalToolCalls+activity.toolCalls},...activity.lastToolName===undefined?{}:{lastToolName:activity.lastToolName},...tokens}); activeTools = activity.activeTools ?? activeTools; arm(); noteSpend(); onEvent?.({type:'progress',id:key,label,...activity,...tokens,attempt:attempts}); },
-              onProgress: text => { workflowOutput?.agent(invocation,{lastProgressAt:Date.now()}); arm(); onProgress?.(label,text,key); },
+              onActivity: activity => { clearWake(); const tokens=Number.isFinite(activity.tokens)?{tokens:totalTokens+activity.tokens}:{}; attemptToolCalls=activity.toolCalls??attemptToolCalls; workflowOutput?.agent(invocation,{lastProgressAt:Date.now(),...activity.toolCalls===undefined?{}:{toolCalls:totalToolCalls+activity.toolCalls},...activity.lastToolName===undefined?{}:{lastToolName:activity.lastToolName},...tokens}); activeTools = activity.activeTools ?? activeTools; arm(); noteSpend(); onEvent?.({type:'progress',id:key,label,...activity,...tokens,attempt:attempts}); },
+              onProgress: text => { clearWake(); workflowOutput?.agent(invocation,{lastProgressAt:Date.now()}); arm(); onProgress?.(label,text,key); },
             });
           } catch (error) {
             failure = String(error?.message ?? error);
@@ -480,7 +513,7 @@ export function createRuntime({
             // Local: a configuration mistake fails the call (after its end event), never a retry or a null result.
             if (isAgentConfigError(error) && !member.action) { fatal = error; return null; }
             if (!member.action) { if (defaults.signal?.aborted || executionState.cancelled) throw error; if(failureKind!=='missing')onLog?.(`[${label}] failed: ${failure}`); } // Claude Code 2.1.280: a terminal error leaves a null result
-          } finally { clearTimeout(timer); totalToolCalls+=attemptToolCalls; noteSpend(); }
+          } finally { clearTimeout(timer); clearWake(); member.onWake = null; totalToolCalls+=attemptToolCalls; noteSpend(); }
           metrics = { ...metrics, ms:Date.now()-startedAt, tokens:{...metrics?.tokens,total:totalTokens,output:outputTokens,reasoning:0} };
           if (member.action==='skip') { failure='skipped by user'; return null; }
           if (member.action==='retry') { restarts.push('user-retry'); continue; }
@@ -1174,6 +1207,13 @@ export function createRuntime({
   agent.waitAny = (sessions, opts) => (plan ? waitAnyPlanned(sessions, opts) : waitAnyLive(sessions, opts));
 
   const controlMember = (id, action) => { const member = executionState.controllers.get(id); if (!member || !['skip','retry'].includes(action)) return false; if (member.queued) { if (action==='skip') { member.action='skip'; member.queue.abort(new Error('skipped by user')); } return true; } member.action=action; member.controller?.abort(`user-${action}`); return true; };
-  const api={ agentCount:()=>executionState.agentCount, agent, parallel:parentRuntime?.parallel??parallel, pipeline:parentRuntime?.pipeline??pipeline, phase, log, budget, args, workflow, human, CAP, finalize, cancel, controlMember, pause:setWorkflowPaused, copyResult:parentRuntime?.copyResult??(value=>vmHelpers.clone(value)), bindVM: helpers => { vmHelpers = helpers; } };
+  const notifyWake = (info = {}) => {
+    for (const member of executionState.controllers.values()) {
+      if (!member.queued && typeof member.onWake === 'function') {
+        try { member.onWake(info); } catch {}
+      }
+    }
+  };
+  const api={ agentCount:()=>executionState.agentCount, agent, parallel:parentRuntime?.parallel??parallel, pipeline:parentRuntime?.pipeline??pipeline, phase, log, budget, args, workflow, human, CAP, finalize, cancel, controlMember, notifyWake, pause:setWorkflowPaused, copyResult:parentRuntime?.copyResult??(value=>vmHelpers.clone(value)), bindVM: helpers => { vmHelpers = helpers; } };
   return api;
 }

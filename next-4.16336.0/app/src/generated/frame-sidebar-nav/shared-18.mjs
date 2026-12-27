@@ -3214,7 +3214,7 @@ function rF(
     y = v ? "auto" : void 0,
     b = v ? Xg : void 0,
     x = p(
-      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary",
+      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-secondary [:where(.dframe-sidebar)_&]:text-primary",
       qP,
     ),
     S = o === "group" ? "group" : void 0,
@@ -3291,7 +3291,7 @@ function rF(
                 }),
               m(X, {
                 "data-open": t ? void 0 : "",
-                "data-group-caret": "stays",
+                "data-group-caret": "",
                 name: "CaretDownSmall",
                 size: "md",
                 className: p(
@@ -3838,8 +3838,7 @@ function IF(e) {
 var LF = m(X, {
   name: "Archive",
   size: "sm",
-  className:
-    "text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80",
+  className: "text-secondary opacity-80 contrast-more:opacity-100",
 });
 var RF = Sh({ archived: { defaultMessage: "Archived", id: "0HT+IbyW6O" } });
 function zF() {

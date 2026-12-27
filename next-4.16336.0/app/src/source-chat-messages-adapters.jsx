@@ -4,6 +4,7 @@
 import { createContext, useContext } from 'react';
 import { R6 } from './generated/working-line/shared-2.mjs';
 import Markdown from 'react-markdown';
+import { CHAT_CONVERSATION_EXTERNAL } from './composer-marlin.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
 // What the host does with a rating (source-chat-message-actions.jsx provides it per message row).
@@ -79,16 +80,39 @@ export const ChatMessageRetryParts = { RetryAction: R6.RetryAction };
 export function useChatQuestionCard() { return {}; }
 export function useChatSettingsPanel() { return {}; }
 export function useChatComposerLayout() { return undefined; }
-// w13-close-chat-messages: Vee is shared-182's incognito flag for the open conversation; the host provides it per
-// transcript (ChatIncognitoContext: main.jsx's isIncognitoSession(current, sessionMetadata), chat-incognito-model.mjs).
+// Surface context for ChatDisclaimer (ca2ef848d H9 / live shared-100#K6): 'chat' (hub external) vs 'cowork' (local
+// agent route). Default 'chat' so standalone Chat disclaimer mounts take the hub external arm without extra wiring;
+// ChatMarlinChin (source-chat-composer.jsx) and SourceChatDisclaimer (source-chat-message-actions.jsx) provide surface.
+export const ChatDisclaimerSurfaceContext = createContext('chat');
+export const ChatDisclaimerInlineContext = createContext(false);
+export const ChatMemoryEnabledContext = createContext(false);
+// Kept for backwards export compatibility with source-chat-message-actions.jsx (incognito is carried on ChatDisclaimer's
+// `isTemporary` / `incognitoString` props).
 export const ChatIncognitoContext = createContext(false);
-export function useIncognitoChat() { return useContext(ChatIncognitoContext); }
+// 4.16 shared-36#lC / live shared-36#Ky: `!isLocalAgentRoute && isExternalConversation`, and web-live-482626c0a9
+// shared-100-DoU6pOSf.js#K6 `A = Lcb() || inTaskChin` uses the short incognito note in both Chat and Cowork inline chins.
+export function useIsExternalHubChat() {
+  const surface = useContext(ChatDisclaimerSurfaceContext);
+  return surface !== 'cowork' && CHAT_CONVERSATION_EXTERNAL;
+}
+export function useIncognitoChat() {
+  const inline = useContext(ChatDisclaimerInlineContext);
+  return inline ? CHAT_CONVERSATION_EXTERNAL : useIsExternalHubChat();
+}
 export function useIsLocalAgentModeContext() { return false; }
 export function useAgentRoute() { return undefined; }
-export function useChatRoute() { return { isLocalAgentRoute: false }; }
-// Yv = shared-182 kA: the short incognito note (shared-78 yv; no organization account here, `DA()` false; memory is a
-// local feature, `dA().isAvailable` true → `pa.memory`). Only the inline disclaimer reads it.
-export function useIncognitoMemoryNotice() { return t('No history, memory, or Claude training.'); }
+export function useChatRoute() {
+  return { isLocalAgentRoute: useContext(ChatDisclaimerSurfaceContext) === 'cowork' };
+}
+// Yv = shared-182 kA / web-live-482626c0a9 shared-100#Ak: short incognito note ("No history, memory, or Claude training."
+// when memory is active in Chat, "No history or Claude training." otherwise).
+export function useIncognitoMemoryNotice() {
+  const surface = useContext(ChatDisclaimerSurfaceContext);
+  const memoryEnabled = useContext(ChatMemoryEnabledContext);
+  return surface !== 'cowork' && memoryEnabled
+    ? t('No history, memory, or Claude training.')
+    : t('No history or Claude training.');
+}
 // The conversation-end call's `incognitoString` (ca2ef848d `incognitoString: Hr`, Hr = py() = shared-182 OA): shared-78
 // gv.incognitoNotice for Chat, _v.incognitoNotice for Cowork / unified sessions (personal account with memory available).
 export function incognitoNotice(surface = 'chat') {

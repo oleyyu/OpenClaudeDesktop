@@ -6,9 +6,9 @@ var vg = new Set(Object.values(V));
 function bg(e) {
   return !!(e?.rewindV2 ?? e?.rewind);
 }
-async function xg(e, t, n) {
+async function xg(e, t, n, o) {
   if (e?.rewindV2) {
-    let { prefill: r, refusal: i } = await e.rewindV2(t, n);
+    let { prefill: r, refusal: i } = await e.rewindV2(t, n, o);
     return { prefill: r, refusal: i !== void 0 && !vg.has(i) ? V.Unknown : i };
   }
   if (e?.rewind) return { prefill: (await e.rewind(t, n)) ?? void 0 };

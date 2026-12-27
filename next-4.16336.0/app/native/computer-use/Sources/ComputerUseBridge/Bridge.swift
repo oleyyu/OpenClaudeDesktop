@@ -352,14 +352,20 @@ func dispatch(_ method: String, _ params: Params) throws -> Any {
     case "voiceoverPreviewStop":
         WatchRecordVoiceover.shared.stopPreview()
         return ["stopped": true]
-    // Composer dictation (Dictation.swift): on-device speech to text for the chin's Dictate button. The main process
-    // polls dictationDrain while a session runs; `file` is for tests only (an audio file instead of the microphone).
+    // Composer dictation (Dictation.swift): on-device speech to text (SpeechAnalyzer on macOS 26+, SFSpeechRecognizer
+    // fallback). `dictationWait` wakes immediately on transcript/state/level revisions; `file` is for tests only.
     case "dictationAvailability":
         return Dictation.availability(locale: params.string("locale"))
     case "dictationDevices":
         return ["devices": WatchRecordVoiceover.listInputDevices()]
     case "dictationStart":
-        return try Dictation.shared.start(uid: params.string("uid"), locale: params.string("locale"), file: params.string("file"))
+        return try Dictation.shared.start(
+            uid: params.string("uid"),
+            locale: params.string("locale"),
+            file: params.string("file"),
+            terms: params.strings("terms"),
+            preferredEngine: params.string("engine")
+        )
     case "dictationStop":
         Dictation.shared.stop()
         return ["stopped": true]
@@ -368,6 +374,12 @@ func dispatch(_ method: String, _ params: Params) throws -> Any {
         return ["cancelled": true]
     case "dictationDrain":
         return Dictation.shared.drain()
+    case "dictationWait":
+        return Dictation.shared.wait(
+            session: params.double("session").map { Int($0) },
+            afterRev: params.double("afterRev").map { Int($0) } ?? 0,
+            timeoutMs: params.double("timeoutMs").map { Int($0) } ?? 250
+        )
     // Global voice/quick-entry modifier hold & double-tap monitor (HotkeyMonitor.swift).
     case "hotkeyMonitorConfigure":
         let cfg = HotkeyMonitor.Config(

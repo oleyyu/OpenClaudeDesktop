@@ -1722,11 +1722,6 @@ export default {
   "Claude cannot yet access images from Google Docs.": "Claude 暂时无法访问 Google 文档中的图片。",
   "To run code, enable code execution and file creation in Settings → Capabilities.": "如需运行代码，请在「设置 → 功能」中开启代码执行和文件创建。",
   // V3-w13-chatfn-tools end.
-  // V3-w13-chatui-chats-page (R9/E29): the Chat mode Chats page's selection bar (src/source-chats-page.jsx, 3.6556.2
-  // c623cddd3 H: +9Y66VlT9i, GbAex7XW7M). Its other copy (gv delete / title, Hf search / empty states) is keyed already.
-  "Move to project": "移至项目",
-  "({count} not movable)": "（{count} 项无法移动）",
-  // V3-w13-chatui-chats-page end.
   // V3-w13-chatfn-attachments (R9): Chat attachments (c752b32f8 Fs "Take a screenshot" / "Could not capture screen.",
   // shared-7 "PDF converted to text"). The image-budget copy (shared-78 gv) is keyed in sidebar.mjs already.
   "Take a screenshot": "截取屏幕",
@@ -1776,7 +1771,7 @@ export default {
   "Choose in Chrome": "在 Chrome 中选择",
   "On this computer": "在这台电脑上",
   "Claude is working on your computer. You’ll see updates here as Claude makes progress.": "Claude 正在你的电脑上工作。随着 Claude 推进，你会在这里看到更新。",
-  "New tab": "新标签页",
+  "New tab": "新建标签页",
   "Close browser": "关闭浏览器",
   // V3-w13-coworkui-panel-live end.
   // V3-w13-chatui-thinking-search (R9/E29): the 3.6556.2 Chat thought and search labels (src/generated/chat-thinking:
@@ -2113,6 +2108,7 @@ export default {
   // region); shared-78 yv.memory, the incognito disclaimer's short note (shared-182 kA, AppN6KHXuE).
   "Jump to last message": "跳转到最后一条消息",
   "No history, memory, or Claude training.": "无历史记录、无记忆，也不用于训练 Claude。",
+  "No history or Claude training.": "不保存历史记录，不用于训练 Claude。",
   // The details form the thumbs open (src/generated/chat-messages: shared-6 iT, shared-5 ER).
   "Took too long": "耗时太长",
   "Didn’t use my image or file correctly": "没有正确使用我的图片或文件",
@@ -2185,27 +2181,18 @@ export default {
   "Your local time, a day ahead of {zone}": "你的本地时间，领先 {zone} 一天",
   "Your local time, a day behind {zone}": "你的本地时间，落后 {zone} 一天",
   // V3-w13-close-chat-renderer end.
-  // V3-w13-close-chat-surface (E74): c623cddd3 H's task copy for the merged Tasks list, its ye Move to project dialog and
-  // Ee's permissions badge ("Tasks", "New task", "Archive selected tasks?", "No archived tasks.", the Archived body,
-  // task / tasks and the c365fd3fe announcements are keyed already).
-  "Search tasks...": "搜索任务...",
-  "Search your tasks": "搜索你的任务",
-  "Select tasks": "选择任务",
-  "No tasks match “{query}”": "没有与“{query}”匹配的任务",
-  "No active tasks.": "没有进行中的任务。",
-  "No tasks yet.": "还没有任务。",
-  "Delete selected tasks?": "删除所选任务？",
-  "{count, plural, one {This task} other {These tasks}} will be permanently deleted. This cannot be undone.": "{count, plural, one {此任务} other {这些任务}}将被永久删除，且无法撤销。",
-  "{count, plural, one {# task} other {# tasks}} {action, select, archive {archived} delete {deleted} other {}}": "{count, plural, one {# 个任务} other {# 个任务}}{action, select, archive {已归档} delete {已删除} other {}}",
-  "{count, plural, one {# task} other {# tasks}} could not be {action, select, archive {archived} delete {deleted} other {}}.": "{count, plural, one {# 个任务} other {# 个任务}}未能{action, select, archive {归档} delete {删除} other {}}。",
-  "Select a project to move this task into.": "选择要将此任务移入的项目。",
-  "Select a project to move these tasks into.": "选择要将这些任务移入的项目。",
-  "No projects yet.": "还没有项目。",
+  // code-live-482626-20261224: web-live-482626c0a9 c03be4f3b#q, the "Chats and tasks" list page (its result count, the
+  // selection's actions and toasts; the other copy is keyed already). was: c623cddd3 H's task copy (E74).
+  "{count, plural, one {# result} other {# results}} matching “{query}”": "{count, plural, other {# 个}}与“{query}”匹配的结果",
+  "Actions for the selection": "所选项的操作",
+  "{pinned, select, true {Couldn’t pin} other {Couldn’t unpin}} {count, plural, one {# task} other {# tasks}}. Try again.": "{pinned, select, true {无法置顶} other {无法取消置顶}}{count, plural, other { # 个任务}}。请重试。",
+  "{action, select, archive {{count, plural, one {# item archived} other {# items archived}}} unarchive {{count, plural, one {# item unarchived} other {# items unarchived}}} delete {{count, plural, one {# item deleted} other {# items deleted}}} other {{count, plural, one {# item} other {# items}}}}": "{action, select, archive {{count, plural, other {已归档 # 项}}} unarchive {{count, plural, other {已取消归档 # 项}}} delete {{count, plural, other {已删除 # 项}}} other {{count, plural, other {# 项}}}}",
+  "{action, select, archive {{count, plural, one {# item could not be archived} other {# items could not be archived}}} unarchive {{count, plural, one {# item could not be unarchived} other {# items could not be unarchived}}} delete {{count, plural, one {# item could not be deleted} other {# items could not be deleted}}} other {{count, plural, one {# item failed} other {# items failed}}}}.{canRetry, select, true { Try again.} other {}}": "{action, select, archive {{count, plural, other {# 项无法归档}}} unarchive {{count, plural, other {# 项无法取消归档}}} delete {{count, plural, other {# 项无法删除}}} other {{count, plural, other {# 项操作失败}}}}。{canRetry, select, true {请重试。} other {}}",
+  "{count, plural, one {# selected item can’t be moved and will be skipped.} other {# selected items can’t be moved and will be skipped.}}": "{count, plural, other {有 # 项所选内容无法移动，将被跳过。}}",
   "{moved, plural, one {Moved {moved} to {targetName}} other {Moved {moved} to {targetName}}}": "{moved, plural, one {已将 {moved} 个移至 {targetName}} other {已将 {moved} 个移至 {targetName}}}",
   "{moved, plural, one {Moved {moved} to {targetName}} other {Moved {moved} to {targetName}}} · {skipped} skipped (not available for some sessions yet)": "{moved, plural, one {已将 {moved} 个移至 {targetName}} other {已将 {moved} 个移至 {targetName}}} · 跳过 {skipped} 个（部分会话暂不支持）",
   "{skipped, plural, one {Nothing moved — {skipped} skipped (not available for some sessions yet)} other {Nothing moved — {skipped} skipped (not available for some sessions yet)}}": "{skipped, plural, one {未移动任何项 — 跳过 {skipped} 个（部分会话暂不支持）} other {未移动任何项 — 跳过 {skipped} 个（部分会话暂不支持）}}",
-  "{count, plural, one {# permission} other {# permissions}}": "{count, plural, one {# 个权限请求} other {# 个权限请求}}",
-  // V3-w13-close-chat-surface end.
+  // code-live-482626-20261224 list page end.
   // composer lane, 6.28899.6 1:1 run (2026-11-30): new English copy the composer surfaces now show.
   "Incognito chat. Write your prompt to Claude": "无痕聊天。给 Claude 写下你的提示",
   "Permission mode: {mode}": "权限模式：{mode}",

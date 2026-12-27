@@ -129,3 +129,14 @@ test("Whe holds the last running count as finished for exactly 1500ms, then clea
   hold.update(1, "b"); hold.update(0, "b"); hold.dispose(); t.mock.timers.tick(FINISHED_TASK_HOLD_MS);
   assert.equal(changes, 1, "dispose cancels the pending clear");
 });
+
+test("Code: a card at the tail keeps the busy line below it as \"Needs your input\" while the turn runs", async () => {
+  // 4.16336.0 cf74bc599 busyLineBelowTailSlot: main.jsx reports the card as replacing the row only without a running turn.
+  const { readFileSync } = await import("node:fs");
+  const main = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
+  assert.match(main, /approvalVisible=\{approvals\.length > 0 && !\(mode === "code" && running\)\}/);
+  const { workingLineProps } = await import("../src/working-line-model.mjs");
+  const line = workingLineProps(status({ ...ready, running: true, waiting: true, approvalVisible: false }));
+  assert.equal(line.waitingOnUser, true);
+  assert.equal(line.isActuallyWorking, false);
+});

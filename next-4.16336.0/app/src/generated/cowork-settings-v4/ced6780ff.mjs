@@ -460,10 +460,7 @@ function Te(e) {
             $,
             52,
             Q,
-            t("p", {
-              className: "text-muted-as-secondary text-sm",
-              children: Q,
-            }),
+            t("p", { className: "text-secondary text-body", children: Q }),
           )
         : $[53],
       r =
@@ -549,27 +546,19 @@ function Te(e) {
           )
         : $[67],
       l = J1($, 68, je) ? K1($, 68, je, () => void je()) : $[69],
-      d = K !== "ok" || J || De || Oe,
-      m = J1($, 70, J)
-        ? K1(
-            $,
-            70,
-            J,
-            J
-              ? t(W, { defaultMessage: "Saving...", id: "TiR/HqX9fU" })
-              : t(W, { defaultMessage: "Save", id: "jvo0vs3nF0" }),
-          )
-        : $[71],
-      g = J3($, 72, l, d, m)
-        ? K3(
-            $,
-            72,
-            l,
-            d,
-            m,
-            t(f, { variant: "primary", onClick: l, disabled: d, children: m }),
-          )
-        : $[75],
+      d = K !== "ok" || De || Oe,
+      m = t(W, { defaultMessage: "Save", id: "jvo0vs3nF0" }),
+      g = t(f, {
+        variant: "primary",
+        onClick: l,
+        disabled: d,
+        busy: J,
+        busyLabel: a.formatMessage({
+          defaultMessage: "Saving...",
+          id: "TiR/HqX9fU",
+        }),
+        children: m,
+      }),
       _ = J3($, 76, o, c, g)
         ? K3(
             $,
@@ -590,7 +579,10 @@ function Te(e) {
           e,
           r,
           _,
-          n("div", { className: "flex flex-col gap-3", children: [e, r, _] }),
+          n("div", {
+            className: "flex flex-col gap-3 scroll-my-6",
+            children: [e, r, _],
+          }),
         )
       : $[83];
   }

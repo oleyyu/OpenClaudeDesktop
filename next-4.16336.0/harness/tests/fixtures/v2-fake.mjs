@@ -476,6 +476,12 @@ export function createV2Fake({ password = null, version = '2.2.5', cwd = '/tmp',
         for (const [id, form] of [...state.forms]) if (form.sessionID === params.sessionID) { state.forms.delete(id); emit('form.cancelled', { id, sessionID: form.sessionID }) }
         return json(200, { interrupted })
       }
+      // session.background (2.2.x): moves the session's running foreground tools to the background; idle is a no-op. 204.
+      case 'POST /api/session/{sessionID}/background': {
+        if (!state.sessions.some((entry) => entry.id === params.sessionID)) return json(404, { _tag: 'SessionNotFoundError', message: `Session not found: ${params.sessionID}`, sessionID: params.sessionID })
+        ;(state.backgrounded ??= []).push(params.sessionID)
+        return noContent()
+      }
       case 'POST /api/session/{sessionID}/prompt': {
         if (!session(params.sessionID)) return missing(params.sessionID)
         if (body.id !== undefined && !String(body.id).startsWith('msg_')) return json(400, { _tag: 'InvalidRequestError', message: 'Invalid message id', kind: 'Payload' })

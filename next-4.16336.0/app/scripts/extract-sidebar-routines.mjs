@@ -236,10 +236,13 @@ const callSites = [
     features: ['kind: "code",', 'onOpenRemoteRoutine: xi,', 'renderGroup: Oi,'] },
 ];
 
+import { sidebarRoutinesLivePorts } from './shell-live-ports.mjs';
 export const SIDEBAR_ROUTINES = {
   name: 'sidebar routines', generator: 'extract-sidebar-routines.mjs', output: path.join(root, 'src/generated/sidebar-routines'),
   adapterModule: '../../source-sidebar-routines-adapters.jsx', adapterFile: 'src/source-sidebar-routines-adapters.jsx',
   adapters, localAdapters, modules, callSites, linkedCopies, stateCopies,
+  // Ported web-live-482626c0a9 changes (scripts/shell-live-ports.mjs), recorded in manifest.json `rewrites`; cut stays 3.6556.2.
+  rewrites: sidebarRoutinesLivePorts,
   // Linked, not sliced again (D1): the routines copy (shared-18 fH and the shared-4 routines tables) from routines-shared,
   // the section label / reorder pieces and the sections model from sidebar-sections, the CDS sidebar row, its status glyph,
   // menu rows and list contexts from code-current (so the host sidebar's providers reach these rows too).

@@ -17,6 +17,7 @@ import path from 'node:path';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import { referenceVersion, referenceSnapshot } from './official-6.28899.6.mjs';
 import { locate6, lit, msg, read, sha256 } from './official-6-picks.mjs';
+import { portsLive, portVersion as livePortVersion } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, 'src/generated/composer-v6');
@@ -59,6 +60,17 @@ async function build() {
   }
   const files = {};
 
+  // chat-cowork-live-482626-20261219 (CMP-02, port-with-citation): live shared-160-Dzkxqkyf.js#Ct replaces
+  // "[&>*]:col-start-1 [&>*]:row-start-1" (undefined in compiled CSS) with "*:col-start-1 *:row-start-1" and drops yields.
+  const permSlot6Class = lit(d.hubPermissionSlot, 'relative grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1');
+  const livePorts = await portsLive([
+    { item: 'CMP-02-v6', official: 'shared-160-Dzkxqkyf.js#Ct', binding: `${S19}#Vy`,
+      from: permSlot6Class,
+      to: 'grid shrink-0 place-items-center *:col-start-1 *:row-start-1',
+      evidence: ['"data-hub-permission-slot":"",className:"grid shrink-0 place-items-center *:col-start-1 *:row-start-1"'],
+      why: 'live Ct uses *:col-start-1 *:row-start-1 matching compiled CSS and drops yields' },
+  ]);
+
   // composer-01: the hub home chin (shared-19 cb "unified" → mb → db, hb → Hy = Vy, pb → fb; ub with the hub cover off).
   const pickers = read(d.hubChinRow, /m = `(flex flex-1 items-center gap-1 \[&>button\]:shrink-0 \[&>span>button\]:shrink-0) \$\{[\w$]+ \? "min-w-min ps-\[3px\]" : "min-w-0"\}`/);
   files['hub-chin.mjs'] = header(`${S19} db / ub / fb / Vy / hb`) + frozen('hubChin', {
@@ -71,7 +83,7 @@ async function build() {
     projectSlot: { attribute: 'data-home-project-slot', className: lit(d.hubProjectSlot, 'min-w-0 shrink-[999] empty:hidden') },
     permissionSlot: {
       attribute: 'data-hub-permission-slot',
-      className: lit(d.hubPermissionSlot, 'relative grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1'),
+      className: 'grid shrink-0 place-items-center *:col-start-1 *:row-start-1',
       // hb: yields = `binding === void 0 && engine.newChatAutoArms !== void 0` (the auto-arming picker gives way first).
       yieldsClass: lit(d.hubPermissionSlot, 'shrink-[999] overflow-hidden'),
       restClass: lit(d.hubPermissionSlot, 'shrink-0'),
@@ -140,6 +152,7 @@ async function build() {
     roots: Object.fromEntries(Object.entries(roots).map(([key, r]) => [key, { file: r.file, local: r.local, note: r.note,
       features: r.features, sourceSha256: d[key].sourceSha256, declarationSha256: d[key].declarationSha256 }])),
     files: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, sha256(t)])),
+    portsLive: Object.entries(livePorts).flatMap(([binding, list]) => list.map(r => ({ binding, portVersion: livePortVersion, why: r.why, fromSha256: sha256(r.from), toSha256: sha256(r.to), to: r.to }))),
   };
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   files['provenance.json'] = JSON.stringify({ referenceVersion, referenceSnapshot, generator: 'scripts/extract-composer-v6.mjs',

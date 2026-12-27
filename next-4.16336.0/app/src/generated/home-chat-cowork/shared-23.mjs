@@ -44,6 +44,7 @@ import {
 } from "../../source-home-v4-adapters.jsx";
 import { s as c } from "../cds-core/browser-preload-helper.mjs";
 import {
+  CdsButton as _CdsBtn,
   CdsIcon as pe,
   CdsAnimatedSpark as re,
   cdsClassNames as ye,
@@ -303,7 +304,10 @@ function lx(e) {
           t,
           u(
             n
-              ? [Lu, "font-heading min-h-[65px] flex items-end justify-center"]
+              ? [
+                  Lu,
+                  "font-voice text-page-title font-medium min-h-[65px] flex items-end justify-center",
+                ]
               : Fu(o),
             !t && "invisible",
             !n && !s && "max-sm:!px-0",
@@ -354,7 +358,16 @@ function lx(e) {
           S,
           C,
           E,
-          p("div", { className: x, style: S, children: [C, E] }, v),
+          p(
+            "div",
+            {
+              "data-greeting-line": "",
+              className: x,
+              style: S,
+              children: [C, E],
+            },
+            v,
+          ),
         )
       : $[20];
   return J2($, 21, O, b)
@@ -364,6 +377,7 @@ function lx(e) {
         O,
         b,
         d("div", {
+          "data-greeting-seat": "",
           className: "w-full flex items-end justify-center",
           style: b,
           children: O,
@@ -719,7 +733,7 @@ function QC(e) {
     B = J2($, 33, S, h) ? K2($, 33, S, h, h ? S : S.slice(0, JC)) : $[35],
     V = S.length > JC,
     H = J1($, 36, n)
-      ? K1($, 36, n, ye("w-full max-w-2xl mt-4 space-y-8", n))
+      ? K1($, 36, n, ye("flex w-full max-w-2xl flex-col gap-8 mt-4", n))
       : $[37],
     ee = J5($, 38, D.length, M, L, z, j, o, i, c, f, R)
       ? I5(
@@ -729,10 +743,11 @@ function QC(e) {
             p("section", {
               children: [
                 p("div", {
-                  className: "flex items-center justify-between mb-2 px-2",
+                  className:
+                    "flex min-h-6 items-center justify-between mb-1 px-2",
                   children: [
                     d("h3", {
-                      className: "text-caption-regular text-muted-as-secondary",
+                      className: "text-caption-regular text-secondary",
                       children: i
                         ? o
                           ? j && !M
@@ -756,10 +771,11 @@ function QC(e) {
                           }),
                     }),
                     L &&
-                      d("button", {
+                      d(_CdsBtn, {
+                        variant: "ghost",
+                        size: "xs",
+                        flush: "end",
                         onClick: F,
-                        className:
-                          "text-xs text-muted-control hover:text-secondary-control transition-colors",
                         children: d(Y, {
                           defaultMessage: "Clear active",
                           id: "0QF5AZ1ArL",
@@ -778,7 +794,7 @@ function QC(e) {
                           d(Si, { session: e, isUnread: Uf(e, c) }),
                           t < R.length - 1 &&
                             d("hr", {
-                              className: "border-t-0.5 mx-2 transition-opacity",
+                              className: "border-t mx-2 transition-opacity",
                             }),
                         ],
                       },
@@ -787,10 +803,11 @@ function QC(e) {
                   ),
                 }),
                 z &&
-                  d("button", {
+                  d(_CdsBtn, {
+                    variant: "ghost",
+                    size: "xs",
+                    className: "mt-1 mb-3 text-secondary",
                     onClick: N,
-                    className:
-                      "px-2 pt-2 pb-4 text-xs text-text-500/80 hover:text-primary transition",
                     children: f
                       ? d(Y, { defaultMessage: "Show less", id: "qyJtWyZ0yt" })
                       : d(Y, { defaultMessage: "Show more", id: "aWpBzjCXKS" }),
@@ -824,15 +841,10 @@ function QC(e) {
                       className: "flex items-center gap-2 mb-2 px-2",
                       children: d("h3", {
                         className: "text-caption-regular text-secondary",
-                        children: x
-                          ? d(Y, {
-                              defaultMessage: "Scheduled tasks",
-                              id: "sy7vzf+1SO",
-                            })
-                          : d(Y, {
-                              defaultMessage: "Scheduled",
-                              id: "cc+3C6KB4m",
-                            }),
+                        children: d(Y, {
+                          defaultMessage: "Scheduled tasks",
+                          id: "sy7vzf+1SO",
+                        }),
                       }),
                     }),
                     d("div", {
@@ -863,14 +875,12 @@ function QC(e) {
                                         ? d(pe, {
                                             name: "Clock",
                                             size: "md",
-                                            className:
-                                              "text-muted-as-secondary",
+                                            className: "text-secondary",
                                           })
                                         : d(pe, {
                                             name: "Pause",
                                             size: "md",
-                                            className:
-                                              "text-muted-as-secondary",
+                                            className: "text-secondary",
                                           }),
                                     }),
                                   }),
@@ -887,7 +897,7 @@ function QC(e) {
                                       }),
                                       d("span", {
                                         className:
-                                          "text-caption text-muted-as-secondary",
+                                          "text-caption text-secondary",
                                         children: e.nextRunAt
                                           ? d(YC, { dateStr: e.nextRunAt })
                                           : null,
@@ -898,14 +908,13 @@ function QC(e) {
                                     name: "CaretRight",
                                     size: "md",
                                     className:
-                                      "invisible text-muted-as-secondary group-hover:visible",
+                                      "invisible text-secondary group-hover:visible",
                                   }),
                                 ],
                               }),
                               t < B.length - 1 &&
                                 d("hr", {
-                                  className:
-                                    "border-t-0.5 mx-2 transition-opacity",
+                                  className: "border-t mx-2 transition-opacity",
                                 }),
                             ],
                           },
@@ -914,10 +923,11 @@ function QC(e) {
                       ),
                     }),
                     V &&
-                      d("button", {
+                      d(_CdsBtn, {
+                        variant: "ghost",
+                        size: "xs",
+                        className: "mt-1 mb-3 text-secondary",
                         onClick: P,
-                        className:
-                          "px-2 pt-2 pb-4 text-xs text-text-500/80 hover:text-primary transition",
                         children: h
                           ? d(Y, {
                               defaultMessage: "Show less",
@@ -1060,7 +1070,15 @@ var dw = x(function () {
           w,
           C,
           b,
-          b && d(NC, { className: ye("mt-4 first:mt-0", w, C), via: b }),
+          b &&
+            d(NC, {
+              className: ye(
+                "mt-4 first:mt-0 [[data-make-room]:not(:first-child)>&]:mt-4",
+                w,
+                C,
+              ),
+              via: b,
+            }),
         )
       : $[12],
     D = J3($, 13, C, y, x)
@@ -1070,11 +1088,7 @@ var dw = x(function () {
           C,
           y,
           x,
-          x &&
-            d(ZC, {
-              className: C,
-              emptyFallback: y ? null : d(cw, { standalone: !0 }),
-            }),
+          x && d(ZC, { className: C, emptyFallback: y ? null : d(cw, {}) }),
         )
       : $[16];
   return J3($, 17, S, E, D)

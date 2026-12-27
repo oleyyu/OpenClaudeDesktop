@@ -374,11 +374,7 @@ function Ms(e) {
           t.note === void 0
             ? t.statusLine
               ? o("div", {
-                  className: a(
-                    "mt-auto text-start text-muted-as-secondary",
-                    js,
-                    f,
-                  ),
+                  className: a("mt-auto text-start text-secondary", js, f),
                   children: t.statusLine,
                 })
               : o(Ls, {
@@ -620,9 +616,9 @@ function Ls(e) {
                   "pointer-events-auto relative -my-1 flex shrink-0 items-center p-1",
                   t.starred
                     ? h
-                      ? "text-muted-as-secondary hover:text-primary"
+                      ? "text-secondary hover:text-primary"
                       : "text-accent"
-                    : "text-muted-as-secondary opacity-0 hover:text-primary group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
+                    : "text-secondary opacity-0 hover:text-primary group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
                 ),
                 "aria-pressed": t.starred === !0,
                 "aria-label": t.starred
@@ -663,7 +659,7 @@ function Ls(e) {
           $,
           18,
           r,
-          a("flex items-center gap-1 text-caption text-muted-as-secondary", r),
+          a("flex items-center gap-1 text-caption text-secondary", r),
         )
       : $[19],
     E = J3($, 20, t.source, _, g)
@@ -1276,7 +1272,7 @@ var rc = f(function (e) {
                 t.location || t.note !== void 0
                   ? s("div", {
                       className: a(
-                        "flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-muted-as-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2",
+                        "flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2",
                         t.note === void 0 && h,
                       ),
                       children: [
@@ -1308,7 +1304,7 @@ var rc = f(function (e) {
                   : m &&
                       o("div", {
                         className: a(
-                          "min-w-0 truncate text-caption text-muted-as-secondary",
+                          "min-w-0 truncate text-caption text-secondary",
                           h,
                         ),
                         children: m,
@@ -1392,7 +1388,7 @@ var rc = f(function (e) {
           c,
           o("div", {
             className:
-              "pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-muted-as-secondary",
+              "pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-secondary",
             children: c,
           }),
         )
@@ -1704,7 +1700,7 @@ function vc(e) {
       h &&
       o("div", {
         hidden: _heroHidden,
-        className: "mb-10 empty:hidden",
+        className: "mb-10 flex flex-col gap-6 empty:hidden",
         children: h,
       }),
     Me = r?.id,
@@ -1871,8 +1867,8 @@ function xc(e, t, n) {
 function Sc() {
   let $ = J9(3),
     e = cc()
-      ? "text-body text-muted-as-secondary"
-      : "mt-10 text-center text-body text-muted-as-secondary",
+      ? "text-body text-secondary"
+      : "mt-10 text-center text-body text-secondary",
     t = J0($, 0)
       ? K0(
           $,

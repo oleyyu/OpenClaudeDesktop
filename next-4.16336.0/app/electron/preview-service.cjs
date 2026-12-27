@@ -998,7 +998,7 @@ function createPreviewService(options = {}) {
     const file = path.join(cwd, launch.LAUNCH_FILE);
     let stat = null;
     try { stat = fs.statSync(file); } catch { /* missing */ }
-    const key = stat ? `${stat.mtimeMs}:${stat.size}` : "missing";
+    const key = stat ? `${stat.dev}:${stat.ino}:${stat.ctimeMs}:${stat.mtimeMs}:${stat.size}` : "missing";
     const cached = launchCache.get(cwd);
     if (cached?.key === key) return cached.parsed;
     let text = null;
@@ -1174,7 +1174,8 @@ function createPreviewService(options = {}) {
   function watchLaunch(cwd) {
     if (typeof cwd !== "string" || !cwd || launchWatchers.size >= 64) return;
     let record = launchWatchers.get(cwd);
-    if (!record) { record = { folder: null, claude: null, timer: null }; launchWatchers.set(cwd, record); }
+    const opening = !record;
+    if (opening) { record = { folder: null, claude: null, timer: null }; launchWatchers.set(cwd, record); }
     const changed = () => {
       clearTimeout(record.timer);
       record.timer = setTimeout(() => { record.timer = null; watchClaude(); notifyFolder(cwd); }, 150);
@@ -1187,9 +1188,32 @@ function createPreviewService(options = {}) {
         return watcher;
       } catch { return null; }
     };
-    const watchClaude = () => { if (!record.claude) record.claude = watch(path.join(cwd, path.dirname(launch.LAUNCH_FILE)), (name) => name === path.basename(launch.LAUNCH_FILE)); };
+    const watchClaude = () => {
+      // A watcher on a renamed directory may keep following its old inode.
+      const dir = path.join(cwd, path.dirname(launch.LAUNCH_FILE));
+      let identity = null;
+      try { const stat = fs.statSync(dir); identity = `${stat.dev}:${stat.ino}`; } catch { /* folder absent */ }
+      if (record.claude && record.identity !== identity) {
+        record.claude.close();
+        record.claude = null;
+      }
+      record.identity = identity;
+      if (identity && !record.claude) record.claude = watch(dir, name => name === path.basename(launch.LAUNCH_FILE));
+    };
     if (!record.folder) record.folder = watch(cwd, (name) => name === path.dirname(launch.LAUNCH_FILE));
-    watchClaude();
+    if (!record.claude) watchClaude();
+    if (opening) {
+      // fs.watch can return before the first events are delivered. Recheck
+      // once after startup, sharing the debounce timer so normal events and
+      // teardown both cancel this check.
+      const initial = launchInfo(cwd);
+      record.timer = setTimeout(() => {
+        record.timer = null;
+        watchClaude();
+        if (launchInfo(cwd) !== initial) notifyFolder(cwd);
+      }, 250);
+      record.timer.unref?.();
+    }
   }
 
   // ------------------------------------------------------------------ pane requests

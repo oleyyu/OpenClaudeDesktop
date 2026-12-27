@@ -1938,6 +1938,8 @@ function ra({
   proseBlocks: o,
   smartQuotes: s,
   hangingQuotes: c,
+  boldBesideLetters: u,
+  extraCellsInLastCell: p,
 }) {
   let l = [];
   return (
@@ -1945,14 +1947,255 @@ function ra({
       ? l.push(gn, $i)
       : (e && l.push([Pe, { singleTilde: !1 }]), l.push(Nt)),
     l.push(Jt),
+    u && l.push(_liveBoldPlugin),
+    r && l.push(_liveLoneDashPlugin),
+    r && l.push(_liveUnusedDefPlugin),
     t && l.push(wr),
     n && l.push(n),
     r && l.push(an),
     a && (l.push(Wi), l.push(P), o && l.push(ir)),
+    (r || p) && l.push(_liveExtraCellsPlugin),
     i && l.push(ea),
     s && (l.push(Mt), c && l.push(Sr)),
     l
   );
+}
+var _liveBoldSkip = [
+  /^.\*\*[\s,.:;!?@/)\]\u201D\u3001\u3002\uFF0C\uFF1A\uFF1B\uFF01\uFF1F\uFF09\u300D\u300F\u3011\u300B]/,
+  /^[\w)\]`]\*\*[!-~\u2019]/,
+  /^[\u3040-\ud7ff]\*\*[(\uFF08].*[^)\uFF09]\*\*.$/,
+  /(?:[\s,;([{=\u201C\u2018\u3001\uFF0C\uFF08\u300C\u300E\u3010\u300A]|\s["'])\*\*.$/,
+  /[!-/:-@[-_{-~]\*\*[a-z\d]$|[/)]\*\*[A-Z]$|^.\*\*[a-z].*\*\*[a-z]$/,
+];
+function _liveBoldMarks(e, d = !1) {
+  var i = new Map();
+  for (var { 0: l, index: a } of e.matchAll(/.+/g)) {
+    var s = [...l.matchAll(/``+.*?``+|`[^`]*`|\\.|\*+/g)].filter(
+      ([t]) => t === "**",
+    );
+    if (
+      !(
+        s.length % 2 &&
+        l[s[s.length - 1].index - 1] !== " " &&
+        !(d && a + l.length === e.length)
+      )
+    )
+      for (var u = 1; u < s.length; u += 2) {
+        var r = s[u - 1].index,
+          o = s[u].index,
+          t = (l[r - 1] ?? " ") + l.slice(r, o + 2) + (l[o + 2] ?? " ");
+        (/^[^!-@]\*\*['\u2019][^\s!-`]{0,8}\*\*\W$|^\W\*\*[\w -]{1,25}['\u2019]\*\*[aehiouy]$|^\W\*\*\[.*\)\*\*.$/.test(
+          t,
+        ) ||
+          (s.length > 2 && /^[\u3040-\ud7ff]\*\*\/[\w./-]+\*\*.$/.test(t)) ||
+          !_liveBoldSkip.some((re) => re.test(t))) &&
+          i.set(a + r, !0).set(a + o, !1);
+      }
+  }
+  return i;
+}
+var _liveBoldCache = new WeakMap(),
+  _liveBoldExt = {
+    text: {
+      42: {
+        tokenize(e, t, n) {
+          var r = this.now(),
+            i = r._bufferIndex,
+            [a] = this.sliceStream({
+              start: { ...r, _bufferIndex: 0 },
+              end: { ...r, _index: r._index + 1, _bufferIndex: 0 },
+            });
+          if (!/^\S\*\*\S/.test(String(a).slice(i - 1, i + 3))) return n;
+          _liveBoldCache.get(this)?.[0] !== r._index &&
+            _liveBoldCache.set(this, [r._index, _liveBoldMarks(String(a))]);
+          var o = _liveBoldCache.get(this)?.[1].get(i),
+            c = [this.parser.constructs.text[42] ?? []]
+              .flat()
+              .filter(({ name: e }) => e === "attention");
+          return o === void 0
+            ? n
+            : e.attempt(
+                c,
+                (e) => {
+                  var [, n] = this.events[this.events.length - 1];
+                  return (
+                    (o ? n._open : n._close) ||
+                      ((n._open = o), (n._close = !o)),
+                    t(e)
+                  );
+                },
+                n,
+              );
+        },
+      },
+    },
+  };
+function _liveBoldPlugin() {
+  (this.data().micromarkExtensions ??= []).push(_liveBoldExt);
+}
+var _liveCellBlank = (e) =>
+    (e.type === "text" || e.type === "html") &&
+    /^(?:[\s\u00AD\u200B-\u200F\u2060]|<br\s*\/?>)*$/i.test(e.value),
+  _liveCellCit = (e) => e.type === "textDirective" && e.name === "antCitation";
+function _liveExtraCellsPlugin() {
+  return (e) => {
+    Ee(
+      e,
+      "table",
+      ({ children: [e, ...t] }) => (
+        t.forEach((t) => {
+          var n = e.children.length,
+            r = t.children.slice(n);
+          if (r.every((e) => e.children.every(_liveCellBlank))) return;
+          r = r.flatMap((e) => [
+            {
+              type: "text",
+              value:
+                e.children.some(_liveCellCit) &&
+                e.children.every((x) => _liveCellCit(x) || _liveCellBlank(x))
+                  ? " "
+                  : " | ",
+            },
+            ...e.children,
+          ]);
+          r.length <= 256 &&
+            (t.children[n - 1].children.push(...r), (t.children.length = n));
+        }),
+        "skip"
+      ),
+    );
+  };
+}
+var _liveLoneDashExt = {
+  document: {
+    45: {
+      name: "loneDash",
+      tokenize(e, t, n) {
+        var x = !this.interrupt;
+        if (!x) {
+          _0: {
+            var { events: ev } = this,
+              { line: r } = this.now();
+            for (var i = ev.length - 1; ev[i]?.[1].start.line === r; i--)
+              if (ev[i][1]._container) {
+                x = !0;
+                break _0;
+              }
+            x = !1;
+          }
+        }
+        if (x) return n;
+        var a = (c) =>
+          c === 32 || (c !== null && c < 0 && c >= -2)
+            ? (e.consume(c), a)
+            : ((c === null || c < -2) && (this.interrupt = !1), n(c));
+        return (c) => (e.enter("data"), e.consume(c), a);
+      },
+    },
+  },
+};
+function _liveLoneDashPlugin() {
+  (this.data().micromarkExtensions ??= []).push(_liveLoneDashExt);
+}
+var _liveDefKeepRe = /computer:|mnt\/user-data\//i,
+  _liveDefKeep = (e, t, o, l, C) =>
+    e === "//" ||
+    /<(?!\/?(?:ruby|rt|rp|sub|sup)>)|\]\(|^\[\^/.test(t) ||
+    /^(?:#?$|\/|data:|(?!https?:)[a-z][\w+.-]*:\/)/i.test(o) ||
+    _liveDefKeepRe.test(l) ||
+    (/^(?:[a-z][\w+.-]*:.|#|\.\.?\/)|[^\s.]\.[a-z][a-z\d]+(?:$|[/?#:])/i.test(
+      o,
+    ) &&
+      C(e));
+function _liveDefWritten(e, t, n, r) {
+  var { identifier: i, url: a, title: o, position: s } = e;
+  if (
+    s?.start.offset === void 0 ||
+    (s.start.line !== s.end.line && t.type !== "root")
+  )
+    return;
+  var w = n.slice(s.start.offset, s.end.offset);
+  return _liveDefKeep(i, w, a, `${a} ${o}`, (id) => r.has(id)) ? void 0 : w;
+}
+function _liveShiftPos(e, t) {
+  var n = e.position.start,
+    r = (p) => {
+      var d = Math.max(0, p.offset - n.offset - 1);
+      return {
+        line: t.line + p.line - n.line,
+        column: p.line === n.line ? t.column + d : p.column,
+        offset: t.offset + d,
+      };
+    };
+  Ee(e, (x) => {
+    x.position &&= { start: r(x.position.start), end: r(x.position.end) };
+  });
+}
+function _liveUnusedDefPlugin() {
+  return (e, t) => {
+    var n = String(t).replace(/^\uFEFF/, "");
+    if (!n.includes("]:")) return;
+    var r = [],
+      i = new Set();
+    Ee(e, (x, _, p) => {
+      x.type === "definition"
+        ? r.push([x, p])
+        : (x.type === "linkReference" || x.type === "imageReference") &&
+          i.add(x.identifier);
+    });
+    var a = new Map(),
+      list = r.flatMap(([d, p]) => {
+        var { identifier: id } = d,
+          o = _liveDefWritten(d, p, n, i);
+        return (
+          a.has(id)
+            ? a.get(id) && (d.identifier = "")
+            : a.set(id, o !== void 0),
+          o === void 0 ? [] : [{ definition: d, parent: p, written: o }]
+        );
+      });
+    if (list.length === 0) return;
+    var src = list.map(({ written: w }) => `\\${w}`).join("\n\n"),
+      parsed = this.parse(src).children;
+    if (parsed.length !== list.length) return;
+    var s = new Map();
+    list.forEach(({ definition: d }, idx) => {
+      var node = parsed[idx];
+      node.type === "paragraph" &&
+        (_liveShiftPos(node, d.position.start), s.set(d, node));
+    });
+    for (var par of new Set(list.map((x) => x.parent))) {
+      var out = [],
+        prev = void 0;
+      for (var u of par.children) {
+        var cur = s.get(u) ?? u;
+        if (
+          prev &&
+          cur.type === "paragraph" &&
+          cur.position?.start.line === prev.position.end.line + 1
+        ) {
+          var { start: st, end: en } = prev.position,
+            nl = {
+              type: "text",
+              value: "\n",
+              position: { start: en, end: cur.position.start },
+            };
+          for (var ch of [nl, ...cur.children]) {
+            var last = prev.children.at(-1);
+            last?.type === "text" && ch.type === "text"
+              ? ((last.value += ch.value),
+                (last.position =
+                  last.position && ch.position
+                    ? { start: last.position.start, end: ch.position.end }
+                    : void 0))
+              : prev.children.push(ch);
+          }
+          prev.position = { start: st, end: cur.position.end };
+        } else (out.push(cur), (prev = s.get(u)));
+      }
+      par.children = out;
+    }
+  };
 }
 var ia = 1e3;
 var aa = 16;
@@ -4944,10 +5187,11 @@ var Gl = (e) => {
     u;
   if (J5($, 4, t, c, o, s, r, i, l, a)) {
     let e = Z(a)(
-        "ms-2 border-s-4",
-        s ? "border-current/10" : "border-[hsl(var(--border-300)/0.1)]",
-        "ps-4",
-        !s && "text-text-300",
+        "ms-2 border-s-4 [li>&]:mt-1",
+        s
+          ? "border-current/10 ps-4"
+          : "border-neutral-800/10 ps-4 text-secondary",
+        "[&>p:not(:first-child)]:mt-3 [&>ul:not(:first-child)]:mt-3 [&>ol:not(:first-child)]:mt-3 [&>div:not(:first-child)]:mt-3 [&>details:not(:first-child)]:mt-3 [&>blockquote:not(:first-child)]:mt-3",
       ),
       d = J2($, 13, t, a) ? K2($, 13, t, a, Bl(t, a)) : $[15],
       f = J1($, 16, d)
@@ -5403,8 +5647,8 @@ var mu = (e) => {
     s = Z(a),
     c = pu(t),
     l = s(
-      "border-b-0.5",
-      o ? "border-current/30" : "border-[hsl(var(--border-300)/0.3)]",
+      "border-b",
+      o ? "border-current/15" : "border-divider",
       "py-2 pr-4 align-top",
     ),
     u = J3($, 4, r, c, a) ? K3($, 4, r, c, a, pl(r, Bl(c, a))) : $[7];
@@ -5424,9 +5668,7 @@ var hu = (e) => {
     c = Z(a),
     l = pu(t),
     u = c(
-      !s && "text-text-100",
-      "border-b-0.5",
-      s ? "border-current/60" : "border-[hsl(var(--border-300)/0.6)]",
+      s ? "border-b border-current/30" : "text-primary border-b border-strong",
       "py-2 pr-4 align-top font-bold",
       !o && "text-start",
     ),
@@ -5454,8 +5696,8 @@ var gu = (e) => {
   return (
     J2($, 2, i, r)
       ? ((a = Z(r)(
-          i ? "text-inherit border-current/30" : "border-border-200",
-          "border-t-0.5 my-3 mx-1.5",
+          i ? "text-inherit border-current/15" : "border-divider",
+          "border-t my-3 mx-1.5",
         )),
         K2($, 2, i, r, a))
       : (a = $[4]),
@@ -5533,8 +5775,14 @@ var vu = (e) => {
   return J2($, 11, t, u) ? K2($, 11, t, u, i(o, { children: [t, u] })) : $[13];
 };
 var yu = {
-  h1: Hl(1, "mt-3 -mb-1 text-[1.375rem] font-bold break-words"),
-  h2: Hl(2, "mt-3 -mb-1 text-[1.125rem] font-bold break-words"),
+  h1: Hl(
+    1,
+    "mt-3 -mb-1 text-[1.375rem] font-bold break-words [li_&]:leading-normal",
+  ),
+  h2: Hl(
+    2,
+    "mt-3 -mb-1 text-[1.125rem] font-bold break-words [li_&]:leading-normal",
+  ),
   h3: Hl(3, "mt-2 -mb-1 text-base font-bold break-words"),
   h4: Hl(4, "mt-2 -mb-1 text-base font-bold break-words"),
   h5: Hl(5, "mt-2 -mb-1 text-sm font-bold break-words"),
@@ -5602,7 +5850,7 @@ function Au({ shown: e, end: t }) {
 }
 var ju = [];
 var Mu = l((e) => {
-  let $ = J9(113),
+  let $ = J9(115),
     {
       text: r,
       blockCitations: i,
@@ -5901,32 +6149,39 @@ var Mu = l((e) => {
     Vt = ve === "markdown-document" && !xe && !R,
     Ht = Fe && !R,
     Ut = P === "prose",
-    Wt = J5($, 72, Ot, Et, jt, Mt, Nt, Lt, Vt, Ht, Ut)
-      ? K5(
-          $,
-          72,
-          Ot,
-          Et,
-          jt,
-          Mt,
-          Nt,
-          Lt,
-          Vt,
-          Ht,
-          Ut,
-          ra({
-            gfm: jt,
-            artifacts: Mt,
-            latex: Nt,
-            breaks: Lt,
-            stripHtmlComments: Vt,
-            citations: Ht,
-            proseBlocks: Ut,
-            smartQuotes: Et,
-            hangingQuotes: Ot,
-          }),
-        )
-      : $[81],
+    _bl = (e.boldBesideLetters ?? ve === "markdown-document") && !R,
+    _ec = e.extraCellsInLastCell,
+    Wt =
+      J5($, 72, Ot, Et, jt, Mt, Nt, Lt, Vt, Ht, Ut) || J2($, 113, _bl, _ec)
+        ? (($[113] = _bl),
+          ($[114] = _ec),
+          K5(
+            $,
+            72,
+            Ot,
+            Et,
+            jt,
+            Mt,
+            Nt,
+            Lt,
+            Vt,
+            Ht,
+            Ut,
+            ra({
+              gfm: jt,
+              artifacts: Mt,
+              latex: Nt,
+              breaks: Lt,
+              stripHtmlComments: Vt,
+              citations: Ht,
+              proseBlocks: Ut,
+              smartQuotes: Et,
+              hangingQuotes: Ot,
+              boldBesideLetters: _bl,
+              extraCellsInLastCell: _ec,
+            }),
+          ))
+        : $[81],
     G;
   if (J5($, 82, Ee, R, y, c, He, be, xe)) {
     if (((G = be && !R && !xe ? [ht] : []), He)) {
@@ -6139,7 +6394,7 @@ var Iu = (e) => {
             type: "button",
             onClick: C,
             className:
-              "bg-bg-300 border-border-300 font-sans text-text-300 inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4",
+              "bg-neutral-30 font-sans text-secondary inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4",
             children: w,
           }),
         )

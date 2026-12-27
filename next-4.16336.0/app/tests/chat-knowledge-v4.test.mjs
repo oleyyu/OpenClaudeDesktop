@@ -50,8 +50,9 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
   // focus hand-off after a removal) reads shared-25 vd, which files-changes-v4 holds (owner-window.mjs, as
   // sessions-page-v4 links it). That is the only import from it; shared-frame Qo stays cds-core's state_sharedframe_Qo.
   assert.deepEqual(manifest.linkedAreas, ['files-changes-v4', 'chat-markdown-v4', 'code-routines-v4', 'sessions-page-v4', 'routines-shared-v4', 'working-line-v4']);
+  // was: ['../files-changes-v4/owner-window.mjs#ownerWindowOrGlobal'] before files-changes-v4 exported rasterImageExtensions and highlightLanguageIds (D1 linked bindings)
   assert.deepEqual([...new Set(manifest.modules.flatMap(m => (m.imports ?? []).filter(i => /files-changes-v4/.test(i.from ?? '')).map(i => `${i.from}#${i.name}`)))],
-    ['../files-changes-v4/owner-window.mjs#ownerWindowOrGlobal']);
+    ['../files-changes-v4/image-path.mjs#rasterImageExtensions', '../files-changes-v4/code-language-ids.mjs#highlightLanguageIds', '../files-changes-v4/owner-window.mjs#ownerWindowOrGlobal']);
   assert.equal(provenance.sharedGraph.manifestSha256, CDS_CORE_MANIFEST_SHA256);
   assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated/cds-core/manifest.json'))), CDS_CORE_MANIFEST_SHA256);
   for (const [area, digest] of Object.entries(provenance.linkedAreas)) assert.equal(sha(fs.readFileSync(path.join(app, 'src/generated', area, 'manifest.json'))), digest, area);
@@ -64,7 +65,8 @@ test('manifest: 4.16336.0 snapshot, cds-core shared graph, linked areas, chunk a
   // Production (round-3 switch S5): the host imports the 4.16336.0 graph; the 3.6556.2 graph stays generated for chat-renderer
   // (its old consumer, pure parts only) and no host file imports it.
   assert.equal(JSON.parse(local('src/generated/chat-knowledge/manifest.json')).referenceVersion, '3.6556.2');
-  assert.match(local('src/source-project-knowledge.jsx'), /^import \{ KnowledgeFileThumbnail, KnowledgeFileTag, knowledgeFileTagName, formatKnowledgeFileSize, KnowledgeAddMenu, KnowledgeCapacityBar \} from '\.\/generated\/chat-knowledge-v4\/index\.mjs';$/m);
+  // library-42 (6.28899.6 / web-live-482626c0a9): KnowledgeFileTag replaced by KnowledgeFileTagBadge over CdsBadge (was: imported KnowledgeFileTag)
+  assert.match(local('src/source-project-knowledge.jsx'), /^import \{ KnowledgeFileThumbnail, knowledgeFileTagName, formatKnowledgeFileSize, KnowledgeAddMenu, KnowledgeCapacityBar \} from '\.\/generated\/chat-knowledge-v4\/index\.mjs';$/m);
   assert.match(local('src/source-settings-memory.jsx'), /^import \{ MemoryPreviewContent \} from '\.\/generated\/chat-knowledge-v4\/index\.mjs';$/m);
   for (const file of fs.readdirSync(path.join(app, 'src')).filter(name => /\.(m?js|jsx)$/.test(name)))
     assert.doesNotMatch(local(`src/${file}`), /from ['"]\.\/generated\/chat-knowledge\//, `host ${file} imports the 3.6556.2 chat-knowledge graph`);
@@ -78,9 +80,10 @@ test('roots: the 3.6556.2 semantic names, AST-located and pinned in 4.16336.0, a
     'shared-4-C_EiQb9h.js#Yj=formatKnowledgeFileSize/xt', 'c52b32660-CmYsbpbF.js#be=KnowledgeCapacityBar',
     // library-pages r4-03 / r4-04: 4.16336.0-only roots (c52b32660 Te's multi-select and its focus hand-off).
     'c52b32660-CmYsbpbF.js#Ae=useKnowledgeRemovalFocus', 'c52b32660-CmYsbpbF.js#Y=KnowledgeFilePreviewDialog', 'c618e4d0c-CCZCj1Yk.js#y=useKnowledgeSelection/n', 'c618e4d0c-CCZCj1Yk.js#x=KnowledgeSelectionToolbar/t',
-    'cf2f34ee4-CGe8SQnD.js#vi=AddTextContentDialog', 'cf2f34ee4-CGe8SQnD.js#si=createTextContentDraft', 'cf2f34ee4-CGe8SQnD.js#oi=KnowledgeAddMenu/m',
+    // library-21: cf2f34ee4#vi (AddTextContentDialog) moved to HOST_ADAPTERS (was: included in provenance.roots and previous surface)
+    'cf2f34ee4-CGe8SQnD.js#si=createTextContentDraft', 'cf2f34ee4-CGe8SQnD.js#oi=KnowledgeAddMenu/m',
     'cffc9ea71-Do_Jrd6d.js#C=MemoryPreviewContent/n']);
-  const previous = Object.keys(JSON.parse(local('src/generated/chat-knowledge/manifest.json')).publicNames).sort();
+  const previous = Object.keys(JSON.parse(local('src/generated/chat-knowledge/manifest.json')).publicNames).filter(name => name !== 'AddTextContentDialog').sort();
   // The 3.6556.2 public surface plus the 4.16336.0-only selection roots (the old assertion allowed no new root).
   const ONLY_V4 = ['KnowledgeSelectionToolbar', 'useKnowledgeRemovalFocus', 'useKnowledgeSelection', 'useKnowledgeCardPreview', 'KnowledgeFilePreviewDialog'];
   assert.deepEqual(Object.values(ROOTS).flatMap(r => Object.values(r).map(x => x.name)).filter(name => !ONLY_V4.includes(name)).sort(), previous, 'same public surface as the 3.6556.2 graph');

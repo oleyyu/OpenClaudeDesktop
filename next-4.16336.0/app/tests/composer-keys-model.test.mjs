@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isComposingEvent, escapeAction, enterAction, submitPriority, windowEscapeAction, escapeExemptTarget, emptyArrowUpDequeues, createDoubleEscape, strayEnterSwallowed } from "../src/composer-keys-model.mjs";
+import { isComposingEvent, escapeAction, idleEscapeBlurs, enterAction, submitPriority, windowEscapeAction, escapeExemptTarget, emptyArrowUpDequeues, createDoubleEscape, strayEnterSwallowed } from "../src/composer-keys-model.mjs";
 
 const key = (overrides) => ({ key: "Enter", shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, repeat: false, isComposing: false, keyCode: 13, ...overrides });
 
@@ -46,6 +46,15 @@ test("Escape: swallowed during composition, stops a busy turn once, claimed or i
   assert.equal(escapeAction({ event: escape(), running: true, popupOpen: true }), "close");
   assert.equal(escapeAction({ event: escape({ defaultPrevented: true }), running: true }), "none");
   assert.equal(escapeAction({ event: escape(), running: false }), "none");
+});
+
+test("idle Escape blurs the editor, but not a key repeat or an extra Escape after the one that stopped the turn", () => {
+  const escape = (overrides) => key({ key: "Escape", keyCode: 27, ...overrides });
+  assert.equal(idleEscapeBlurs({ event: escape() }), true);
+  assert.equal(idleEscapeBlurs({ event: escape(), running: true }), false);
+  assert.equal(idleEscapeBlurs({ event: escape({ defaultPrevented: true }) }), false);
+  assert.equal(idleEscapeBlurs({ event: escape({ repeat: true }) }), false, "Escape held past the stop");
+  assert.equal(idleEscapeBlurs({ event: escape(), afterStop: true }), false, "Escape pressed twice to stop");
 });
 
 // Fidelity F05: the window Escape listener (c099c328d-CbkcmYSW.js:10129-10150) stops a busy turn from any target

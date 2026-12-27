@@ -9,10 +9,11 @@ export const NARROW_SESSION_BODY = 768;
 
 export const isNarrowSessionBody = (width) => Number.isFinite(width) && width < NARROW_SESSION_BODY;
 
-/** { ref, narrow, overlayOpen, setOverlayOpen }: `ref` is a callback ref for the session body row. */
+/** { ref, narrow, width, overlayOpen, setOverlayOpen }: `ref` is a callback ref for the session body row. */
 export function useNarrowSessionBody() {
   const [node, setNode] = useState(null);
   const [narrow, setNarrowState] = useState(false);
+  const [width, setWidth] = useState(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const setNarrow = useCallback((value) => {
     setNarrowState(value);
@@ -22,15 +23,16 @@ export function useNarrowSessionBody() {
     if (typeof window === "undefined") return undefined;
     if (!node) {
       const query = window.matchMedia(`(min-width: ${NARROW_SESSION_BODY}px)`);
-      const update = () => setNarrow(!query.matches);
+      const update = () => { setWidth(null); setNarrow(!query.matches); };
       update();
       query.addEventListener("change", update);
       return () => query.removeEventListener("change", update);
     }
-    setNarrow(isNarrowSessionBody(node.clientWidth));
-    const observer = new ResizeObserver((entries) => setNarrow(isNarrowSessionBody(entries[0]?.contentRect.width ?? node.clientWidth)));
+    const applyWidth = (w) => { setWidth(w); setNarrow(isNarrowSessionBody(w)); };
+    applyWidth(node.clientWidth);
+    const observer = new ResizeObserver((entries) => applyWidth(entries[0]?.contentRect.width ?? node.clientWidth));
     observer.observe(node);
     return () => observer.disconnect();
   }, [node, setNarrow]);
-  return { ref: setNode, narrow, overlayOpen, setOverlayOpen };
+  return { ref: setNode, narrow, width, overlayOpen, setOverlayOpen };
 }

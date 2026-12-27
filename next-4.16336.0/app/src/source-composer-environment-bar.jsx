@@ -36,6 +36,7 @@ import { CdsButton, CdsIcon, CdsTextLink, CdsTooltip, cdsClassNames } from "./cd
 import { environmentPathLabel, useHomeLabelContext } from "./source-composer-env-adapters.jsx";
 import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { menuTriggerProps } from "./source-menu";
+import { ANTIGRAVITY_CLOUD_DEFAULT_LABEL } from "../electron/antigravity-cloud-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 const { modelTrigger: MODEL_TRIGGER, placeChip: PLACE_CHIP, folderChip: FOLDER_CHIP } = environmentRow;
@@ -109,21 +110,27 @@ const basename = (path) => (typeof path === "string" ? path.split("/").filter(Bo
 export const ENVIRONMENT_BAR_MENUS = Object.freeze({ place: "home-environment", folder: "home-folder" });
 
 /** The place / folder chip copy for a draft (pure, so tests can read it without rendering). */
-export function environmentBarChips({ workdir = "", environmentName = null, additionalFolders = [], labelContext, quietStart = false } = {}) {
-  const placeLabel = quietStart ? (environmentName && !workdir ? environmentName : t("Local")) : (environmentName || t("This computer"));
+export function environmentBarChips({ workdir = "", environmentName = null, environmentKind = "local", additionalFolders = [], labelContext, quietStart = false } = {}) {
+  const isCloud = environmentKind === "cloud";
+  const placeLabel = isCloud
+    ? (environmentName || t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL))
+    : quietStart
+      ? (environmentName && !workdir ? environmentName : t("Local"))
+      : (environmentName || t("This computer"));
   const folderRowLabel = workdir ? basename(workdir) : t("Choose folder…");
-  // composer-16 (6.28899.6 cc43287c9 hWe, generated/composer-v6/folder-chip.mjs): the empty chip reads "Choose folder"
-  // (BFbBbXwroR; 4.16336.0 Jge "Choose…"). hWe's icon is `pt && worktree.enabled ? "GitFork" : "Folder"` with pt the
-  // worktree toggle hWe builds as null, so it stays Folder.
-  const folderLabel = quietStart && environmentName ? environmentName : (workdir ? folderRowLabel : t(folderChip6.choose.defaultMessage));
+  // composer-16 + web-live-482626c0a9 shared-902-Dojf1FGq.js#utU: empty chip reads "Choose folder" (BFbBbX), and multi-folder
+  // chips format "{folder} + {count}" (r30A+y) inline with tail undefined and aria-label "Folder: {value}" (hSyWJr).
+  const extra = workdir ? additionalFolders.length : 0;
+  const baseFolderLabel = quietStart && environmentName ? environmentName : (workdir ? folderRowLabel : t(folderChip6.choose.defaultMessage));
+  const folderLabel = extra > 0
+    ? t(FOLDER_CHIP.messages.folderInlineExtra.defaultMessage, { folder: baseFolderLabel, count: extra })
+    : baseFolderLabel;
   // ze: the folder and the extra folders through Yg (~-relative under the home label context), comma-joined.
   const paths = workdir ? [workdir, ...additionalFolders].map((path) => environmentPathLabel(path, labelContext)).join(", ") : undefined;
-  const extra = workdir ? additionalFolders.length : 0;
   return {
     place: { label: placeLabel, detail: environmentName || undefined, ariaLabel: t(PLACE_CHIP.ariaLabel.defaultMessage, { value: placeLabel }) },
-    folder: { label: folderLabel, tail: extra > 0 ? t(FOLDER_CHIP.messages.extraCount.defaultMessage, { count: extra }) : undefined, title: paths, tooltipText: paths ?? folderLabel,
-      ariaLabel: extra > 0 ? t(FOLDER_CHIP.messages.folderExtra.defaultMessage, { folder: folderRowLabel, count: extra, value: paths })
-        : t(FOLDER_CHIP.messages.folder.defaultMessage, { value: paths ?? folderRowLabel }) },
+    folder: { label: folderLabel, tail: undefined, title: paths, tooltipText: paths ?? folderLabel,
+      ariaLabel: t(FOLDER_CHIP.messages.folder.defaultMessage, { value: paths ?? folderRowLabel }) },
   };
 }
 
@@ -200,42 +207,69 @@ export function EnvironmentGoneLine({ name, folder, onEdit }) {
     { name, path: environmentPathLabel(folder, labelContext), edit: (chunks) => <CdsTextLink inheritColor onClick={onEdit}>{chunks}</CdsTextLink> });
 }
 
-export function EnvironmentCloudSecondChips({ repos = [], project = "", onRepoClick, onBranchClick }) {
-  const list = Array.isArray(repos) ? repos.filter((r) => r && typeof r.key === "string" && r.key.trim()) : [];
+function validCloudRepos(repos) {
+  return Array.isArray(repos) ? repos.filter((r) => r && typeof r.key === "string" && r.key.trim()) : [];
+}
+
+export function EnvironmentCloudRepoChip({ repos = [], project = "", onRepoClick }) {
+  const list = validCloudRepos(repos);
   const primary = list[0] ?? null;
   const extra = list.length > 1 ? list.length - 1 : 0;
-  const repoLabel = primary ? primary.key : t("Repo");
-  const repoTail = extra > 0 ? t("+{count}", { count: extra }) : undefined;
+  const cleanProject = typeof project === "string" ? project.trim() : "";
+  const repoLabel = primary
+    ? (extra > 0 ? t(FOLDER_CHIP.messages.folderInlineExtra.defaultMessage, { folder: primary.key, count: extra }) : primary.key)
+    : (cleanProject || t("Repo"));
+  const repoListTooltip = list.map((r) => (r.branch ? `${r.key}@${r.branch}` : r.key)).join(", ");
+  const projectPrefix = cleanProject ? t("Remote project: {project}", { project: cleanProject }) : "";
   const repoTooltip = list.length
-    ? list.map((r) => (r.branch ? `${r.key}@${r.branch}` : r.key)).join(", ")
-    : (project ? t("Remote project: {project}", { project }) : t("Configure cloud repositories or project"));
-  const branchLabel = list.length > 1 ? t("Branches") : (primary?.branch || t("Default branch"));
+    ? (projectPrefix ? `${projectPrefix} · ${repoListTooltip}` : repoListTooltip)
+    : (projectPrefix || t("Configure cloud repositories or project"));
+  const ariaLabel = primary
+    ? t("Repository: {value}", { value: repoLabel })
+    : cleanProject
+      ? t("Remote project: {project}", { project: cleanProject })
+      : t("Repo");
+  return (
+    <EnvironmentChip
+      icon="BookClosed"
+      label={repoLabel}
+      placeholder={!primary && !cleanProject}
+      data-testid="environment-bar-repo"
+      title={repoTooltip}
+      tooltip={repoTooltip}
+      aria-label={ariaLabel}
+      onClick={(event) => onRepoClick?.(event.currentTarget)}
+    />
+  );
+}
+
+export function EnvironmentCloudBranchChip({ repos = [], onBranchClick, onRepoClick }) {
+  const list = validCloudRepos(repos);
+  const primary = list[0] ?? null;
+  if (!primary) return null;
+  const branchLabel = list.length > 1 ? t("Branches") : (primary.branch || t("Default branch"));
   const branchTooltip = list.length > 1
     ? list.map((r) => `${r.key}: ${r.branch || t("Default branch")}`).join("\n")
-    : (primary?.branch || t("Default branch"));
+    : (primary.branch || t("Default branch"));
   return (
-    <span className="inline-flex min-w-0 items-center gap-1">
-      <EnvironmentChip
-        icon="BookClosed"
-        label={repoLabel}
-        tail={repoTail}
-        placeholder={!primary}
-        data-testid="environment-bar-repo"
-        tooltip={repoTooltip}
-        aria-label={primary ? t("Repository: {value}", { value: repoLabel }) : t("Repo")}
-        onClick={(event) => onRepoClick?.(event.currentTarget)}
-      />
-      {primary && (
-        <EnvironmentChip
-          icon="GitBranch"
-          label={branchLabel}
-          data-testid="environment-bar-repo-branch"
-          tooltip={branchTooltip}
-          aria-label={t("Branch: {value}", { value: branchLabel })}
-          onClick={(event) => (onBranchClick || onRepoClick)?.(event.currentTarget)}
-        />
-      )}
-    </span>
+    <EnvironmentChip
+      icon="GitBranch"
+      label={branchLabel}
+      data-testid="environment-bar-repo-branch"
+      title={branchTooltip}
+      tooltip={branchTooltip}
+      aria-label={t("Branch: {value}", { value: branchLabel })}
+      onClick={(event) => (onBranchClick || onRepoClick)?.(event.currentTarget)}
+    />
+  );
+}
+
+export function EnvironmentCloudSecondChips({ repos = [], project = "", onRepoClick, onBranchClick }) {
+  return (
+    <>
+      <EnvironmentCloudRepoChip repos={repos} project={project} onRepoClick={onRepoClick} />
+      <EnvironmentCloudBranchChip repos={repos} onBranchClick={onBranchClick} onRepoClick={onRepoClick} />
+    </>
   );
 }
 
@@ -245,22 +279,24 @@ export function EnvironmentCloudSecondChips({ repos = [], project = "", onRepoCl
  */
 export function SourceComposerEnvironmentBar({ workdir, environmentName, environmentKind = "local", environmentMenu = true, folderMenu = true, additionalFolders = [],
   cloudRepos = [], cloudProject = "", onCloudRepoClick = null, onCloudBranchClick = null,
-  menuKind, onMenu, onBrowseFolder, mode = null, modeChip = null, quietStart = false,
+  menuKind, onMenu, onBrowseFolder, mode = null, quietStart = false,
   model = null, effort = null, ring = null, line = null, lineEl = null, note = null, children }) {
   const labelContext = useHomeLabelContext();
-  const copy = environmentBarChips({ workdir, environmentName, additionalFolders, labelContext, quietStart });
   const isCloud = environmentKind === "cloud";
+  const copy = environmentBarChips({ workdir, environmentName, environmentKind, additionalFolders, labelContext, quietStart });
+  // Host mapping, written by hand after the Jge folder slot: Quiet Start keeps the local folder chip visible (unless Cloud);
+  // non-Quiet Start hides the folder chip while a named environment is active.
   const folderShown = quietStart ? !isCloud : !environmentName;
   const placeChip = environmentMenu ? (
     <EnvironmentPlaceChip
-      copy={isCloud && environmentName ? { ...copy.place, label: environmentName } : copy.place}
+      copy={copy.place}
       icon={isCloud ? "Cloud" : "Laptop"}
       open={menuKind === ENVIRONMENT_BAR_MENUS.place}
       menuKind={menuKind}
       onMenu={onMenu}
     />
   ) : null;
-  const workspaceChip = folderShown ? (
+  const folderChip = folderShown ? (
     <EnvironmentFolderChip
       copy={copy.folder}
       icon={quietStart && (workdir || environmentName) ? "Box" : FOLDER_CHIP.icon}
@@ -269,20 +305,27 @@ export function SourceComposerEnvironmentBar({ workdir, environmentName, environ
       onMenu={onMenu}
       onBrowse={onBrowseFolder}
     />
-  ) : isCloud && onCloudRepoClick ? (
-    <EnvironmentCloudSecondChips repos={cloudRepos} project={cloudProject} onRepoClick={onCloudRepoClick} onBranchClick={onCloudBranchClick} />
+  ) : null;
+  const hasCloudRepos = isCloud && validCloudRepos(cloudRepos).length > 0;
+  const cloudRepoChip = isCloud && onCloudRepoClick ? (
+    <EnvironmentCloudRepoChip repos={cloudRepos} project={cloudProject} onRepoClick={onCloudRepoClick} />
+  ) : null;
+  const cloudBranchChip = isCloud && onCloudRepoClick && hasCloudRepos ? (
+    <EnvironmentCloudBranchChip repos={cloudRepos} onBranchClick={onCloudBranchClick} onRepoClick={onCloudRepoClick} />
   ) : null;
 
-  // Quiet Start: folder/workspace chip leads ([Box] BIHZCoding v), followed by [Laptop] Local v;
-  // right side holds Model + normal permission switcher button (same tone for all modes including Bypass permissions),
-  // with no usage ring.
-  const leadingFirst = quietStart && workspaceChip ? workspaceChip : placeChip;
-  const leadingSecond = quietStart && workspaceChip ? placeChip : workspaceChip;
+  // Quiet Start Local: folder/workspace chip leads ([Box] BIHZCoding v), followed by [Laptop] Local v.
+  // Cloud (both Quiet Start and non-Quiet Start): [Cloud] Environment stays primary in `place` (shrink),
+  // [BookClosed] Repo/Project sits in `second` (shrink-[3]), and [GitBranch] Branch sits in `lastChip` (shrink).
+  const leadingFirst = isCloud ? placeChip : (quietStart && folderChip ? folderChip : placeChip);
+  const leadingSecond = isCloud ? cloudRepoChip : (quietStart && folderChip ? placeChip : folderChip);
+  const lastChip = isCloud ? cloudBranchChip : null;
 
   return <div className="sc-chin sc-env-bar-scope" data-env-bar-host="" data-quiet-bar={quietStart ? "" : undefined}>
     <EnvironmentBar
       place={leadingFirst}
       second={leadingSecond}
+      lastChip={lastChip}
       mode={mode} line={line} lineEl={lineEl} note={note}
       model={<EnvironmentModelEffort model={model} effort={effort} />}
       ring={quietStart ? null : <EnvironmentChipGroup>{ring}</EnvironmentChipGroup>} />

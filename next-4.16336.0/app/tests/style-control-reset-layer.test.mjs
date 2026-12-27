@@ -28,9 +28,6 @@ const SHARED_STYLES_CSS = designEntryStylesheets.find(name => name.startsWith('s
 // so it was redundant); and without it over the old unlayered reset (the root cause: the reset wins again).
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OFFICIAL = `public/assets/v1/${UTILITIES_CSS}`;
-// Host buttons that copy an official button's class list verbatim (W13 closeout): c623cddd3 ye, Move to project's rows.
-const V1_ASSETS = path.join(path.dirname(new URL(import.meta.url).pathname), '../../reference/snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1');
-const OFFICIAL_BUTTON_REPLICAS = [{ file: 'src/source-chats-page.jsx', chunk: 'c623cddd3-' }];
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const START = '/* D26 (R3-style)', END = '/* end D26 control resets */';
 // The unlayered reset step 1 replaced, verbatim (R3 snapshot src/style.css:42-64).
@@ -755,14 +752,8 @@ test('hand-written host controls keep their disabled colour: the keep rule cover
   // W13 closeout: a host button whose class list is an official 3.6556.2 button's, verbatim, renders as the official one
   // does (its own text colour at disabled:opacity-50, no base button:disabled colour), so it is held to the official
   // chunk rather than to the old reset. Each entry names the chunk the string is read from (parsed, never run).
-  const officialReplicas = OFFICIAL_BUTTON_REPLICAS.map(({ file, chunk }) => {
-    const name = fs.readdirSync(V1_ASSETS).find((entry) => entry.startsWith(chunk) && entry.endsWith('.js'));
-    assert.ok(name, chunk);
-    return { file, text: fs.readFileSync(path.join(V1_ASSETS, name), 'utf8') };
-  });
-  const isOfficialReplica = (control) => officialReplicas.some(({ file, text }) => control.at.startsWith(`${file}:`)
-    && text.includes(`className:"${control.classes.join(' ')}"`));
-  const buttons = list.filter((c) => c.tag === 'button' && c.canDisable && !isOfficialReplica(c));
+  // (was: minus 3.6556.2 c623cddd3 ye, the rows of the list page's Move to project dialog. The live page uses cds menu items.)
+  const buttons = list.filter((c) => c.tag === 'button' && c.canDisable);
   // A sanity floor (W14-code r4: host buttons keep leaving for official ones, e.g. the goal strip's four with E95).
   // (11-24 sidebar-titlebar r4-02: the session title's host <button> is now ca2ef848d eae's ghost cds Button: 41 -> 40.)
   assert.ok(buttons.length > 39, `${buttons.length} disableable host buttons`);

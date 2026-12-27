@@ -39,13 +39,13 @@
     }
   ],
   "output": "assets/official-4.16-restated.css",
-  "outputSha256": "b189f2ff69b6710174d0e5110c24ca38f51f5952ec23359a8d36fab3da35bf17",
+  "outputSha256": "f98b17af75b6edb992e2ce5b558a537a60193701ae1c37588067f99f6f1717be",
   "counts": {
     "glyphs": 1,
     "tokens": 40,
     "keyframes": 0,
     "dataStep": 10,
-    "classRules": 463,
+    "classRules": 459,
     "chatTextSize": 7
   },
   "restatedClasses": [
@@ -130,12 +130,8 @@
     "[--epitaxy-overlay-column-shift:calc(max(var(--session-rail-g),min(calc((100cqw-var(--session-rail-measure)-var(--session-rail-closed-end)+var(--session-rail-g))/2+var(--epitaxy-overlay-docked-column-shift)),calc(100cqw-var(--session-rail-end)-var(--session-rail-w)-var(--session-rail-s)-var(--session-rail-measure)+var(--epitaxy-overlay-rail-titlebar-shift))))-var(--session-rail-column-start))]",
     "[--panel-card-surface:var(--cds-surface-2)]",
     "[--preview-card-max-w:337px]",
-    "[--preview-card-max-w:340px]",
-    "[--preview-card-max-w:440px]",
     "[--preview-card-min-w:0]",
     "[--preview-card-min-w:337px]",
-    "[--preview-card-min-w:340px]",
-    "[--preview-card-min-w:440px]",
     "[--session-rail-band-start:min(calc(var(--session-rail-column-start)-var(--session-rail-g)),calc(var(--session-rail-w)+var(--session-rail-end)+var(--session-rail-s)-var(--session-rail-closed-end)))]",
     "[--session-rail-closed-end:var(--chat-gutter,32px)]",
     "[--session-rail-column-start:max(var(--session-rail-g),min(calc((100cqw-var(--session-rail-measure)-var(--session-rail-closed-end)+var(--session-rail-g))/2),calc(100cqw-var(--session-rail-end)-var(--session-rail-w)-var(--session-rail-s)-var(--session-rail-measure))))]",
@@ -246,8 +242,8 @@
     "focus-visible:[box-shadow:inset_0_0_0_1px_var(--cds-fill-accent)]",
     "focus-visible:[box-shadow:inset_0_0_0_1px_var(--cds-fill-accent,Highlight)]",
     "focus-visible:after:[box-shadow:inset_0_0_0_1px_var(--cds-fill-accent)]",
-    "focus-visible:bg-surface-0",
     "focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),0_0_6px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)]",
+    "focus-within:border-stronger",
     "focus-within:outline-2",
     "focus-within:outline-brand-200",
     "focus-within:shadow-[inset_0_1px_4px_2px_color-mix(in_srgb,var(--cds-black)_12%,transparent)]",
@@ -1065,6 +1061,9 @@
       "[--preview-card-min-w:337px]",
       "supports-[(overflow-anchor:auto)_and_(contain-intrinsic-block-size:auto_1px)]:[&_>_div:has(.math-display,.katex-display)]:[content-visibility:visible]"
     ],
+    "chat-side-chat-v4": [
+      "focus-within:border-stronger"
+    ],
     "code-composer": [
       "[&_.ProseMirror>p>code]:bg-[hsl(60_3%_21%/0.05)]",
       "[&_.ProseMirror>p>code]:border-[0.5px]",
@@ -1361,10 +1360,6 @@
       "[&:where(:root[dir=rtl]_:dir(rtl))]:[mask-image:radial-gradient(circle_at_2px_2px,transparent_5px,black_5.5px)]",
       "[&_[data-artifact-mark]]:text-inherit",
       "[--cds-hit-gap-y:10px]",
-      "[--preview-card-max-w:340px]",
-      "[--preview-card-max-w:440px]",
-      "[--preview-card-min-w:340px]",
-      "[--preview-card-min-w:440px]",
       "[mask-image:radial-gradient(circle_at_calc(100%_-_2px)_2px,transparent_5px,black_5.5px)]",
       "[mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_5px,black_5.5px)]",
       "[mask-image:radial-gradient(circle_at_var(--corner-dot-x)_4px,transparent_6.5px,black_7px)]",
@@ -1401,9 +1396,6 @@
     "host:src/main.jsx": [
       "[--cds-prose-code-color:var(--cds-text-danger)]",
       "right-[calc(var(--launch-drawer-width,0px)_+_1rem)]"
-    ],
-    "host:src/source-chats-page.jsx": [
-      "focus-visible:bg-surface-0"
     ],
     "host:src/source-composer-editor.jsx": [
       "group-hover/chip:bg-accent"
@@ -1565,12 +1557,6 @@
     ],
     "settings-nav": [
       "border-[color:var(--cds-fizzy-lake-color-seam,var(--cds-border))]"
-    ],
-    "sidebar-hover-card": [
-      "[--preview-card-max-w:340px]",
-      "[--preview-card-max-w:440px]",
-      "[--preview-card-min-w:340px]",
-      "[--preview-card-min-w:440px]"
     ],
     "sidebar-routines": [
       "start-[calc(var(--df-row-px)+var(--df-rail-shift,0px)+(var(--df-leading-slot)-16px)/2)]"
@@ -4171,36 +4157,6 @@
       },
       {
         "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".\\[--preview-card-max-w\\:340px\\]",
-        "context": "@layer utilities",
-        "classes": [
-          "[--preview-card-max-w:340px]"
-        ],
-        "owners": [
-          "frame-sidebar-nav",
-          "sidebar-hover-card"
-        ],
-        "densityStripped": false,
-        "start": 570162,
-        "sha256": "2fc264e5ba0aadc8585ebb0e456682c266454f061f0ff9dd70315b4582370093"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".\\[--preview-card-max-w\\:440px\\]",
-        "context": "@layer utilities",
-        "classes": [
-          "[--preview-card-max-w:440px]"
-        ],
-        "owners": [
-          "frame-sidebar-nav",
-          "sidebar-hover-card"
-        ],
-        "densityStripped": false,
-        "start": 570222,
-        "sha256": "bb2fa28ffbea300703e2de81c725b1caef4124187ee699a1799bb785bbd975c7"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
         "selector": ".\\[--preview-card-min-w\\:0\\]",
         "context": "@layer utilities",
         "classes": [
@@ -4227,36 +4183,6 @@
         "densityStripped": false,
         "start": 570866,
         "sha256": "b13480dcc1c5856c36b9f74a6031ef60188260494584d02596624e29dd7c39c9"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".\\[--preview-card-min-w\\:340px\\]",
-        "context": "@layer utilities",
-        "classes": [
-          "[--preview-card-min-w:340px]"
-        ],
-        "owners": [
-          "frame-sidebar-nav",
-          "sidebar-hover-card"
-        ],
-        "densityStripped": false,
-        "start": 570926,
-        "sha256": "56ebeee27fc85298822c789177a6a907cf0987a96e050c09a9fc10bad05f935a"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".\\[--preview-card-min-w\\:440px\\]",
-        "context": "@layer utilities",
-        "classes": [
-          "[--preview-card-min-w:440px]"
-        ],
-        "owners": [
-          "frame-sidebar-nav",
-          "sidebar-hover-card"
-        ],
-        "densityStripped": false,
-        "start": 570986,
-        "sha256": "dfde8a0f537040a95c7bc8f515179ddc577ba99bb373881e012a2c67dae62251"
       },
       {
         "source": "c6a992d55-_JRfOmTh.css",
@@ -4889,6 +4815,20 @@
       },
       {
         "source": "c6a992d55-_JRfOmTh.css",
+        "selector": ".focus-within\\:border-stronger:focus-within",
+        "context": "@layer utilities",
+        "classes": [
+          "focus-within:border-stronger"
+        ],
+        "owners": [
+          "chat-side-chat-v4"
+        ],
+        "densityStripped": false,
+        "start": 749709,
+        "sha256": "cb4cb03382ddc87b2ac1ba5b9f96c7925cee5651e9c866cb59771c265a5bf0d0"
+      },
+      {
+        "source": "c6a992d55-_JRfOmTh.css",
         "selector": ".focus-within\\:shadow-\\[inset_0_1px_4px_2px_color-mix\\(in_srgb\\,var\\(--cds-black\\)_12\\%\\,transparent\\)\\]:focus-within",
         "context": "@layer utilities",
         "classes": [
@@ -4986,20 +4926,6 @@
         "densityStripped": false,
         "start": 764486,
         "sha256": "3ad75dbb0477987a63d4b559f21bbbe79b480204de24746d0a2c3a6f00cbef3b"
-      },
-      {
-        "source": "c6a992d55-_JRfOmTh.css",
-        "selector": ".focus-visible\\:bg-surface-0:focus-visible",
-        "context": "@layer utilities",
-        "classes": [
-          "focus-visible:bg-surface-0"
-        ],
-        "owners": [
-          "host:src/source-chats-page.jsx"
-        ],
-        "densityStripped": false,
-        "start": 777743,
-        "sha256": "af9b6cf500d04f9a1a77e1bb868c601a7560b50a55495e434fe5a6b872cb69e0"
       },
       {
         "source": "c6a992d55-_JRfOmTh.css",

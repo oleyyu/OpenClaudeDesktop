@@ -50,6 +50,7 @@ import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -385,6 +386,111 @@ PORTS_6.push(
     from: '`${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible`', to: `\`\${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible${TABLE_SCROLL_6}\``,
     evidence: [`"md-table-scroll overflow-x-auto w-full mb-6 print:overflow-x-visible${TABLE_SCROLL_6}"`],
     why: 'the non-prose table scroll holder: same touch fade and mask rules' });
+
+// chat-cowork-live-482626-20261219 (scripts/official-live-ports.mjs): live 482626c0a9 StandardMarkdown element tokens
+// (blockquote cc60b9db4#na, td #sa, th #ca, hr #la). The LaTeX/alluvium engine rewrite remains blocked by cds-core 4.16.
+export const PORTS_LIVE = [
+  { item: 'tr-08', official: 'cc60b9db4-D4Lh7Sj7.js#na', binding: 'c89efce1a-CleBUUAy.js#Gl',
+    from: '("ms-2 border-s-4",s?"border-current/10":"border-[hsl(var(--border-300)/0.1)]","ps-4",!s&&"text-text-300")',
+    to: '("ms-2 border-s-4 [li>&]:mt-1",s?"border-current/10 ps-4":"border-neutral-800/10 ps-4 text-secondary","[&>p:not(:first-child)]:mt-3 [&>ul:not(:first-child)]:mt-3 [&>ol:not(:first-child)]:mt-3 [&>div:not(:first-child)]:mt-3 [&>details:not(:first-child)]:mt-3 [&>blockquote:not(:first-child)]:mt-3")',
+    evidence: ['"border-current/10 ps-4":"border-neutral-800/10 ps-4 text-secondary"', '"ms-2 border-s-4 [li>&]:mt-1"', '"[&>p:not(:first-child)]:mt-3 [&>ul:not(:first-child)]:mt-3 [&>ol:not(:first-child)]:mt-3 [&>div:not(:first-child)]:mt-3 [&>details:not(:first-child)]:mt-3 [&>blockquote:not(:first-child)]:mt-3"'],
+    why: 'blockquote uses border-neutral-800/10, text-secondary, list top-margin and nested child spacing' },
+  { item: 'tr-09', official: 'cc60b9db4-D4Lh7Sj7.js#sa', binding: 'c89efce1a-CleBUUAy.js#mu',
+    from: '("border-b-0.5",o?"border-current/30":"border-[hsl(var(--border-300)/0.3)]","py-2 pr-4 align-top")',
+    to: '("border-b",o?"border-current/15":"border-divider","py-2 pr-4 align-top")',
+    evidence: ['"border-current/15":"border-divider"', '"border-b"', '"py-2 pr-4 align-top"'],
+    why: 'table cells use 1px border-b with border-divider / border-current/15' },
+  { item: 'tr-10', official: 'cc60b9db4-D4Lh7Sj7.js#ca', binding: 'c89efce1a-CleBUUAy.js#hu',
+    from: '(!s&&"text-text-100","border-b-0.5",s?"border-current/60":"border-[hsl(var(--border-300)/0.6)]","py-2 pr-4 align-top font-bold",!o&&"text-start")',
+    to: '(s?"border-b border-current/30":"text-primary border-b border-strong","py-2 pr-4 align-top font-bold",!o&&"text-start")',
+    evidence: ['"border-b border-current/30":"text-primary border-b border-strong"', '"py-2 pr-4 align-top font-bold"'],
+    why: 'table headers use text-primary and 1px border-b with border-strong / border-current/30' },
+  { item: 'tr-11', official: 'cc60b9db4-D4Lh7Sj7.js#la', binding: 'c89efce1a-CleBUUAy.js#gu',
+    from: '(i?"text-inherit border-current/30":"border-border-200","border-t-0.5 my-3 mx-1.5")',
+    to: '(i?"text-inherit border-current/15":"border-divider","border-t my-3 mx-1.5")',
+    evidence: ['"text-inherit border-current/15":"border-divider"', '"border-t my-3 mx-1.5"'],
+    why: 'horizontal rules use 1px border-t with border-divider / border-current/15' },
+  // code-live-482626-20261224: h1 / h2 inside a list item, and the "Show Image" placeholder (shared-31 cb; the standalone
+  // caller's "cds-root" switch, `outsideCdsRoot`, has no consumer here).
+  { item: 'tr-12', official: 'cc60b9db4-D4Lh7Sj7.js#Zi', binding: 'c89efce1a-CleBUUAy.js#yu',
+    from: 'Hl(1,"mt-3 -mb-1 text-[1.375rem] font-bold break-words")', to: 'Hl(1,"mt-3 -mb-1 text-[1.375rem] font-bold break-words [li_&]:leading-normal")',
+    evidence: ['"mt-3 -mb-1 text-[1.375rem] font-bold break-words [li_&]:leading-normal"'], why: 'h1 in a list item keeps the normal leading' },
+  { item: 'tr-12', official: 'cc60b9db4-D4Lh7Sj7.js#Zi', binding: 'c89efce1a-CleBUUAy.js#yu',
+    from: 'Hl(2,"mt-3 -mb-1 text-[1.125rem] font-bold break-words")', to: 'Hl(2,"mt-3 -mb-1 text-[1.125rem] font-bold break-words [li_&]:leading-normal")',
+    evidence: ['"mt-3 -mb-1 text-[1.125rem] font-bold break-words [li_&]:leading-normal"'], why: 'h2 in a list item keeps the normal leading' },
+  { item: 'tr-13', official: 'shared-31-QKey9fim.js#cb', binding: 'c89efce1a-CleBUUAy.js#Iu',
+    from: '"bg-bg-300 border-border-300 font-sans text-text-300 inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4"',
+    to: '"bg-neutral-30 font-sans text-secondary inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4"',
+    why: 'the external-image placeholder uses bg-neutral-30 and text-secondary with the default border' },
+  // chat-1to1-20261224 md-16: inline color swatch border uses 1px border-alpha-2 (shared-26#de).
+  { item: 'md-16', official: 'shared-26-HtpI0ov4.js#de', binding: 'shared-11-CNsu0Zu8.js#t_',
+    from: '"inline-block w-3 h-3 border-[0.5px] border-border-200 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle"',
+    to: '"inline-block w-3 h-3 border border-alpha-2 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle"',
+    evidence: ['"inline-block w-3 h-3 border border-alpha-2 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle"'],
+    why: 'inline color swatch border uses 1px border-alpha-2' },
+  // chat-1to1-20261224 md-09 / md-10 / md-19: boldBesideLetters (cc60b9db4#Yn/#Jn + shared-985#es/#is),
+  // extraCellsInLastCell (cc60b9db4#gi), loneDash (cc60b9db4#ai/#ii), and unused link definitions (cc60b9db4#Ei + shared-986#rn).
+  { item: 'md-09', official: 'shared-80-Bq3s5JuP.js#hI', binding: 'cc1aae219-BbSf__8R.js#EP',
+    from: 'let $=J9(23),',
+    to: 'let $=J9(25),',
+    evidence: ['smartQuotes:h,boldBesideLetters:h'],
+    why: 'reserve two compiler memo slots in ChatTextMarkdown for boldBesideLetters and extraCellsInLastCell' },
+  { item: 'md-09', official: 'shared-80-Bq3s5JuP.js#hI', binding: 'cc1aae219-BbSf__8R.js#EP',
+    from: 'return J5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d)?K5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,m(Uv,{text:t,blockCitations:n,className:r,isStreaming:w,mountedTextShown:a,holdBack:o,earlySettle:s,onOpenArtifact:c,messageUuid:l,onLinkClick:u,unlinkHref:d,headingLevelOffset:f,typography:p,smartQuotes:h,mathPlaceholders:g,useStreamingFadeIn:!0,onFirstPaint:_,onFirstChunk:v,rootAttributes:y,onSettledCommit:b,letterDirection:x,directionTelemetry:S,rubyAnnotations:C})):$[22]',
+    to: 'return J5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,e.boldBesideLetters,e.extraCellsInLastCell)?K5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,e.boldBesideLetters,e.extraCellsInLastCell,m(Uv,{text:t,blockCitations:n,className:r,isStreaming:w,mountedTextShown:a,holdBack:o,earlySettle:s,onOpenArtifact:c,messageUuid:l,onLinkClick:u,unlinkHref:d,headingLevelOffset:f,typography:p,smartQuotes:h,boldBesideLetters:e.boldBesideLetters,extraCellsInLastCell:e.extraCellsInLastCell,mathPlaceholders:g,useStreamingFadeIn:!0,onFirstPaint:_,onFirstChunk:v,rootAttributes:y,onSettledCommit:b,letterDirection:x,directionTelemetry:S,rubyAnnotations:C})):$[24]',
+    evidence: ['smartQuotes:h,boldBesideLetters:h'],
+    why: 'ChatTextMarkdown forwards boldBesideLetters and extraCellsInLastCell to StandardMarkdown' },
+  { item: 'md-09', official: 'cc60b9db4-D4Lh7Sj7.js#ba', binding: 'c89efce1a-CleBUUAy.js#Mu',
+    from: 'let $=J9(113),',
+    to: 'let $=J9(115),',
+    evidence: ['boldBesideLetters:F,smartQuotes:E,hangingQuotes:ve,extraCellsInLastCell:e.extraCellsInLastCell'],
+    why: 'append two memo slots at end of StandardMarkdown cache without shifting existing slot indices' },
+  { item: 'md-09', official: 'cc60b9db4-D4Lh7Sj7.js#ba', binding: 'c89efce1a-CleBUUAy.js#Mu',
+    from: 'Wt=J5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut)?K5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut,ra({gfm:jt,artifacts:Mt,latex:Nt,breaks:Lt,stripHtmlComments:Vt,citations:Ht,proseBlocks:Ut,smartQuotes:Et,hangingQuotes:Ot})):$[81]',
+    to: '_bl=(e.boldBesideLetters??ve==="markdown-document")&&!R,_ec=e.extraCellsInLastCell,Wt=J5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut)||J2($,113,_bl,_ec)?($[113]=_bl,$[114]=_ec,K5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut,ra({gfm:jt,artifacts:Mt,latex:Nt,breaks:Lt,stripHtmlComments:Vt,citations:Ht,proseBlocks:Ut,smartQuotes:Et,hangingQuotes:Ot,boldBesideLetters:_bl,extraCellsInLastCell:_ec}))):$[81]',
+    evidence: ['F=(e.boldBesideLetters??O)&&F', 'boldBesideLetters:F,smartQuotes:E,hangingQuotes:ve,extraCellsInLastCell:e.extraCellsInLastCell'],
+    why: 'StandardMarkdown forwards boldBesideLetters and extraCellsInLastCell to remark plugin list ra()' },
+  { item: 'md-09', official: 'cc60b9db4-D4Lh7Sj7.js#zi', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: 'function ra({gfm:e,artifacts:t,latex:n,breaks:r,stripHtmlComments:i,citations:a,proseBlocks:o,smartQuotes:s,hangingQuotes:c}){let l=[];return e==="tables"?l.push(gn,$i):(e&&l.push([Pe,{singleTilde:!1}]),l.push(Nt)),l.push(Jt),t&&l.push(wr),n&&l.push(n),r&&l.push(an),a&&(l.push(Wi),l.push(P),o&&l.push(ir)),i&&l.push(ea),s&&(l.push(Mt),c&&l.push(Sr)),l}',
+    to: 'function ra({gfm:e,artifacts:t,latex:n,breaks:r,stripHtmlComments:i,citations:a,proseBlocks:o,smartQuotes:s,hangingQuotes:c,boldBesideLetters:u,extraCellsInLastCell:p}){let l=[];return e==="tables"?l.push(gn,$i):(e&&l.push([Pe,{singleTilde:!1}]),l.push(Nt)),l.push(Jt),u&&l.push(_liveBoldPlugin),r&&l.push(_liveLoneDashPlugin),r&&l.push(_liveUnusedDefPlugin),t&&l.push(wr),n&&l.push(n),r&&l.push(an),a&&(l.push(Wi),l.push(P),o&&l.push(ir)),(r||p)&&l.push(_liveExtraCellsPlugin),i&&l.push(ea),s&&(l.push(Mt),c&&l.push(Sr)),l}/*__LIVE_MD_PLUGINS__*/',
+    evidence: ['boldBesideLetters:u,smartQuotes:d,hangingQuotes:f,extraCellsInLastCell:p', 'u&&a.push(Yn)', 'r&&a.push(ai)', 'r&&!i&&a.push(Ei)', '(r||p)&&a.push(gi)'],
+    why: 'wire live remark plugins boldBesideLetters, loneDash, unusedDef, and extraCellsInLastCell in official zi() order' },
+  { item: 'md-09', official: 'shared-985-q1zJ-Djl.js#is', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_PLUGINS__*/',
+    to: String.raw`var _liveBoldSkip=[/^.\*\*[\s,.:;!?@/)\]\u201D\u3001\u3002\uFF0C\uFF1A\uFF1B\uFF01\uFF1F\uFF09\u300D\u300F\u3011\u300B]/,/^[\w)\]` + '`' + String.raw`]\*\*[!-~\u2019]/,/^[\u3040-\ud7ff]\*\*[(\uFF08].*[^)\uFF09]\*\*.$/,/(?:[\s,;([{=\u201C\u2018\u3001\uFF0C\uFF08\u300C\u300E\u3010\u300A]|\s["'])\*\*.$/,/[!-/:-@[-_{-~]\*\*[a-z\d]$|[/)]\*\*[A-Z]$|^.\*\*[a-z].*\*\*[a-z]$/];/*__LIVE_MD_ES__*/`,
+    evidence: [String.raw`/^.\*\*[\s,.:;!?@/)\]\u201D\u3001\u3002\uFF0C\uFF1A\uFF1B\uFF01\uFF1F\uFF09\u300D\u300F\u3011\u300B]/`, String.raw`/^[\u3040-\ud7ff]\*\*[(\uFF08].*[^)\uFF09]\*\*.$/`],
+    why: 'boldBesideLetters exclusion regex list (shared-985#is)' },
+  { item: 'md-09', official: 'shared-985-q1zJ-Djl.js#es', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_ES__*/',
+    to: 'function _liveBoldMarks(e,d=!1){var i=new Map;for(var{0:l,index:a}of e.matchAll(/.+/g)){var s=[...l.matchAll(/``+.*?``+|`[^`]*`|\\\\.|\\*+/g)].filter(([t])=>t==="**");if(!(s.length%2&&l[s[s.length-1].index-1]!==" "&&!(d&&a+l.length===e.length)))for(var u=1;u<s.length;u+=2){var r=s[u-1].index,o=s[u].index,t=(l[r-1]??" ")+l.slice(r,o+2)+(l[o+2]??" ");(/^[^!-@]\\*\\*[\'\\u2019][^\\s!-`]{0,8}\\*\\*\\W$|^\\W\\*\\*[\\w -]{1,25}[\'\\u2019]\\*\\*[aehiouy]$|^\\W\\*\\*\\[.*\\)\\*\\*.$/.test(t)||s.length>2&&/^[\\u3040-\\ud7ff]\\*\\*\\/[\\w./-]+\\*\\*.$/.test(t)||!_liveBoldSkip.some(re=>re.test(t)))&&i.set(a+r,!0).set(a+o,!1)}}return i}/*__LIVE_MD_JN__*/',
+    evidence: ['l.matchAll(/``+.*?``+|`[^`]*`|\\\\.|\\*+/g)', '!is.some(ts.G7(t))', 'i.set(a+r,!0).set(a+o,!1)'],
+    why: 'boldBesideLetters delimiter pairing helper (shared-985#es)' },
+  { item: 'md-09', official: 'cc60b9db4-D4Lh7Sj7.js#Jn', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_JN__*/',
+    to: 'var _liveBoldCache=new WeakMap,_liveBoldExt={text:{42:{tokenize(e,t,n){var r=this.now(),i=r._bufferIndex,[a]=this.sliceStream({start:{...r,_bufferIndex:0},end:{...r,_index:r._index+1,_bufferIndex:0}});if(!/^\\S\\*\\*\\S/.test(String(a).slice(i-1,i+3)))return n;_liveBoldCache.get(this)?.[0]!==r._index&&_liveBoldCache.set(this,[r._index,_liveBoldMarks(String(a))]);var o=_liveBoldCache.get(this)?.[1].get(i),c=[this.parser.constructs.text[42]??[]].flat().filter(({name:e})=>e==="attention");return o===void 0?n:e.attempt(c,e=>{var[,n]=this.events[this.events.length-1];return(o?n._open:n._close)||(n._open=o,n._close=!o),t(e)},n)}}}};function _liveBoldPlugin(){(this.data().micromarkExtensions??=[]).push(_liveBoldExt)}/*__LIVE_MD_GI__*/',
+    evidence: ['/^\\S\\*\\*\\S/.test(String(a).slice(i-1,i+3))', 'e==="attention"', '(o?n._open:n._close)||(n._open=o,n._close=!o)'],
+    why: 'boldBesideLetters micromark extension (cc60b9db4#Yn/#Jn)' },
+  { item: 'md-10', official: 'cc60b9db4-D4Lh7Sj7.js#gi', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_GI__*/',
+    to: 'var _liveCellBlank=e=>(e.type==="text"||e.type==="html")&&/^(?:[\\s\\u00AD\\u200B-\\u200F\\u2060]|<br\\s*\\/?>)*$/i.test(e.value),_liveCellCit=e=>e.type==="textDirective"&&e.name==="antCitation";function _liveExtraCellsPlugin(){return e=>{Ee(e,"table",({children:[e,...t]})=>(t.forEach(t=>{var n=e.children.length,r=t.children.slice(n);if(r.every(e=>e.children.every(_liveCellBlank)))return;r=r.flatMap(e=>[{type:"text",value:e.children.some(_liveCellCit)&&e.children.every(x=>_liveCellCit(x)||_liveCellBlank(x))?" ":" | "},...e.children]);r.length<=256&&(t.children[n-1].children.push(...r),t.children.length=n)}),"skip"))}}/*__LIVE_MD_II__*/',
+    evidence: ['r.every(e=>e.children.every(mi))', '?" ":" | "', 'r.length<=256&&(t.children[n-1].children.push(...r),t.children.length=n)'],
+    why: 'extraCellsInLastCell merges overflow table cells into last column with " | " (cc60b9db4#gi/#mi/#hi)' },
+  { item: 'md-19', official: 'cc60b9db4-D4Lh7Sj7.js#ii', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_II__*/',
+    to: 'var _liveLoneDashExt={document:{45:{name:"loneDash",tokenize(e,t,n){var x=!this.interrupt;if(!x){_0:{var{events:ev}=this,{line:r}=this.now();for(var i=ev.length-1;ev[i]?.[1].start.line===r;i--)if(ev[i][1]._container){x=!0;break _0}x=!1}}if(x)return n;var a=c=>c===32||c!==null&&c<0&&c>=-2?(e.consume(c),a):((c===null||c<-2)&&(this.interrupt=!1),n(c));return c=>(e.enter("data"),e.consume(c),a)}}}};function _liveLoneDashPlugin(){(this.data().micromarkExtensions??=[]).push(_liveLoneDashExt)}/*__LIVE_MD_RN__*/',
+    evidence: ['name:"loneDash"', 'if(t[i][1]._container)', 'e.enter("data"),e.consume(t)'],
+    why: 'loneDash prevents a bare "-" line from starting an empty list (cc60b9db4#ai/#ii)' },
+  { item: 'md-19', official: 'shared-986-C6rVlTzt.js#rn', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_RN__*/',
+    to: 'var _liveDefKeepRe=/computer:|mnt\\/user-data\\//i,_liveDefKeep=(e,t,o,l,C)=>e==="//"||/<(?!\\/?(?:ruby|rt|rp|sub|sup)>)|\\]\\(|^\\[\\^/.test(t)||/^(?:#?$|\\/|data:|(?!https?:)[a-z][\\w+.-]*:\\/)/i.test(o)||_liveDefKeepRe.test(l)||/^(?:[a-z][\\w+.-]*:.|#|\\.\\.?\\/)|[^\\s.]\\.[a-z][a-z\\d]+(?:$|[/?#:])/i.test(o)&&C(e);/*__LIVE_MD_EI__*/',
+    evidence: ['e==="//"', '<(?!\\/?(?:ruby|rt|rp|sub|sup)>)|\\]\\(|^\\[\\^'],
+    why: 'unused link definition predicate (shared-986#rn/#ai)' },
+  { item: 'md-19', official: 'cc60b9db4-D4Lh7Sj7.js#Ei', binding: 'c89efce1a-CleBUUAy.js#ra',
+    from: '/*__LIVE_MD_EI__*/',
+    to: 'function _liveDefWritten(e,t,n,r){var{identifier:i,url:a,title:o,position:s}=e;if(s?.start.offset===void 0||s.start.line!==s.end.line&&t.type!=="root")return;var w=n.slice(s.start.offset,s.end.offset);return _liveDefKeep(i,w,a,`${a} ${o}`,id=>r.has(id))?void 0:w}function _liveShiftPos(e,t){var n=e.position.start,r=p=>{var d=Math.max(0,p.offset-n.offset-1);return{line:t.line+p.line-n.line,column:p.line===n.line?t.column+d:p.column,offset:t.offset+d}};Ee(e,x=>{x.position&&={start:r(x.position.start),end:r(x.position.end)}})}function _liveUnusedDefPlugin(){return(e,t)=>{var n=String(t).replace(/^\\uFEFF/,"");if(!n.includes("]:"))return;var r=[],i=new Set;Ee(e,(x,_,p)=>{x.type==="definition"?r.push([x,p]):(x.type==="linkReference"||x.type==="imageReference")&&i.add(x.identifier)});var a=new Map,list=r.flatMap(([d,p])=>{var{identifier:id}=d,o=_liveDefWritten(d,p,n,i);return a.has(id)?a.get(id)&&(d.identifier=""):a.set(id,o!==void 0),o===void 0?[]:[{definition:d,parent:p,written:o}]});if(list.length===0)return;var src=list.map(({written:w})=>`\\\\${w}`).join("\\n\\n"),parsed=this.parse(src).children;if(parsed.length!==list.length)return;var s=new Map;list.forEach(({definition:d},idx)=>{var node=parsed[idx];node.type==="paragraph"&&(_liveShiftPos(node,d.position.start),s.set(d,node))});for(var par of new Set(list.map(x=>x.parent))){var out=[],prev=void 0;for(var u of par.children){var cur=s.get(u)??u;if(prev&&cur.type==="paragraph"&&cur.position?.start.line===prev.position.end.line+1){var{start:st,end:en}=prev.position,nl={type:"text",value:"\\n",position:{start:en,end:cur.position.start}};for(var ch of[nl,...cur.children]){var last=prev.children.at(-1);last?.type==="text"&&ch.type==="text"?(last.value+=ch.value,last.position=last.position&&ch.position?{start:last.position.start,end:ch.position.end}:void 0):prev.children.push(ch)}prev.position={start:st,end:cur.position.end}}else out.push(cur),prev=s.get(u)}par.children=out}}}',
+    evidence: ['!n.includes("]:")', 'e.type==="definition"', 'o=this.parse(t).children'],
+    why: 'unused link definitions render back as literal paragraph text (cc60b9db4#Ei/#wi/#Ti)' },
+];
 export function chatRendererV4Config(extra = {}) {
   return {
     name: 'chat renderer (4.16336.0)', generator: 'extract-chat-renderer-v4.mjs', output: path.join(root, CHAT_RENDERER_V4_OUTPUT),
@@ -414,7 +520,7 @@ export async function extractChatRendererV4({ check = false, dryRun = false } = 
   if (writes.length) throw Error(`emitted declarations assign bindings this graph imports (read-only; the writer belongs to the state's owner):\n  ${writes.map(w => `${w.module}: ${w.file}#${w.writer} writes ${w.writes} (${w.kind} ${w.from ?? w.importedFrom} ${w.as})`).join('\n  ')}`);
   if (dryRun) return planned;
   const cfg = chatRendererV4Config({
-    rewrites: await ports6(PORTS_6),
+    rewrites: mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)),
     async artifacts(m) {
       return {
         'index.mjs': `// Semantic names for the chat-renderer roots (${official.referenceVersion}); generated by extract-chat-renderer-v4.mjs.\n`

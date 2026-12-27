@@ -81,9 +81,14 @@ import { codeTranscriptEntries, localUserEntries, scheduledPromptEvent } from ".
 import { injectAsideEntries } from "./code-asides-model.mjs";
 import { stabilizeTranscriptEntries } from "./code-transcript-entry-cache.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
-import { TranscriptLiveScopeContext } from "./generated/transcript-rows/turn-mark.mjs";
+import { TranscriptLiveScopeContext, Do as TurnMarkHostContext } from "./generated/transcript-rows/turn-mark.mjs";
+import { backgroundableCommandIds, sameIdSet } from "./command-background-model.mjs";
+import { TranscriptHostScope } from "./transcript-host-scope.mjs";
+import { n as CodeBlockRunnerContext } from "./generated/transcript-rows/rows-c02b04696-DqOSbQOq.mjs";
+import { MarkdownRepoContext } from "./generated/code-transcript/cd535dee8-BJQrxxqK.mjs";
+import { SourceForgeRepoContext } from "./source-forge-ref.jsx";
 import { chapterStore, chaptersByAnchor, seedChapterTitle, sessionChapterState } from "./session-chapters-model.mjs";
-import { useChapterStoreState } from "./source-chapters.jsx";
+import { registerChapterItemIndices, useChapterStoreState } from "./source-chapters.jsx";
 import { isLocalMediaUrl, localMediaSettled, localMediaUrl } from './local-media-url.mjs';
 
 const NO_CHAPTERS = Object.freeze([]);
@@ -334,8 +339,56 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
   const { cwd = null, transcriptView = "normal", pendingApprovalItemIds = null } = host;
   const showThinking = showsThinking(transcriptView);
   // The running tools: the transcript live scope (cb6930dae Ho, source-transcript-rows.jsx TranscriptRowsScope) unless given.
+  const scopeHost = useContext(TranscriptHostScope);
   const scopeLive = useContext(TranscriptLiveScopeContext);
+  // F054: Normalize prefixed session scopes (`cloud:<id>` / `code:<id>`) to unprefixed `sessionId` inside
+  // `CodeTranscriptRenderer` so `useTurnStartTime`, `useSessionAwaitsRequest`, and `useRequestStore` match cleanly.
+  const matchesPrefixedScope = Boolean(
+    sessionId &&
+    scopeHost?.sessionId &&
+    (scopeHost.sessionId === `cloud:${sessionId}` || scopeHost.sessionId === `code:${sessionId}`),
+  );
+  const normalizedHostScope = useMemo(
+    () => (matchesPrefixedScope ? { ...scopeHost, sessionId } : null),
+    [matchesPrefixedScope, scopeHost, sessionId],
+  );
+  const normalizedLiveScope = useMemo(
+    () => (matchesPrefixedScope && scopeLive ? { ...scopeLive, sessionId } : null),
+    [matchesPrefixedScope, scopeLive, sessionId],
+  );
+  // R43: Only bridge explicit `host.codeBlockActions` (e.g. active Antigravity Cloud sessions) into
+  // `CodeBlockRunnerContext`. Implicitly bridging Local Code's inherited `CodeBlockActionsContext` would expose
+  // v4 shell Run buttons whose inline-run store and armed bashTurn contract are not wired for Local Code.
+  const codeBlockRunner = host.codeBlockActions ?? null;
+  const inheritedRepoSlug = useContext(SourceForgeRepoContext);
+  const rawRepoSlug = host.repoSlug !== undefined ? host.repoSlug : inheritedRepoSlug;
+  const markdownRepoValue = useMemo(() => {
+    const slug = typeof rawRepoSlug === "string" ? rawRepoSlug.trim().toLowerCase() : "";
+    return slug ? { host: "github.com", repoSlug: slug } : undefined;
+  }, [rawRepoSlug]);
+  // R28: Keep raw items[] indices available for virtualized chapter tracking.
+  useLayoutEffect(() => {
+    if (sessionId && Array.isArray(items)) registerChapterItemIndices(sessionId, items);
+  }, [sessionId, items]);
   liveRunningToolIds ??= scopeLive?.liveRunningToolIds ?? null;
+  // Run in background (turn-mark Yo / code-transcript AY over Uo()): the running foreground shell commands the core can
+  // hand to the background (command-background-model.mjs), and the action; no value, no button (Do's default {}).
+  const backgroundCommand = typeof host.backgroundCommand === "function" ? host.backgroundCommand : null;
+  const backgroundCommandRef = useRef(backgroundCommand);
+  backgroundCommandRef.current = backgroundCommand;
+  const backgroundableRef = useRef(null);
+  const nextBackgroundable = backgroundCommand ? backgroundableCommandIds(items, pendingApprovalItemIds) : null;
+  if (!sameIdSet(backgroundableRef.current, nextBackgroundable)) backgroundableRef.current = nextBackgroundable;
+  const backgroundable = backgroundableRef.current;
+  const turnMarkHost = useMemo(() => (backgroundable ? {
+    liveRunningBackgroundableToolIds: backgroundable,
+    // ("tool_row", id) from a Bash card's footer; ("turn_toolbar") from the turn's toolbar: every one still running.
+    backgroundRunningTools: (_source, toolUseId) => {
+      const run = backgroundCommandRef.current;
+      if (!run) return;
+      for (const id of toolUseId ? [toolUseId] : [...backgroundable]) if (backgroundable.has(id)) void run(id);
+    },
+  } : null), [backgroundable]);
   // R3T-NEW-02: the session's hook runs that blocked or failed (state.hookRuns) as the transcript's hook_notice items.
   const hookNotices = useMemo(() => codeHookNotices(hookRuns), [hookRuns]);
   const stableAllRef = useRef({ sessionId: null, entries: null });
@@ -777,6 +830,42 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
     ...feedRows, ...failedRows,
     ...(hasNotices ? [{ id: "notices", kind: "other", article: false, itemIds: [], render: () => noticesRef.current }] : []),
   ] : null), [feedOn, hasLead, hasNotices, feedRows, failedRows]);
+  const renderedTranscript = (
+    <CodeBlockRunnerContext.Provider value={codeBlockRunner ?? null}>
+      <MarkdownRepoContext.Provider value={markdownRepoValue}>
+        <CodeTranscriptRenderer spec={CODE_TRANSCRIPT_SPEC} fragments={fragments} host={rendererHost} write={write}
+          proseSize={CODE_TRANSCRIPT_SPEC.proseSize} streaming={streamingBase ? liveSnapshot : null}>
+          <CodeTranscriptSessionLinks.Provider value={linked ? lineage.openSession : null}>
+            {/* W14-code r7 R7T-02: Aat's list sits in TA (`f(TA, {children: f(n8, …)})`, both returns): the message
+                menu M7 / EA open at a row (xA) and its one ContextMenu (_De → DA). */}
+            <TranscriptMessageMenuHost>
+            {/* fix-r2 U-35: Aat `f(Jm.Provider, {value: An, …})` around the feed, `f(Ym, {store: An})` after it: a
+                wide reply table (c19e90103 Lg → Rg) gets data-overflowing and "Expand table". */}
+            <TableExpandStoreContext.Provider value={tableExpand}>
+            {listRows ? <CodeTranscriptFeed rows={listRows} entries={entries} rendererEntryCount={baseEntries.length} sessionId={sessionId} responding={responding} fragments={fragments} intl={intl} messagesRef={messagesRef} />
+              : <>{lead}{feedRows.map((row) => <React.Fragment key={row.id}>{row.render()}</React.Fragment>)}
+                {failedRows.map((row) => <React.Fragment key={row.id}>{row.render()}</React.Fragment>)}
+                {/* W14-code r4 ct-lead-slot: host.transcriptNotices, the session bands drawn in the transcript's tail
+                    (cf74bc599 vA EpitaxySessionBands, `inTranscript: Xr(i, _)` with _ the tailRowsRenderable: the sleep
+                    band `s(wO, {sessionRef, inTranscript, scopeStore, focusComposer}, `${t}:sleep`)`, …). */}
+                {host.transcriptNotices ?? null}</>}
+            <TableExpandDialog store={tableExpand} />
+            </TableExpandStoreContext.Provider>
+            </TranscriptMessageMenuHost>
+          </CodeTranscriptSessionLinks.Provider>
+        </CodeTranscriptRenderer>
+      </MarkdownRepoContext.Provider>
+    </CodeBlockRunnerContext.Provider>
+  );
+  const hostActionsTranscript = turnMarkHost
+    ? <TurnMarkHostContext.Provider value={turnMarkHost}>{renderedTranscript}</TurnMarkHostContext.Provider>
+    : renderedTranscript;
+  const liveScopedTranscript = normalizedLiveScope
+    ? <TranscriptLiveScopeContext.Provider value={normalizedLiveScope}>{hostActionsTranscript}</TranscriptLiveScopeContext.Provider>
+    : hostActionsTranscript;
+  const scopedTranscript = normalizedHostScope
+    ? <TranscriptHostScope.Provider value={normalizedHostScope}>{liveScopedTranscript}</TranscriptHostScope.Provider>
+    : liveScopedTranscript;
   return <QueryClientProvider client={fileBrowserQueryClient}>
     <CodeHighlightOnDemandContext.Provider value={true}>
     <V4CodeHighlightOnDemandContext.Provider value={true}>
@@ -801,27 +890,7 @@ export function SourceCodeTranscript({ sessionId, entries: given = null, items =
                   {/* R2T-09: cf74bc599 nT → c96d752d0 tDe: `rewindDisabledReason` "responding" while the turn runs (IA disables
                       Rewind with FA's "Rewind is unavailable while Claude is working"); a local session forks any time. */}
                   <RewindDisabledReasonProvider rewindDisabledReason={responding ? "responding" : undefined} forkDisabledReason={undefined}>
-                  <CodeTranscriptRenderer spec={CODE_TRANSCRIPT_SPEC} fragments={fragments} host={rendererHost} write={write}
-                    proseSize={CODE_TRANSCRIPT_SPEC.proseSize} streaming={streamingBase ? liveSnapshot : null}>
-                    <CodeTranscriptSessionLinks.Provider value={linked ? lineage.openSession : null}>
-                      {/* W14-code r7 R7T-02: Aat's list sits in TA (`f(TA, {children: f(n8, …)})`, both returns): the message
-                          menu M7 / EA open at a row (xA) and its one ContextMenu (_De → DA). */}
-                      <TranscriptMessageMenuHost>
-                      {/* fix-r2 U-35: Aat `f(Jm.Provider, {value: An, …})` around the feed, `f(Ym, {store: An})` after it: a
-                          wide reply table (c19e90103 Lg → Rg) gets data-overflowing and "Expand table". */}
-                      <TableExpandStoreContext.Provider value={tableExpand}>
-                      {listRows ? <CodeTranscriptFeed rows={listRows} entries={entries} rendererEntryCount={baseEntries.length} sessionId={sessionId} responding={responding} fragments={fragments} intl={intl} messagesRef={messagesRef} />
-                        : <>{lead}{feedRows.map((row) => <React.Fragment key={row.id}>{row.render()}</React.Fragment>)}
-                          {failedRows.map((row) => <React.Fragment key={row.id}>{row.render()}</React.Fragment>)}
-                          {/* W14-code r4 ct-lead-slot: host.transcriptNotices, the session bands drawn in the transcript's tail
-                              (cf74bc599 vA EpitaxySessionBands, `inTranscript: Xr(i, _)` with _ the tailRowsRenderable: the sleep
-                              band `s(wO, {sessionRef, inTranscript, scopeStore, focusComposer}, `${t}:sleep`)`, …). */}
-                          {host.transcriptNotices ?? null}</>}
-                      <TableExpandDialog store={tableExpand} />
-                      </TableExpandStoreContext.Provider>
-                      </TranscriptMessageMenuHost>
-                    </CodeTranscriptSessionLinks.Provider>
-                  </CodeTranscriptRenderer>
+                  {scopedTranscript}
                   </RewindDisabledReasonProvider>
                 </LiveTextProvider>
                 </TurnErrorRecoveryProvider>
@@ -1179,6 +1248,10 @@ export class CodeTranscriptBoundary extends React.Component {
     super(props);
     this.state = { sessionId: props.sessionId, failed: null, held: false };
   }
+  reset = () => {
+    clearCodeTranscriptFailure(this.props.sessionId);
+    this.setState({ failed: null, held: false });
+  };
   static getDerivedStateFromError() {
     return { failed: true, held: false };
   }
@@ -1213,7 +1286,7 @@ export class CodeTranscriptBoundary extends React.Component {
     // or here when that did not run), so the host rows the fallback draws (codeTranscriptRendererOn false) are its own rows,
     // not the renderer's (null) ones.
     if (!this.state.held) markCodeTranscriptFailed(this.props.sessionId);
-    return this.props.fallback?.() ?? null;
+    return this.props.fallback?.(this.reset) ?? null;
   }
 }
 
@@ -1229,6 +1302,9 @@ const failedSessions = new Map();
 function codeTranscriptRetryDue(sessionId, now = Date.now()) {
   const failure = failedSessions.get(sessionId);
   return !failure || now >= failure.retryAt;
+}
+export function clearCodeTranscriptFailure(sessionId) {
+  failedSessions.delete(sessionId);
 }
 export function codeTranscriptRendererOn(sessionId, now = Date.now()) {
   return hostGrowthBookFlag("__gb__3413676205") && codeTranscriptRetryDue(sessionId, now);

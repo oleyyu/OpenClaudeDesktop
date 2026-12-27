@@ -267,3 +267,28 @@ test("the service's live target is the window the session last looked at, in a g
   service.grantsFor("s").revoke("com.apple.Notes");
   assert.equal(service.lastTarget("s"), null, "a revoked app is no target");
 });
+
+test("disabling Computer Use clears both the step and lock indicators and cancels pending consent", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const main = fs.readFileSync(new URL("../electron/main.cjs", import.meta.url), "utf8");
+  const branch = main.slice(main.indexOf('if (typeof p.agentComputerUse === "boolean") {'), main.indexOf('// Settings › System › Claude in Chrome:'));
+  assert.ok(branch.includes("computerUseInUse.reset()"));
+  const inUse = createInUse({ isComputerUse: () => true });
+  inUse.observe({ method: "item/started", params: { threadId: "a", item: {} } });
+  inUse.setHolder("b");
+  const calls = [];
+  const config = { agentComputerUse: true };
+  const apply = value => runInNewContext(branch, {
+    config, p: { agentComputerUse: value },
+    agentTools: { cancelComputerUse: () => calls.push("cancel") },
+    computerUseEmergencyStop: () => calls.push("stop"), computerUseInUse: inUse,
+    computerUseGlow: { hide: () => calls.push("hide") },
+    computerUseCursor: { dispose: () => calls.push("dispose") },
+  });
+  apply(false);
+  assert.equal(config.agentComputerUse, false);
+  assert.deepEqual(inUse.sessions(), []);
+  assert.deepEqual(calls.splice(0), ["cancel", "stop", "hide", "dispose"]);
+  apply(true);
+  assert.deepEqual(calls, []);
+});

@@ -144,10 +144,7 @@ function w(e) {
           $,
           0,
           a,
-          t(
-            "border-border-300 border-0.5 rounded-xl flex flex-col relative bg-surface-3 overflow-hidden",
-            a,
-          ),
+          t("border rounded-xl relative bg-surface-popover overflow-hidden", a),
         )
       : $[1],
     v = J1($, 2, i) ? K1($, 2, i, { height: i }) : $[3],
@@ -187,7 +184,7 @@ function w(e) {
           18,
           o,
           t(
-            "h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg bg-bg-200/20",
+            "h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg",
             o,
           ),
         )
@@ -210,7 +207,7 @@ function w(e) {
                       "absolute inset-0 w-full h-full flex items-center justify-center",
                     children: r("div", {
                       className:
-                        "text-primary opacity-50 text-caption-regular font-sans flex flex-col items-center gap-2",
+                        "text-secondary text-caption-regular font-sans flex flex-col items-center gap-2",
                       children: [
                         n(b, { size: "sm" }),
                         n(u, {
@@ -371,7 +368,7 @@ function T(e) {
             17,
             h,
             t(
-              "w-full bg-transparent text-primary hide-focus-ring h-full ps-6 pe-[3.5rem]",
+              "w-full bg-transparent text-primary focus-visible:outline-hidden h-full ps-6 pe-[3.5rem]",
               h,
             ),
           )
@@ -456,7 +453,7 @@ function T(e) {
               placeholders: w,
               isShown: j,
               className:
-                "cds-text-entry-floored text-muted-as-secondary leading-5 flex items-center ps-6 text-nowrap",
+                "cds-text-entry-floored text-secondary leading-5 flex items-center ps-6 text-nowrap",
             }),
           )
         : $[33],
@@ -756,7 +753,7 @@ function D(e) {
                 })
               : n("div", {
                   className:
-                    "flex flex-row items-center text-muted-as-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl",
+                    "flex flex-row items-center text-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl",
                   children: n(u, {
                     defaultMessage: "All edits cleared",
                     id: "GgvJZYR332",

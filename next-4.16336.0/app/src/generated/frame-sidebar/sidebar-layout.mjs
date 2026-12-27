@@ -24,8 +24,7 @@ function za({
   hasChromeBarSwitcher: a = !1,
   iconShiftPx: o = 0,
 }) {
-  let s =
-      (e > 0 ? 0 : o) + 16 + e + (n ? 58 : 30) + (i ? 64 : 0) + (t ? 70 : 0),
+  let s = (e > 0 ? 0 : o) + 16 + e + 30 + (i ? 64 : 0) + (t ? 70 : 0),
     c = r ? tr() : 0;
   return Wn(Math.max(s, c, a ? 216 : 0));
 }

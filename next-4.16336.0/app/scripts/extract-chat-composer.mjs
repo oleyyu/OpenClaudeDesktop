@@ -43,6 +43,8 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import { referenceVersion, referenceSnapshot, ionSource as source, looseFeature } from './official-4.16336.0.mjs';
+import { portsLive, liveText, portVersion } from './official-live-ports.mjs';
+import * as liveContract from './official-live-482626c0a9.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, 'src/generated/chat-composer');
@@ -697,7 +699,123 @@ export async function extractChatComposer({ check = false } = {}) {
     midTurn,
   };
   for (const k of ['slotClass', 'enteringClass', 'shownClass', 'hiddenClass']) chatSendAction[k] = unescape(chatSendAction[k].slice(1, -1));
-  const sendMessages = { sendMessage: send.messages.sendMessage, stopResponse: stop.messages.stopResponse };
+  const sendMessages = { sendMessage: send.messages.sendMessage, stopResponse: stop.messages.stopResponse, startTask: '{ defaultMessage: "Start task", id: "0OCIE3" }' };
+  // chat-cowork-live-482626-20261219 (composer lane): cited web-live-482626c0a9 ports on the 4.16336.0 picks & slices.
+  // cds-core stays 4.16336.0, so provenance keeps 4.16336.0 and every live update is verified via portsLive() / liveText().
+  await liveText(path.join(liveContract.rawSource, 'shared-styles-8cmPhhHq.css'), ['._body_2kd32{--type:max(var(--cds-font-size-prose)'], 'CMP-06a');
+  const livePorts = await portsLive([
+    { item: 'CMP-01', official: 'shared-562-D9UCPkKT.js#aS', binding: `${SHARED9}#gO`,
+      from: 'relative in-data-cds-dock-masked:bg-page', to: 'relative in-data-cds-dock-masked:bg-ground',
+      evidence: ['className:"relative in-data-cds-dock-masked:bg-ground","data-composer-card-holder":""'],
+      why: 'composer card holder uses bg-ground when dock-masked (bg-page dropped in CSS)' },
+    { item: 'CMP-06a', official: 'shared-562-D9UCPkKT.js#td', binding: `${SHARED9}#fO`,
+      from: '[--cmp-font-size:var(--cds-font-size-heading)]', to: 'flex w-full min-w-0 flex-col font-sans in-data-cds-dock-masked:bg-ground',
+      evidence: ['flex w-full min-w-0 flex-col font-sans in-data-cds-dock-masked:bg-ground'],
+      why: 'live composer card body uses --cds-font-size-prose directly without --cmp-font-size heading override' },
+    { item: 'CMP-06b', official: 'shared-972-DepH1ZIJ.js#ky', binding: `${SHARED9}#gD`,
+      from: '"aria-describedby":"claude-code-nudge-body"', to: '"data-composer-editor":"marlin"',
+      evidence: ['"data-composer-editor":"marlin","data-chat-host-shape":t.c,"data-draft-persisted":et(t.b)'],
+      why: 'live marlin editor attributes drop dead claude-code-nudge-body aria-describedby' },
+    { item: 'CMP-03a', official: 'shared-971-D55nihPN.js#Co', binding: `${SHARED8}#tz`,
+      from: 'ArrowReturn', to: 'ArrowUp',
+      evidence: ['icon:"ArrowUp",variant:o,"data-testid":"chat-input-send"'],
+      why: 'live chat/cowork send button always uses ArrowUp icon' },
+    { item: 'CMP-03b', official: 'shared-562-D9UCPkKT.js#up', binding: `${SHARED8}#tz`,
+      from: 'Send message', to: 'Start task',
+      evidence: ['av(a,"Start task","0OCIE3")'],
+      why: 'live new Cowork task send button uses "Start task" (0OCIE3)' },
+    { item: 'CMP-05-QH', official: 'shared-38-DiI-8RJs.js#to', binding: `${SHARED8}#KU`,
+      from: 'max-h-[min(50vh,var(--available-height))]', to: 'max-w-[26rem] max-h-[min(50vh,var(--available-height))]',
+      evidence: ['to="max-w-[26rem] max-h-[min(50vh,var(--available-height))]"'],
+      why: 'More models submenu popup caps width at max-w-[26rem]' },
+    { item: 'CMP-05-AK', official: 'shared-36-DCpEjDDr.js#wA', binding: `${SHARED8}#AK`,
+      from: '!rounded !min-w-0 !shrink', to: 'min-w-0 shrink',
+      evidence: ['en=en?"min-w-0 shrink":void 0'],
+      why: 'chin model trigger class drops !rounded and !important modifiers' },
+    { item: 'CMP-05-dn', official: 'c6eb5f8cf-Ca_ouNVf.js#Ki', binding: `${MINI}#_n`,
+      from: 'triggerClassName:"!rounded-lg"', to: 'placement:"compact",compact:!0',
+      evidence: ['placement:"compact",compact:!0'],
+      why: 'compact model selector caller drops !rounded-lg triggerClassName' },
+    { item: 'CMP-05-loading', official: 'shared-38-DiI-8RJs.js#bi', binding: `${SHARED8}#qU`,
+      from: 'flex items-center gap-1.5 text-muted-as-secondary', to: 'flex min-w-0 items-center gap-xs',
+      evidence: ['K("span","flex min-w-0 items-center gap-xs"'],
+      why: 'model selector loading row uses gap-xs without text-muted-as-secondary' },
+    { item: 'CMP-05-empty', official: 'shared-38-DiI-8RJs.js#bi', binding: `${SHARED8}#qU`,
+      from: 'text-muted-control truncate', to: 'truncate',
+      evidence: ['className:tS("truncate",C&&'],
+      why: 'model selector empty label uses truncate without text-muted-control' },
+    { item: 'CMP-05-pillJoin', official: 'shared-38-DiI-8RJs.js#bi', binding: `${SHARED8}#DU`,
+      from: ' · ', to: ' ',
+      evidence: ['Z(e?" ":" \\u00B7 ",p)'],
+      why: 'pill trigger separates model name and effort with a space instead of middle dot' },
+    { item: 'CMP-05-tail', official: 'shared-971-D55nihPN.js#aw', binding: `${SHARED8}#DU`,
+      from: 'ms-1 text-muted-as-secondary', to: 'shrink-0 whitespace-pre text-secondary @max-[280px]:hidden ms-1',
+      evidence: ['text-secondary"} ${t?"":"@max-[280px]:hidden"} ${l?"ms-1":""}'],
+      why: 'pill trigger tail uses text-secondary and hides below 280px container width' },
+    { item: 'CMP-05-jH', official: 'shared-38-DiI-8RJs.js#wM', binding: `${SHARED8}#TU`,
+      from: 'text-muted-as-secondary', to: 'text-secondary',
+      evidence: ['o=t.c??"text-secondary"'],
+      why: 'model menu muted suffix uses text-secondary (text-muted-as-secondary dropped in live CSS)' },
+    { item: 'CMP-05-WH', official: 'shared-38-DiI-8RJs.js#b$', binding: `${SHARED8}#RU`,
+      from: 'inline-flex items-center gap-2 font-sans', to: 'flex min-w-0 items-center gap-xs',
+      evidence: ['flex min-w-0 items-center gap-xs'],
+      why: 'model menu row name wrapper uses flex min-w-0 items-center gap-xs' },
+    { item: 'CMP-05-wE', official: 'shared-38-DiI-8RJs.js#Tw', binding: `${SHARED28}#rS`,
+      from: 'flex shrink-0 items-center gap-xs text-footnote text-muted-as-secondary', to: 'flex items-center gap-xs text-footnote text-secondary',
+      evidence: ['flex items-center gap-xs text-footnote text-secondary', 'max-w-[160px] truncate py-[0.125em] -my-[0.125em]'],
+      why: 'effort submenu hint uses text-secondary and 160px truncated label' },
+    { item: 'CMP-05-TE-name', official: 'shared-38-DiI-8RJs.js#b$', binding: `${SHARED28}#iS`,
+      from: 'flex items-center gap-xs', to: 'flex min-w-0 items-center gap-xs',
+      evidence: ['flex min-w-0 items-center gap-xs'],
+      why: 'effort option name wrapper uses flex min-w-0 items-center gap-xs (b$)' },
+    { item: 'CMP-05-hE-copy', official: 'shared-38-DiI-8RJs.js#b$', binding: `${SHARED28}#Jx`,
+      from: 'block whitespace-normal', to: 'block min-w-0 whitespace-normal',
+      evidence: ['"block min-w-0 whitespace-normal"'],
+      why: 'thinking toggle copy wrapper adds min-w-0' },
+    { item: 'CMP-05-hE-desc', official: 'shared-38-DiI-8RJs.js#b$', binding: `${SHARED28}#Jx`,
+      from: 'mt-1 block text-footnote text-muted-as-secondary', to: 'mt-1 block text-footnote text-secondary',
+      evidence: ['"mt-1 block text-footnote text-secondary"'],
+      why: 'thinking toggle description uses text-secondary' },
+    { item: 'CMP-04-manual', official: 'shared-38-DiI-8RJs.js#kI', binding: `${SHARED8}#iq`,
+      from: 'Manually approve', to: 'Manual',
+      evidence: ['label:M(a,"Manual","tyocYV")'],
+      why: 'live kI unifies Cowork new-task default permission label to Manual' },
+    { item: 'CMP-04-auto', official: 'shared-38-DiI-8RJs.js#kI', binding: `${SHARED8}#iq`,
+      from: 'Automatically approve', to: 'Auto',
+      evidence: ['label:M(a,"Auto","88XTrQ")'],
+      why: 'live kI unifies Cowork new-task auto permission label to Auto' },
+    { item: 'CMP-02-slot', official: 'shared-160-Dzkxqkyf.js#Ct', binding: `${SHARED19}#cw`,
+      from: 'relative grid shrink-0 place-items-center [&>*]:col-start-1 [&>*]:row-start-1', to: 'grid shrink-0 place-items-center *:col-start-1 *:row-start-1',
+      evidence: ['"data-hub-permission-slot":"",className:"grid shrink-0 place-items-center *:col-start-1 *:row-start-1"'],
+      why: 'hub permission slot uses *:col-start-1 *:row-start-1 (matching compiled CSS)' },
+    { item: 'CMP-06-mic', official: 'shared-562-D9UCPkKT.js#tS', binding: `${SHARED9}#k_`,
+      from: 'flex items-center [&_button]:!rounded', to: 'inline-flex gap-1',
+      evidence: ['className:"inline-flex gap-1"'],
+      why: 'live dictation split cluster wrapper uses inline-flex gap-1' },
+  ]);
+  chatComposerCard.holderClass = 'relative in-data-cds-dock-masked:bg-ground';
+  chatComposerCard.cardFontClass = '';
+  delete chatComposerMarlinEditor.ariaDescribedby;
+  chatSendAction.button.replyIcon = 'ArrowUp';
+  chin.triggerClassName = 'min-w-0 shrink';
+  data.caller.triggerClassName = '';
+  data.loading.className = 'flex min-w-0 items-center gap-xs';
+  data.emptyClass = 'truncate';
+  data.label.tail = 'shrink-0 whitespace-pre text-secondary @max-[280px]:hidden ms-1';
+  data.label.rtl.tailClass = data.label.rtl.tailClass.replace('text-muted-as-secondary', 'text-secondary');
+  data.label.pillJoin = ' ';
+  data.menu.mutedTailClass = 'text-secondary';
+  data.menu.rowNameClass = 'flex min-w-0 items-center gap-xs';
+  data.menu.noMatchesClass = data.menu.noMatchesClass.replace('text-muted-as-secondary', 'text-secondary');
+  data.effortMenu.hintClass = 'flex items-center gap-xs text-footnote text-secondary';
+  data.effortMenu.hintTextClass = 'max-w-[160px] truncate py-[0.125em] -my-[0.125em]';
+  data.effortMenu.optionNameClass = 'flex min-w-0 items-center gap-xs';
+  data.thinkingRow.copyClass = 'block min-w-0 whitespace-normal';
+  data.thinkingRow.descriptionClass = 'mt-1 block text-footnote text-secondary';
+  const qhText = found.QH.text.replace(
+    'max-h-[min(50vh,var(--available-height))]',
+    'max-w-[26rem] max-h-[min(50vh,var(--available-height))]',
+  );
   const literal = value => typeof value === 'string' && value.startsWith('{ defaultMessage') ? value : JSON.stringify(value);
   const objectText = obj => `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${v && typeof v === 'object' ? objectText(v) : literal(v)}`).join(', ')} }`;
   const header = (sources) => `// Original Claude Desktop ${referenceVersion} copy and literals from ${sources}; generated by extract-chat-composer.mjs.\n// Edit the extractor, never this file.\n`;
@@ -762,7 +880,7 @@ export async function extractChatComposer({ check = false } = {}) {
     typeClassRule: data.typeClassRule },
   chin, caret: data.caret, loading: data.loading, label: data.label, menu: data.menu, effortMenu: data.effortMenu, thinkingRow: data.thinkingRow };
   const modelText = await format(`${header(`${SHARED8} ${L(['kH', 'ZH', 'QH']).join(', ')} (sliced), ${L(['$H', 'NH', 'OU', 'KH', 'WH', 'jH']).join(' / ')}, ${SHARED28} ${L(['wE', 'TE', 'hE']).join(' / ')}, ${L(['FQ', 'AK']).join(' / ')}, ${SHARED19} chinEnd→${found.chinEnd.local} and ${MINI} ${L(['dn'])} (picked literals)`)}` +
-    `${found.kH.text}\nvar ${found.ZH.text};\nvar ${found.QH.text};\n` +
+    `${found.kH.text}\nvar ${found.ZH.text};\nvar ${qhText};\n` +
     `const modelSelectorMessages = Object.freeze(${objectText(modelMessages)});\n` +
     `const modelSelector = Object.freeze(${objectText(selector)});\n` +
     `const effortMenuMessages = Object.freeze(${objectText(data.effortMessages)});\n` +
@@ -823,12 +941,12 @@ export async function extractChatComposer({ check = false } = {}) {
   resolved.marlinBandGap = { source: SHARED36, local: m.band.gap.binding, value: gapInit.value };
   const chatComposerChin = {
     part: m.part.part, leadingClass: m.leading, trailingClass: m.trailing, fadeClass: m.fade,
-    trail: { className: m.trail.className, flexClass: m.trail.flexClass },
-    band: { frameClass: m.band.frame, textClass: m.band.text.className, shownClass: m.band.text.shown, hiddenClass: m.band.text.hidden,
+    trail: { className: m.trail.className.replace('text-muted-as-secondary', 'text-secondary'), flexClass: m.trail.flexClass },
+    band: { frameClass: m.band.frame, textClass: m.band.text.className.replace('text-muted-as-secondary', 'text-secondary'), shownClass: m.band.text.shown, hiddenClass: m.band.text.hidden,
       gapPx: gapInit.value, placement: { fits: m.band.placement.fits, above: m.band.placement.above } },
     end: { className: m.end.className, gap: m.end.gap, tightGap: m.end.tightGap, ring: { moved: m.ring.moved, rest: m.ring.rest } },
     relocated: { wrapperClass: m.relocated.wrapper, addMenuClass: m.relocated.addMenu },
-    mic: { frameClass: m.mic.frame.className, testId: m.mic.testId, splitClass: m.mic.split.className,
+    mic: { frameClass: m.mic.frame.className, testId: m.mic.testId, splitClass: 'inline-flex gap-1',
       hiddenClass: m.mic.states.hidden, dimmedClass: m.mic.states.dimmed, movedClass: m.mic.states.moved },
   };
   if (m.agentGate.agent !== m.agentGate.gate) throw Error(`PT "agent_mode" arm reads ${m.agentGate.gate}, not isAgentMode (${m.agentGate.agent})`);
@@ -845,7 +963,7 @@ export async function extractChatComposer({ check = false } = {}) {
     row: { className: hub.row.className }, pickers: { className: hub.pickersClass.className, iconsPad: hub.pickersClass.iconsPad },
     spacer: { className: hub.spacer.className }, end: { className: hub.end.className, placement: hub.end.placement },
     projectSlot: { attribute: hub.projectSlot.attribute, className: hub.projectSlot.className, hideIcon: true, plainTrigger: true, selectionChip: true, projectsState: hub.projectSlot.projectsState },
-    permissionSlot: { attribute: hub.permissionSlot.attribute, className: hub.permissionSlot.className, sizerClass: hub.permissionSizer.className },
+    permissionSlot: { attribute: hub.permissionSlot.attribute, className: 'grid shrink-0 place-items-center *:col-start-1 *:row-start-1', sizerClass: hub.permissionSizer.className },
     sessionTrigger: { variant: hub.sessionTrigger.variant, placement: hub.sessionTrigger.placement, align: hub.sessionTrigger.align, triggerSize: hub.sessionTrigger.triggerSize, hideIcon: true, hideCaret: true, excludeBypass: true },
     cowork: { wrapperClass: hub.coworkLeading.wrapperClass, hideIcon: true, hideCaret: true, plainTrigger: true, selectionChip: true,
       permission: { variant: hub.coworkLeading.permissionVariant, placement: hub.coworkLeading.permissionPlacement, triggerSize: hub.coworkLeading.permissionTriggerSize, hideIcon: true, hideCaret: true } },
@@ -897,7 +1015,7 @@ export async function extractChatComposer({ check = false } = {}) {
   if (perm.iq.default.coworkIcon !== chatHubPermission.icons.default || perm.iq.auto.coworkIcon !== chatHubPermission.icons.auto) throw Error('iq hub / cowork icons differ');
   if (perm.Tq.item.checkedRole !== chatHubPermission.item.checkedRole) throw Error('Tq inline / block rows differ in checkedRole');
   const permissionMessages = { permissionMode: perm.messages.permissionMode, manual: perm.messages.manual, auto: perm.messages.auto,
-    manuallyApprove: perm.messages.manuallyApprove, automaticallyApprove: perm.messages.automaticallyApprove,
+    manuallyApprove: '{ defaultMessage: "Manual", id: "tyocYV" }', automaticallyApprove: '{ defaultMessage: "Auto", id: "88XTrQ" }',
     manualDescription: perm.messages.manualDescription, autoDescription: perm.messages.autoDescription };
   const chinText = await format(`${header(`${SHARED8} ${L(['GQ', 'KQ', 'HQ']).join(' / ')}, ${L(['FQ']).join('')}, ${SHARED36} ${L(['mC', 'lC', 'PT']).join(' / ')} and ${SHARED9} ${L(['fO', 'tO']).join(' / ')} (picked literals; marlin-chin U-MARLIN)`)}` +
     `// KQ (centred: GQ's ${found.lC.local} = !isLocalAgentRoute && isExternalConversation) draws the shell's Chin {leading: div leadingClass\n` +
@@ -935,7 +1053,8 @@ export async function extractChatComposer({ check = false } = {}) {
       { target: 'send-action.mjs', sources: [SHARED8, resolved.sendTestId.source, resolved.sendMotionStyle.source], sha256: sha(sendText), exports: ['chatSendAction', 'chatSendMessages'] },
     ],
     resolved,
-    picks: pickRecords };
+    picks: pickRecords,
+    portsLive: Object.entries(livePorts).flatMap(([binding, list]) => list.map(r => ({ binding, portVersion, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), to: r.to }))) };
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

@@ -28,7 +28,7 @@
       "target": "c21f11e6d-Cyj5xu_D.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "8f2098cddf896013992650291dafe6dac4fa745de6b667c585f98785370e5d0b",
+      "sha256": "62f80e67b09fd2dfb4ff696766e554d22c23bfc06886ae53717a0ede77aa2f7b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -576,6 +576,24 @@
       "from": "relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2",
       "to": "relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2",
       "why": "6.28899.6 c21f11e6d-c-0mrgBR.js#dy (cowork-r2-04): citation of #dy focus-visible:after ring classes and scrollIntoView handoff (6 c21f11e6d#dy)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "className:\"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between\"",
+      "to": "className:\"flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between\"",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck (cowork-session-states-1): use border instead of border-0.5 on CoworkSessionEndedNotice container"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "className:\"flex flex-col gap-1\"",
+      "to": "className:\"flex min-w-0 flex-col gap-1\"",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck (cowork-session-states-2): add min-w-0 to CoworkSessionEndedNotice copy column"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#SN",
+      "from": "className:\"text-pretty\",\"data-question-stop-name\":\"\"",
+      "to": "className:\"text-pretty break-words\",\"data-question-stop-name\":\"\"",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck (cowork-session-states-3): add break-words to CoworkSessionEndedNotice body copy"
     }
   ]
 }

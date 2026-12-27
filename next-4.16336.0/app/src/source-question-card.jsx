@@ -75,6 +75,117 @@ const PROGRESS_PILL = "grid shrink-0 place-items-center rounded-full bg-warning 
 // dt rr: the Other field's height cap (`calc(4lh + 2 * ${Me.pad.sm.cssVar})`).
 const OTHER_FIELD_STYLE = { maxHeight: "calc(4lh + 2 * var(--cds-pad-sm))" };
 
+// ── ask-ui-live-482626-20261220: the live claude.ai build 482626c0a9 card (web-live-482626c0a9 shared-904 oz, c2f6611a3 ki) ──
+// The GrowthBook gate both presentations read for their new footer (shared-38 uz = `__gb__451963306`: the compact pager in the
+// footer, the medium-weight title, the short Skip with ArrowBendUpRight) is not served by the host (host-growthbook.mjs: an
+// unlisted flag is off; no value for it is in the official app's cache). The dock card (oz) does not read it; the Code card
+// (ki) draws the gate-on branch by default on the user's decision (2026-12-20), see EN_HEADER_PAGED.
+// The "ask about this question" button (c2f6611a3 ni / Tr, `__gb__1260225331`, its strings served as `secret:` ids) is unreleased
+// and stays off; its slot class (epitaxy-question-asks) is never set.
+// shared-904 oz `op`: the card root's inset focus ring (and epitaxy-approval-gives-way, a marker the dock layout reads).
+export const CARD_FOCUS_RING = "focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2";
+// shared-904 YM: a single-select pick's high-contrast bar.
+export const CURRENT_NAV_ROW = "current-nav-row forced-colors:relative";
+// shared-904 F1: the digit hint, invisible while the card (data-digits-need-focus) does not hold focus.
+const DIGIT_HINT = "pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&]:invisible";
+// c2f6611a3 or → shared-55 l0 (`flex flex-wrap gap-x-md gap-y-sm`, class-merged with the caller's): the decision row.
+export const DECISION_ROW = (className) => cdsClassNames("flex flex-wrap gap-x-md gap-y-sm", className);
+
+// c30f23f7a T(bodyRef, page, { a: !0 }) with C (`scrollHeight - clientHeight - scrollTop > 1`): whether the card body still
+// has content below its fold; re-measured on scroll, resize of the body or a child, and children added or removed.
+function useBodyHasMoreBelow(bodyRef, page) {
+  const [more, setMore] = useState(false);
+  const below = (el) => el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+  useLayoutEffect(() => { if (bodyRef.current) setMore(below(bodyRef.current)); }, [bodyRef, page]);
+  React.useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    let live = true;
+    const update = () => { if (live) setMore(below(el)); };
+    el.addEventListener("scroll", update, { passive: true });
+    el.ownerDocument.fonts?.ready?.then(update);
+    const view = el.ownerDocument.defaultView ?? window;
+    const resize = new view.ResizeObserver(update);
+    resize.observe(el);
+    for (const child of el.children) resize.observe(child);
+    const mutation = new view.MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) resize.observe(node);
+        for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE) resize.unobserve(node);
+      }
+      update();
+    });
+    mutation.observe(el, { childList: true });
+    return () => { live = false; el.removeEventListener("scroll", update); mutation.disconnect(); resize.disconnect(); };
+  }, [bodyRef]);
+  return more;
+}
+
+// shared-904 J6 → S6: the "Scroll down" cue at the start of the decision row while the body has more below. It scrolls the body
+// by 80% of its height (instant under reduced motion, shared-frame fS); unmounting while focused hands focus to the body.
+function ScrollDownCue({ bodyRef, page, leads }) {
+  const more = useBodyHasMoreBelow(bodyRef, page);
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const cue = ref.current, body = bodyRef.current;
+    return () => { if (cue && body && cue.ownerDocument.activeElement === cue) body.focus({ preventScroll: true }); };
+  }, [bodyRef, more]);
+  if (!more) return null;
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <CdsButton ref={ref} variant="ghost" icon="ArrowDown" className={`epitaxy-scroll-down-cue whitespace-nowrap ${leads ? "me-auto" : ""}`}
+      onMouseDown={preventMouseDown}
+      onClick={() => { const body = bodyRef.current; body?.scrollBy({ top: body.clientHeight * 0.8, behavior: reduce ? "auto" : "smooth" }); }}>
+      <span data-scroll-down-label="" className={leads ? "@max-[244px]:sr-only" : "@max-[304px]:sr-only"}>{t("Scroll down")}</span>
+    </CdsButton>
+  );
+}
+
+// c2f6611a3 zr: the multiSelect count, read out (sr-only status) and left out of find.
+function SelectedCountStatus({ count }) {
+  return <span role="status" data-find-omitted="" className="sr-only select-none">{count === null ? null : t("{count} selected", { count })}</span>;
+}
+
+// c2f6611a3 Kr (partial): an option's preview as Markdown; text that reads as code or a drawing (no prose line, Gr / Wr) is
+// fenced so it keeps its layout. Live also routes HTML through shared-31 Bt and box drawings through shared-970 ba; the host
+// fences HTML and keeps the rest of Kr's tests.
+const PREVIEW_PROSE = /^(?:#{2,6} |[-*+\u2022] |\d+[.)] |https?:)|\*\*[^*\n]+\*\*|\]\(http|(?:\p{L}\S{0,30}[ \n]){11}\p{L}|^(?![ \t]*(?:#|\/\/)).*[\p{L}\d)]\p{STerm}$/mu;
+const previewLineIsProse = (line) => line.trim() === "" || (!/^[\s|+\u2500-\u259f]|\S {3,}\S/.test(line) && PREVIEW_PROSE.test(line));
+export function questionPreviewMarkdown(preview) {
+  if (typeof preview !== "string") return undefined;
+  const text = preview.replace(/\r\n?/g, "\n");
+  if (text.trimStart().startsWith("<")) return "```html\n" + text + "\n```";
+  const table = /^ {0,3}\|?[ :]*-+[ :]*\|[ :]*-/m.test(text) && !text.includes("+--");
+  const escapedLinks = /https?:|www\.|\][(:]/i.test(text) && /&#?\w+;|\\[^a-z\d\s]/i.test(text);
+  if (table || escapedLinks || /^ {0,3}(?:```|~~~|\$\$)/m.test(text)) return text;
+  const lines = text.split("\n");
+  const first = lines.findIndex((line) => !previewLineIsProse(line));
+  if (first === -1) return text;
+  const end = lines.findLastIndex((line) => !previewLineIsProse(line)) + 1;
+  // Kr: `!Pe(i) && (Wr().test(t) || !/…/m.test(t)) ? void 0 : fenced` (Pe, the box-drawing test, is not ported: false).
+  if (PREVIEW_PROSE.test(text) || !/^[ \t]+(?![-*+\u2022] |\d+[.)] )\S|;$|^# .*\n(?:[a-z][\w.-]*: |[A-Z_]+=)/m.test(text)) return text;
+  return [...lines.slice(0, first), "```", lines.slice(first, end).join("\n"), "```", ...lines.slice(end)].join("\n");
+}
+// The Code transcript's Markdown renderer, loaded on first use (source-session.jsx imports this module).
+const PreviewMarkdown = React.lazy(() => import("./source-session.jsx").then((module) => ({ default: module.SourceMarkdown })));
+// shared-904 iu over c2f6611a3 Rr: the picked single-select option's preview under its row. Arrows / Space scroll it while it
+// overflows; with the card holding the arrows, a modified arrow stays here too.
+function QuestionOptionPreview({ markdown, cardTakesArrows, className }) {
+  const ref = useRef(null);
+  return (
+    <div ref={ref} role="presentation" onKeyDown={(event) => {
+      const box = ref.current?.firstElementChild, arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
+      const modified = event.ctrlKey || event.metaKey || event.altKey;
+      if (((arrow || event.key === " ") && !modified && box && box.scrollHeight > box.clientHeight) || (cardTakesArrows && arrow && (modified || event.shiftKey)))
+        event.stopPropagation();
+    }}>
+      <div className={`epitaxy-answer-preview ${className}`}>
+        <React.Suspense fallback={<p className="whitespace-pre-wrap">{markdown}</p>}><PreviewMarkdown text={markdown} /></React.Suspense>
+      </div>
+    </div>
+  );
+}
+
 // c425fb3cf F: mounted on first expansion, then kept and hidden while collapsed.
 function ExpandingBody({ expanded, children }) {
   const [shown, setShown] = useState(expanded);
@@ -315,8 +426,13 @@ export function SourceQuestionCardDt({
     runtime.selectOption(ticket, question.id, question.options[index].label);
     if (multi && custom && viaPointer) focusOther();
   };
-  // dt qn: the Other row's surface follows the option rows'.
-  const otherRow = `flex flex-col gap-[12px] rounded-[5px] px-md py-md ${custom ? selectedRowClass : multi && highlighted === -1 ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`;
+  // dt qn: the Other row's surface follows the option rows' (web-live-482626c0a9 shared-904 oz: `flex flex-col gap-sm rounded-md
+  // px-md py-md`, a single-select pick adds YM).
+  const otherRow = `flex flex-col gap-sm rounded-md px-md py-md ${custom ? `${selectedRowClass} ${multi ? "" : CURRENT_NAV_ROW}` : multi && highlighted === -1 ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`;
+  // web-live-482626c0a9 shared-904 oz `D` / `ia`: the picked option of a single-select question shows its preview under its row.
+  // (`D === void 0 || Pa ? void 0 : b.options[D]?.preview`, Pa: the options' looks.)
+  const chosenPreview = multi || chosenIndex < 0 || question.options.some((option) => option.look !== undefined)
+    ? undefined : questionPreviewMarkdown(question.options[chosenIndex]?.preview);
   const otherProps = {
     ref: otherField,
     value: answer.customText,
@@ -348,15 +464,18 @@ export function SourceQuestionCardDt({
   return (
     <div
       ref={root}
-      className={cdsClassNames("source-message source-question-card", CARD_SHELL, "epitaxy-card-outline", "outline-none")}
+      // web-live-482626c0a9 shared-904 oz: `className: op` (the inset focus ring + epitaxy-approval-gives-way, replacing 4.16's
+      // outline-none) and `"data-digits-need-focus": ""` (the digit hints show while focus is inside the card).
+      className={cdsClassNames("source-message source-question-card", CARD_SHELL, "epitaxy-card-outline", CARD_FOCUS_RING, "epitaxy-approval-gives-way")}
       role="group"
-      tabIndex={0}
+      tabIndex={isActive ? 0 : -1}
       aria-labelledby={questionId}
       aria-busy={view.busy || undefined}
       {...identity}
       data-approval-question-id={question.id}
       data-question-page={page}
       data-collapsed={collapsed || undefined}
+      data-digits-need-focus=""
       // dt gn: a click inside the card stays in it (_t); a keyboard click (detail 0) remembers the page for refocus.
       onClick={(event) => event.stopPropagation()}
       onFocus={() => { if (!collapsed) focusOnPage.current = true; }}
@@ -405,21 +524,28 @@ export function SourceQuestionCardDt({
           <span id={questionId} className="block select-text whitespace-pre-wrap [unicode-bidi:plaintext]">{title}</span>
         </QuestionCardHeader>
         <ExpandingBody expanded={!collapsed}>
+          <ApprovalAllowArm armKey={`${page}:false`}>
           <div ref={listRef} className="flex flex-col gap-0.75">
+            {/* web-live-482626c0a9 shared-904 oz: each row sits in a `flex flex-col` box that also holds its preview (iu). */}
             {question.options.map((option, index) => (
-              <QuestionOptionRow
-                key={`${index}-${option.label}`}
-                option={option}
-                index={index}
-                isSelected={optionSelected(option.label)}
-                isHighlighted={multi && highlighted === index}
-                isMultiSelect={multi}
-                showDigitHint={showDigitHint}
-                look={option.look}
-                onRowMouseDown={onRowMouseDown}
-                endsDragSelect={endsDragSelect}
-                onOptionClick={onOptionClick}
-              />
+              <div key={`${page}-${index}-${option.label}`} className="flex flex-col">
+                <QuestionOptionRow
+                  option={option}
+                  index={index}
+                  isSelected={optionSelected(option.label)}
+                  isHighlighted={multi && highlighted === index}
+                  isMultiSelect={multi}
+                  showDigitHint={showDigitHint}
+                  look={option.look}
+                  onRowMouseDown={onRowMouseDown}
+                  endsDragSelect={endsDragSelect}
+                  onOptionClick={onOptionClick}
+                />
+                {chosenPreview !== undefined && index === chosenIndex
+                  ? <QuestionOptionPreview markdown={chosenPreview} cardTakesArrows={isActive}
+                      className="max-h-[240px] select-text overflow-y-auto p-md text-secondary focus-visible:outline-hidden focus-visible:shadow-focus" />
+                  : null}
+              </div>
             ))}
             {drawsOther && (
               <div className={otherRow}>
@@ -427,8 +553,9 @@ export function SourceQuestionCardDt({
                   <button
                     type="button"
                     onMouseDown={onRowMouseDown}
-                    aria-pressed={multi ? custom : undefined}
-                    className="flex items-center gap-sm text-body text-primary text-start focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"
+                    // web-live-482626c0a9 shared-904 oz: `"aria-pressed": i` for both kinds, and no hide-focus-ring.
+                    aria-pressed={custom}
+                    className="flex items-center gap-sm text-body text-primary text-start focus-visible:outline-hidden focus-visible:shadow-focus"
                     data-question-answer=""
                     onClick={(event) => {
                       if (endsDragSelect(event) || unavailable || menuOpen) return;
@@ -444,7 +571,7 @@ export function SourceQuestionCardDt({
                     {multi
                       ? <span data-size="sm" className="flex shrink-0"><CdsCheckboxIndicator checked={custom} /></span>
                       : showDigitHint
-                        ? <span className="pointer-events-none flex pointer-coarse:hidden"><CdsShortcut keys={String(optionCount + 1)} /></span>
+                        ? <span className={DIGIT_HINT}><CdsShortcut keys={String(optionCount + 1)} /></span>
                         : null}
                   </button>
                 )}
@@ -452,28 +579,37 @@ export function SourceQuestionCardDt({
               </div>
             )}
           </div>
+          </ApprovalAllowArm>
         </ExpandingBody>
       </div>
+      <SelectedCountStatus count={multi ? (answer.selected ?? []).length + (custom ? 1 : 0) : null} />
       {view.error && (
         <p className="text-footnote text-danger" role="alert">
           {view.error}
         </p>
       )}
       <ExpandingBody expanded={!collapsed}>
-        <div className="flex items-center justify-end gap-[8px]">
+        {/* web-live-482626c0a9 shared-904 oz: the decision row is c2f6611a3 or (`flex-nowrap items-center justify-end gap-xs`
+            over l0's flex-wrap base); gate off it holds Back, the Scroll down cue (J6), then Skip and the primary under one arm. */}
+        <div className={DECISION_ROW("flex-nowrap items-center justify-end gap-xs")}>
           {page > 0 && (
             <CdsButton variant="secondary" onMouseDown={preventMouseDown} onClick={() => navigate(page - 1)} className="me-auto"
               disabled={unavailable || menuOpen}>
               {t("Back")}
             </CdsButton>
           )}
-          <CdsButton variant="secondary" onMouseDown={preventMouseDown} onClick={() => void skip()} disabled={unavailable || menuOpen}>
+          <ScrollDownCue bodyRef={bodyRef} page={page} leads={page === 0} />
+          <ApprovalAllowArm armKey={`${page}:false`}>
+          {/* c2f6611a3 ii with `plain` (gate off): the secondary Skip, whitespace-nowrap. */}
+          <CdsButton variant="secondary" className="whitespace-nowrap" onMouseDown={preventMouseDown} onClick={() => void skip()} disabled={unavailable || menuOpen}>
             {t("Skip")}
           </CdsButton>
+          {/* shared-904 Yg: `busyLabel` "Sending…" while the last page sends. */}
           <QuestionPrimaryButton
             variant="primary"
             onMouseDown={preventMouseDown}
             busy={view.busy}
+            busyLabel={view.busy && last ? t("Sending…") : undefined}
             disabled={!view.busy && !canAdvance}
             shortcut={isActive && !menuOpen ? "cmd+enter" : undefined}
             onClick={(event) => {
@@ -487,6 +623,7 @@ export function SourceQuestionCardDt({
           >
             {last ? t("Submit") : t("Next")}
           </QuestionPrimaryButton>
+          </ApprovalAllowArm>
         </div>
       </ExpandingBody>
     </div>
@@ -509,30 +646,96 @@ export function SourceQuestionCardDt({
 // Local only (no En counterpart, kept): a question without isOther draws no Other row (the protocol refuses a custom
 // answer there), a free-form question (no options) draws its text field outright, a secret question a password field,
 // and the runtime's error line.
-const EN_CARD = "epitaxy-question-card max-w-[480px] outline-none";
-// En H (r === null: no engine-confirm body) and U.
-const EN_HEADER = `bg-alpha-1 ${answerOptionInset} flex gap-md py-md items-center`;
-const EN_TITLE = `min-w-0 flex-1 text-body text-primary select-text break-words ${bidiPlaintext}`;
-// En V: the pager, drawn when there is more than one question.
-const EN_PAGER = "-my-xs -me-sm flex shrink-0 items-center gap-xs text-caption text-muted-as-secondary";
-// En rn: the Other row.
+// ask-ui-live-482626-20261220: the strings below follow web-live-482626c0a9 c2f6611a3 ki with the __gb__451963306 gate off
+// (see the note above CARD_FOCUS_RING).
+// ki `ve`: the inset focus ring replaces 4.16's outline-none.
+const EN_CARD = `epitaxy-question-card max-w-[480px] ${CARD_FOCUS_RING}`;
+// ki `w` (no engine-confirm body): the header row; the pager wraps above the title in a narrow card.
+const EN_HEADER = `bg-alpha-1 ${answerOptionInset} flex gap-md py-md items-center justify-end @max-xs:flex-wrap-reverse`;
+// ki `V`: the title is shared-55 To (root `flex flex-col gap-0.5`, row `flex items-baseline gap-x-xs gap-y-1`, title
+// `min-w-0 break-words`) with these classNames.
+const EN_TITLE_CLASSES = Object.freeze({ root: "min-w-0 flex-1 @max-xs:basis-full text-body text-primary select-text", title: "flex-1 [unicode-bidi:plaintext]" });
+const EN_TITLE = `${EN_TITLE_CLASSES.root} break-words ${bidiPlaintext}`;
+// ki → c2f6611a3 Vr with `classic: { size: "sm", className: "-my-xs -me-sm gap-xs text-caption text-secondary" }`.
+const EN_PAGER = "flex shrink-0 items-center -my-xs -me-sm gap-xs text-caption text-secondary";
+// ── __gb__451963306 on (ki `E = et()`): the Code card's default (`pagedFooter`, user decision 2026-12-20 after a side-by-side
+// review) and Codex's async question card (QUESTION_CARD_EN.*Paged); the gate-off strings above stay for `pagedFooter={false}`.
+// ki `w` (E): no tinted band; the title row tops the card.
+const EN_HEADER_PAGED = `${answerOptionInset} flex items-start gap-md pt-lg text-body`;
+// ki `V` (E): the title is text-body-medium.
+const EN_TITLE_CLASSES_PAGED = Object.freeze({ root: "min-w-0 flex-1 @max-xs:basis-full text-body-medium text-primary select-text", title: "flex-1 [unicode-bidi:plaintext]" });
+// ki → c2f6611a3 Vr without `classic`: the pager leads the footer (`me-auto gap-xs text-secondary -ms-sm`); its count goes
+// sr-only under 328px.
+const EN_PAGER_PAGED = "flex shrink-0 items-center me-auto gap-xs text-secondary -ms-sm";
+// ki `fe` (E): the footer is its own container; paged / solo pick the c572aa7f7 squeeze rules (ask-ui-live-482626.css).
+const EN_ACTIONS_PAGED = (paged) => DECISION_ROW(`@container epitaxy-approval-footer epitaxy-approval-keeps-hints ${paged ? "epitaxy-question-paged" : "epitaxy-question-solo"} flex-nowrap items-center justify-end gap-sm ${answerOptionInset} pb-lg pt-md`);
+// ki: the Other row.
 const EN_OTHER_ROW = `epitaxy-answer-option relative grid grid-cols-[auto_1fr] items-start gap-x-md gap-y-sm ${answerOptionInset} py-lg`;
-const EN_OTHER_HIT = "absolute inset-0 focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus";
+const EN_OTHER_HIT = "absolute inset-0 focus-visible:outline-hidden focus-visible:shadow-focus";
 const EN_OTHER_LABEL = "pointer-events-none contents text-body text-primary";
 const EN_OTHER_FIELD = "relative col-start-2 row-start-2 w-full";
-// En En: the actions row.
-const EN_ACTIONS = `epitaxy-approval-actions flex items-center justify-end gap-sm ${answerOptionInset} pb-lg pt-md`;
+// ki `fe` (gate off) on c2f6611a3 or / shared-55 l0: the actions row.
+const EN_ACTIONS = DECISION_ROW(`epitaxy-approval-actions flex-nowrap items-center justify-end gap-sm ${answerOptionInset} pb-lg pt-md`);
+// ki → c2f6611a3 Rr: the picked option's preview.
+const EN_PREVIEW = `${answerOptionInset} -mt-0.5 max-h-[240px] overflow-y-auto pt-0.5 pb-lg text-secondary`;
+
+// c2f6611a3 Vr without `classic` (gate on): sm ghost buttons whose end stays focusable (aria-disabled, the icon at
+// opacity-disabled, pointer-events-none) instead of disabled; Br keeps a modified Enter from activating them.
+export function PagedPager({ page, count, disabled, navigate }) {
+  const arrow = (name, inert, label, to) => (
+    <CdsButton size="sm" variant="ghost" iconOnly
+      icon={<CdsIcon name={name} size="auto" className={inert && !disabled ? "opacity-disabled" : undefined} />}
+      disabled={disabled} aria-disabled={inert || undefined} aria-label={label}
+      className={inert ? "pointer-events-none" : undefined}
+      onMouseDown={preventAnswerMouseDown}
+      onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) event.preventDefault(); }}
+      onClick={() => { if (!inert) navigate(to); }} />
+  );
+  return (
+    <span className={EN_PAGER_PAGED}>
+      {arrow("CaretLeft", page === 0, t("Show previous question"), page - 1)}
+      <span className="text-caption @max-[328px]:sr-only">{t("{position} of {count}", { position: page + 1, count })}</span>
+      {arrow("CaretRight", page === count - 1, t("Show next question"), page + 1)}
+    </span>
+  );
+}
+// c2f6611a3 ii without `plain` → shared-55 dp: the whole label, and an ArrowBendUpRight the footer's container rules swap in
+// when it is squeezed (ii's tooltip on the short form is not drawn here).
+export function SkipLabel({ paged }) {
+  if (!paged) return t("Skip");
+  return (
+    <>
+      <span data-approval-whole="">{t("Skip")}</span>
+      <span data-approval-short="" aria-hidden="true" className="hidden"><CdsIcon name="ArrowBendUpRight" /></span>
+    </>
+  );
+}
+
+// shared-55 To: the CDS title block (icon / title / description) the live card headers use.
+export function CardTitleBlock({ title, classNames = {} }) {
+  return (
+    <div className={cdsClassNames("flex flex-col gap-0.5", classNames.root)}>
+      <div className={cdsClassNames("flex items-baseline gap-x-xs gap-y-1", classNames.row)}>
+        <div className={cdsClassNames("min-w-0 break-words", classNames.title)}>{title}</div>
+      </div>
+    </div>
+  );
+}
 // The same strings for Codex's async question card in the Code transcript (source-async-questions.jsx), which follows
 // the question card of its surface.
 export const QUESTION_CARD_EN = Object.freeze({ shell: cdsClassNames(CARD_SHELL, "epitaxy-card-outline", EN_CARD), header: EN_HEADER,
   title: EN_TITLE, pager: EN_PAGER, otherRow: EN_OTHER_ROW, otherHit: EN_OTHER_HIT, otherLabel: EN_OTHER_LABEL,
   otherField: EN_OTHER_FIELD, otherFieldStyle: OTHER_FIELD_STYLE, actions: EN_ACTIONS, freeRow: `epitaxy-answer-option ${answerOptionInset} py-lg`,
-  error: `text-footnote text-danger ${answerOptionInset} pt-md` });
+  error: `text-footnote text-danger ${answerOptionInset} pt-md`,
+  headerPaged: EN_HEADER_PAGED, titleClassesPaged: EN_TITLE_CLASSES_PAGED, pagerPaged: EN_PAGER_PAGED, actionsPaged: EN_ACTIONS_PAGED });
 
 function SourceQuestionCardEn(props) {
   const {
     runtime, request, getVisibleThreadId, respond, onResolved = () => {}, onError = () => {},
     skipEnter = false, isActive = true, isFocusedPane = true, menuOpen = false,
+    // __gb__451963306 (ki `E`). User decision 2026-12-20 (ask-ui-live-482626-20261220): the Code card draws the gate-on
+    // look by default; pass false for the gate-off (classic) branch.
+    pagedFooter = true,
   } = props;
   const { ticket, view } = useApprovalDraft(runtime, request);
   const root = useRef(null), otherField = useRef(null), refocus = useRef(false);
@@ -573,6 +776,10 @@ function SourceQuestionCardEn(props) {
     ? (answer.selected ?? []).includes(label)
     : answer.choice?.kind === "option" && answer.choice.label === label;
   const sending = view.busy; // En m
+  // web-live-482626c0a9 c2f6611a3 ki: `R.multiSelect || Ve ? void 0 : R.options[z.selected[0] ?? -1]?.preview` (Ve: the looks).
+  const chosenIndex = question.options.findIndex((option) => optionSelected(option.label));
+  const enPreview = multi || question.options.some((option) => option.look !== undefined) || chosenIndex < 0
+    ? undefined : questionPreviewMarkdown(question.options[chosenIndex]?.preview);
   const inert = sending || !isActive;
   const blocked = inert || menuOpen;
   const settle = (result) => {
@@ -683,38 +890,50 @@ function SourceQuestionCardEn(props) {
       data-question-page={page}
       onClick={stopAnswerClick}
     >
-      <div className={EN_HEADER}>
-        <div className={EN_TITLE}>{questionRichText(title, page, undefined, undefined, undefined, undefined, undefined, true)}</div>
-        {count > 1 ? (
+      <div className={pagedFooter ? EN_HEADER_PAGED : EN_HEADER}>
+        <CardTitleBlock classNames={pagedFooter ? EN_TITLE_CLASSES_PAGED : EN_TITLE_CLASSES}
+          title={questionRichText(title, page, undefined, undefined, undefined, undefined, undefined, true)} />
+        {count > 1 && !pagedFooter ? (
+          // web-live-482626c0a9 c2f6611a3 Vr (classic): ghost sm icon buttons around a text-caption "{position} of {count}".
           <span className={EN_PAGER}>
             <CdsButton size="sm" variant="ghost" icon="CaretLeft" iconOnly disabled={sending || page === 0}
               aria-label={t("Show previous question")} onMouseDown={preventAnswerMouseDown} onClick={() => navigate(page - 1)} />
-            {t("{position} of {count}", { position: page + 1, count }) /* W14-code r5 R5T-05: c2f6611a3 En GW+MSxzG18 */}
+            <span className="text-caption">{t("{position} of {count}", { position: page + 1, count }) /* W14-code r5 R5T-05: c2f6611a3 En GW+MSxzG18 */}</span>
             <CdsButton size="sm" variant="ghost" icon="CaretRight" iconOnly disabled={sending || last}
               aria-label={t("Show next question")} onMouseDown={preventAnswerMouseDown} onClick={() => navigate(page + 1)} />
           </span>
         ) : null}
       </div>
-      <ApprovalAllowArm>
-        <div className="flex flex-col">
+      <ApprovalAllowArm armKey={`${page}:false`}>
+        {/* web-live-482626c0a9 c2f6611a3 ki: `epitaxy-question-answers flex flex-col`; the picked single-select option's preview
+            (Rr) follows its row. */}
+        <div className="epitaxy-question-answers flex flex-col">
           {question.options.map((option, index) => (
-            <QuestionAnswerOption key={`${index}-${option.label}`} option={option} index={index}
-              isSelected={optionSelected(option.label)} isMultiSelect={multi} disabled={inert} look={option.look} onSelect={select} />
+            <React.Fragment key={`${page}-${index}-${option.label}`}>
+              <QuestionAnswerOption option={option} index={index}
+                isSelected={optionSelected(option.label)} isMultiSelect={multi} disabled={inert} look={option.look} onSelect={select} />
+              {enPreview !== undefined && index === chosenIndex ? <QuestionOptionPreview markdown={enPreview} className={EN_PREVIEW} /> : null}
+            </React.Fragment>
           ))}
           {other}
         </div>
       </ApprovalAllowArm>
+      <SelectedCountStatus count={multi ? (answer.selected ?? []).length + (otherOn ? 1 : 0) : null} />
       {view.error && <p className={QUESTION_CARD_EN.error} role="alert">{view.error}</p>}
-      <div className={EN_ACTIONS}>
-        <ApprovalAllowArm>
-          <CdsButton variant="secondary" onMouseDown={preventAnswerMouseDown} onClick={() => void skip()} disabled={inert}>
-            {t("Skip")}
+      <div className={pagedFooter ? EN_ACTIONS_PAGED(count > 1) : EN_ACTIONS}>
+        {pagedFooter && count > 1 ? <PagedPager page={page} count={count} disabled={sending} navigate={navigate} /> : null}
+        <ApprovalAllowArm armKey={`${page}:false`}>
+          {/* c2f6611a3 ii: `plain` while the gate is off. */}
+          <CdsButton variant="secondary" className="whitespace-nowrap" onMouseDown={preventAnswerMouseDown} onClick={() => void skip()} disabled={inert}>
+            <SkipLabel paged={pagedFooter} />
           </CdsButton>
           <QuestionPrimaryButton
             variant="primary"
             onMouseDown={preventAnswerMouseDown}
             onClick={() => void advance()}
             busy={sending}
+            // web-live-482626c0a9 c2f6611a3 ki `ct`: "Sending…" while the last page sends.
+            busyLabel={sending && last ? t("Sending…") : undefined}
             // W14-code r5 R5T-05: c2f6611a3 En `un = !m && !I` (disabled while not ready) and `fn = Te ? "cmd+enter" : void 0`
             // (the shortcut while the panel is active).
             disabled={!sending && !ready}

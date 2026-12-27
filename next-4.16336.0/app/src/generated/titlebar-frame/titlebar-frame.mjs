@@ -155,6 +155,7 @@ function s_(e) {
               children: [
                 v && i(Ps, {}),
                 i("div", {
+                  "data-static-title": "",
                   className: v ? "flex min-w-0 items-center ps-md" : "contents",
                   children: f,
                 }),

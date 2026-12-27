@@ -78,10 +78,11 @@ test('official shell text: the aria-label, section order and conditions, wi, gt,
   for (const s of ['hi=!m&&(!u||fi||pi)', 'gi=!u||di', '_i=!u||oi', 'Si=u&&xi===0']) assert.ok(c21.includes(s), s);
   // The desktop-frame chrome Qp is shared-16 Nc.
   assert.ok(official('shared-16-ByfgAyLr.js').includes('Nc="dframe-card rounded-lg bg-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)]"'));
-  // The host copies these choices.
+  // The host copies these choices — web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ul/#Qc removed cardLayout and always uses flatLayout + hover toggles
+  // (was: headerHosted = false; sectionToggles = 'always').
   const host = local('src/source-surfaces.jsx');
-  assert.match(host, /const headerHosted = false;/);
-  assert.match(host, /const sectionToggles = headerHosted \? 'hover' : 'always'; \/\/ wi/);
+  assert.match(host, /const headerHosted = true;/);
+  assert.match(host, /const sectionToggles = headerHosted \? 'hover' : 'always';/);
   assert.match(host, /aria-label=\{t\('Session activity panel'\)\}/);
   assert.doesNotMatch(host, /Task details|export function coworkOutputs/);
 });
@@ -105,20 +106,23 @@ test('SSR, an ordinary session: Progress, Outputs (the working folder), Context 
   assert.ok(html.includes('<div class="flex flex-col pe-[var(--df-pane-trailing-gutter,8px)] h-full ps-2 pt-0 pb-2" style="width:20rem">'));
   assert.ok(html.includes('class="overflow-y-auto flex-1 min-h-0 -ms-8 -me-2 ps-8 pe-2 pointer-events-none"'));
   assert.ok(html.includes('class="flex flex-col gap-3 pt-2 pb-4 pointer-events-auto"'));
-  // $h with chrome Qp, not shrinking (ht false), the card layout's dividers.
-  // chat-cowork-1to1 r2 (cowork-r2-03): 4.16336.0 xE's Tm is shared-120 Xn, Nc plus the shared-frame Sm forced-colors border.
-  assert.ok(html.includes('divide-y divide-alpha-1 overflow-hidden shrink-0 dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] forced-colors:border forced-colors:border-solid forced-colors:border-[color:CanvasText]"'), html.slice(0, 900));
+  // $h with chrome Qp, not shrinking (ht false), live flat layout hairline dividers.
+  // web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#T: inset-hairline when toggles !== "always" (was: divide-y divide-alpha-1).
+  assert.ok(html.includes('[&amp;&gt;*]:relative [&amp;&gt;:not(:first-child)]:before:inset-hairline overflow-hidden shrink-0 dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] [box-shadow:var(--df-shadow-card,none)] forced-colors:border forced-colors:border-solid forced-colors:border-[color:CanvasText]"'), html.slice(0, 900));
   assert.deepEqual(sectionTitles(html), ['Progress', 'Receipts', 'Context']);
-  // The card layout (cc5a62f6f S, flat false): "p-3" headers with "text-sm" titles, not the flat "px-4 pt-4 pb-3".
-  assert.ok(html.includes('font-medium text-primary text-sm'));
-  assert.ok(!html.includes('px-4 pt-4 pb-3'));
+  // web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j / c78a6fb39#Ul: flat layout uses "px-4 pt-4 pb-3" headers with "text-footnote" titles in <h3>
+  // (was: card layout "p-3" headers with "text-sm" titles and no "px-4 pt-4 pb-3").
+  assert.ok(html.includes('font-medium text-primary min-w-0 truncate text-footnote'));
+  assert.ok(html.includes('px-4 pt-4 pb-3'));
+  assert.ok(html.includes('<h3 class="flex min-w-0">'));
   // gt(e.length, e.length > 0 ? "24rem" : "12rem") for Progress, gt(ki) = 24rem for Outputs.
   // cowork-02 (6.28899.6 cc5a62f6f N): the caps add the 0.25rem of top padding.
   assert.deepEqual([...html.matchAll(/max-height:calc\((\d+rem) \+ 0\.25rem\)/g)].map(m => m[1]), ['24rem', '24rem']);
   assert.ok(!html.includes('Runs') && !html.includes('Upcoming') && !html.includes('Claude in Chrome') && !html.includes('Computer use'));
   assert.ok(text(html).includes('Track tools and referenced files used in this task.'), 'TT empty state');
-  // wi "always": the caret is not hover-only.
-  assert.ok(!html.includes('group-hover/section-header:opacity-100'));
+  // web-live-482626c0a9 c78a6fb39#Ul / cc5a62f6f#j: wi "hover" reveals the caret on group-hover/leaf
+  // (was: wi "always", no hover-only opacity-0 caret).
+  assert.ok(html.includes('group-hover/leaf:opacity-100'));
 });
 
 test('SSR, no todos and no outputs: Progress takes gt(0, "12rem"), Outputs shows bT in the folder', () => {
@@ -129,7 +133,9 @@ test('SSR, no todos and no outputs: Progress takes gt(0, "12rem"), Outputs shows
   // (one folder), Context (gn = !collapseEmptyContext) open.
   assert.deepEqual([...html.matchAll(/aria-expanded="(true|false)"/g)].map(m => m[1]), ['false', 'false', 'true']);
   const none = render({ plan: [], items: [], cwd: undefined });
-  assert.deepEqual(sectionTitles(none), ['Progress', 'Working folder', 'Context']);
+  // web-live-482626c0a9 c78a6fb39#Ul (headerHosted/flat layout): without selected folders, OutputsSection titles itself "Outputs"
+  // (was: ['Progress', 'Working folder', 'Context'] under cardLayout/headerHosted=false).
+  assert.deepEqual(sectionTitles(none), ['Progress', 'Outputs', 'Context']);
 });
 
 test('SSR, a scheduled-task run: Runs comes first', () => {
@@ -137,13 +143,16 @@ test('SSR, a scheduled-task run: Runs comes first', () => {
     { id: 'r1', threadId: 's1', status: 'completed', trigger: 'scheduled', startedAt: '2026-10-28T08:00:00Z', finishedAt: '2026-10-28T08:05:00Z' },
     { id: 'r2', threadId: 's0', status: 'completed', trigger: 'manual', startedAt: '2026-10-27T08:00:00Z', finishedAt: '2026-10-27T08:05:00Z' }] };
   const html = render({ plan, items: [fileItem], scheduledTasks: [task] });
-  // jw (the Runs section) titles itself with the task name and links the task; it comes before Progress.
-  const runs = html.indexOf('<span class="truncate">Morning digest</span>');
+  // web-live-482626c0a9 c78a6fb39#Ul (flat layout): Runs section titles itself "Runs" and comes before Progress
+  // (was: '<span class="truncate">Morning digest</span>' in cardLayout).
+  const runs = html.indexOf('>Runs</span>');
   assert.ok(runs > 0 && runs < html.indexOf('>Progress</span>'), html.slice(0, 1600));
-  assert.deepEqual(sectionTitles(html), ['Progress', 'Receipts', 'Context']);
-  assert.ok(html.includes('aria-label="Open scheduled task"') && html.includes('href="/cowork/s1"'), 'jw task link and run row');
+  assert.deepEqual(sectionTitles(html), ['Runs', 'Progress', 'Receipts', 'Context']);
+  // web-live-482626c0a9 c78a6fb39#Ul (flat layout): task link is a visible chip badge (<bdi>Morning digest</bdi>) with href="/scheduled-task/task-1"
+  // (was: icon-only link with aria-label="Open scheduled task" in cardLayout).
+  assert.ok(html.includes('href="/scheduled-task/task-1"') && html.includes('Morning digest') && html.includes('href="/cowork/s1"'), 'jw task chip link and run row');
   // An ordinary session in the same task list has no Runs.
-  assert.ok(!render({ plan, items: [], sessionId: 'other', scheduledTasks: [task] }).includes('Morning digest'));
+  assert.ok(!render({ plan, items: [], sessionId: 'other', scheduledTasks: [task] }).includes('>Runs</span>'));
 });
 
 test('SSR, browser activity: Claude in Chrome sits between Outputs and Context; computer use waits for its gate', () => {

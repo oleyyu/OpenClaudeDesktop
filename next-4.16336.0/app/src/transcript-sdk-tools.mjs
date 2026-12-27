@@ -73,13 +73,17 @@ export const DYNAMIC_TOOLS = Object.freeze({
   EnterWorktree: "EnterWorktree", ExitWorktree: "ExitWorktree",
   // Other agents' tool names, as an imported conversation's rows carry them (chat-import: Codex shell / exec_command /
   // apply_patch, Gemini and Qwen run_shell_command / replace / grep_search / google_web_search, Kimi Shell / ReadFile /
-  // StrReplaceFile / SearchWeb / FetchURL, OpenCode bash / read / edit / write / list): the rows of the same tools.
+  // StrReplaceFile / SearchWeb / FetchURL, OpenCode bash / read / edit / write / list, Antigravity 1.6.1 built-ins): the rows of the same tools.
   shell: "Bash", bash: "Bash", Shell: "Bash", exec_command: "Bash", local_shell: "Bash", run_shell_command: "Bash", run_terminal_cmd: "Bash",
-  read: "Read", ReadFile: "Read", view: "Read",
-  write: "Write", WriteFile: "Write", create_file: "Write",
-  edit: "Edit", replace: "Edit", apply_patch: "Edit", StrReplaceFile: "Edit", str_replace: "Edit", search_replace: "Edit",
+  read: "Read", ReadFile: "Read", view: "Read", view_file: "Read", view_file_outline: "Read", view_code_item: "Read", read_file_outline: "Read", view_file_content: "Read",
+  write: "Write", WriteFile: "Write", create_file: "Write", write_to_file: "Write",
+  edit: "Edit", replace: "Edit", apply_patch: "Edit", StrReplaceFile: "Edit", str_replace: "Edit", search_replace: "Edit", replace_file_content: "Edit", multi_replace_file_content: "Edit",
   grep_search: "Grep", search_file_content: "Grep", list: "LS", ls: "LS", list_dir: "LS",
   google_web_search: "WebSearch", SearchWeb: "WebSearch", FetchURL: "WebFetch",
+  invoke_subagent: "Task", define_subagent: "Task", manage_subagents: "Task", swarm: "Task",
+  send_message: "SendMessage", run_workflow: "Workflow",
+  command_status: "TaskOutput", send_command_input: "TaskOutput",
+  schedule: "CronCreate", manage_task: "TaskUpdate",
 });
 /**
  * The host's app tools (the code_desktop MCP server) under the names Claude Desktop gives the same tools: its built-in

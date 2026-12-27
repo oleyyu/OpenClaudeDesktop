@@ -78,7 +78,7 @@ test('no Cowork sessions: the 3.6556.2 FS home shows the standalone Ideas (contr
   // U-MARLIN: the card takes the marlin arm's 40rem; marlin-chin fix2: from the zone's data-composer-marlin (the one host
   // answer, src/composer-marlin.mjs), with max-w-2xl (42rem) as the off arm.
   assert.match(local('src/source-surfaces.css'), /:not\(\[data-surface="code"\]\) \.composer-zone \{\n  width: 100%; max-width: 42rem;/);
-  assert.match(local('src/source-surfaces.css'), /:not\(\[data-surface="code"\]\) \.composer-zone\[data-composer-marlin\] \{ max-width: 40rem; \}/);
+  assert.match(local('src/source-surfaces.css'), /:not\(\[data-surface="code"\]\) \.composer-zone\[data-composer-marlin\] \{ max-width: 41rem; \}/); // was: 40rem (web-live-482626c0a9 shared-160#xn)
   assert.ok(local('src/source-composer.jsx').includes('data-composer-marlin={COMPOSER_MARLIN_DESIGN || undefined}'));
   assert.ok(official('shared-5-Bg6ZMqvt.js').includes('function oC(e){return e==="center"?"":QS}'));
   assert.ok(official('shared-5-Bg6ZMqvt.js').includes('QS="dock:order-2 dock:flex dock:flex-col"'));
@@ -123,7 +123,8 @@ test('a collapsed sidebar adds the pinned tasks (shared-23 SS u = !Mo() || ea(),
     sidebarCollapsed, onOpen() {}, onOpenRoutine() {}, onClearActive: async () => {}, onPrompt() {}, onPreviewPrompt() {}, onFocusInput() {} })));
   assert.doesNotMatch(render(false), /Pinned quarterly plan/);
   assert.match(render(true), /Pinned quarterly plan/);
-  assert.match(local('src/main.jsx'), /<SourceCoworkHome call=\{call\}[^>]*?\n\s*sidebarCollapsed=\{NO_SIDEBAR \|\| collapsed \|\| narrowViewport\}/);
+  // was: main.jsx mounted SourceCoworkHome under the composer; web-live-482626c0a9 shared-790#dy draws it for `/task/new` only.
+  assert.doesNotMatch(local('src/main.jsx'), /<SourceCoworkHome /);
 });
 
 test('generated RouterLink targets reach the host: sessions open, scheduled tasks open their routine', () => {
@@ -142,7 +143,9 @@ test('generated RouterLink targets reach the host: sessions open, scheduled task
 
 test('home column and greeting take the new-page classes of the new_page_home ruling (home arm)', () => {
   const column = renderToStaticMarkup(h(surfaces.SourceSurfaceHome, { active: true }, h('i')));
-  assert.match(column, /^<(main|div) class="mx-auto mt-4 w-full flex-1 px-md md:px-8 lg:mt-6 max-w-7xl surface-home-column relative flex flex-col items-center gap-6 max-sm:!px-1 md:px-14 /);
+  // was: assert.match(column, /^<(main|div) class="mx-auto mt-4 w-full flex-1 px-md md:px-8 lg:mt-6 max-w-7xl surface-home-column relative flex flex-col items-center gap-6 max-sm:!px-1 md:px-14 /);
+  // web-live-482626c0a9 shared-160-Dzkxqkyf.js#xn (SH-20): gap-y-6 + max-md:!pt-0.
+  assert.match(column, /^<(main|div) class="mx-auto mt-4 w-full flex-1 px-md md:px-8 lg:mt-6 max-w-7xl surface-home-column relative flex flex-col items-center gap-y-6 max-sm:!px-1 md:px-14 max-md:!pt-0 /);
   // integration-3 review-0 P1: the user's official 4.16336.0 draws the new_page_home arm, so the column takes fS.home's
   // offset (shared-19 Gx: 0.28·vh + 0.56875rem, min 12rem; tall: 0.32·vh) instead of classic's 0.25·vh (Px / Wx), from the
   // 4.16336.0 table (host switch local_new_page_home in host-growthbook.mjs; false restores classic).

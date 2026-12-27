@@ -53,6 +53,7 @@ import * as official from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
 import { viewTabsManifestFor } from './view-tabs-compat.mjs';
 import { ports6, portVersion as official6Version } from './official-6-ports.mjs';
+import { portsLive, portVersion as officialLiveVersion, mergeRewrites } from './official-live-ports.mjs';
 
 const { referenceVersion, referenceSnapshot, ionSource: source, looseFeature } = official;
 const root = path.resolve(import.meta.dirname, '..');
@@ -461,7 +462,26 @@ const target4 = (() => {
             loose('c(W_, { ref: t, font: a, size: o, ...r, className: l })', { keep: ['W_'] })],
           W_: [loose('Object.assign(H_, { Lead: U_ })', { keep: ['H_', 'U_'] })],
           H_: ['"data-cds": "Prose"', '"data-prose-font": p,', '"data-prose-heading-font": g,', loose('Y("prose", V_, n)', { keep: ['V_'] })],
-          U_: ['"data-cds": "ProseLead"'], q_: ['`var(${K_}, var(--cds-${G_}))`'], K_: ['"--font-claude-response"'], G_: ['"font-voice"'] } },
+          U_: ['"data-cds": "ProseLead"'], q_: ['`var(${K_}, var(--cds-${G_}))`'], K_: ['"--font-claude-response"'], G_: ['"font-voice"'] },
+        // chat-1to1-20261224 md-01~07 / md-15 (scripts/official-live-ports.mjs): live 482626c0a9 ChatProse defaults
+        // look to shared-394#nb ({ headingSize: "sm", tables: "flat" }) and Prose drops V_'s forced primary marker.
+        portsLive: [
+          { item: 'md-01..07', local: 'X_', official: 'shared-26-HtpI0ov4.js#yo',
+            from: 'c(W_, { ref: t, font: a, size: o, ...r, className: l })',
+            to: '(({ look: _lk, headingSize: _hs, tables: _tb, ..._rest }) => { let _eff = _lk === void 0 ? __CHAT_PROSE_LOOK__ : _lk; return c(W_, { ref: t, font: a, size: o, "data-prose-heading-size": (_hs ?? _eff?.headingSize) === "sm" ? "sm" : void 0, "data-prose-tables": (_tb ?? _eff?.tables) === "flat" ? "flat" : void 0, ..._rest, className: l }); })(r)',
+            evidence: ['{className:a,look:s,...t}=e', 's===void 0?ok:s'],
+            why: 'ChatProse accepts look (defaulting to shared-394#nb) and forwards data-prose-heading-size / data-prose-tables without leaking look to DOM' },
+          { item: 'md-01..07', local: 'X_', official: 'shared-394-BS2gEUXn.js#nb',
+            from: '__CHAT_PROSE_LOOK__',
+            to: '{ headingSize: "sm", tables: "flat" }',
+            evidence: ['{headingSize:"sm",tables:"flat"}'],
+            why: 'default ChatProse look preset { headingSize: "sm", tables: "flat" }' },
+          { item: 'md-15', local: 'H_', official: 'shared-l-p-m-w-14-X2DuNMU-.js#Du',
+            from: 'Y("prose", V_, n)',
+            to: 'Y("prose", n)',
+            evidence: ['l2("prose",t)', '"data-prose-heading-size":_,"data-prose-tables":a'],
+            why: 'Prose removes V_ forced primary li::marker so markers follow currentColor (c6a992d55-4tbbpOsf.css)' },
+        ] },
       { target: 'code-block.mjs', source: 'shared-11-CNsu0Zu8.js',
         exports: { Qg: 'ChatMarkdownComponents', Jg: 'ChatCodeBlock', Ns: 'useCodeBlockTheme', Dm: 'useCodeBlockStreaming' },
         aliases: { Qg: 'vn', Jg: null, Ns: '$n', Dm: 'Cn' },
@@ -510,19 +530,12 @@ const target4 = (() => {
               '"print:!break-inside-auto print:overflow-clip"', '.split(`\n`,33)', '.length>32'],
             why: 'the code size reads --msg-code-block-size; a block over 32 lines may break across printed pages' },
           { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
-            from: '"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100"',
-            to: '"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100"',
-            why: 'the focusable block hides its outline only for keyboard focus' },
-          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
             from: '"sticky opacity-0 group-hover/copy:opacity-100 group-focus-within/copy:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right"',
             to: '"static opacity-0 transition-[position] transition-discrete duration-0 delay-300 group-hover/copy:sticky group-hover/copy:opacity-100 group-hover/copy:delay-0 group-focus-within/copy:sticky group-focus-within/copy:opacity-100 group-focus-within/copy:delay-0 pointer-coarse:sticky pointer-coarse:opacity-100 [@media(hover:none)]:sticky [@media(max-resolution:1.99dppx)]:sticky [@media(hover:none)]:opacity-100 top-2 py-2 h-12 w-0 float-right"',
             why: 'the copy button holder is static until the block is hovered / focused (sticky after a 300ms delay when it leaves)' },
           { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
             from: '"text-secondary text-caption-regular font-sans p-3.5 pb-0"', to: '"text-secondary text-caption-regular font-sans p-3.5 pb-0 print:break-after-avoid"',
             why: 'the language caption stays with its code when printed' },
-          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
-            from: 'className: "overflow-x-auto",', to: 'className: s("overflow-x-auto", g.split("\\n", 33).length > 32 && "print:overflow-x-clip"),',
-            evidence: ['"overflow-x-auto"', '"print:overflow-x-clip"'], why: 'a printed long block clips instead of scrolling' },
           { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
             from: 'className: s(F, f && ["w-max min-w-full", P]),', to: 'className: s(F, f && ["w-max min-w-full", P], !f && l && !p && "before:float-end before:h-5 before:w-8"),',
             evidence: ['o&&!c&&"before:float-end before:h-5 before:w-8"'],
@@ -533,17 +546,6 @@ const target4 = (() => {
           { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
             from: 'c(Ug, { code: g, mode: b, autoLabelDirection: !0 })', to: 'c(Ug, { code: g, mode: b, autoLabelDirection: !0, scrollsWhenWide: l })',
             evidence: ['{code:p,mode:b,autoLabelDirection:!0,scrollsWhenWide:o}'], why: 'a wide diagram scrolls inside a headed block' },
-          // claude-6.28899.6-1to1 chat-14 (r2-fix): the shape tests. 6 Ty computes m = xp(p, u) (a plain-text fence of RTL prose
-          // keeps each line in its own direction) and P = o && !u && !m && kp(p) (a header-ful no-language fence that reads
-          // as a table keeps its columns: no wrapping, the code box as wide as its widest line). Both are pure functions,
-          // ported to src/source-chat-code-block-shape.mjs and linked through portImports below (no cds-core change). They
-          // are not memoised as in 6 (same values each render; g / h / f are slot-33 deps, l is fixed for a block). The bare
-          // branch (code-transcript-v4 only; 6 removed bare) keeps its 4.16 behaviour. 6 Ty's `arrived: Ku(wy)` reads the
-          // paced-stream context Bu, which nothing provides here (null -> undefined), so it is not passed (gate-off).
-          { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
-            from: 'P = T ? "pe-20" : "pe-14",',
-            to: 'P = T ? "pe-20" : "pe-14", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && !h && !ownDirection && codeReadsAsTable(g),',
-            evidence: ['K2($,5,p,u,xp(p,u))', 'o&&!u&&!m&&kp(p)'], why: 'the code block tests its text for RTL prose lines (xp) and a plain-text table (kp)' },
           { item: 'chat-14', local: 'Jg', official: 'shared-5-psTP1UDv.js#Ty',
             from: 'codeTagClassName: f ? "!text-primary" : void 0,',
             to: 'codeTagClassName: f ? "!text-primary" : readsAsTable ? "not-print:flow-root not-print:w-max print:!whitespace-pre-wrap pe-3.5" : void 0, linesInOwnDirection: ownDirection,',
@@ -553,6 +555,40 @@ const target4 = (() => {
             from: 'wrapLongLines: !f && !p,', to: 'wrapLongLines: !f && ((!p && !readsAsTable) || ownDirection),',
             evidence: ['wrapLongLines:!c&&!P||m'], why: 'a no-language fence wraps unless it reads as a table; RTL prose lines always wrap' },
         ],
+        // chat-cowork-live-482626-20261219 (scripts/official-live-ports.mjs): live claude.ai 482626c0a9 updates to
+        // ChatMarkdownComponents (shared-26#o) and ChatCodeBlock (shared-26#wg), merged with the 6.28 ports above.
+        portsLive: [
+          { item: 'tr-12', local: 'Qg', official: 'shared-26-HtpI0ov4.js#o',
+            from: '"border-s-2 border-border-100 ps-2"',
+            to: '"border-s-2 border-strong ps-2"',
+            evidence: ['"border-s-2 border-strong ps-2"'],
+            why: 'blockquote border uses border-strong' },
+          { item: 'tr-13', local: 'Jg', official: 'shared-26-HtpI0ov4.js#wg',
+            from: '"bg-bg-000/50 border-0.5 border-border-400 rounded-[var(--msg-block-radius,0.5rem)]"',
+            to: '"bg-surface-3/50 border rounded-[var(--msg-block-radius,0.5rem)]"',
+            evidence: ['"bg-surface-3/50"} border rounded-[var(--msg-block-radius,0.5rem)]'],
+            why: 'code block container uses bg-surface-3/50 and 1px border (no longer overridden by AssistantMessageText)' },
+          { item: 'tr-13', local: 'Jg', official: 'shared-26-HtpI0ov4.js#wg',
+            from: '"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100"',
+            to: '"focus-visible:shadow-focus focus-visible:outline-hidden"',
+            evidence: ['focus-visible:shadow-focus focus-visible:outline-hidden'],
+            why: 'code block focus ring uses CDS shadow-focus' },
+          { item: 'tr-13', local: 'Jg', official: 'shared-26-HtpI0ov4.js#wg',
+            from: 'P = T ? "pe-20" : "pe-14",',
+            to: 'P = T ? "pe-20" : "pe-14", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && (!h || isColumnLayoutLanguage(h)) && !ownDirection && codeReadsAsTable(g),',
+            evidence: ['(h?lq.has(s):d)&&CB(n)', 'h&&!s&&!p&&CB(n)'],
+            why: 'table-shaped fences also preserve column layout for plain/ascii/diagram/tree/output languages (shared-31#Rb)' },
+          { item: 'tr-13', local: 'Jg', official: 'shared-26-HtpI0ov4.js#wg',
+            from: 'className: "overflow-x-auto",',
+            to: 'onFocus: (ev) => { ev.target === ev.currentTarget && announceSidewaysScroll(ev.currentTarget, x.formatMessage({ defaultMessage: "Code, scrolls sideways", id: "9sX82u" })); }, className: s("overflow-x-auto", g.split("\\n", 33).length > 32 && "print:overflow-x-clip"),',
+            evidence: ['n9(e.currentTarget,S(y,"Code, scrolls sideways","9sX82u"))', '"overflow-x-auto"', '"print:overflow-x-clip"'],
+            why: 'scrollable code container announces sideways scroll on keyboard focus (shared-55#hp) and clips long blocks in print' },
+          { item: 'md-19', local: 'yi', official: 'shared-26-HtpI0ov4.js#ig',
+            from: '"text-xs font-sans p-2 inline-flex items-center gap-2 bg-accent-900 text-accent-000 max-h-12 w-full"',
+            to: '"text-xs font-sans p-2 inline-flex items-center gap-2 bg-accent text-accent max-h-12 w-full"',
+            evidence: ['"text-xs font-sans p-2 inline-flex items-center gap-2 bg-accent text-accent max-h-12 w-full"'],
+            why: 'oversize (>200KB) code fallback notice uses bg-accent text-accent instead of legacy bg-accent-900 text-accent-000' },
+        ],
         // claude-6.28899.6-1to1 chat-14 (r2-fix): 6.28899.6 declarations with no 4.16 counterpart, ported with citation into
         // a host module and imported under their own (non-minified) names. Each must be an export of `from`, and the cited
         // 6.28899.6 declaration must still carry every `evidence` fragment (scripts/official-6-ports.mjs officialCarries).
@@ -561,6 +597,12 @@ const target4 = (() => {
             evidence: ['if(r===8&&t<2||i.split(wp).some(e=>Op(80,e)))return!1;', 'return t>=2'] },
           codeLinesInOwnDirection: { from: '../../source-chat-code-block-shape.mjs', name: 'codeLinesInOwnDirection', official: 'shared-5-psTP1UDv.js#xp',
             evidence: ['e.length>2e4', 'vp(e).length===1'] },
+        },
+        portImportsLive: {
+          isColumnLayoutLanguage: { from: '../../source-chat-code-block-shape.mjs', name: 'isColumnLayoutLanguage', official: 'shared-31-QKey9fim.js#Rb',
+            evidence: ['["text","txt","plaintext","plain","ascii","diagram","tree","output"]'] },
+          announceSidewaysScroll: { from: '../../source-chat-code-block-shape.mjs', name: 'announceSidewaysScroll', official: 'shared-55-BXxG1-aZ.js#hp',
+            evidence: ['e.setAttribute("role","group"),e.setAttribute("aria-label",t)'] },
         },
         // Same-chunk declarations the host answers: local -> { from, name, features } (features on the declaration).
         host: {
@@ -788,12 +830,20 @@ async function extractTarget(contract, { check }) {
         evidence: port.evidence, why: 'port import evidence' }]);
       imports.set(local, { from: port.from, name: port.name, via: `${official6Version} ${port.official}`, kind: 'port6-host' });
     }
+    for (const [local, port] of Object.entries(spec.portImportsLive ?? {})) {
+      if (selected.has(local) || imports.has(local) || src.program.scope.getBinding(local)) throw Error(`${spec.target}: live port import ${local} collides with a binding of ${spec.source}`);
+      await assertHostExport(`${spec.target}: live port import ${local}`, port.from, port.name);
+      await portsLive([{ item: `${spec.target} ${local}`, official: port.official, binding: `${spec.source}#${local}`, from: local, to: local,
+        evidence: port.evidence, why: 'live port import evidence' }]);
+      imports.set(local, { from: port.from, name: port.name, via: `${officialLiveVersion} ${port.official}`, kind: 'port-live-host' });
+    }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    // spec.ports (claude-6.28899.6-1to1-20261130, scripts/official-6-ports.mjs): cited 6.28899.6 changes reproduced on this
-    // 4.16336.0 cut (cds-core stays 4.16336.0). Each `from` is exact once in the prettier form of the 4.16 declaration;
-    // the 6.28899.6 declaration must carry every `evidence` fragment; the manifest keeps the official binding sha256 and
-    // records each port (rewrites).
-    const portRewrites = spec.ports ? await ports6(spec.ports.map(port => ({ ...port, binding: `${spec.source}#${port.local}` }))) : {};
+    // spec.ports / spec.portsLive (scripts/official-6-ports.mjs, scripts/official-live-ports.mjs): cited 6.28899.6 and
+    // web-live-482626c0a9 changes reproduced on this 4.16336.0 cut (cds-core stays 4.16336.0).
+    const portRewrites = mergeRewrites(
+      spec.ports ? await ports6(spec.ports.map(port => ({ ...port, binding: `${spec.source}#${port.local}` }))) : {},
+      spec.portsLive ? await portsLive(spec.portsLive.map(port => ({ ...port, binding: `${spec.source}#${port.local}` }))) : {},
+    );
     const appliedRewrites = [];
     const rewritten = (name, text) => {
       for (const r of portRewrites[`${spec.source}#${name}`] ?? []) {
@@ -807,7 +857,7 @@ async function extractTarget(contract, { check }) {
     const blocks = order.map(([name, p]) => rewritten(name, p.isVariableDeclarator() ? `var ${declarationText(src, p)};` : declarationText(src, p)));
     for (const key of Object.keys(portRewrites)) for (const r of portRewrites[key])
       if (!appliedRewrites.some(a => a.binding === key && a.from === r.from)) throw Error(`${spec.target}: port of ${key} was not applied (binding not cut)`);
-    for (const local of Object.keys(spec.portImports ?? {}))
+    for (const local of [...Object.keys(spec.portImports ?? {}), ...Object.keys(spec.portImportsLive ?? {})])
       if (!blocks.some(block => new RegExp(`\\b${local}\\(`).test(block))) throw Error(`${spec.target}: port import ${local} is not called by any port`);
     const groups = new Map();
     for (const [local, entry] of [...imports].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
@@ -818,7 +868,7 @@ async function extractTarget(contract, { check }) {
       .map(([from, names]) => `import { ${names.join(', ')} } from ${JSON.stringify(from)};`).join('\n');
     const exportText = `export { ${Object.entries(exportsAll).map(([local, name]) => (local === name ? local : `${local} as ${name}`)).join(', ')} };`;
     const header = `// Original Claude Desktop ${official.referenceVersion} bindings from ${spec.source}; generated by extract-chat-markdown.mjs.\n// Edit the extractor or the host adapter it names, never this file.\n`
-      + (appliedRewrites.length ? `// Carries cited 6.28899.6 ports (manifest rewrites; scripts/official-6-ports.mjs).\n` : '');
+      + (appliedRewrites.length ? `// Carries cited 6.28899.6 / ${officialLiveVersion} ports (manifest rewrites; scripts/official-6-ports.mjs, scripts/official-live-ports.mjs).\n` : '');
     const text = await format(`${header}${importText}\n${blocks.join('\n')}\n${exportText}\n`, { parser: 'babel' });
     let globals;
     babel.traverse(babel.babelParse(text, spec.target, true), { Program(p) { globals = Object.keys(p.scope.globals); } });

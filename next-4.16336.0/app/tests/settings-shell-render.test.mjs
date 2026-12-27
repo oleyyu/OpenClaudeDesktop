@@ -1,4 +1,5 @@
 import './support/dom-parser-at-load.mjs'; // U-ALL-FIX-1126 integration: chat-renderer-v4 builds a DOMParser at load
+import { coreName } from '../electron/core-registry.mjs';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -282,9 +283,9 @@ test('Code › Browser: Browser tools gates Open links and Keep cookies; Session
 });
 
 // B23: c71860c77-DzP8HoeV cr — Prompt suggestions follows keep-awake, on a core that sends codeDesktop/promptSuggestion.
-test('Code › Sessions › Prompt suggestions: listed after the workflow rows only for a promptSuggestion core; unset reads as on', () => {
+test('Code › Sessions › Prompt suggestions: listed with or without a core predictor; unset reads as on', () => {
   const plain = page('code');
-  assert.equal(settingIds(plain).includes('promptSuggestions'), false);
+  assert.match(control(plain, 'Prompt suggestions'), /aria-checked="true"/);
   const boot = { connected: true, models: [], core: { engine: 'mimo', capabilities: { promptSuggestion: true } } };
   const html = page('code', {}, { boot });
   const ids = settingIds(html);
@@ -293,7 +294,7 @@ test('Code › Sessions › Prompt suggestions: listed after the workflow rows o
   assert.equal(ids[ids.indexOf('promptSuggestions') - 1], 'workflowAdvanced');
   assert.equal(ids[ids.indexOf('promptSuggestions') + 1], 'sandbox');
   assert.match(control(html, 'Prompt suggestions'), /aria-checked="true"/);
-  assert.ok(html.includes('Show a suggested next prompt in the message box after MiMo Code replies. Suggestions add a little to your usage.') || html.includes('Show a suggested next prompt in the message box after DeepSeek replies.'));
+  assert.ok(html.includes(`Show a suggested next prompt in the message box after ${coreName(boot.core)} replies. Suggestions add a little to your usage.`));
   assert.match(control(page('code', { promptSuggestions: false }, { boot }), 'Prompt suggestions'), /aria-checked="false"/);
 });
 

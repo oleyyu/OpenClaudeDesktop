@@ -22,7 +22,7 @@ function o(n) {
         0,
         c,
         t("span", {
-          className: "text-muted-as-secondary",
+          className: "text-secondary",
           children: [" \u00B7 ", e(r, { ...c })],
         }),
       )

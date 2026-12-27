@@ -73,7 +73,7 @@ test('launch: inline script → approval → background run; Claude\'s launch te
   } finally { await h.cleanup(); }
 });
 
-test('approvals: declined cancels; Workflow(name) always-allow skips the next ask; deny rules block; Bypass never asks', async () => {
+test('approvals: declined cancels; Workflow(name) always-allow skips the next ask; deny rules block; Bypass asks unless the setting is off', async () => {
   const declined = await harness({ approval: async () => ({ approved: false }) });
   try {
     await declined.turn();
@@ -99,12 +99,78 @@ test('approvals: declined cancels; Workflow(name) always-allow skips the next as
     await fs.writeFile(path.join(denied.cwd, '.claude/workflows/b.js'), 'export const meta={name:"blocked",description:"B"};\nreturn 1');
     await assert.rejects(denied.toolService.launch({ name: 'blocked' }, { sessionId: 'thread-1' }), /Workflow blocked blocked by permission rules/);
   } finally { await denied.cleanup(); }
-  const bypass = await harness({ approval: async () => { throw new Error('must not ask'); } });
+  const asked = await harness({ approval: async () => ({ approved: false }) });
+  try {
+    await asked.turn('bypass', 'dangerFullAccess');
+    await assert.rejects(asked.toolService.launch({ script: 'export const meta={name:"a",description:"b"};\nreturn 1' }, { sessionId: 'thread-1' }), /declined/);
+    assert.equal(asked.approvals.length, 1, 'Bypass asks before a workflow by default');
+  } finally { await asked.cleanup(); }
+  const bypass = await harness({ config: { workflowAskBeforeRun: false }, approval: async () => { throw new Error('must not ask'); } });
   try {
     await bypass.turn('bypass', 'dangerFullAccess');
     await bypass.toolService.launch({ script: 'export const meta={name:"a",description:"b"};\nreturn 1' }, { sessionId: 'thread-1' });
     assert.equal((await bypass.workflowService.list('thread-1'))[0].access, 'danger-full-access');
   } finally { await bypass.cleanup(); }
+});
+
+const SCRIPT = { script: 'export const meta={name:"a",description:"b"};\nreturn 1' };
+const ultraTurn = async (h, facts, text = 'hi') => {
+  await h.toolService.turnStart({ threadId: 'thread-1', input: [{ type: 'text', text, text_elements: [] }], cwd: h.cwd, sandboxPolicy: { type: 'workspaceWrite' } }, { permission: 'auto', mode: 'code', ...facts });
+  h.toolService.observe({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'x' } } });
+};
+test('Ultracode is the consent: its switch and its keyword run workflows unasked, everything else asks', async () => {
+  const h = await harness({ approval: async () => ({ approved: false }) });
+  const run = () => h.toolService.launch(SCRIPT, { sessionId: 'thread-1' });
+  try {
+    await ultraTurn(h, { ultracode: true });
+    await run(); assert.equal(h.approvals.length, 0, 'the switch');
+    h.toolService.setUltracode('thread-1', false);
+    await assert.rejects(run(), /declined/); assert.equal(h.approvals.length, 1, 'switched off mid-turn: asks at once');
+    h.idle();
+    await ultraTurn(h, { ultracode: false, keyword: true });
+    await run(); assert.equal(h.approvals.length, 1, 'the keyword, for its turn');
+    h.idle();
+    await ultraTurn(h, { ultracode: false });
+    await assert.rejects(run(), /declined/); assert.equal(h.approvals.length, 2, 'the next turn asks again');
+    // A steered message with the keyword opts the running turn in, once it is accepted.
+    const steer = await h.toolService.keywordInput([{ type: 'text', text: 'ultracode this' }], 'thread-1');
+    await assert.rejects(run(), /declined/);
+    await h.toolService.userInput('thread-1', steer);
+    await run(); assert.equal(h.approvals.length, 3);
+    h.idle();
+    // A queued one: the core starts its turn by itself.
+    const queued = await h.toolService.keywordInput([{ type: 'text', text: 'ultracode next' }], 'thread-1');
+    h.toolService.observe({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'y' } } });
+    assert.equal(h.toolService.ultracodeActive('thread-1'), false);
+    h.toolService.observe({ method: 'item/started', params: { threadId: 'thread-1', item: { type: 'userMessage', content: queued } } });
+    assert.equal(h.toolService.ultracodeActive('thread-1'), true);
+  } finally { await h.cleanup(); }
+  const denied = await harness({ config: { workflowRules: { deny: ['Workflow'] } } });
+  try { await ultraTurn(denied, { ultracode: true }); await assert.rejects(denied.toolService.launch(SCRIPT, { sessionId: 'thread-1' }), /has been denied/); } finally { await denied.cleanup(); }
+  const off = await harness({ config: { workflowKeywordTrigger: false } });
+  try { await ultraTurn(off, { keyword: true }); assert.equal(off.toolService.ultracodeActive('thread-1'), false, 'the keyword trigger is off'); } finally { await off.cleanup(); }
+});
+
+test('a core\'s own workflow launch: accepted for an Ultracode session, left to the card otherwise', async () => {
+  const h = await harness();
+  const answers = [], respond = (_owner, answer) => { answers.push(answer); return { ok: true }; };
+  const event = (codeDesktop, extra = {}) => ({ kind: 'request', id: 5, bridgeApproval: { connectionId: 'c', instanceId: 'i' }, method: 'item/commandExecution/requestApproval', params: { threadId: 'thread-1', codeDesktop }, ...extra });
+  const workflow = { agentTool: { kind: 'workflow', name: 'w' } };
+  try {
+    await ultraTurn(h, { ultracode: false });
+    assert.equal(h.toolService.autoApprove(event(workflow), {}, respond), false);
+    h.toolService.setUltracode('thread-1', true);
+    assert.equal(h.toolService.autoApprove(event(workflow), {}, respond), true);
+    assert.equal(h.toolService.autoApprove(event({ workflowLaunch: true }), {}, respond), true);
+    assert.deepEqual(answers[0], { id: 5, expected: { connectionId: 'c', instanceId: 'i' }, decision: 'accept' });
+    assert.equal(h.toolService.autoApprove(event({ ...workflow, rootThreadId: 'thread-1' }, { params: { threadId: 'child', codeDesktop: { ...workflow, rootThreadId: 'thread-1' } } }), {}, respond), true);
+    const count = answers.length;
+    assert.equal(h.toolService.autoApprove(event({ agentTool: { kind: 'terminal-command' } }), {}, respond), false, 'only workflow launches');
+    assert.equal(h.toolService.autoApprove(event(undefined), {}, respond), false);
+    assert.equal(h.toolService.autoApprove(event(workflow, { id: 'code-desktop-1' }), {}, respond), false, 'the app\'s own card');
+    assert.equal(h.toolService.autoApprove(event(workflow, { params: { threadId: 'other', codeDesktop: workflow } }), {}, respond), false);
+    assert.equal(answers.length, count);
+  } finally { await h.cleanup(); }
 });
 
 test('agents inherit the session\'s Mode and never more: Plan/Manual read-only, a claimed Bypass without its sandbox is workspace-write', async () => {

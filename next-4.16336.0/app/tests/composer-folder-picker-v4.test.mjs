@@ -111,10 +111,12 @@ test('SSR: the Chat page is Mw → Aw: the project slot, the spacer, FQ with the
   // ("flex flex-1 items-center gap-1 …" + words "min-w-0") holding the project slot and the spacer; the end group is its own div.
   assert.match(chin, /<div class="flex min-w-0 flex-1 items-center gap-2"><div class="contents"><div class="contents"><div class="flex flex-1 items-center gap-1 \[&amp;&gt;button\]:shrink-0 \[&amp;&gt;span&gt;button\]:shrink-0 min-w-0"><div data-home-project-slot="true" class="min-w-0 shrink-\[999\] empty:hidden">/);
   assert.match(chin, /<span data-picker-label="true" class="truncate">Atlas<\/span>/);
-  assert.match(chin, /<span aria-hidden="true" class="-ms-1 min-w-0 flex-1 self-stretch"><\/span>/);
+  // web-live-482626c0a9 shared-160-Dzkxqkyf.js#mt: dead measuring spacer span removed (was: assert.match(chin, /<span aria-hidden="true" class="-ms-1 min-w-0 flex-1 self-stretch"><\/span>/)).
+  assert.doesNotMatch(chin, /-ms-1 min-w-0 flex-1 self-stretch/);
   assert.match(chin, /<div class="flex min-w-0 items-center \[&amp;_\[data-chorus-callout=model-selector\]\]:min-w-12"><div class="group\/chin-end ms-auto flex min-w-0 items-center gap-1">/);
-  // 6.28899.6 shared-19 Vy: the slot class plus the rest variant ("shrink-0"; "shrink-[999] overflow-hidden" only when it yields).
-  assert.match(chin, /<div data-hub-permission-slot="" class="relative grid place-items-center \[&amp;&gt;\*\]:col-start-1 \[&amp;&gt;\*\]:row-start-1 shrink-0">/);
+  // web-live-482626c0a9 shared-160-Dzkxqkyf.js#Ct: slot uses *:col-start-1 *:row-start-1 (matching compiled CSS) and drops yields
+  // (was: <div data-hub-permission-slot="" class="relative grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1 shrink-0">).
+  assert.match(chin, /<div data-hub-permission-slot="" class="grid shrink-0 place-items-center \*:col-start-1 \*:row-start-1">/);
   // cw: one invisible inert sizer per mode of ow = el("cowork", { auto: !0 }) — Manual, Auto (fix4 permission-capsule) —
   // then the trigger.
   assert.equal((chin.match(/<div aria-hidden="true" inert="" class="invisible flex">/g) ?? []).length, 2);

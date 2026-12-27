@@ -127,9 +127,36 @@ function useAppearance() {
 
 const store = () => terminalStore();
 const NO_TABS = [];
-// The last focus request taken (main.jsx counts up when the pane opens): shared by every pane instance, so a pane that
-// mounts again on a session switch never pulls focus for an old request.
+// The last focus request taken (main.jsx counts up when the pane opens): shared by every terminal pane instance
+// (both Local SourceTerminalPane and Cloud CloudTerminalPane) so switching sessions never re-steals focus for an old
+// request, and structured `{ id, owner }` requests only trigger the pane whose owner matches (F083).
 let handledFocusRequest = null;
+
+export function matchTerminalFocusRequest(focusRequest, expectedOwner, lastHandled = handledFocusRequest) {
+  if (focusRequest === null || focusRequest === undefined) return { matched: false, token: null };
+  if (typeof focusRequest === "object") {
+    const token = focusRequest.id ?? null;
+    if (token === null || token === undefined || token === lastHandled) return { matched: false, token: null };
+    const reqOwner = focusRequest.owner ?? null;
+    const ownerMatches = reqOwner === null
+      || reqOwner === expectedOwner
+      || (typeof expectedOwner === "string" && expectedOwner.startsWith("cloud:") && reqOwner === "cloud");
+    return ownerMatches ? { matched: true, token } : { matched: false, token: null };
+  }
+  if (focusRequest === lastHandled) return { matched: false, token: null };
+  return { matched: true, token: focusRequest };
+}
+
+export function consumeTerminalFocusRequest(focusRequest, expectedOwner = "local") {
+  const { matched, token } = matchTerminalFocusRequest(focusRequest, expectedOwner, handledFocusRequest);
+  if (!matched) return false;
+  handledFocusRequest = token;
+  return true;
+}
+
+export function resetTerminalFocusRequestForTests() {
+  handledFocusRequest = null;
+}
 // cccc2cf0a $x / eS / tS / nS: the body menu's focus hand-back. Closing the menu (we: `e ? eS() : tS(ke(me.current))`)
 // arms the trigger's document until its next pointerdown (captured); a mouseup on the trigger (Ee) while still armed,
 // with nothing focused, gives the terminal its focus back (`nS(e) && (e.activeElement === null || e.activeElement ===
@@ -440,8 +467,7 @@ export function SourceTerminalPane({
   useEffect(() => disarmMenuFocusReturn, []);
   const pendingFocus = useRef(false);
   useEffect(() => {
-    if (focusRequest === null || focusRequest === undefined || focusRequest === handledFocusRequest) return;
-    handledFocusRequest = focusRequest;
+    if (!consumeTerminalFocusRequest(focusRequest, "local")) return;
     if (viewRef.current) requestAnimationFrame(focusTerminal);
     else pendingFocus.current = true;
   }, [focusRequest, focusTerminal]);

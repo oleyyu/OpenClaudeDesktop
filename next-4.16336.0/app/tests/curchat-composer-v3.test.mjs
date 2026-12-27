@@ -131,7 +131,8 @@ for (const [name, props, form] of [['new chat', {}, 'new'], ['new cowork', { mod
     // assertion predates that chain.
     const chain = '<div role="presentation" data-cds-dock-group=""><fieldset class="flex w-full min-w-0 flex-col" data-perf-region="composer" data-cds-dock-group=""><div class="flex w-full min-w-0 flex-col" data-cds-dock-group="">';
     assert.ok(outer.startsWith(chain), 'gO / dO root chain first');
-    const holder = '<div class="relative in-data-cds-dock-masked:bg-page" data-composer-card-holder="">';
+    // web-live-482626c0a9 shared-562-D9UCPkKT.js#aS (portsLive): holder uses bg-ground (was: in-data-cds-dock-masked:bg-page).
+    const holder = '<div class="relative in-data-cds-dock-masked:bg-ground" data-composer-card-holder="">';
     assert.ok(outer.slice(chain.length).startsWith(holder), 'gD holder inside the chain');
     const html = outer.slice(chain.length + holder.length);
     assert.ok(html.startsWith('<div data-cds="ChatComposer"'), '_m root right inside');
@@ -198,6 +199,7 @@ test('the chin keeps the host controls: Cowork folder or Add leading, model (+ C
   assert.deepEqual(labels(render({})), ['Model: Fixture']);
   assert.match(render({}), /<span hidden="" id="[^"]*-permission-label">Permission mode: [^<]+<\/span>/);
   assert.deepEqual(labels(render({ mode: 'cowork' })), ['Model: Fixture']);
-  // w13-chatui-composer-tools: the Add control is shared-8 kF (w13-chat-composer-tools.test.mjs).
-  assert.deepEqual(labels(render({ current: true })), ['Add files, connectors, and more', 'Model: Fixture']);
+  // modelUnderCard: Add stays inside the card's Actions; the reply chin keeps the model trigger (+ Cowork permission).
+  // was: assert.deepEqual(labels(render({ current: true })), ['Add files, connectors, and more', 'Model: Fixture']);
+  assert.deepEqual(labels(render({ current: true })), ['Model: Fixture']);
 });

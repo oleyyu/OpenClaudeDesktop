@@ -24,7 +24,8 @@ const C21 = 'c21f11e6d-Cyj5xu_D.js';
 const official = name => fs.readFile(path.join(official4.ionSource, name), 'utf8');
 const h = React.createElement;
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const NOTICE_CLASS = 'flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between';
+// web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck: border (was: border-0.5).
+const NOTICE_CLASS = 'flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between';
 
 // W8 stub contract (design class c): cds-core now holds shared-0 CQ/Wo (read document.cookie at load) and the shared-25
 // router store (reads window.location.pathname at load), as in the app.

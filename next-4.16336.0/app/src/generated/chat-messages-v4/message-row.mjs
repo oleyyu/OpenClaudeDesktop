@@ -53,8 +53,8 @@ function Vj(e) {
         u.push(
           c.formatMessage({
             defaultMessage:
-              "To run code, enable code execution and file creation in Settings \u2192 Capabilities.",
-            id: "/uL1gF+0iz",
+              "To run code, turn on \u201CCreate and edit files\u201D in Settings > Capabilities.",
+            id: "xbxUcX",
           }),
         ),
       (d = u.reverse().join(" ")),
@@ -120,7 +120,7 @@ var xM = w(function (e) {
           i,
           m("span", {
             className:
-              "self-center shrink-0 select-none text-caption-regular font-sans text-muted-as-secondary",
+              "self-center shrink-0 select-none text-caption-regular font-sans text-secondary",
             children: m(Vf, {
               defaultMessage: "{selectedOption} / {totalOptions}",
               id: "0zCqdBEnn7",

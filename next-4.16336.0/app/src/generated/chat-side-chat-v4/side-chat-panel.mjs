@@ -221,7 +221,7 @@ function m0(e) {
             placeholder: r,
             disabled: n,
             className:
-              "flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-muted min-h-[20px] max-h-[120px]",
+              "flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-placeholder min-h-[20px] max-h-[120px]",
           }),
         )
       : $[19],
@@ -258,10 +258,10 @@ function m0(e) {
         w,
         x,
         u("div", {
-          className: "shrink-0 px-3 pb-3 pt-2 border-t-0.5",
+          className: "shrink-0 px-3 pb-3 pt-2 border-t",
           children: f("div", {
             className:
-              "flex items-end gap-2 rounded-2xl border-0.5 border-strong bg-surface-3 px-3 py-1.5 shadow-[0_2px_10px_color-mix(in_srgb,var(--cds-black)_4%,transparent)] transition-colors focus-within:border-border-400",
+              "flex items-end gap-2 rounded-2xl border border-strong bg-ground px-3 py-1.5 shadow-wash transition-colors focus-within:border-stronger contrast-more:!border-alpha-5 contrast-more:focus-within:!border-alpha-8",
             children: [x, w],
           }),
         }),
@@ -297,18 +297,23 @@ function h0(e) {
       ? K0(
           $,
           5,
-          u("div", {
+          f("div", {
             className:
-              "flex-1 min-h-0 px-4 py-6 flex items-center justify-center",
-            children: u("p", {
-              className:
-                "max-w-[280px] text-center text-caption-regular font-sans text-muted-as-secondary",
-              children: u(Q, {
-                defaultMessage:
-                  "Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.",
-                id: "ctWkktQM0M",
+              "flex flex-col gap-md wrap-anywhere whitespace-normal text-primary items-center justify-center px-md text-center min-h-0 flex-1 py-lg",
+            children: [
+              u(Oe, { name: "Chats", size: "xl", className: "text-secondary" }),
+              u("div", {
+                className: "flex max-w-xs flex-col gap-xs text-balance",
+                children: u("p", {
+                  className: "m-0 text-body font-medium outline-none",
+                  children: u(Q, {
+                    defaultMessage:
+                      "Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.",
+                    id: "ctWkktQM0M",
+                  }),
+                }),
               }),
-            }),
+            ],
           }),
         )
       : $[5];
@@ -411,8 +416,7 @@ function h0(e) {
         n === "thinking" &&
           u("p", {
             role: "status",
-            className:
-              "px-1 text-caption-regular font-sans text-muted-as-secondary",
+            className: "px-1 text-caption-regular font-sans text-secondary",
             children: u(Q, {
               defaultMessage: "Thinking\u2026",
               id: "P1QHV0AhYD",
@@ -448,7 +452,7 @@ function g0(e) {
             children: u(Oe, {
               name: "Eye",
               size: "xs",
-              className: "text-muted-as-secondary",
+              className: "text-secondary",
             }),
           }),
         )
@@ -474,8 +478,7 @@ function g0(e) {
           $,
           3,
           u("span", {
-            className:
-              "ms-auto text-caption-regular font-sans text-muted-as-secondary",
+            className: "ms-auto text-caption-regular font-sans text-secondary",
             children: u(Q, { defaultMessage: "read-only", id: "GX8+SGUXDd" }),
           }),
         )
@@ -486,8 +489,7 @@ function g0(e) {
         4,
         r,
         f("div", {
-          className:
-            "flex w-full items-center gap-1.5 px-3 py-2 border-b-0.5 bg-bg-100/60",
+          className: "flex w-full items-center gap-1.5 px-3 py-2 border-b",
           children: [n, r, i],
         }),
       )
@@ -551,11 +553,9 @@ function b0(e) {
             y0(e, Ae(t.target)) && d();
           };
         return (
-          n.addEventListener("mousedown", r),
-          n.addEventListener("touchstart", r),
+          n.addEventListener("pointerdown", r),
           () => {
-            (n.removeEventListener("mousedown", r),
-              n.removeEventListener("touchstart", r));
+            n.removeEventListener("pointerdown", r);
           }
         );
       }),
@@ -731,8 +731,7 @@ A: \u201C{answer}\u201D
           ne,
           J,
           f("header", {
-            className:
-              "flex shrink-0 items-center gap-1 border-b-0.5 px-3 py-2",
+            className: "flex shrink-0 items-center gap-1 border-b px-3 py-2",
             children: [K, q, ne, J],
           }),
         )
@@ -794,15 +793,13 @@ A: \u201C{answer}\u201D
         te,
         fe,
         u("aside", {
-          "data-surface": "popover",
           ref: D,
           "aria-label": H,
           inert: U,
           "aria-hidden": W,
           "data-open": ee,
           onKeyDownCapture: V,
-          className:
-            "fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border-0.5 border-strong bg-surface-popover shadow-[0_24px_60px_color-mix(in_srgb,var(--cds-black)_18%,transparent),0_4px_16px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] transition-[opacity,transform] duration-200 ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left opacity-0 scale-95 pointer-events-none data-[open]:opacity-100 data-[open]:scale-100 data-[open]:pointer-events-auto",
+          className: `fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border bg-surface-popover shadow-popover transition-opacity duration-base ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left ${l ? "pointer-events-auto scale-100" : "pointer-events-none scale-95 opacity-0"}`,
           style: te,
           children: fe,
         }),

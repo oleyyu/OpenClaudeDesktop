@@ -173,6 +173,35 @@ export function backgroundTerminal(item, jobId) {
   return { itemId: item.id, processId: jobId, command: item.command ?? '', cwd: item.cwd ?? '', osPid: null, cpuPercent: null, rssKb: null }
 }
 
+// A job younger than this may still be preparing its process (sandbox setup): waking its call then would make
+// dsh-tool-bash stop it as "timed out during preparation" instead of handing it over.
+export const BACKGROUND_MIN_AGE_MS = 1000
+
+/**
+ * The registry job a running foreground shell call waits on (codeDesktop/command/background). dsh-tool-bash /
+ * dsh-tool-pwsh register every foreground command as a job of their own kind, labelled with the command, owned by
+ * the calling session, and wait on it; the call itself never learns the id unless the command is handed over.
+ * @param {Array<object>} views - the registry's views of the session's jobs
+ * @param {{ name: string, args?: object, startedAtMs?: number }} call - the projector's record of the tool call
+ * @param {Set<string> | Map<string, unknown>} tracked - jobs already handed to the background (projector.jobs)
+ * @param {number} [now]
+ * @returns {object | null} the job view, or null when none fits (or it is too young to hand over)
+ */
+export function foregroundJobOf(views, call, tracked, now = Date.now()) {
+  if (!call || !SHELL_TOOLS.has(call.name) || call.args?.run_in_background === true) return null
+  const command = call.args?.command
+  if (typeof command !== 'string' || !command) return null
+  const started = Number.isFinite(call.startedAtMs) ? call.startedAtMs : null
+  const candidates = (Array.isArray(views) ? views : []).filter((job) => job?.kind === call.name && job.label === command
+    && isLiveJobStatus(job.status) && !tracked?.has?.(job.id))
+  if (!candidates.length) return null
+  // Two identical commands at once: the one registered nearest the call's start.
+  const distance = (job) => (started === null || !Number.isFinite(job.startedAt) ? 0 : Math.abs(job.startedAt - started))
+  const job = candidates.reduce((best, next) => (distance(next) < distance(best) ? next : best))
+  if (Number.isFinite(job.startedAt) && now - job.startedAt < BACKGROUND_MIN_AGE_MS) return null
+  return job
+}
+
 /** One page of a list by the numeric cursor every list method here uses. */
 export function pageOf(rows, { cursor, limit } = {}, defaultLimit = 100) {
   const start = cursor ? Number.parseInt(String(cursor), 10) || 0 : 0

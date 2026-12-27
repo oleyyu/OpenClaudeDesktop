@@ -12,7 +12,7 @@ export const newPageCardSlot = Object.freeze({
   },
   "band": {
     "baseClass": "relative -z-10",
-    "dockClass": "dock:order-last dock:mt-auto dock:-mb-6 dock:-mx-1 dock:w-[calc(100%+0.5rem)] dock:sticky dock:bottom-[var(--new-page-card-px,0px)] dock:z-10",
+    "dockClass": "dock:order-last dock:mt-auto dock:-mb-6 dock:-mx-1 dock:w-[calc(100%+0.5rem)] dock:[position:var(--new-page-band-position,sticky)] dock:bottom-[var(--new-page-card-px,0px)] dock:z-10",
     "headroomClass": "md:z-0 md:-mb-6 md:w-full md:max-w-[inherit]",
     "cardHeightProperty": "--new-page-card-px",
     "cardHeightQuery": "(width < 40rem)"

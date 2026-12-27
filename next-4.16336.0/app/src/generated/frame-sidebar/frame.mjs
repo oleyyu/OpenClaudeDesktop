@@ -1995,7 +1995,8 @@ function vB(e) {
               de,
               fe,
               o("div", {
-                className: "pointer-events-none absolute start-0 top-0 size-px",
+                className:
+                  "pointer-events-none absolute start-0 top-0 -z-1 size-px",
                 "aria-hidden": !0,
               }),
             ],

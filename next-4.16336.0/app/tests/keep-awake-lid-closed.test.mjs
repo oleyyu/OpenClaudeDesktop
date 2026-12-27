@@ -35,7 +35,10 @@ function createFixture(overrides = {}) {
   let battery = false;
   let thermal = 'nominal';
   let blockerId = 0;
+  const blockerStarts = [];
+  const blockerStops = [];
   let lidActive = false;
+  let lidEnsureCalls = 0;
   const lidEvents = [];
   const notices = [];
   const pm = new EventEmitter();
@@ -52,7 +55,10 @@ function createFixture(overrides = {}) {
   const service = createDesktopSettings({
     app: { dock: { setBadge() {}, bounce() {} }, getLoginItemSettings: () => ({ openAtLogin: false }) },
     powerMonitor: pm,
-    powerSaveBlocker: { start: () => ++blockerId, stop() {} },
+    powerSaveBlocker: {
+      start: (mode) => { const id = ++blockerId; blockerStarts.push({ id, mode }); return id; },
+      stop: (id) => { blockerStops.push(id); },
+    },
     Notification: Notice,
     getConfig: () => config,
     getClient: () => null,
@@ -63,6 +69,7 @@ function createFixture(overrides = {}) {
     gitStatus: async () => ({}),
     lidBlocker: {
       isActive: () => lidActive,
+      ensure() { if (lidActive) lidEnsureCalls++; },
       start() { lidActive = true; lidEvents.push('start'); },
       stop(opts = {}) { if (!lidActive) return; lidActive = false; lidEvents.push(opts.sync ? 'stop-sync' : 'stop'); },
     },
@@ -75,7 +82,10 @@ function createFixture(overrides = {}) {
     service,
     config,
     pm,
+    blockerStarts,
+    blockerStops,
     lidEvents,
+    get lidEnsureCalls() { return lidEnsureCalls; },
     notices,
     started,
     completed,
@@ -223,8 +233,62 @@ test('detached Dynamic Workflow (item.workflowRun) keeps powerActive and lidActi
     },
   });
   assert.equal(f.service.snapshot().powerActive, false);
+  assert.equal(f.service.snapshot().powerMode, null);
   assert.equal(f.service.snapshot().lidActive, false);
   assert.deepEqual(f.lidEvents, ['start', 'stop']);
+  f.service.dispose();
+});
+
+test('per-session Keep computer awake prevents display sleep across Dynamic Workflows and upgrades/downgrades seamlessly', () => {
+  const f = createFixture({ threadIds: ['t', 'u'], keepAwake: true, keepAwakeOnBattery: false, sessionMetadata: {} });
+  f.service.start();
+  assert.equal(f.service.snapshot().powerMode, null);
+
+  // Global AC auto keep-awake alone stays on prevent-app-suspension (display may still sleep).
+  f.service.observe(f.started('turn-u', 'u'));
+  assert.equal(f.service.snapshot().powerMode, 'prevent-app-suspension');
+  assert.deepEqual(f.blockerStarts.map((b) => b.mode), ['prevent-app-suspension']);
+
+  // Session t starts a detached Dynamic Workflow with per-session Keep computer awake toggled on while running.
+  f.service.observe({
+    method: 'item/completed',
+    params: {
+      threadId: 't',
+      turnId: 'turn-t',
+      item: { id: 'wf-1', type: 'dynamicToolCall', status: 'completed', workflowRun: { id: 'call-wf-1', status: 'running', background: true } },
+    },
+  });
+  assert.equal(f.service.snapshot().powerMode, 'prevent-app-suspension');
+  f.config.sessionMetadata = { t: { keepAwake: true } };
+  f.service.power();
+  assert.equal(f.service.snapshot().powerMode, 'prevent-display-sleep');
+  assert.deepEqual(f.blockerStarts.map((b) => b.mode), ['prevent-app-suspension', 'prevent-display-sleep']);
+  assert.deepEqual(f.blockerStops, [1], 'previous assertion stopped only after display blocker started');
+
+  // Once the workflow finishes, session u is still running without per-session awake -> downgrade back to prevent-app-suspension.
+  f.service.observe({
+    method: 'item/completed',
+    params: {
+      threadId: 't',
+      turnId: 'turn-t',
+      item: { id: 'wf-1', type: 'dynamicToolCall', status: 'completed', workflowRun: { id: 'call-wf-1', status: 'completed', background: true } },
+    },
+  });
+  assert.equal(f.service.snapshot().powerMode, 'prevent-app-suspension');
+  assert.deepEqual(f.blockerStarts.map((b) => b.mode), ['prevent-app-suspension', 'prevent-display-sleep', 'prevent-app-suspension']);
+  assert.deepEqual(f.blockerStops, [1, 2]);
+
+  // Enabling lid-closed awake invokes ensure() on subsequent power() evaluations while active.
+  f.config.sessionMetadata = { u: { keepAwakeLidClosed: true } };
+  f.service.power();
+  assert.equal(f.service.snapshot().powerMode, 'prevent-display-sleep');
+  assert.equal(f.service.snapshot().lidActive, true);
+  f.service.power();
+  assert.equal(f.lidEnsureCalls, 1);
+
+  f.service.observe(f.completed('turn-u', 'u'));
+  assert.equal(f.service.snapshot().powerActive, false);
+  assert.equal(f.service.snapshot().powerMode, null);
   f.service.dispose();
 });
 

@@ -1,3 +1,4 @@
+import './support/official-dom-at-load.mjs'; // The shared CDS vendor loads a DOM parser during module evaluation.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

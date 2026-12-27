@@ -4,6 +4,8 @@
 // Saved in the app's preferences (config):
 //   dynamicWorkflows                 Claude enableWorkflows: unset reads as on.
 //   workflowKeywordTrigger           Claude workflowKeywordTrigger: the "ultracode" keyword opts a turn in (unset: on).
+//   workflowAskBeforeRun             the user approves each dynamic workflow before it starts, in Bypass too (unset: on).
+//                                    Ultracode (the session's switch, or the keyword for its turn) is the standing consent.
 //   workflowSizeGuideline            Claude workflowSizeGuideline: unrestricted | small | medium | large (unset: medium).
 //   workflowMaxConcurrentAgents      agents running at once, 1–256 (unset: automatic, min(16, max(2, cores − 2))).
 //   workflowStructuredOutputRetries  failed structured results an agent may retry (unset: 5).
@@ -26,8 +28,9 @@ export const SIZE_GUIDELINES = Object.freeze(["unrestricted", "small", "medium",
 export const SIZE_LIMITS = Object.freeze({ small: 5, medium: 10, large: 50 });
 export const WORKFLOW_ENGINES = Object.freeze(["codeDesktop", "native"]);
 export const WORKFLOW_DEFAULTS = Object.freeze({
-  keywordTrigger: true, sizeGuideline: "medium", structuredOutputRetries: 5, prefixStaggerMs: 5000, promptProvenance: true,
+  keywordTrigger: true, askBeforeRun: true, sizeGuideline: "medium", structuredOutputRetries: 5, prefixStaggerMs: 5000, promptProvenance: true,
   sizeWarningAgents: 25, sizeWarningTokens: 50_000_000,
+  antiStall: true, keepAwakeLidClosed: false, agentStallTimeoutSec: 600, wakeGraceSec: 90,
 });
 // [min, max] of each numeric setting (and of its environment variable).
 export const WORKFLOW_RANGES = Object.freeze({
@@ -36,6 +39,8 @@ export const WORKFLOW_RANGES = Object.freeze({
   workflowPrefixStaggerMs: Object.freeze([0, 600_000]),
   workflowSizeWarningAgents: Object.freeze([1, 1000]),
   workflowSizeWarningTokens: Object.freeze([1000, 10_000_000_000]),
+  workflowAgentStallTimeoutSec: Object.freeze([60, 3600]),
+  workflowWakeGraceSec: Object.freeze([15, 600]),
 });
 // The environment variables' bounds are Claude's (a minimum, and no maximum where Claude has none); an invalid value
 // is ignored, and the runner gets the resolved value (workflowRunnerEnv), so Settings and the run always agree.
@@ -45,6 +50,8 @@ export const WORKFLOW_ENV_RANGES = Object.freeze({
   workflowPrefixStaggerMs: Object.freeze([0, Number.MAX_SAFE_INTEGER]),
   workflowSizeWarningAgents: Object.freeze([1, Number.MAX_SAFE_INTEGER]),
   workflowSizeWarningTokens: Object.freeze([1, Number.MAX_SAFE_INTEGER]),
+  workflowAgentStallTimeoutSec: Object.freeze([0, Number.MAX_SAFE_INTEGER]),
+  workflowWakeGraceSec: Object.freeze([0, Number.MAX_SAFE_INTEGER]),
 });
 const ENV = Object.freeze({
   workflowMaxConcurrentAgents: "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS",
@@ -52,6 +59,8 @@ const ENV = Object.freeze({
   workflowPrefixStaggerMs: "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS",
   workflowSizeWarningAgents: "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS",
   workflowSizeWarningTokens: "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS",
+  workflowAgentStallTimeoutSec: "CODE_DESKTOP_WORKFLOW_STALL_MS",
+  workflowWakeGraceSec: "CODE_DESKTOP_WORKFLOW_WAKE_GRACE_MS",
 });
 const MAX_RULES = 200;
 
@@ -125,7 +134,7 @@ export function allowWorkflowRule(rules, name) {
 
 /** Validates the workflow keys of a Settings patch onto `next` (preferences.mjs settingsPatch). Throws on a bad value. */
 export function applyWorkflowPatch(next, patch) {
-  for (const key of ["dynamicWorkflows", "workflowKeywordTrigger", "workflowPromptProvenance"]) {
+  for (const key of ["dynamicWorkflows", "workflowKeywordTrigger", "workflowAskBeforeRun", "workflowPromptProvenance", "workflowAntiStall", "workflowKeepAwakeLidClosed"]) {
     if (!(key in patch)) continue;
     if (patch[key] !== null && typeof patch[key] !== "boolean") throw new Error(`Invalid ${key} setting.`);
     if (patch[key] === null) delete next[key]; else next[key] = patch[key];
@@ -237,9 +246,19 @@ export function resolveWorkflowSettings({ config = {}, env = {}, managed = {}, p
   const permissions = m.permissions && typeof m.permissions === "object" && !Array.isArray(m.permissions) ? m.permissions : {};
   const managedRules = { allow: ruleNames(workflowEntries(permissions.allow)), ask: ruleNames(workflowEntries(permissions.ask)), deny: ruleNames(workflowEntries(permissions.deny)) };
   const userRules = { allow: ruleNames(c.workflowRules?.allow), ask: ruleNames(c.workflowRules?.ask), deny: ruleNames(c.workflowRules?.deny) };
+  const antiStallEnv = envBool(e.CODE_DESKTOP_WORKFLOW_ANTI_STALL);
+  const envMsToSec = (key, fallbackSec) => {
+    const rawMs = envInt(e[ENV[key]], WORKFLOW_ENV_RANGES[key]);
+    if (rawMs !== undefined) return { value: Math.round(rawMs / 1000), rawMs, source: "env", variable: ENV[key] };
+    const saved = savedInt(c[key], WORKFLOW_RANGES[key]);
+    return saved !== undefined
+      ? { value: saved, rawMs: saved * 1000, source: "setting", variable: ENV[key] }
+      : { value: fallbackSec, rawMs: fallbackSec * 1000, source: "default", variable: ENV[key] };
+  };
   return {
     enabled, disabledBy,
     keywordTrigger: managedKeyword ?? c.workflowKeywordTrigger !== false,
+    askBeforeRun: typeof c.workflowAskBeforeRun === "boolean" ? c.workflowAskBeforeRun : WORKFLOW_DEFAULTS.askBeforeRun,
     sizeGuideline: managedSize ?? (SIZE_GUIDELINES.includes(c.workflowSizeGuideline) ? c.workflowSizeGuideline : WORKFLOW_DEFAULTS.sizeGuideline),
     // Where the size guideline comes from ("default": nothing chose it, so the tool's description says so).
     sizeSource: managedSize ? "managed" : SIZE_GUIDELINES.includes(c.workflowSizeGuideline) ? "setting" : "default",
@@ -250,6 +269,12 @@ export function resolveWorkflowSettings({ config = {}, env = {}, managed = {}, p
     promptProvenance: provenanceEnv !== undefined ? { value: provenanceEnv, source: "env", variable: "CLAUDE_CODE_WORKFLOW_PROMPT_PROVENANCE" }
       : typeof c.workflowPromptProvenance === "boolean" ? { value: c.workflowPromptProvenance, source: "setting", variable: "CLAUDE_CODE_WORKFLOW_PROMPT_PROVENANCE" }
         : { value: WORKFLOW_DEFAULTS.promptProvenance, source: "default", variable: "CLAUDE_CODE_WORKFLOW_PROMPT_PROVENANCE" },
+    antiStall: antiStallEnv !== undefined ? { value: antiStallEnv, source: "env", variable: "CODE_DESKTOP_WORKFLOW_ANTI_STALL" }
+      : typeof c.workflowAntiStall === "boolean" ? { value: c.workflowAntiStall, source: "setting", variable: "CODE_DESKTOP_WORKFLOW_ANTI_STALL" }
+        : { value: WORKFLOW_DEFAULTS.antiStall, source: "default", variable: "CODE_DESKTOP_WORKFLOW_ANTI_STALL" },
+    keepAwakeLidClosed: c.workflowKeepAwakeLidClosed === true,
+    agentStallTimeoutSec: envMsToSec("workflowAgentStallTimeoutSec", WORKFLOW_DEFAULTS.agentStallTimeoutSec),
+    wakeGraceSec: envMsToSec("workflowWakeGraceSec", WORKFLOW_DEFAULTS.wakeGraceSec),
     sizeWarningAgents: tunable("workflowSizeWarningAgents", WORKFLOW_DEFAULTS.sizeWarningAgents),
     sizeWarningTokens: tunable("workflowSizeWarningTokens", WORKFLOW_DEFAULTS.sizeWarningTokens),
     // CLAUDE_CODE_SUBAGENT_MODEL_FORCE is its own switch (Claude: scripts' opts.model is ignored whenever it is set).
@@ -280,6 +305,16 @@ export function workflowRunnerEnv(resolved) {
   if (resolved.subagentModel.force) out.CLAUDE_CODE_SUBAGENT_MODEL_FORCE = "1";
   // Name-only (Claude: only bundled workflows run): the runner refuses workflow({scriptPath}) and saved-workflow names.
   if (resolved.nameOnly) out.CLAUDE_WORKFLOW_NAME_ONLY = "1";
+  // Anti-stall & wake recovery overrides: only emit when explicitly changed from defaults so baseline env stays minimal.
+  if (resolved.antiStall && (resolved.antiStall.source !== "default" || resolved.antiStall.value === false)) {
+    out.CODE_DESKTOP_WORKFLOW_ANTI_STALL = resolved.antiStall.value ? "1" : "0";
+  }
+  if (resolved.agentStallTimeoutSec && resolved.agentStallTimeoutSec.source !== "default") {
+    out.CODE_DESKTOP_WORKFLOW_STALL_MS = String(resolved.agentStallTimeoutSec.rawMs);
+  }
+  if (resolved.wakeGraceSec && resolved.wakeGraceSec.source !== "default") {
+    out.CODE_DESKTOP_WORKFLOW_WAKE_GRACE_MS = String(resolved.wakeGraceSec.rawMs);
+  }
   return out;
 }
 

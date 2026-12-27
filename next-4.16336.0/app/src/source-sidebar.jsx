@@ -33,6 +33,9 @@ import { hasPendingApproval, latestTurnError, ownerThreadId } from "./state.js";
 import { describeTurnError } from "./turn-error-model.mjs";
 import { archiveBlockedByField, archiveChord, archiveNeighbour, collectJumpRows, createJumpHints, isTypingTarget } from "./sidebar-jump-model.mjs";
 import { connectSessionCycleGroups } from "./session-cycle-adapters.mjs";
+import { setNavJumpHints } from "./frame-sidebar-nav-host.jsx";
+import { XS as codeRowSelection } from "./generated/code-current-v4/chunk-shared-6.mjs";
+import { isCloudSession, longPressMultiSelectStore } from "./sidebar-longpress-multiselect-model.mjs";
 import { useSourceToasts } from "./source-toast.jsx";
 import { useSidebarRowDrag, SidebarDragGhost, PinnedDropRow } from "./source-sidebar-drag.jsx";
 import { DragPinHintCoachmark, dragPinHintStore } from "./source-drag-pin-hint.jsx"; // w13-close-rail-regen cwui-46 (shared-22 aM)
@@ -268,21 +271,38 @@ export function SourceSidebarSessionMenu({
     // ce4f4374c Me over c39a247c4 ve: Pin {count} / Unpin {count} (only when some selected row would change; p pins,
     // else unpins), Mark {count} as unread, Move {count} to group, Set model for {count} (Ne: the model catalog,
     // numbered), then Archive / Unarchive {count} and Delete {count}.
-    const { count, sessions: selected, onBulk, pin = null, unpin = null, models = [] } = multi;
-    const allArchived = selected.length > 0 && selected.every(sessionArchived);
+    const { count, sessions: selected, onBulk, pin = null, unpin = null, models = [], isNavMulti = false } = multi;
+    const localSelected = selected.filter((item) => !isCloudSession(item));
+    const allCloud = selected.length > 0 && localSelected.length === 0;
+    const hasLocal = localSelected.length > 0;
+    const allArchived = hasLocal && localSelected.every(sessionArchived);
+    const moveTargets = isNavMulti ? selected : localSelected;
+    const showMoveSubmenu = moveTargets.length > 0 && (customGroups.length > 0 || onCreateGroup);
+    const showModelSubmenu = hasLocal && models.length > 0;
     const run = (action, payload, targets = selected) => { onClose(); onBulk(action, targets, payload); };
     const runPin = () => run("pin", undefined, pin.sessions), runUnpin = () => run("unpin", undefined, unpin.sessions);
-    const setModel = (model) => run("set-model", { model });
-    const keyed = { pin: runPin, unpin: runUnpin, "mark-unread": () => run("mark-unread"), archive: () => run("archive"), unarchive: () => run("unarchive"), delete: () => run("delete") };
-    hotkeys.current = new Map(multiHotkeys({ pin, unpin }, { allArchived }).map(([key, action]) => [key, keyed[action]]));
+    const setModel = (model) => run("set-model", { model }, localSelected);
+    const keyed = {
+      pin: runPin,
+      unpin: runUnpin,
+      "mark-unread": () => run("mark-unread"),
+      archive: () => run("archive", undefined, localSelected),
+      unarchive: () => run("unarchive", undefined, localSelected),
+      delete: () => run("delete"),
+    };
+    hotkeys.current = new Map(
+      multiHotkeys({ pin, unpin }, { allArchived })
+        .filter(([key]) => hasLocal || key !== "a")
+        .map(([key, action]) => [key, keyed[action]]),
+    );
     const moveEntries = customGroups.length + 1 + (onCreateGroup ? 1 : 0);
     digitActions.current = new Map([
-      ["move", numbered([
-        ...customGroups.map((group) => () => run("move-to-group", { groupId: group.id })),
-        () => run("move-to-group", { groupId: null }),
-        ...(onCreateGroup ? [() => { onClose(); onCreateGroup(selected); }] : []),
-      ])],
-      ["model", numbered(models.map((model) => () => setModel(model.id)))],
+      ...(showMoveSubmenu ? [["move", numbered([
+        ...customGroups.map((group) => () => run("move-to-group", { groupId: group.id }, moveTargets)),
+        () => run("move-to-group", { groupId: null }, moveTargets),
+        ...(onCreateGroup ? [() => { onClose(); onCreateGroup(moveTargets); }] : []),
+      ])]] : []),
+      ...(showModelSubmenu ? [["model", numbered(models.map((model) => () => setModel(model.id)))]] : []),
     ]);
     // R3-sections (WI-4, sidebar-06): 2.42304.0 ce4f4374c Be renders these items flat (no Menu.Group around them; only the
     // Move {count} to submenu's list is one): Pin / Unpin / Mark {count} as unread, the separator (`ae`) before Move
@@ -293,36 +313,36 @@ export function SourceSidebarSessionMenu({
       {pin && <Choice shortcut="p" onClick={runPin}>{t("Pin {count}", { count: pin.count })}</Choice>}
       {unpin && <Choice shortcut={pin ? undefined : "p"} onClick={runUnpin}>{t("Unpin {count}", { count: unpin.count })}</Choice>}
       <Choice shortcut="u" onClick={() => run("mark-unread")}>{t("Mark {count} as unread", { count })}</Choice>
-      {(customGroups.length > 0 || onCreateGroup || models.length > 0) && <><Divider />
-      {(customGroups.length > 0 || onCreateGroup) && <SourceMenu.Submenu onOpenChange={trackSubmenu("move")}>
-        <SourceMenu.SubmenuTrigger label={groupCopy.moveCountTo(count)}>{groupCopy.moveCountTo(count)}</SourceMenu.SubmenuTrigger>
-        <SourceMenu.Popup label={groupCopy.moveCountTo(count)}>
+      {(showMoveSubmenu || showModelSubmenu) && <><Divider />
+      {showMoveSubmenu && <SourceMenu.Submenu onOpenChange={trackSubmenu("move")}>
+        <SourceMenu.SubmenuTrigger label={groupCopy.moveCountTo(moveTargets.length)}>{groupCopy.moveCountTo(moveTargets.length)}</SourceMenu.SubmenuTrigger>
+        <SourceMenu.Popup label={groupCopy.moveCountTo(moveTargets.length)}>
           <SourceMenu.Group>
             {customGroups.map((group, index) => <Choice key={group.id} raw shortcut={digitFor(index)} digit={digitFor(index)}
-              onClick={() => run("move-to-group", { groupId: group.id })}>{group.name}</Choice>)}
+              onClick={() => run("move-to-group", { groupId: group.id }, moveTargets)}>{group.name}</Choice>)}
             {customGroups.length > 0 && <Divider />}
             <Choice shortcut={digitFor(customGroups.length)} digit={digitFor(customGroups.length)}
-              onClick={() => run("move-to-group", { groupId: null })}>{groupCopy.removeFromSeveral}</Choice>
+              onClick={() => run("move-to-group", { groupId: null }, moveTargets)}>{groupCopy.removeFromSeveral}</Choice>
           </SourceMenu.Group>
           {onCreateGroup && <>
             <Divider />
             <Choice shortcut={digitFor(moveEntries - 1)} digit={digitFor(moveEntries - 1)}
-              onClick={() => { onClose(); onCreateGroup(selected); }}>{groupCopy.newEllipsis}</Choice>
+              onClick={() => { onClose(); onCreateGroup(moveTargets); }}>{groupCopy.newEllipsis}</Choice>
           </>}
         </SourceMenu.Popup>
       </SourceMenu.Submenu>}
       {/* Ne: no submenu without a model to pick (f.length === 0). Model names are the catalog's own (verbatim). */}
-      {models.length > 0 && <SourceMenu.Submenu onOpenChange={trackSubmenu("model")}>
-        <SourceMenu.SubmenuTrigger label={t("Set model for {count}", { count })}>{t("Set model for {count}", { count })}</SourceMenu.SubmenuTrigger>
-        <SourceMenu.Popup label={t("Set model for {count}", { count })}>
+      {showModelSubmenu && <SourceMenu.Submenu onOpenChange={trackSubmenu("model")}>
+        <SourceMenu.SubmenuTrigger label={t("Set model for {count}", { count: localSelected.length })}>{t("Set model for {count}", { count: localSelected.length })}</SourceMenu.SubmenuTrigger>
+        <SourceMenu.Popup label={t("Set model for {count}", { count: localSelected.length })}>
           {models.map((model, index) => <Choice key={model.id} raw shortcut={digitFor(index)} digit={digitFor(index)}
             onClick={() => setModel(model.id)}>{model.name}</Choice>)}
         </SourceMenu.Popup>
       </SourceMenu.Submenu>}
       </>}
       <Divider />
-      <Choice shortcut="a" onClick={() => run(allArchived ? "unarchive" : "archive")}>{allArchived ? t("Unarchive {count}", { count }) : t("Archive {count}", { count })}</Choice>
-      <Choice shortcut="d" variant="danger" onClick={() => run("delete")}>{t("Delete {count}", { count })}</Choice>
+      {hasLocal && <Choice shortcut="a" onClick={() => run(allArchived ? "unarchive" : "archive", undefined, localSelected)}>{allArchived ? t("Unarchive {count}", { count: localSelected.length }) : t("Archive {count}", { count: localSelected.length })}</Choice>}
+      <Choice shortcut="d" variant="danger" onClick={() => run("delete")}>{allCloud ? t("Close {count}", { count }) : t("Delete {count}", { count })}</Choice>
     </div>;
   }
   // shared-21 lz: the Move to group rows and their 1-9 digits (onKeyDownCapture while that submenu is open).
@@ -466,11 +486,13 @@ export function SourceSidebarForeignSessionMenu({ session, core, metadata = {}, 
 }
 
 /**
- * Antigravity Cloud session row context menu: exposes only Cloud-compatible actions (Open in › Split view / Close split
- * view, Rename, Edit cloud environment, Restart session, and Close session) with verified CDS icons.
+ * Antigravity Cloud session row context menu: exposes only Cloud-compatible actions (Open in › Split view / New window,
+ * Close split view, Pin/Unpin, Mark as read/unread, Rename, Edit cloud environment, Restart session, and Close session)
+ * using uniform iconless root CDS menu styling matching `SourceSidebarSessionMenu` and `SourceCloudSessionTitleMenu`.
  */
 export function SourceSidebarCloudSessionMenu({
-  session, windowActions = null, canEditEnvironment = true, onClose, onRename, onEditEnvironment, onRestart, onCloseSession,
+  session, windowActions = null, canEditEnvironment = true, pinned = false, unread = false, busy = false, restarting = false,
+  onClose, onTogglePin = null, onToggleUnread = null, onRename, onEditEnvironment, onRestart, onCloseSession,
 }) {
   const openSubmenu = useRef(null);
   const hotkeys = useRef(new Map());
@@ -496,35 +518,49 @@ export function SourceSidebarCloudSessionMenu({
   const openInSplit = splitItem?.kind === "open" && windowActions?.onOpenSplit
     ? () => { onClose?.(); windowActions.onOpenSplit(session); }
     : null;
+  const openInWindow = typeof windowActions?.onOpenWindow === "function"
+    ? () => { onClose?.(); windowActions.onOpenWindow(session); }
+    : null;
   const closeSplit = splitItem?.kind === "close" && windowActions?.onCloseSplit
     ? () => { onClose?.(); windowActions.onCloseSplit(splitItem.side); }
     : null;
   hotkeys.current = new Map([
-    ...(onRename ? [["r", () => { onClose?.(); onRename(); }]] : []),
+    ...(typeof onTogglePin === "function" ? [["p", () => { onClose?.(); onTogglePin(); }]] : []),
+    ...(!busy && typeof onToggleUnread === "function" ? [["u", () => { onClose?.(); onToggleUnread(); }]] : []),
+    ...(typeof onRename === "function" ? [["r", () => { onClose?.(); onRename(); }]] : []),
+    ...(typeof onCloseSession === "function" ? [["d", () => { onClose?.(); onCloseSession(); }]] : []),
   ]);
-  digitActions.current = new Map(openInSplit ? [["open-in", new Map([[digitFor(0), openInSplit]])]] : []);
+  const openInActions = [...(openInSplit ? [openInSplit] : []), ...(openInWindow ? [openInWindow] : [])];
+  digitActions.current = new Map(openInActions.length
+    ? [["open-in", new Map(openInActions.map((fn, idx) => [digitFor(idx), fn]))]]
+    : []);
   return <div className="source-session-menu-contents" data-cloud-session-menu="">
-    {(openInSplit || closeSplit) && <>
+    {(openInSplit || openInWindow || closeSplit) && <>
       <SourceMenu.Group>
-        {openInSplit && <SourceMenu.Submenu onOpenChange={trackSubmenu("open-in")}>
-          <SourceMenu.SubmenuTrigger icon="ArrowUpRight" label={t("Open in")}>{t("Open in")}</SourceMenu.SubmenuTrigger>
+        {(openInSplit || openInWindow) && <SourceMenu.Submenu onOpenChange={trackSubmenu("open-in")}>
+          <SourceMenu.SubmenuTrigger label={t("Open in")}>{t("Open in")}</SourceMenu.SubmenuTrigger>
           <SourceMenu.Popup label={t("Open in")}>
-            <SourceMenu.Item icon="PaneRight" data-testid="open-in-split-trigger" shortcut={digitFor(0)} digit={digitFor(0)}
-              onClick={openInSplit}>{t("Split view")}</SourceMenu.Item>
+            {openInSplit && <SourceMenu.Item icon="PaneRight" data-testid="open-in-split-trigger" shortcut={digitFor(0)} digit={digitFor(0)}
+              onClick={openInSplit}>{t("Split view")}</SourceMenu.Item>}
+            {openInWindow && <SourceMenu.Item icon="ArrowUpRight" data-testid="open-in-new-window-trigger" shortcut={digitFor(openInSplit ? 1 : 0)} digit={digitFor(openInSplit ? 1 : 0)}
+              onClick={openInWindow}>{t("New window")}</SourceMenu.Item>}
           </SourceMenu.Popup>
         </SourceMenu.Submenu>}
-        {closeSplit && <SourceMenu.Item icon="PaneRight" onClick={closeSplit}>{t("Close split view")}</SourceMenu.Item>}
+        {closeSplit && <SourceMenu.Item onClick={closeSplit}>{t("Close split view")}</SourceMenu.Item>}
       </SourceMenu.Group>
       <Divider />
     </>}
     <SourceMenu.Group>
-      <SourceMenu.Item icon="Edit" shortcut="R" onClick={() => { onClose?.(); onRename?.(); }}>{t("Rename")}</SourceMenu.Item>
-      {canEditEnvironment && <SourceMenu.Item icon="Cloud" onClick={() => { onClose?.(); onEditEnvironment?.(); }}>{t("Edit cloud environment")}</SourceMenu.Item>}
-      <SourceMenu.Item icon="ArrowClockwise" onClick={() => { onClose?.(); onRestart?.(); }}>{t("Restart session")}</SourceMenu.Item>
+      {typeof onTogglePin === "function" && <SourceMenu.Item shortcut="p" onClick={() => { onClose?.(); onTogglePin(); }}>{pinned ? t("Unpin") : t("Pin")}</SourceMenu.Item>}
+      {typeof onToggleUnread === "function" && <SourceMenu.Item shortcut="u" disabled={busy} disabledReason={t("This session is still working or needs your input.")}
+        onClick={() => { onClose?.(); onToggleUnread(); }}>{unread ? t("Mark as read") : t("Mark as unread")}</SourceMenu.Item>}
+      <SourceMenu.Item shortcut="r" onClick={() => { onClose?.(); onRename?.(); }}>{t("Rename")}</SourceMenu.Item>
+      {canEditEnvironment && <SourceMenu.Item onClick={() => { onClose?.(); onEditEnvironment?.(); }}>{t("Edit cloud environment")}</SourceMenu.Item>}
+      <SourceMenu.Item disabled={restarting} onClick={() => { onClose?.(); onRestart?.(); }}>{restarting ? t("Restarting…") : t("Restart session")}</SourceMenu.Item>
     </SourceMenu.Group>
     <Divider />
     <SourceMenu.Group>
-      <SourceMenu.Item icon="Disconnect" variant="danger" onClick={() => { onClose?.(); onCloseSession?.(); }}>{t("Close session")}</SourceMenu.Item>
+      <SourceMenu.Item variant="danger" shortcut="d" onClick={() => { onClose?.(); onCloseSession?.(); }}>{t("Close session")}</SourceMenu.Item>
     </SourceMenu.Group>
   </div>;
 }
@@ -1003,6 +1039,53 @@ const EMPTY_REVEALED = new Map();
 const EMPTY_ENVIRONMENTS = Object.freeze([]);
 // Dialog backdrops live in a [data-cds-portal] root (source-dialog.jsx).
 const SELECTION_SAFE_SELECTOR = '[data-row], [data-cds-portal], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
+const stripRowKeyPrefix = (raw) => (typeof raw === "string" ? raw.replace(/^(?:code|cowork|chat):/, "") : "");
+
+function isVisibleSidebarPane(node) {
+  if (!node) return false;
+  if (node.hasAttribute?.("hidden")) return false;
+  if (node.style?.display === "none") return false;
+  const inlineStyle = node.getAttribute?.("style");
+  if (typeof inlineStyle === "string" && /(?:^|;)\s*display\s*:\s*none\b/i.test(inlineStyle)) return false;
+  if (typeof globalThis.getComputedStyle === "function") {
+    try {
+      if (globalThis.getComputedStyle(node)?.display === "none") return false;
+    } catch {}
+  }
+  return true;
+}
+
+/** Locate the active sidebar list container for jump hints (`⌘1–9`) and archive chord (`⌘⇧⌫`), supporting both v4 `slot="overlays"` and legacy mounts. */
+export function resolveSidebarListRoot(navRef, overlaySlot, mode, doc = globalThis.document) {
+  if (!overlaySlot) return navRef?.current ?? null;
+  if (!doc?.querySelector) return null;
+  const tryQuery = (sel, scope = doc) => { try { return scope?.querySelector?.(sel) ?? null; } catch { return null; } };
+  const tryQueryAll = (sel, scope = doc) => { try { return typeof scope?.querySelectorAll === "function" ? [...scope.querySelectorAll(sel)] : []; } catch { return []; } };
+  const container = tryQuery("aside.dframe-sidebar .dframe-recents-by-mode") ?? tryQuery(".dframe-recents-by-mode");
+  if (container) {
+    const directPanes = container.children
+      ? Array.from(container.children).filter((node) => typeof node?.getAttribute === "function" && node.getAttribute("data-kind"))
+      : [];
+    const effectiveMode = (typeof mode === "string" && mode) ? mode : (container.getAttribute?.("data-mode") || "");
+    const findKind = (kind) => (
+      directPanes.length > 0
+        ? directPanes.find((node) => node.getAttribute("data-kind") === kind) ?? null
+        : tryQuery(`[data-kind="${kind}"]`, container)
+    );
+    if (effectiveMode) {
+      const direct = findKind(effectiveMode);
+      if (isVisibleSidebarPane(direct)) return direct;
+      if (effectiveMode === "chat") {
+        const cowork = findKind("cowork");
+        if (isVisibleSidebarPane(cowork)) return cowork;
+      }
+    }
+    const visibleKind = (directPanes.length > 0 ? directPanes : tryQueryAll("[data-kind]", container)).find(isVisibleSidebarPane);
+    if (visibleKind) return visibleKind;
+    return container;
+  }
+  return tryQuery("aside.dframe-sidebar");
+}
 
 export function SourceSidebar({
   collapsed, onCollapse, onCollapsedChange, historyAt = 0, historyLength = 1, travel, mode = "code", onMode,
@@ -1052,6 +1135,8 @@ export function SourceSidebar({
   homeMode,
   // Multi-core sidebar: hovering/pressing a foreign session row pre-warms its core in main's corePool.
   onWarmCore,
+  // Optional pin state resolver (used in v4 nav overlays where Cloud & Code pins live in dframe-starred-code).
+  isPinned = null,
   // frame-sidebar 4.16336.0 (src/frame-sidebar-host.jsx): "nav-body" renders only what the official KR's SidebarNavBody slot
   // (shared-22 PI) holds -- the body column, its menus, dialogs, drag ghost and palette. The aside, its titlebar (collapse
   // button, history nav, app switch), the peek bridge, the bottom tray and the resize handle are the official KR's then.
@@ -1362,14 +1447,17 @@ export function SourceSidebar({
   };
   // pj + bL (sidebar-jump-model.mjs): ⌘1–9 opens the Nth visible row; holding ⌘ (or Ctrl+Shift) for
   // 200ms shows 1–9 over the leading slots. Inert while collapsed or under a menu or a modal dialog.
+  const modeRef = useRef(mode); modeRef.current = mode;
+  const overlaySlotRef = useRef(overlaySlot); overlaySlotRef.current = overlaySlot;
   const jumpBlocked = useRef(() => false);
   jumpBlocked.current = () => collapsed || !!document.querySelector('[role="menu"]') || document.getElementById("root")?.inert === true;
   useEffect(() => {
     const hints = createJumpHints({
-      rows: () => collectJumpRows(navRef.current?.querySelectorAll("[data-jump-hint-row]") ?? []),
+      rows: () => collectJumpRows(resolveSidebarListRoot(navRef, overlaySlotRef.current, modeRef.current)?.querySelectorAll?.("[data-jump-hint-row]") ?? []),
       blocked: () => jumpBlocked.current(),
       typing: () => isTypingTarget(document.activeElement),
-      show: setJumpHints, hide: () => setJumpHints(null),
+      show: (map) => { if (overlaySlotRef.current) setNavJumpHints(map); else setJumpHints(map); },
+      hide: () => { if (overlaySlotRef.current) setNavJumpHints(null); else setJumpHints(null); },
       open: (row) => {
         const button = row.querySelector("[data-row-main-button]");
         if (!button) return;
@@ -1396,32 +1484,66 @@ export function SourceSidebar({
       hints.reset();
     };
   }, []);
-  useEffect(() => { if (collapsed) setJumpHints(null); }, [collapsed]);
+  useEffect(() => { if (collapsed) { setJumpHints(null); if (overlaySlot) setNavJumpHints(null); } }, [collapsed, overlaySlot]);
   // ⌘⇧⌫ Archive session (ion-dist shared-19-CjdiaR4X.js rg/ag/ig, sidebar-jump-model.mjs): the row it
   // archives is the one shown in the focused pane (Xm/ao data-selected="focused"; locally the current
   // session, there is no split view), never a typing target with content (ig), under no modal layer or
   // menu (DB), with nothing multi-selected and not already archived. Once the archive commits, Qm
   // scrolls to and clicks the next row, else the previous one (Zm), which opens it; with no neighbour
   // tg returns the view Home. Code mode only ($e() === "code").
-  const archiveInFlight = useRef(false), archiveShortcut = useRef(null);
+  const archiveInFlight = useRef(false), archiveShortcut = useRef(null), v4ArchiveShortcut = useRef(null);
+  const overlaySlotLive = useRef(overlaySlot);
+  overlaySlotLive.current = overlaySlot;
   archiveShortcut.current = (event) => {
     if (event.defaultPrevented || !archiveChord(event) || archiveBlockedByField(document.activeElement)) return;
     if (mode !== "code" || (section && section !== "new") || !onSessionAction || !current || archiveInFlight.current || selectionRef.current.selectedKeys.size > 0) return;
+    if (String(current).startsWith("cloud:")) return;
     if (document.querySelector('[role="menu"]') || document.getElementById("root")?.inert === true) return;
-    const keys = [...new Set([...(navRef.current?.querySelectorAll(".source-session-row[data-row-key]") ?? [])].map((node) => node.getAttribute("data-row-key")))];
+    const keys = [...new Set([...(navRef.current?.querySelectorAll?.(".source-session-row[data-row-key]") ?? [])].map((node) => node.getAttribute("data-row-key")).filter(Boolean))];
     const session = sessionById.get(current);
     if (!keys.includes(current) || !session || sessionArchived(session) || sessionMetadata[current]?.pinned || state.active?.[current] || sessionState(session, state) === "working") return;
     event.preventDefault();
     const neighbour = archiveNeighbour(keys, current);
     archiveInFlight.current = true;
     Promise.resolve(onSessionAction("archive", session, { keepView: true })).then(() => {
-      const button = neighbour && navRef.current?.querySelector(`.source-session-row[data-row-key="${CSS.escape(neighbour)}"] [data-row-main-button]`);
+      const button = neighbour && navRef.current?.querySelector?.(`.source-session-row[data-row-key="${CSS.escape(neighbour)}"] [data-row-main-button]`);
+      if (button?.isConnected) { button.scrollIntoView({ block: "nearest" }); button.click(); }
+      else onNew?.();
+    }, (reason) => notifyError(reason)).finally(() => { archiveInFlight.current = false; });
+  };
+  v4ArchiveShortcut.current = (event) => {
+    if (event.defaultPrevented || !archiveChord(event) || archiveBlockedByField(document.activeElement)) return;
+    const hasV4MultiSelection = (codeRowSelection.getState()?.selectedKeys?.size ?? 0) > 0
+      || longPressMultiSelectStore.isActive()
+      || selectionRef.current.selectedKeys.size > 0;
+    if (mode !== "code" || (section && section !== "new") || !onSessionAction || !current || archiveInFlight.current || hasV4MultiSelection) return;
+    if (String(current).startsWith("cloud:")) return;
+    if (document.querySelector('[role="menu"]') || document.getElementById("root")?.inert === true) return;
+    const container = resolveSidebarListRoot(navRef, true, mode);
+    const seen = new Set(), entries = [];
+    for (const node of container?.querySelectorAll?.("[data-jump-hint-row][data-row-key], .source-session-row[data-row-key]") ?? []) {
+      const rawKey = node.getAttribute("data-row-key");
+      const id = stripRowKeyPrefix(rawKey);
+      if (!rawKey || !id || seen.has(id)) continue;
+      seen.add(id);
+      entries.push({ rawKey, id });
+    }
+    const keys = entries.map((entry) => entry.id);
+    const session = sessionById.get(current);
+    const pinnedNow = typeof isPinned === "function" ? !!isPinned(current) : !!sessionMetadata[current]?.pinned;
+    if (!keys.includes(current) || !session || isCloudSession(session) || sessionArchived(session) || pinnedNow || state.active?.[current] || sessionState(session, state) === "working") return;
+    event.preventDefault();
+    const neighbourId = archiveNeighbour(keys, current);
+    const neighbourRawKey = entries.find((entry) => entry.id === neighbourId)?.rawKey ?? null;
+    archiveInFlight.current = true;
+    Promise.resolve(onSessionAction("archive", session, { keepView: true })).then(() => {
+      const button = neighbourRawKey && container?.querySelector?.(`[data-row-key="${CSS.escape(neighbourRawKey)}"] [data-row-main-button]`);
       if (button?.isConnected) { button.scrollIntoView({ block: "nearest" }); button.click(); }
       else onNew?.();
     }, (reason) => notifyError(reason)).finally(() => { archiveInFlight.current = false; });
   };
   useEffect(() => {
-    const keydown = (event) => archiveShortcut.current?.(event);
+    const keydown = (event) => (overlaySlotLive.current ? v4ArchiveShortcut.current : archiveShortcut.current)?.(event);
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, []);
@@ -1495,8 +1617,26 @@ export function SourceSidebar({
   };
   // A single Delete goes straight to the session action (the open session is
   // allowed and navigates home); bulk Delete skips the open session like archive.
-  const requestDelete = (targets) => targets.length === 1 && onConfirmDelete ? onConfirmDelete(targets[0]) : setConfirm({ ...deleteConfirmCopy(targets, { intl }),
-    onConfirm: targets.length === 1 ? () => onSessionAction("delete", targets[0]) : () => runBulk("delete", targets) });
+  const requestDelete = (targets) => {
+    if (targets.length > 0 && targets.every(isCloudSession)) {
+      const anyBusy = targets.some((item) => item.cloudResponding || item.cloudPendingPrompt || item.liveStatus === "running" || item.liveStatus === "awaiting");
+      if (targets.length === 1 && !anyBusy) { void onSessionAction?.("delete", targets[0]); return; }
+      setConfirm({
+        title: targets.length === 1 ? t("Close cloud session?") : t("Close {count} cloud sessions?", { count: targets.length }),
+        body: targets.length === 1
+          ? t("This cloud session is still working or waiting for your input. Closing it will stop the remote agent.")
+          : t("Active remote agents in these cloud sessions will be stopped."),
+        confirmLabel: targets.length === 1 ? t("Close session") : t("Close sessions"),
+        danger: true,
+        initialFocus: "cancel",
+        onConfirm: targets.length === 1 ? () => onSessionAction?.("delete", targets[0]) : () => runBulk("delete", targets),
+      });
+      return;
+    }
+    if (targets.length === 1 && onConfirmDelete) { onConfirmDelete(targets[0]); return; }
+    setConfirm({ ...deleteConfirmCopy(targets, { intl }),
+      onConfirm: targets.length === 1 ? () => onSessionAction("delete", targets[0]) : () => runBulk("delete", targets) });
+  };
   // shared-22 4276-4285 U: toggleGroupCollapsed(key) on the persisted store.
   // hY clicks all current toggles in one event; accumulate their updates
   // before React renders the next preference snapshot.
@@ -2390,10 +2530,13 @@ export function SourceSidebar({
         multi={menu.multi ? (() => {
           // U-29: a multi menu the official nav opened (navMultiMenu) lists its selection's rows.
           const rows = menu.multiRows ?? selectedSessions;
-          const { pin, unpin } = multiMenuState(rows, sessionMetadata);
-          return { count: rows.length, sessions: rows, models: bulkModels,
-            pin: pin ? { ...pin, sessions: pinTargets(rows, sessionMetadata, true) } : null,
-            unpin: unpin ? { ...unpin, sessions: pinTargets(rows, sessionMetadata, false) } : null,
+          const pinMeta = typeof isPinned === "function"
+            ? Object.fromEntries(rows.map((row) => [row.id, { ...(sessionMetadata[row.id] ?? {}), pinned: !!isPinned(row.id) }]))
+            : sessionMetadata;
+          const { pin, unpin } = multiMenuState(rows, pinMeta);
+          return { count: rows.length, sessions: rows, models: bulkModels, isNavMulti: !!menu.multiRows,
+            pin: pin ? { ...pin, sessions: pinTargets(rows, pinMeta, true) } : null,
+            unpin: unpin ? { ...unpin, sessions: pinTargets(rows, pinMeta, false) } : null,
             onBulk: (action, targets, payload) => {
               menu.onSettled?.();
               // sidebar-1: the nav's selection files into the nav's own sections (the official store).

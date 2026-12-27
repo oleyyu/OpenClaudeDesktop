@@ -44,6 +44,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -314,9 +315,31 @@ export async function extractChatArtifactCardV4({ check = false, dryRun = false 
   // holder (`invisible h-0`). Its data-transcript-stays-put is unchanged (4.16 spreads it from shared-31 xu, 6 writes it
   // literally; one attribute either way, no host copy). Not ported: the new individual_cell_create first-version Markdown
   // branch (Yb / lx, no notebook cells here).
-  const rewrites = await ports6([{ item: 'chat-11', official: 'cc1aae219-DxWzxIKS.js#dR', binding: 'cc1aae219-BbSf__8R.js#c1',
-    from: 're=c==="multi_edit_not_last"&&(te?"hidden":"h-0")', to: 're=c==="multi_edit_not_last"&&(te?"hidden":"invisible h-0")',
-    evidence: ['oe=l==="multi_edit_not_last"&&(G?"hidden":"invisible h-0")'], why: 'non-last multi-edit step: invisible zero-height holder' }]);
+  const rewrites = mergeRewrites(
+    await ports6([{ item: 'chat-11', official: 'cc1aae219-DxWzxIKS.js#dR', binding: 'cc1aae219-BbSf__8R.js#c1',
+      from: 're=c==="multi_edit_not_last"&&(te?"hidden":"h-0")', to: 're=c==="multi_edit_not_last"&&(te?"hidden":"invisible h-0")',
+      evidence: ['oe=l==="multi_edit_not_last"&&(G?"hidden":"invisible h-0")'], why: 'non-last multi-edit step: invisible zero-height holder' }]),
+    // chat-cowork-live-482626-20261219 (library lane): live shared-80-Bq3s5JuP.js#yf unifies block spacing to pt-4/pb-4
+    // (pt-2/pb-2 on first/last block), applies ps-[var(--msg-block-inset,0.5rem)] unconditionally, and removes the
+    // custom-layout closeDrawer toggle on click.
+    await portsLive([
+      { item: 'lib-card-01a', official: 'shared-80-Bq3s5JuP.js#yf', binding: 'cc1aae219-BbSf__8R.js#c1',
+        from: 'W=H&&(l?"pt-2":U?"pt-4":"pt-3"),ne=H&&(d?"pb-2":U?"pb-4":"pb-3")',
+        to: 'W=H&&(l?"pt-2":"pt-4"),ne=H&&(d?"pb-2":"pb-4")',
+        evidence: ['n=h&&(n?"pt-2":"pt-4"),a=h&&(a?"pb-2":"pb-4")'],
+        why: 'live drops classic pt-3/pb-3; universal pt-4/pb-4 (pt-2/pb-2 when first/last)' },
+      { item: 'lib-card-01b', official: 'shared-80-Bq3s5JuP.js#yf', binding: 'cc1aae219-BbSf__8R.js#c1',
+        from: 'G=U&&"ps-[var(--msg-block-inset,0.5rem)]"',
+        to: 'G="ps-[var(--msg-block-inset,0.5rem)]"',
+        evidence: ['"ps-[var(--msg-block-inset,0.5rem)]"'],
+        why: 'unconditional msg-block-inset padding' },
+      { item: 'lib-card-01c', official: 'shared-80-Bq3s5JuP.js#yf', binding: 'cc1aae219-BbSf__8R.js#c1',
+        from: 'if(F){S("user");return}a?.(e,o.uuid,g.version_uuid,{toolUseId:s})',
+        to: 'a?.(e,o.uuid,g.version_uuid,{toolUseId:s})',
+        evidence: ['m?.(t,_.uuid,v,{toolUseId:i})'],
+        why: 'click always delegates to onOpenArtifact without custom-layout closeDrawer toggle' },
+    ]),
+  );
   const cfg = {
     ...chatArtifactCardV4Config(),
     rewrites,

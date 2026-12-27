@@ -531,7 +531,7 @@
       "target": "workflow-card.mjs",
       "source": "c96d752d0-D9VB6ArX.js",
       "sourceSha256": "0fdf7e459a4e03edf9e87bf76dde64243824299d88e80034cd7a56ccae4a9a49",
-      "sha256": "7b88aec6e4b225fb1dc3d3a871c82d57b652a760e344107f37a08e3067f760d3",
+      "sha256": "0cc1931b4f94ae5f59249600d280f989abbe58926d24e78b42696e2f491d9a86",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1767,6 +1767,14 @@
       "toSha256": "5e3af84e22c7fcf3d722a2333b0d61138068cfdc9b78dbb4e51daf11c030fa41",
       "from": "ee=J2($,69,O,s)||J1($,71,t.description)?I1($,71,Z2($,69,O?f(\"div\",{className:s?FH:void 0,children:f(SQe,{text:t.description})}):null,O,s),t.description):$[72]",
       "to": "ee=/* U-BT-KEEP user customisation, not official 4.16336.0: agents + tokens replace the description (scripts/extract-workflow-card-v4.mjs REWRITES) */i&&i.total>0||t.usage?f(\"div\",{className:s?FH:void 0,children:f(\"div\",{className:st(\"flex min-h-5 min-w-0 items-center\",RH),children:h(\"span\",{className:\"flex flex-wrap items-baseline gap-x-sm gap-y-0.75\",children:[i&&i.total>0?f(cU,{counts:i,muted:!1}):null,t.usage?f(\"span\",{children:f(Q,{defaultMessage:\"<v>{n}</v> tokens\",id:\"q8yC2bH6mD\",values:{n:hu(t.usage.totalTokens),v:EQe}})}):null]})})}):null"
+    },
+    {
+      "binding": "c96d752d0-D9VB6ArX.js#CQe",
+      "why": "Host fix (2026-12-21): while a workflow is still running between agents or during script/shell steps (0 running, 0 queued), append shimmering Running beside completed agent counts so the card never looks stuck at \"N agents done\"",
+      "fromSha256": "3f1bcda1f728d5685affc459265a2f045328b8c007999000a6cc1eda5a09a748",
+      "toSha256": "50dc01d28b15cea3e42a937d32b5b92e86308192bb41912810317cfbb044ac0d",
+      "from": "if(E=DU(i?tf(i):[],{nounOnFirst:!0}),(i?.total??0)===0&&!o&&(t.usage?.totalTokens??0)===0&&t.usageLimitResetsAt===void 0){let e=J0($,27)?K0($,27,f(Q,{defaultMessage:\"Starting\\u2026\",id:\"gNl0nWcIK8\"})):$[27];E.push({key:\"starting\",part:e})}",
+      "to": "if(E=DU(i?tf(i):[],{nounOnFirst:!0}),(i?.total??0)===0&&!o&&t.usageLimitResetsAt===void 0){let e=J0($,27)?K0($,27,f(Fe,{active:!0,variant:\"secondary\",children:f(Q,{defaultMessage:\"Starting\\u2026\",id:\"gNl0nWcIK8\"})})):$[27];E.push({key:\"starting\",part:e})}else if(!o&&t.usageLimitResetsAt===void 0&&(i?.total??0)>0&&(i?.running??0)===0&&(i?.pending??0)===0){E.push({key:\"working\",part:f(Fe,{active:!0,variant:\"secondary\",children:f(Q,{...tU.running})})})}"
     }
   ],
   "publicAssets": []

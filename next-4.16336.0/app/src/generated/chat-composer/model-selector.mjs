@@ -8,7 +8,7 @@ function CU(e) {
     : { base: e, tail: "" };
 }
 var GU = "max-w-[min(26rem,var(--available-width))]";
-var KU = "max-h-[min(50vh,var(--available-height))]";
+var KU = "max-w-[26rem] max-h-[min(50vh,var(--available-height))]";
 const modelSelectorMessages = Object.freeze({
   loadingModels: { defaultMessage: "Loading models\u2026", id: "D90Mq4jCm6" },
   defaultModel: { defaultMessage: "Default model", id: "bV+YmcFCEb" },
@@ -31,8 +31,8 @@ const modelSelector = Object.freeze({
     baseClass: "max-w-full",
     typeClass: "text-[14px]/[1.4] font-[430] [font-variation-settings:normal]",
     compactClass: "!px-1.5 !h-7",
-    emptyClass: "text-muted-control truncate",
-    callerClass: "!rounded-lg",
+    emptyClass: "truncate",
+    callerClass: "",
     tooltipWrapperClass: "overflow-hidden min-w-0 p-2 -m-2",
     alignDefault: "end",
     ariaNameJoin: " ",
@@ -45,7 +45,7 @@ const modelSelector = Object.freeze({
     compact: false,
     showChevron: false,
     textSize: "inherit",
-    triggerClassName: "!rounded !min-w-0 !shrink",
+    triggerClassName: "min-w-0 shrink",
   },
   caret: {
     name: "CaretDown",
@@ -53,7 +53,7 @@ const modelSelector = Object.freeze({
     className: "opacity-75 @max-[280px]:!hidden",
   },
   loading: {
-    className: "flex items-center gap-1.5 text-muted-as-secondary",
+    className: "flex min-w-0 items-center gap-xs",
     spinnerSize: "sm",
     textClass: "truncate",
   },
@@ -71,22 +71,23 @@ const modelSelector = Object.freeze({
       baseClass:
         "max-w-full shrink-0 overflow-x-clip text-ellipsis whitespace-nowrap [text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",
       tailClass:
-        "min-w-0 overflow-x-clip text-ellipsis whitespace-pre text-muted-as-secondary",
+        "min-w-0 overflow-x-clip text-ellipsis whitespace-pre text-secondary",
       partSeparator: " · ",
       partClass:
         "[&:where(:root[dir=rtl]_*)]:[direction:inherit] [&:where(:root[dir=rtl]_*)]:[unicode-bidi:plaintext]",
     },
-    tail: "ms-1 text-muted-as-secondary",
+    tail: "shrink-0 whitespace-pre text-secondary @max-[280px]:hidden ms-1",
     join: " · ",
+    pillJoin: " ",
   },
   menu: {
     moreModelsTestId: "model-selector-more-models",
-    noMatchesClass: "px-md py-sm text-footnote text-muted-as-secondary",
+    noMatchesClass: "px-md py-sm text-footnote text-secondary",
     moreModelsRowClass: "flex items-center gap-xs",
     row: { testId: "model-selector-option", checkedRole: "radio" },
-    rowNameClass: "inline-flex items-center gap-2 font-sans",
+    rowNameClass: "flex min-w-0 items-center gap-xs",
     badge: { size: "xxs", testId: "model-config-badge" },
-    mutedTailClass: "text-muted-as-secondary",
+    mutedTailClass: "text-secondary",
   },
   effortMenu: {
     trigger: {
@@ -95,19 +96,19 @@ const modelSelector = Object.freeze({
     },
     labelClass: "flex min-w-0 items-center gap-xs",
     labelTextClass: "truncate",
-    hintClass:
-      "flex shrink-0 items-center gap-xs text-footnote text-muted-as-secondary",
+    hintClass: "flex items-center gap-xs text-footnote text-secondary",
     headerClass: "font-normal",
     popupAlign: "end",
     optionTestIdPrefix: "effort-option-",
-    optionNameClass: "flex items-center gap-xs",
+    optionNameClass: "flex min-w-0 items-center gap-xs",
     defaultBadge: { variant: "neutral", size: "xxs" },
+    hintTextClass: "max-w-[160px] truncate py-[0.125em] -my-[0.125em]",
   },
   thinkingRow: {
     testId: "thinking-mode-toggle",
-    copyClass: "block whitespace-normal",
+    copyClass: "block min-w-0 whitespace-normal",
     titleClass: "block",
-    descriptionClass: "mt-1 block text-footnote text-muted-as-secondary",
+    descriptionClass: "mt-1 block text-footnote text-secondary",
   },
 });
 const effortMenuMessages = Object.freeze({

@@ -138,7 +138,7 @@ export function FileToolMessage({ item, Step, pendingApprovalItemIds, defaultOpe
     metaTitle={summary.path} meta={summary.meta && <ToolPath path={summary.path} preferDiff={preferDiff} {...props} />}
     trailing={settled && (counts.added || counts.removed) ? <span className="sft-counts">
       <span className="sr-only">{t("{added} added, {removed} removed", { added: counts.added, removed: counts.removed })}</span>
-      <span aria-hidden="true" className="sft-added">+{counts.added}</span><span aria-hidden="true" className="sft-removed">-{counts.removed}</span>
+      {counts.added > 0 && <span aria-hidden="true" className="sft-added">+{counts.added.toLocaleString()}</span>}{counts.removed > 0 && <span aria-hidden="true" className="sft-removed">−{counts.removed.toLocaleString()}</span>}
     </span> : null}>
     {items.map(member => {
       const action = fileAction(member), memberState = commandRowState(member, pendingApprovalItemIds.has(member.id));

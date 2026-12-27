@@ -44,6 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -246,66 +247,124 @@ export async function extractApprovalElicitationV4({ check = false, dryRun = fal
   // - readKeptValue prop initializes field state from kept value when present;
   // - marks prop overrides required marker (`marks.note`) and select placeholder (`marks.choose`);
   // - date field tracks incomplete date (`onIncompleteChange`, `actionsRef`) and validates "Enter a full date, or clear it." (ZSO0Wftgai).
-  const rewrites = await ports6([
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie}=e,',
-      to: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,readKeptValue:_rkv,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie,marks:_mks}=e,',
-      evidence: ['readKeptValue:a', 'marks:y'],
-      why: 'accept readKeptValue and marks props on ElicitationField',
-    },
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: '[F,Le]=l(P),',
-      to: '[_incRef]=l(()=>({current:!1})),[_actRef]=l(()=>({current:null})),[F,Le]=l(()=>{let _k=_rkv?.(t);return _k?_k.value:P}),',
-      evidence: ['let e=a?.(t);return e?e.value:j'],
-      why: 'initialize ElicitationField value from readKeptValue(fieldName) and track incomplete-date/actions refs',
-    },
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: 'Je=J1($,66,r)?K1($,66,r,r&&a(ke,{})):$[67],',
-      to: 'Je=_mks===void 0?r&&a(ke,{}):_mks.note,',
-      evidence: ['y===void 0?r&&f(Ue,{}):y.note'],
-      why: 'allow marks.note to override required asterisk mark',
-    },
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: 'let{inline:r,labelProps:i,after:o}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validationMode:"onSubmit",disabled:f,',
-      to: 'let{inline:r,labelProps:i,after:o,validate:_val}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:"onSubmit",disabled:f,',
-      evidence: ['validate:o', 'actionsRef:$e'],
-      why: 'forward validate and actionsRef to CdsField root',
-    },
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: 'let e=J5($,218,c,D,Z,t,U,r,Y,I,F)?K5($,218,c,D,Z,t,U,r,Y,I,F,e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg"}))):$[227];',
-      to: 'let e=e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg",placeholder:_mks?.choose}));',
-      evidence: ['placeholder:y?.choose'],
-      why: 'pass marks.choose as select placeholder',
-    },
-    {
-      item: 'code-31',
-      official: 'c9e77b76c-GH3LvrCo.js#V',
-      binding: `${FIELD}#j`,
-      from: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],n=J4($,286,D,r,e,t)?K4($,286,D,r,e,t,a(he,{name:D,required:r,value:e,onChange:t,size:"lg"})):$[290];return J2($,291,Z,n)?K2($,291,Z,n,Z(n)):$[293]}',
-      to: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],_inc=e=>{_incRef.current=e,e||_actRef.current?.validate()},n=a(he,{name:D,required:r,value:e,onChange:t,onIncompleteChange:_inc,size:"lg"});return Z(n,{validate:()=>_incRef.current&&!r?S.formatMessage({defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"}):null})}',
-      evidence: [
-        'Ye.current=e,e||$e.current?.validate()',
-        'onIncompleteChange:i',
-        'defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"',
-      ],
-      why: 'validate incomplete optional date field with "Enter a full date, or clear it."',
-    },
-  ]);
+  const rewrites = mergeRewrites(
+    await ports6([
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie}=e,',
+        to: '{fieldName:t,fieldSchema:n,isRequired:r,initialValue:i,readKeptValue:_rkv,hasSubmitError:o,clearSubmitError:c,onValueChange:u,disabled:f,extendedForm:p,thumbnails:h,optionDescriptions:ie,marks:_mks}=e,',
+        evidence: ['readKeptValue:a', 'marks:y'],
+        why: 'accept readKeptValue and marks props on ElicitationField',
+      },
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: '[F,Le]=l(P),',
+        to: '[_incRef]=l(()=>({current:!1})),[_actRef]=l(()=>({current:null})),[F,Le]=l(()=>{let _k=_rkv?.(t);return _k?_k.value:P}),',
+        evidence: ['let e=a?.(t);return e?e.value:j'],
+        why: 'initialize ElicitationField value from readKeptValue(fieldName) and track incomplete-date/actions refs',
+      },
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: 'Je=J1($,66,r)?K1($,66,r,r&&a(ke,{})):$[67],',
+        to: 'Je=_mks===void 0?r&&a(ke,{}):_mks.note,',
+        evidence: ['y===void 0?r&&f(Ue,{}):y.note'],
+        why: 'allow marks.note to override required asterisk mark',
+      },
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: 'let{inline:r,labelProps:i,after:o}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validationMode:"onSubmit",disabled:f,',
+        to: 'let{inline:r,labelProps:i,after:o,validate:_val}=t===void 0?{}:t,c=r!==void 0&&r;return s(oe,{invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:"onSubmit",disabled:f,',
+        evidence: ['validate:o', 'actionsRef:$e'],
+        why: 'forward validate and actionsRef to CdsField root',
+      },
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: 'let e=J5($,218,c,D,Z,t,U,r,Y,I,F)?K5($,218,c,D,Z,t,U,r,Y,I,F,e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg"}))):$[227];',
+        to: 'let e=e=>Z(a(v,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,items:e,value:F==null?null:ye(F),onChange:e=>{I(be(e)),c?.(t)},onOpenChange:e=>{e?Ue():F!==void 0&&U()},searchable:!1,clearable:!0,size:"lg",placeholder:_mks?.choose}));',
+        evidence: ['placeholder:y?.choose'],
+        why: 'pass marks.choose as select placeholder',
+      },
+      {
+        item: 'code-31',
+        official: 'c9e77b76c-GH3LvrCo.js#V',
+        binding: `${FIELD}#j`,
+        from: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],n=J4($,286,D,r,e,t)?K4($,286,D,r,e,t,a(he,{name:D,required:r,value:e,onChange:t,size:"lg"})):$[290];return J2($,291,Z,n)?K2($,291,Z,n,Z(n)):$[293]}',
+        to: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],_inc=e=>{_incRef.current=e,e||_actRef.current?.validate()},n=a(he,{name:D,required:r,value:e,onChange:t,onIncompleteChange:_inc,size:"lg"});return Z(n,{validate:()=>_incRef.current&&!r?S.formatMessage({defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"}):null})}',
+        evidence: [
+          'Ye.current=e,e||$e.current?.validate()',
+          'onIncompleteChange:i',
+          'defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"',
+        ],
+        why: 'validate incomplete optional date field with "Enter a full date, or clear it."',
+      },
+    ]),
+    await portsLive([
+      {
+        item: 'cowork-session-elicit-1',
+        official: 'c9e77b76c-BtI1LAK0.js#Z',
+        binding: `${FIELD}#j`,
+        from: 'return s(oe,{invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:"onSubmit",disabled:f,',
+        to: 'return s(oe,{className:"relative wrap-anywhere",invalid:!!H,validate:_val,actionsRef:_actRef,validationMode:"onSubmit",disabled:f,',
+        evidence: ['className:"relative wrap-anywhere"'],
+        why: 'add className="relative wrap-anywhere" to CdsField root',
+      },
+      {
+        item: 'cowork-session-elicit-2',
+        official: 'c9e77b76c-BtI1LAK0.js#Z',
+        binding: `${FIELD}#j`,
+        from: 'a(ne,{label:J,"aria-required":n,"aria-describedby":X,checked:i,onCheckedChange:o})',
+        to: 'a(ne,{className:"min-w-0",label:J,"aria-required":n,"aria-describedby":X,checked:i,onCheckedChange:o})',
+        evidence: ['className:"min-w-0",label:at'],
+        why: 'add className="min-w-0" to boolean CdsCheckbox',
+      },
+      {
+        item: 'cowork-session-elicit-3',
+        official: 'c9e77b76c-BtI1LAK0.js#Z',
+        binding: `${FIELD}#j`,
+        from: 'if(O==="date"){let e=typeof F=="string"?F:null,t=J1($,284,W)?K1($,284,W,e=>W(e??"")):$[285],_inc=e=>{_incRef.current=e,e||_actRef.current?.validate()},n=a(he,{name:D,required:r,value:e,onChange:t,onIncompleteChange:_inc,size:"lg"});return Z(n,{validate:()=>_incRef.current&&!r?S.formatMessage({defaultMessage:"Enter a full date, or clear it.",id:"ZSO0Wftgai"}):null})}',
+        to: 'if(O==="date"){let _val=String(F??""),_ch=e=>{I(e.target.value),c?.(t)},_el=a(ae,{name:D,"aria-labelledby":Y,"aria-required":r||void 0,type:"date",step:"any",...A,value:_val,onChange:_ch,onFocus:Ue,onBlur:U,size:"lg"});return Z(_el)}',
+        evidence: ['D==="date"||D==="date-time"||D==="time"', 'type:f,step:"any",size:"lg"'],
+        why: 'render date fields with native input type="date" step="any" size="lg" instead of custom date picker',
+      },
+      {
+        item: 'cowork-session-elicit-4',
+        official: 'c9e77b76c-BtI1LAK0.js#Z',
+        binding: `${FIELD}#j`,
+        from: 'We=J5($,45,c,t,Re,R,P,I)?K5($,45,c,t,Re,R,P,I,()=>{I(P),ze(R),Be(Re),V(null),c?.(t)}):$[51],',
+        to: 'We=J5($,45,c,t,Re,R,P,I)?K5($,45,c,t,Re,R,P,I,e=>{let _fld=e?.currentTarget?.closest?.(\'[data-cds="Field"]\');I(P),ze(R),Be(Re),V(null),c?.(t),_fld?.querySelector?.(\'input:not([tabindex="-1"],[type=hidden]),textarea,button:not([tabindex="-1"]),[tabindex="0"]\')?.focus?.()}):$[51],',
+        evidence: ['t.closest(\'[data-cds="Field"]\')', 'e?.querySelector(\'input:not([tabindex="-1"],[type=hidden]),textarea,button:not([tabindex="-1"]),[tabindex="0"]\')'],
+        why: 'restore focus to the field control after clicking the Reset button',
+      },
+      {
+        item: 'cowork-session-elicit-5',
+        official: 'c9e77b76c-BtI1LAK0.js#Z',
+        binding: `${FIELD}#j`,
+        from: 'V(N(e,n,r,S))',
+        to: 'V((()=>{let _err=N(e,n,r,S);return _err&&(n.type==="number"||n.type==="integer")&&typeof e=="string"&&/^[+-]?\\d{1,3}(?:[.,\\s]\\d{2,3})*[.,\\s]\\d{3}$/u.test(e.trim())?S.formatMessage({defaultMessage:"Leave out the thousands separator.",id:"sCFJAA"}):_err})())',
+        evidence: ['/^[+-]?\\d{1,3}(?:[.,\\s]\\d{2,3})*[.,\\s]\\d{3}$/u.test(e)', '"Leave out the thousands separator."', '"sCFJAA"'],
+        why: 'show thousands-separator validation hint sCFJAA when numeric input contains thousands separators',
+      },
+      {
+        item: 'cowork-session-elicit-6',
+        official: 'shared-frame-CnPzUlNh.js#mX',
+        binding: `${FORM}#k`,
+        from: 'e=>{s?.(e),h&&!e.defaultPrevented&&e.key==="Enter"&&(e.metaKey||e.ctrlKey)&&E(e)&&!e.nativeEvent.isComposing&&(e.preventDefault(),i||HTMLFormElement.prototype.requestSubmit.call(e.currentTarget))}',
+        to: 'e=>{if(s?.(e),e.key==="Enter"&&!e.defaultPrevented&&E(e)&&!e.nativeEvent.isComposing&&e.repeat){let t=e.target;(t.tagName==="INPUT"||t.getAttribute("role")==="checkbox"||t.tagName==="BUTTON"&&t.type==="submit")&&e.preventDefault()}h&&!e.defaultPrevented&&e.key==="Enter"&&(e.metaKey||e.ctrlKey)&&!e.altKey&&E(e)&&!e.nativeEvent.isComposing&&(e.preventDefault(),i||e.repeat||HTMLFormElement.prototype.requestSubmit.call(e.currentTarget))}',
+        evidence: ['(t.tagName==="INPUT"||t.getAttribute("role")==="checkbox"||t.tagName==="BUTTON"&&t.type==="submit")&&e.preventDefault()', 'e.repeat||HTMLFormElement.prototype.requestSubmit.call(e.currentTarget)'],
+        why: 'prevent repeated Enter keydown from resubmitting inputs, checkboxes, submit buttons, or Mod+Enter',
+      },
+    ]),
+  );
   const cfg = {
     ...approvalElicitationV4Config(),
     rewrites,

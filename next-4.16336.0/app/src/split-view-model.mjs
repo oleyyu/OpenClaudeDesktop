@@ -690,7 +690,7 @@ export function savedSplit(split, { known = () => true, primary = null } = {}) {
 /** Relaunch: reopen the panes a window had (main.cjs init → windowLayout.split), unless it already has panes. */
 export function restoreSplit(state, split, options = {}) {
   if (state.open || state.parked !== null) return unchanged(state);
-  const saved = savedSplit(split, { ...options, primary: state.sides[0].current });
+  const saved = savedSplit(split, { ...options, primary: options.primary ?? state.sides[0].current });
   if (saved === null) return unchanged(state);
   const base = { ...state, rowSplit: saved.rowSplit };
   const result = commit(base, saved.entries, { focus: saved.active, focusEffect: false });

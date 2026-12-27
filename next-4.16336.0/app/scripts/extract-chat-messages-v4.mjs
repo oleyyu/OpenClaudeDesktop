@@ -62,6 +62,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -239,6 +240,8 @@ export const HOST_ADAPTERS = {
   'shared-33-DtdykY0y.js#VI': { name: 'useChatQuestionCard', from: OWN, features: ['return C(zI);'] },
   'shared-36-fqRFYwOb.js#QD': { name: 'useChatSettingsPanel', from: OWN, features: ['e = C(XD),', 't = C(ZD);', '{ ...e, ...t }'] },
   'shared-7-D2e77H6v.js#HF': { name: 'useChatComposerLayout', from: null, features: ['return N(BF);'] },
+  // 4.16 shared-36#lC (live shared-36#Ky): `!isLocalAgentRoute && isExternalConversation` (not incognito; historically
+  // named useIncognitoChat here and re-exported under that name by source-chat-messages-v4-adapters.jsx).
   'shared-36-fqRFYwOb.js#lC': { name: 'useIncognitoChat', from: OWN, features: ['let { isLocalAgentRoute: e } = du(),', 'return !e && t;'] },
   'shared-123-1Hc1RTKl.js#zS': { name: 'useIsLocalAgentModeContext', from: OWN, features: ['Qy().considerEnabledForNonUI ?? !1,', 'n === "cowork"', 'e.isLocalAgentModeContext'] },
   'shared-123-1Hc1RTKl.js#NS': { name: 'useAgentRoute', from: OWN, features: ['MS(jS(e.pathname), t, n)', 'e.agentRouteType'] },
@@ -476,16 +479,6 @@ async function cdsCorePin() {
 const DISCLAIMER_HREF_4 = 'href:"https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",target:"_blank",rel:"noopener noreferrer",';
 const DISCLAIMER_HREF_6 = 'href:"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on",target:"_blank",rel:"noopener noreferrer",';
 export const PORTS_6 = [
-  // chat-01: 6 c04a1223c L$ (4.16 ca2ef848d H9): the help link moved to support.claude.com, the link rests at text-muted, and the
-  // trailing "Please double-check responses." hides on a short chin line (data-short-line) instead of a chip.
-  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
-    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:underline underline-offset-2"`,
-    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-muted hover:underline underline-offset-2"`, why: 'chin disclaimer link (inline)' },
-  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
-    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition"`,
-    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-muted hover:text-secondary transition"`, why: 'centred disclaimer link' },
-  { item: 'chat-01', official: 'c04a1223c-DVf1fCeh.js#L$', binding: 'ca2ef848d-DA54buzo.js#H9',
-    from: '@max-[60rem]:group-data-[chip]/chin-trail:!hidden', to: '@max-[60rem]:group-data-[short-line]/chin-trail:!hidden', why: 'trailing sentence hides on a short chin line' },
   // chat-07: 6 c04a1223c XG (4.16 ca2ef848d dB): the live-row spark holder stops its transition under reduced motion.
   { item: 'chat-07', official: 'c04a1223c-DVf1fCeh.js#XG', binding: 'ca2ef848d-DA54buzo.js#dB',
     from: '"flex items-center transition-transform duration-300 ease-out"', to: '"flex items-center transition-transform duration-300 ease-out motion-reduce:transition-none"',
@@ -494,14 +487,8 @@ export const PORTS_6 = [
   { item: 'chat-16', official: 'c15d0fe8c-C48jEpgO.js#Xv', binding: 'c7dd2633f-CvrjtTGG.js#y',
     from: 'n("div",{...a,className:d,children:p})', to: 'n("div",{...a,"data-equation-scope":"",className:d,children:p})',
     evidence: ['m("div",{...r,"data-equation-scope":"",className:l,children:u})'], why: 'data-equation-scope on the text column' },
-  // chat-08: 6 cf854d0e8 l (4.16 cf854d0e8 c): the hidden jump button is also invisible (visibility waits 200ms for the fade),
-  // a shown one hides the focus outline for pointer focus, and the working mark ignores the pointer. Not ported: the new
-  // drawAhead callback and onMouseDown focus guard (shared-25 ns), which have no 4.16 counterpart here.
-  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
-    from: 'k=g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200"',
-    to: 'k=l?g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":g?"transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"',
-    evidence: ['l?v?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":v?"transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"'],
-    why: 'hidden state transitions visibility after the fade' },
+  // chat-08: 6 cf854d0e8 l (4.16 cf854d0e8 c): hidden jump button invisibility, pointer-focus outline suppression, and
+  // pointer-events-none working mark. (Hidden transition k= and button attrs/onMouseDown are superseded by PORTS_LIVE tr-05.)
   { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
     from: 'M=l?"opacity-100 pointer-events-auto":"opacity-0 pointer-events-none"', to: 'M=l?"opacity-100 pointer-events-auto":"invisible opacity-0 pointer-events-none"',
     evidence: ['l?"opacity-100 pointer-events-auto":"invisible opacity-0 pointer-events-none"'], why: 'hidden state is invisible' },
@@ -511,12 +498,6 @@ export const PORTS_6 = [
     why: 'shown (or fading) button: no outline unless keyboard focus (class order group, outline as 6; e = clsx, T = 6 D)' },
   { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
     from: '"absolute inset-0 m-auto"', to: '"pointer-events-none absolute inset-0 m-auto"', why: 'working mark ignores the pointer' },
-  // chat-08 (r2-fix): 6 l's button takes onMouseDown u (keep the focus in an editable element, e.g. the composer, when the
-  // button is pressed), ported with citation into the adapter module (PORT_IMPORTS_6). Gate-off: drawAhead (6 c04a1223c HL
-  // passes BK, a pre-paint of the bottom of the transcript; no host counterpart) and the ref O that only feeds it.
-  { item: 'chat-08', official: 'cf854d0e8-BSmBV0mY.js#l', binding: 'cf854d0e8-YPmDYG3q.js#c',
-    from: 'n("button",{"data-testid":"jump-to-latest",onClick:u,', to: 'n("button",{"data-testid":"jump-to-latest",onClick:u,onMouseDown:keepEditableFocusOnMouseDown,',
-    evidence: ['"data-testid":"jump-to-latest",onClick:d,onMouseDown:u,'], why: 'pressing the button does not take the focus from an editable element' },
   // chat-04: 6 cb604277f js (4.16 cc1aae219 xM): both steps are MessageActions.Action (6 shared-26 $e.Action = $x Gx; here
   // working-line-v4's 4.16 m7.Action o7, which cc1aae219 imports as Sd: same ghost icon-only CdsButton, `label` as its
   // aria-label, size from the MessageActions size context, default "xs" both in 4.16 Y5 and 6 Nx) carrying data-version-step,
@@ -595,6 +576,114 @@ export const PORTS_6 = [
     evidence: ['{waiting:l,press:d}=kf("retry")', 'f=l&&"opacity-disabled pointer-events-none"', 'z("aria-disabled:opacity-disabled",f,r)', 'e=>{t||s||d(e,i)}'],
     why: 'Retry action uses kf("retry") waiting/press pending state with opacity-disabled pointer-events-none' },
 ];
+
+// chat-cowork-live-482626-20261219 (scripts/official-live-ports.mjs): live claude.ai 482626c0a9 updates to chat-messages-v4.
+export const PORTS_LIVE = [
+  // tr-01: version counter tone text-muted-as-secondary -> text-secondary (cd2bb2076#K).
+  { item: 'tr-01', official: 'cd2bb2076-nR2Leyjh.js#K', binding: 'cc1aae219-BbSf__8R.js#xM',
+    from: 'className:"self-center shrink-0 select-none text-caption-regular font-sans text-muted-as-secondary"',
+    to: 'className:"self-center shrink-0 select-none text-caption-regular font-sans text-secondary"',
+    evidence: ['"self-center shrink-0 select-none text-caption-regular font-sans text-secondary"'],
+    why: 'version counter uses text-secondary' },
+  // tr-02: codeIsOff warning copy updated (shared-80#yg).
+  { item: 'tr-02', official: 'shared-80-Bq3s5JuP.js#yg', binding: 'cc1aae219-BbSf__8R.js#Vj',
+    from: 'defaultMessage:"To run code, enable code execution and file creation in Settings \\u2192 Capabilities.",id:"/uL1gF+0iz"',
+    to: 'defaultMessage:"To run code, turn on \\u201CCreate and edit files\\u201D in Settings > Capabilities.",id:"xbxUcX"',
+    evidence: ['"To run code, turn on \\u201CCreate and edit files\\u201D in Settings > Capabilities.","xbxUcX"'],
+    why: 'codeIsOff warning copy updated to Create and edit files in Settings > Capabilities' },
+  // tr-03a: inline disclaimer tone table BQ -> Ma (shared-100#Ma).
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#Ma', binding: 'shared-8-BqfCbkJd.js#BQ',
+    from: 'BQ={cowork:"text-muted-as-secondary text-end [&_a]:text-inherit [&_:is(button,a):last-child:not(:first-child)]:ms-4",besideControls:"text-muted-as-secondary [&_a]:text-inherit text-start @[24rem]:ps-md",centred:"text-muted-as-secondary [&_a]:text-inherit text-center"}',
+    to: 'BQ={cowork:"text-secondary text-end [&_a]:text-inherit",besideControls:"text-secondary [&_a]:text-inherit text-start @[24rem]:ps-md",centred:"text-secondary [&_a]:text-inherit text-center"}',
+    evidence: ['"text-secondary text-end [&_a]:text-inherit"', '"text-secondary [&_a]:text-inherit text-start @[24rem]:ps-md"', '"text-secondary [&_a]:text-inherit text-center"'],
+    why: 'inline disclaimer slots use text-secondary and drop cowork trailing button margin' },
+  // tr-03b: ChatDisclaimer (H9 -> shared-100#K6): text-secondary, drops disclaimer-tight, inline feedback responsive hide,
+  // and inline local agent route beside chin controls uses besideControls (Ma.b) unless inTaskChin or !C.
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: 'I=d?S==="all"?Ep.centred:y?Ep.cowork:C&&!w?Ep.besideControls:Ep.centred:',
+    to: 'I=d?S==="all"?Ep.centred:y&&(e.inTaskChin||!C)?Ep.cowork:C&&!w?Ep.besideControls:Ep.centred:',
+    evidence: ['s=y?f==="all"?Ma.c:p&&(s||!m)?Ma.a:m&&!A?Ma.b:Ma.c:'],
+    why: 'inline local agent route beside chin controls uses besideControls (Ma.b) unless inTaskChin or !C' },
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: '"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary"',
+    to: '"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-secondary"',
+    evidence: ['"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-secondary"'],
+    why: 'non-inline disclaimer uses text-secondary' },
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:underline underline-offset-2"`,
+    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-secondary hover:underline underline-offset-2"`,
+    evidence: ['"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on"', '"not-hover:not-focus-visible:text-secondary hover:underline underline-offset-2"'],
+    why: 'inline disclaimer link uses support.claude.com and text-secondary' },
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: `${DISCLAIMER_HREF_4}className:"not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition"`,
+    to: `${DISCLAIMER_HREF_6}className:"not-hover:not-focus-visible:text-secondary hover:text-secondary transition"`,
+    evidence: ['"not-hover:not-focus-visible:text-secondary hover:text-secondary transition"'],
+    why: 'centred disclaimer link uses support.claude.com and text-secondary' },
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: 'l("hidden @[38rem]:inline","group-data-[disclaimer-tight]/chin-trail:!hidden @max-[60rem]:group-data-[chip]/chin-trail:!hidden")',
+    to: '"hidden @[38rem]:inline @max-[60rem]:group-data-[short-line]/chin-trail:!hidden"',
+    evidence: ['"hidden @[38rem]:inline @max-[60rem]:group-data-[short-line]/chin-trail:!hidden"'],
+    why: 'inline trailing sentence drops disclaimer-tight and hides on short chin line' },
+  { item: 'tr-03', official: 'shared-100-DoU6pOSf.js#K6', binding: 'ca2ef848d-DA54buzo.js#H9',
+    from: 'v&&b&&f(h,{children:[" ",u(H,{className:"text-inherit",onClick:M,children:u(Q,{defaultMessage:"Give us feedback",id:"aQPexOUJ+Y"})})]})',
+    to: 'v&&b&&f(h,{children:[" ",u(H,{className:l("text-inherit",C&&"@max-[36rem]:hidden"),onClick:M,children:u(Q,{defaultMessage:"Give us feedback",id:"aQPexOUJ+Y"})})]})',
+    evidence: ['className:x("text-inherit",m&&"@max-[36rem]:hidden")'],
+    why: 'inline Give us feedback hides below 36rem when beside controls' },
+  // tr-04: ChatFooterSpark (Zce -> shared-41#mi) and activity dots (s$ -> shared-100#FN); Route A preserves W$ contract.
+  { item: 'tr-04', official: 'shared-41-BZlYP5ZC.js#mi', binding: 'ca2ef848d-DA54buzo.js#Zce',
+    from: 'E=C?"working-row":void 0,D=C?"-translate-x-[6px] translate-y-[calc(var(--cds-h-control)/2-var(--cds-icon)-16px)] [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-[6px]":"-translate-x-px [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-px"',
+    to: 'E=void 0,D=C?"-translate-x-1.5 [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-1.5":"-translate-x-px [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-px"',
+    evidence: ['"-translate-x-1.5 [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-1.5"'],
+    why: 'footer spark drops data-placement and uses -translate-x-1.5 when leading a turn' },
+  { item: 'tr-04', official: 'shared-41-BZlYP5ZC.js#mi', binding: 'ca2ef848d-DA54buzo.js#Zce',
+    from: 'u(s$,{activity:s,handsOver:C&&!n})',
+    to: 'u(s$,{activity:s,handsOver:C&&!n,unseen:n||S})',
+    evidence: ['handsOver:r&&!d,unseen:d||i'],
+    why: 'footer dots receive unseen when hidden or collapsed' },
+  { item: 'tr-04', official: 'shared-100-DoU6pOSf.js#FN', binding: 'ca2ef848d-DA54buzo.js#s$',
+    from: '{activity:t,handsOver:n}=e,r=n!==void 0&&n,i=se()',
+    to: '{activity:t,handsOver:n,unseen:_u}=e,r=n!==void 0&&n,i=se()||(_u!==void 0&&_u)',
+    evidence: ['handsOver:u=!1,unseen:a=!1', 'xR()||a'],
+    why: 'activity dots skip fade-out delay when unseen' },
+  { item: 'tr-04', official: 'shared-100-DoU6pOSf.js#FN', binding: 'ca2ef848d-DA54buzo.js#s$',
+    from: '"absolute inset-0 flex items-center justify-center transition-[scale,opacity] duration-300 ease-out"',
+    to: '"absolute inset-0 flex items-center justify-center transition-motion duration-300 ease-out"',
+    evidence: ['"absolute inset-0 flex items-center justify-center transition-motion duration-300 ease-out"'],
+    why: 'activity dots use transition-motion' },
+  // tr-05: ChatJumpToLatest (c -> shared-786#k).
+  { item: 'tr-05', official: 'shared-786-uHwVhTUk.js#k', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'k=g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200"',
+    to: 'k=l?g?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"',
+    evidence: ['p?l?"transition-[opacity,border-color] duration-200":"transition-opacity duration-200":"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]"'],
+    why: 'hidden jump button simplifies visibility/opacity transition' },
+  { item: 'tr-05', official: 'shared-786-uHwVhTUk.js#k', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: '"border-0.5 overflow-hidden !rounded-full p-1","shadow-md hover:shadow-lg","bg-bg-000/80","backdrop-blur","before:absolute before:inset-0 before:transition-colors before:duration-200 hover:before:bg-fill-ghost-hover",k,A,',
+    to: '"border overflow-hidden !rounded-full p-1","shadow-md hover:shadow-lg","bg-surface-3/80","backdrop-blur","before:absolute before:inset-0 before:transition-colors before:duration-200 hover:before:bg-fill-ghost-hover",k,"data-yields:not-hover:opacity-0 data-yields:not-hover:backdrop-blur-none",A,',
+    evidence: ['"border overflow-hidden !rounded-full"', '"bg-surface-3/80"', '"data-yields:not-hover:opacity-0 data-yields:not-hover:backdrop-blur-none"'],
+    why: 'jump button uses 1px border, bg-surface-3/80, and data-yields rules' },
+  { item: 'tr-05', official: 'shared-786-uHwVhTUk.js#k', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'A=m&&"border-accent-brand/30"',
+    to: 'A=m&&"not-hover:not-focus-visible:border-clay-emphasized/30"',
+    evidence: ['"not-hover:not-focus-visible:border-clay-emphasized/30"'],
+    why: 'streaming rim uses clay-emphasized/30 only when not hovered or focus-visible' },
+  { item: 'tr-05', official: 'shared-786-uHwVhTUk.js#k', binding: 'cf854d0e8-YPmDYG3q.js#c',
+    from: 'n("button",{"data-testid":"jump-to-latest",onClick:u,',
+    to: 'n("button",{"data-testid":"jump-to-latest","data-jump-to-latest":!0,"data-tinted-rim":(T&&m)||void 0,onClick:u,onMouseDown:keepEditableFocusOnMouseDown,',
+    evidence: ['"data-testid":"jump-to-latest","data-jump-to-latest":!0,"data-tinted-rim":P', 'onMouseDown:le'],
+    why: 'jump button exposes data-jump-to-latest, data-tinted-rim, and keeps editable focus on pointer down' },
+  // tr-06: AssistantMessageText (y -> shared-100#C6): stop overriding ChatCodeBlock surface/border.
+  { item: 'tr-06', official: 'shared-100-DoU6pOSf.js#C6', binding: 'c7dd2633f-CvrjtTGG.js#y',
+    from: '"font-claude-response relative leading-[1.65rem] [&_pre>div]:bg-bg-000/50 [&_pre>div]:border-0.5 [&_pre>div]:border-border-400 [&_.ignore-pre-bg>div]:bg-transparent"',
+    to: '"font-claude-response relative leading-[1.65rem]"',
+    evidence: ['"font-claude-response relative leading-[1.65rem]"'],
+    why: 'AssistantMessageText no longer overrides code block bg/border (owned by ChatCodeBlock bg-surface-3/50 border)' },
+  // tr-07: ChatFeedbackDialog (k_ -> cb9083ef2#Q): privacy notice uses text-caption italic text-secondary.
+  { item: 'tr-07', official: 'cb9083ef2-rNqMZXPr.js#Q', binding: 'shared-6-2QYRw_Wv.js#k_',
+    from: 'className:"text-muted-as-secondary italic leading-tight"',
+    to: 'className:"text-caption italic text-secondary"',
+    evidence: ['className:"text-caption italic text-secondary"'],
+    why: 'feedback dialog privacy notice uses text-caption italic text-secondary' },
+];
 // claude-6.28899.6-1to1 chat-09 (r2-fix; runSlicer cfg.portImports): official bindings a port names that the cut chunk never
 // imported, resolved as if it did.
 const PORT_IMPORTS_6 = {
@@ -630,7 +719,7 @@ export async function extractChatMessagesV4({ check = false, dryRun = false } = 
   for (const { area } of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   const cfg = {
     ...chatMessagesV4Config(),
-    rewrites: await ports6(PORTS_6),
+    rewrites: mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)),
     async artifacts(m) {
       for (const key of Object.keys(INNER)) {
         const [file, local] = key.split('#');

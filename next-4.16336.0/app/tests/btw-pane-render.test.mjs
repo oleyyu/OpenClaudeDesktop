@@ -432,7 +432,9 @@ test('the original card-left hook reports only a keyboard decision that left foc
     const place={ownerDocument:doc,addEventListener:(type,fn)=>{listeners[type]=fn;},removeEventListener:type=>{delete listeners[type];},contains:node=>node===button};
     const f=componentFixture(Pane.SourceBtwCardWatch,{place,onLeft:element=>left.push(element)});f.flush();
     assert.deepEqual(Object.keys(listeners).sort(),['click','focusin','keydown','pointerdown']);
-    assert.deepEqual(Object.entries(winListeners).map(([type,l])=>[type,l.capture]).sort(),[['click',true],['focusin',true],['keydown',true],['pointerdown',true]]);
+    // web-live-482626c0a9 ce9df6e6f-B-L6u1yU.js#R (via approval-landing-v4 c6dc54e94#R): capture window click listener dropped; only focusin/keydown/pointerdown remain.
+    // was: [['click',true],['focusin',true],['keydown',true],['pointerdown',true]]
+    assert.deepEqual(Object.entries(winListeners).map(([type,l])=>[type,l.capture]).sort(),[['focusin',true],['keydown',true],['pointerdown',true]]);
     if(kind==='keyboard')listeners.keydown({key:'Enter'});
     if(kind==='modifier')listeners.keydown({key:'Meta'});
     if(kind==='pointer'){listeners.keydown({key:'Enter'});listeners.pointerdown({});}
@@ -500,9 +502,11 @@ async function leaveCard({ next = true, draft = false, framed = false, lost = tr
   // U-ALL-FIX-1126 Q11: the 4.16336.0 focus ring's name step (approval-landing-v4 focus-name, cd8405c1a a) reads
   // `e.matches(...)` for its two data-fallback-name selectors, as tests/approval-landing-v4.test.mjs's withMatches; was: none
   // (the 3.6556.2 step read only hasAttribute).
-  // 6.28899.6 approval-landing-v4 focus-name selector adds h1..h6 prefix; was: `[aria-labelledby], [aria-label]:not([data-fallback-name])`.
+  // web-live-482626c0a9 shared-l-p-m-w-4-DMWG850n.js#k0 adds td, th and skips role="group" on dd, dt
+  // (was: 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])').
   card.matches = selector => {
-    if (selector === 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])' || selector === '[aria-labelledby], [aria-label]:not([data-fallback-name])') return card.hasAttribute('aria-labelledby') || (card.hasAttribute('aria-label') && !card.hasAttribute('data-fallback-name'));
+    if (selector === 'h1, h2, h3, h4, h5, h6, td, th, [aria-labelledby], [aria-label]:not([data-fallback-name])' || selector === 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])' || selector === '[aria-labelledby], [aria-label]:not([data-fallback-name])') return card.hasAttribute('aria-labelledby') || (card.hasAttribute('aria-label') && !card.hasAttribute('data-fallback-name'));
+    if (selector === 'dd, dt') return /^(DD|DT)$/.test(card.tagName);
     if (selector === '[data-fallback-name]:not([aria-label])') return card.hasAttribute('data-fallback-name') && !card.hasAttribute('aria-label');
     throw Error(`unexpected selector ${selector}`);
   };

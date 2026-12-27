@@ -135,6 +135,7 @@ function NI(e) {
             open: s.open,
             onOpenChange: c,
             onOpenChangeComplete: s.onOpenChangeComplete,
+            "data-zone-exempt": "opened-by-a-press",
             children: d,
           }),
           s.onOpenChangeComplete,

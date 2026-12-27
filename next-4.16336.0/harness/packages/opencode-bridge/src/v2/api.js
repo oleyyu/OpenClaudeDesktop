@@ -136,6 +136,17 @@ export class V2Api {
     return body?.interrupted === true
   }
 
+  /**
+   * POST /api/session/:id/background (session.background, 2.2.x): "Move active foreground backgroundable tools for
+   * this session into background observation. Idle requests are a no-op." A foreground shell's block then answers
+   * `backgrounded` and the call returns "Command moved to the background (shell ID: …)"; the session gets a synthetic
+   * note telling the model the user did it. The app's Bash card Run in background.
+   */
+  async background(id) {
+    await this.post(`/api/session/${encodeURIComponent(id)}/background`)
+    return true
+  }
+
   // ---------------------------------------------------------------- credentials (global, no location)
 
   /** Every stored credential, secrets included: read what is needed and drop the rest. */

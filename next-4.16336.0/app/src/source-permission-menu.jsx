@@ -30,6 +30,16 @@ export function bypassOffer({ enabled = false, availability = null } = {}) {
  * the compact 'Accept'/'Bypass' trigger labels belong to the compact composer). */
 export const permissionLabel = value => PERMISSION_OPTIONS.find(option => option.value === value)?.label ?? t("Manual");
 
+/** Cloud-supported permission modes (`agy --remote-agent` does not support `--mode auto`). */
+export function cloudPermissionOptions({ bypassEnabled = false } = {}) {
+  return PERMISSION_OPTIONS.filter(option => option.value !== "auto" && (option.value !== "bypass" || bypassEnabled));
+}
+
+function normalizeCloudPermissionValue(value) {
+  if (!value || value === "auto" || value === "default") return "ask";
+  return PERMISSION_OPTIONS.some(option => option.value === value && option.value !== "auto") ? value : "ask";
+}
+
 /** Current 2.2553.1 chin: c360 Ud → Wr.Popup (side top, align start, one
  * GroupLabel "Mode") → cfca6870a item mapper, on the shared SourceMenu.
  * Selection closes the menu and hands focus to the composer editor through
@@ -57,15 +67,53 @@ const badgedLabel = (label, labelId, kind) => kind
 // agents / agentValue / defaultAgent / onAgentChange: a core whose sessions can run as one of its own primary agents
 // (OpenCode's and MiMo's build, docs, compose…) adds an 'Agent' group; Plan still runs the core's plan agent.
 export function SourcePermissionMenu({ anchor, value, defaultValue, onChange, onClose, onSelectComplete, initialHighlight, bypassEnabled = false, bypassOffer = null, onEnableBypass,
-  bypassKept = false, agents = null, agentValue = null, defaultAgent = null, onAgentChange }) {
+  bypassKept = false, agents = null, agentValue = null, defaultAgent = null, onAgentChange,
+  cloudMode = false, cloudActive = false, cloudReadOnly = false, cloudRunning = false }) {
   const prefix = useId(), headingId = `${prefix}-heading`, agentHeadingId = `${prefix}-agent-heading`;
-  const modeOptions = PERMISSION_OPTIONS.filter(option => option.value !== "bypass" || bypassEnabled);
+  const isCloudReadOnly = Boolean(cloudReadOnly);
+  const isCloudActive = Boolean(cloudActive && !isCloudReadOnly);
+  const isCloud = Boolean(cloudMode || isCloudActive || isCloudReadOnly);
+  const effectiveValue = isCloud ? normalizeCloudPermissionValue(value) : value;
+  const effectiveDefault = isCloud && (defaultValue === "auto" || defaultValue === "default") ? "ask" : defaultValue;
+  const baseModeOptions = isCloud
+    ? cloudPermissionOptions({ bypassEnabled })
+    : PERMISSION_OPTIONS.filter(option => option.value !== "bypass" || bypassEnabled);
+  const modeOptions = isCloudActive && effectiveValue === "bypass" && !baseModeOptions.some(option => option.value === "bypass")
+    ? [...baseModeOptions, PERMISSION_OPTIONS.find(option => option.value === "bypass")].filter(Boolean)
+    : baseModeOptions;
   // composer-13 (port-with-citation, 6.28899.6 cc43287c9-BsXlqBzT.js#mqe / #t8): opened from the Code environment bar, the
   // menu is mqe's `K.Popup {side: "bottom", align: "end"}` around t8's group: the label "Permissions · this session"
   // (cnFuj8Cgy9) and radio rows with their descriptions, without the chin menu's quick-key digits or Default /
   // Recommended badges. The OpenClaude Bypass opt-in row and the core's Agent group stay (local features).
   const inBar = !!anchor?.closest?.("[data-env-bar-host]");
-  const badges = inBar ? {} : permissionBadges({ value, defaultValue, values: modeOptions.map((option) => option.value) });
+  if (isCloudReadOnly) {
+    const activeOption = PERMISSION_OPTIONS.find(option => option.value === effectiveValue && option.value !== "auto")
+      ?? PERMISSION_OPTIONS.find(option => option.value === "ask");
+    return (
+      <SourceMenu.Popup anchor={anchor} side={inBar ? "bottom" : "top"} align={inBar ? "end" : "start"} collisionPadding={{ top: 48, right: 8, bottom: 8, left: 8 }}
+        labelledBy={headingId} className="sp-permission-menu" onClose={onClose}
+        finalFocus={onSelectComplete ? () => { onSelectComplete(); return null; } : undefined}
+        initialHighlight={initialHighlight}>
+        <SourceMenu.Group aria-labelledby={headingId}>
+          <SourceMenu.GroupLabel id={headingId} className="sp-permission-heading">{t("Permissions")}</SourceMenu.GroupLabel>
+          <SourceMenu.Item className="sp-permission-item" checked={true} disabled
+            label={activeOption.label} description={activeOption.description}
+            data-permission-value={activeOption.value} data-cloud-permission-status={activeOption.value}>
+            {activeOption.label}
+          </SourceMenu.Item>
+          <SourceMenu.Separator />
+          <SourceMenu.Item className="sp-permission-item"
+            label={t("Configure permissions (/permissions)")}
+            description={t("Review or change tool permission rules")}
+            data-permission-action="cloud-permissions-terminal"
+            onClick={() => onChange?.("/permissions")}>
+            {t("Configure permissions (/permissions)")}
+          </SourceMenu.Item>
+        </SourceMenu.Group>
+      </SourceMenu.Popup>
+    );
+  }
+  const badges = inBar ? {} : permissionBadges({ value: effectiveValue, defaultValue: effectiveDefault, values: modeOptions.map((option) => option.value) });
   return (
     <SourceMenu.Popup anchor={anchor} side={inBar ? "bottom" : "top"} align={inBar ? "end" : "start"} collisionPadding={{ top: 48, right: 8, bottom: 8, left: 8 }}
       labelledBy={headingId} className="sp-permission-menu" onClose={onClose}
@@ -74,12 +122,18 @@ export function SourcePermissionMenu({ anchor, value, defaultValue, onChange, on
       <SourceMenu.Group aria-labelledby={headingId}>
         <SourceMenu.GroupLabel id={headingId} className="sp-permission-heading">{inBar ? t("Permissions · this session") : t("Mode")}</SourceMenu.GroupLabel>
         {modeOptions.map((option, index) => {
-          const selected = option.value === value, labelId = `${prefix}-${option.value}-label`;
+          const selected = option.value === effectiveValue, labelId = `${prefix}-${option.value}-label`;
           const descriptionId = `${prefix}-${option.value}-description`, digit = index + 1, badge = badges[option.value];
+          const requiresBypassReconnect = isCloudActive && (
+            (option.value === "bypass" && effectiveValue !== "bypass") ||
+            (effectiveValue === "bypass" && option.value !== "bypass")
+          );
+          const itemDisabled = Boolean(requiresBypassReconnect && cloudRunning);
           return <SourceMenu.Item key={option.value} className="sp-permission-item" checked={selected} checkedRole="radio"
+            disabled={itemDisabled} disabledReason={itemDisabled ? t("Wait for the current response to finish") : undefined}
             label={option.label} description={bypassKept && option.value === "bypass" ? t("Turns on when Claude finishes working.") : option.description} labelId={badge ? undefined : labelId} descriptionId={descriptionId}
-            aria-labelledby={labelId} aria-describedby={descriptionId} shortcut={inBar ? undefined : String(digit)} digit={inBar ? undefined : digit}
-            data-permission-value={option.value} onClick={() => { if (option.value !== value) onChange?.(option.value); }}>
+            aria-labelledby={labelId} aria-describedby={descriptionId} shortcut={inBar || itemDisabled ? undefined : String(digit)} digit={inBar || itemDisabled ? undefined : digit}
+            data-permission-value={option.value} onClick={() => { if (!itemDisabled && option.value !== effectiveValue) onChange?.(option.value); }}>
             {badgedLabel(option.label, labelId, badge)}
           </SourceMenu.Item>;
         })}
@@ -87,12 +141,22 @@ export function SourcePermissionMenu({ anchor, value, defaultValue, onChange, on
             trailing:span "pointer-events-none shrink-0 text-footnote text-primary" "Enable" (TqSTI0/TZI),tooltip:"Enable in
             Claude Code settings" (9aM6b8EJG/)}` has no description (sR fills X[r] only for the base modes). cfca6870a `v`
             puts an enabled row's tooltip on the Item itself: shared-frame Kl, side inline-end, multiline. */}
-        {!bypassEnabled && bypassOffer === "enable" && onEnableBypass && <SourceTooltip content={t("Enable in Claude Code settings")} side="right" multiline>
+        {!bypassEnabled && effectiveValue !== "bypass" && bypassOffer === "enable" && onEnableBypass && <SourceTooltip content={t("Enable in Claude Code settings")} side="right" multiline>
           <SourceMenu.Item className="sp-permission-item sp-permission-enable" label={BYPASS_LABEL} data-permission-action="enable-bypass"
             trailing={<span className="sp-permission-enable-text">{t("Enable")}</span>}
             onClick={() => onEnableBypass()}>{BYPASS_LABEL}</SourceMenu.Item></SourceTooltip>}
-        {!bypassEnabled && bypassOffer === "blocked" && <SourceMenu.Item className="sp-permission-item" label={BYPASS_LABEL} disabled
+        {!bypassEnabled && effectiveValue !== "bypass" && bypassOffer === "blocked" && <SourceMenu.Item className="sp-permission-item" label={BYPASS_LABEL} disabled
           disabledReason={t("Disabled by your organization")} data-permission-action="bypass-blocked">{BYPASS_LABEL}</SourceMenu.Item>}
+        {isCloudActive && <>
+          <SourceMenu.Separator />
+          <SourceMenu.Item className="sp-permission-item"
+            label={t("Configure permissions (/permissions)")}
+            description={t("Review or change tool permission rules")}
+            data-permission-action="cloud-permissions-terminal"
+            onClick={() => onChange?.("/permissions")}>
+            {t("Configure permissions (/permissions)")}
+          </SourceMenu.Item>
+        </>}
       </SourceMenu.Group>
       {Array.isArray(agents) && agents.length > 1 && onAgentChange && <SourceMenu.Group aria-labelledby={agentHeadingId}>
         <SourceMenu.GroupLabel id={agentHeadingId} className="sp-permission-heading">{t("Agent")}</SourceMenu.GroupLabel>

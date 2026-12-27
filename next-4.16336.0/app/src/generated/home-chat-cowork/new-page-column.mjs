@@ -5,7 +5,7 @@
 export { uO as NewPageColumn } from "../cowork-scheduled-v4/shared-18-Cfqwgjc5.mjs";
 export const newPageColumn = Object.freeze({
   "scrollClass": "min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]",
-  "columnClass": "relative flex flex-col items-center gap-6 max-sm:!px-1 md:px-14",
+  "columnClass": "relative flex flex-col items-center gap-y-6 max-sm:!px-1 md:px-14 max-md:!pt-0",
   "bannerOffsetClass": "!mt-[calc(-1*min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))] h-[calc(100%+min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))]",
   "dockHeightClass": "dock:h-auto dock:min-h-[calc(100%+min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))]"
 });

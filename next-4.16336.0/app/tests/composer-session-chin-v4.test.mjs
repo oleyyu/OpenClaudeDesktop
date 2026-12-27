@@ -111,9 +111,12 @@ test('SSR row layout: X6\'s official chin DOM (row class, empty aria-hidden lead
   const host = { requestMenu() {}, usage: { pct: 42, tooltip: 'Context', 'aria-label': 'Usage', className: 'sc-usage-trigger' }, modePickerAnchor: { current: null } };
   const html = renderToStaticMarkup(h(adapters.ComposerChinHostContext.Provider, { value: host }, h(gen.ComposerSessionChin, rowProps())));
   assert.match(html, /^<div data-cds="ChatComposerChin"[^>]* class="[^"]*-mt-1\.5 -mb-2\.5 md:-my-2"/);
-  assert.match(html, /<div class="flex items-center self-start"><span aria-hidden="true"><\/span><\/div>/);
-  const trailing = html.indexOf('grid min-w-0 grid-flow-col auto-cols-[minmax(0,max-content)] items-center gap-1 [--cds-h-control:calc(1.5rem*var(--cds-rem-scale,1))] [--cds-pad-md:calc(0.375rem*var(--cds-rem-scale,1))] [--cds-font-size-body:calc(0.8125rem*var(--cds-rem-scale,1))] [--cds-leading-body:calc(1.25rem*var(--cds-rem-scale,1))] compact:me-1');
+  // web-live-482626c0a9 c080e4a8b-R2e6p5iB.js#Wn (portsLive): row leading span carries "block h-6 in-data-box-over:hidden"
+  // (was: <span aria-hidden="true"></span>) and trailing grid drops 24px control-var override (Nn) and compact:me-1 (Pn).
+  assert.match(html, /<div class="flex items-center self-start"><span aria-hidden="true" class="block h-6 in-data-box-over:hidden"><\/span><\/div>/);
+  const trailing = html.indexOf('class="grid min-w-0 grid-flow-col auto-cols-[minmax(0,max-content)] items-center gap-1"');
   assert.ok(trailing > 0);
+  assert.doesNotMatch(html, /compact:me-1/);
   const model = html.indexOf('data-placement="row"'), mode = html.indexOf('<span class="inline-flex min-w-0"><button'), ring = html.indexOf('<span class="flex shrink-0 ms-px"><button');
   assert.ok(trailing < model && model < mode && mode < ring, `${model} ${mode} ${ring}`);
   assert.match(html.slice(mode), /^<span class="inline-flex min-w-0"><button[^>]*class="[^"]* min-w-0 shrink"[^>]*aria-haspopup="menu" aria-expanded="false"/);

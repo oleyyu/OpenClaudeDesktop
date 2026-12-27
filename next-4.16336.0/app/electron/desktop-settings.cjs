@@ -9,7 +9,7 @@ const { VALID_HOLD_KEYS, VALID_CLEANUP, validQuickEntryShortcut, validQuickEntry
 // notificationLevels {} and rH reads an unset level as banner (c71860c77-yvGrrWO9.js:2270 `A?.[e] ?? "banner"`);
 // ccKeepAwakeWhileWorking defaults to true; ccKeepAwakeOnBattery defaults to false (plugged-in sessions always stay
 // awake while working; battery auto keep-awake is opt-in in Settings).
-const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,antigravityWakeUp:false,antigravityWakeUpSystemSleep:true,menuBarEnabled:true,archiveInactiveDays:0,worktreeLocation:'project',quickEntryShortcut:'double-tap-option',quickEntryDictationShortcut:'off',dictationShortcut:'default',sableOtterEnabled:false,sableOtterTalkHold:'right-command+right-option',sableOtterDictateHold:'right-command',sableOtterShowLiveWords:true,sableOtterMuteAudio:true,sableOtterCleanUpDictation:'default',sableOtterTerms:[]};
+const defaults={permissionNotifications:'banner',questionNotifications:'banner',completeNotifications:'banner',notificationSound:'system',drawAttention:false,keepAwake:true,keepAwakeOnBattery:false,keepAwakeEnabled:false,keepAwakeLidClosed:false,workflowAntiStall:true,workflowKeepAwakeLidClosed:false,antigravityWakeUp:false,antigravityWakeUpSystemSleep:true,menuBarEnabled:true,autoUpdateNotifications:true,skippedUpdateVersion:'',archiveInactiveDays:0,worktreeLocation:'project',quickEntryShortcut:'double-tap-option',quickEntryDictationShortcut:'off',dictationShortcut:'default',sableOtterEnabled:false,sableOtterTalkHold:'right-command+right-option',sableOtterDictateHold:'right-command',sableOtterShowLiveWords:true,sableOtterMuteAudio:true,sableOtterCleanUpDictation:'default',sableOtterTerms:[]};
 // w13-close-cowork-ui (coworkui-scheduled-02): keepAwakeEnabled is the desktop's other keep-awake, the Scheduled page
 // banner's "Keep awake" switch (c6ad19bb9 / c1e3f823e: shared-78 MC _b("keepAwakeEnabled", !1)); asar
 // index.chunk-jPKPzV-P.js holds the computer awake while it is on (Yjr `Hy("keepAwakeEnabled")===!0?mU(Jjr):hU(Jjr)`, Kjr
@@ -20,7 +20,8 @@ const NOTIFICATION_LEVELS={permissionNotifications:['off','badge','banner'],ques
 // A Task complete level saved as 'badge' by an older build reads as Banners, the nearest level the original offers.
 function desktopPreferences(config){const result={...defaults,...config};if(result.completeNotifications==='badge')result.completeNotifications='banner';return result;}
 function desktopPatch(patch){const result={};for(const [key,levels] of Object.entries(NOTIFICATION_LEVELS))if(key in patch){if(!levels.includes(patch[key]))throw Error('Invalid notification level.');result[key]=patch[key];}
- for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','keepAwakeLidClosed','antigravityWakeUp','antigravityWakeUpSystemSleep','menuBarEnabled','sableOtterEnabled','sableOtterShowLiveWords','sableOtterMuteAudio'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
+ for(const key of ['drawAttention','keepAwake','keepAwakeOnBattery','keepAwakeEnabled','keepAwakeLidClosed','workflowAntiStall','workflowKeepAwakeLidClosed','antigravityWakeUp','antigravityWakeUpSystemSleep','menuBarEnabled','autoUpdateNotifications','sableOtterEnabled','sableOtterShowLiveWords','sableOtterMuteAudio'])if(key in patch){if(typeof patch[key]!=='boolean')throw Error('Invalid desktop setting.');result[key]=patch[key];}
+ if('skippedUpdateVersion' in patch){if(typeof patch.skippedUpdateVersion!=='string'||(patch.skippedUpdateVersion!==''&&!/^\d+\.\d+\.\d+$/.test(patch.skippedUpdateVersion)))throw Error('Invalid skipped update version.');result.skippedUpdateVersion=patch.skippedUpdateVersion;}
  if('quickEntryShortcut' in patch){if(!validQuickEntryShortcut(patch.quickEntryShortcut))throw Error('Invalid Quick Entry shortcut.');result.quickEntryShortcut=patch.quickEntryShortcut;}
  if('quickEntryDictationShortcut' in patch){if(!validQuickEntryDictationShortcut(patch.quickEntryDictationShortcut))throw Error('Invalid Quick Entry dictation shortcut.');result.quickEntryDictationShortcut=patch.quickEntryDictationShortcut;}
  if('dictationShortcut' in patch){if(!validDictationShortcut(patch.dictationShortcut))throw Error('Invalid dictation shortcut.');result.dictationShortcut=patch.dictationShortcut;}
@@ -52,39 +53,67 @@ async function directoryUsage(root){let bytes=0,files=0,incomplete=false;const t
 // that this app turned it on, so a launch after a crash / force quit that skipped dispose() can turn it back off (recover).
 function createDarwinLidBlocker({markerPath=null,exec={execFile,execFileSync,spawn}}={}){
  const {execFile,execFileSync,spawn}=exec;
- let active=false,generation=0,caffeinate=null;
- const stopCaffeinate=()=>{if(!caffeinate)return;try{caffeinate.kill('SIGTERM');}catch{}caffeinate=null;};
+ let active=false,generation=0,inFlight=false,applied='0',caffeinate=null,lastCaffeinateStart=0,caffeinateFailures=0;
+ const stopCaffeinate=()=>{if(!caffeinate)return;const child=caffeinate;caffeinate=null;try{child.kill('SIGTERM');}catch{}};
+ const spawnCaffeinate=()=>{
+  if(caffeinate||!active)return;
+  const now=Date.now();
+  if(caffeinateFailures>=3&&now-lastCaffeinateStart<5000)return;
+  lastCaffeinateStart=now;
+  try{
+   const child=spawn('/usr/bin/caffeinate',['-dimsu','-w',String(process.pid)],{stdio:'ignore'});
+   caffeinate=child;
+   const startedAt=now;
+   child.on('exit',()=>{if(caffeinate===child){caffeinate=null;if(active&&Date.now()-startedAt<5000)caffeinateFailures++;else caffeinateFailures=0;}});
+   child.unref();
+  }catch{caffeinateFailures++;caffeinate=null;}
+ };
  const mark=()=>{if(markerPath)try{fsSync.writeFileSync(markerPath,String(process.pid));}catch{}};
  const unmark=()=>{if(markerPath)try{fsSync.rmSync(markerPath,{force:true});}catch{}};
+ // Serialize async `pmset -a disablesleep` transitions so a delayed stop/cleanup never overwrites a newer start.
+ const flushPmset=()=>{
+  if(inFlight)return;
+  const want=active?'1':'0';
+  if(want===applied)return;
+  const mine=generation;
+  inFlight=true;
+  execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep',want],(error)=>{
+   inFlight=false;
+   if(error){
+    if(want==='1'&&applied==='0'&&(!active||mine===generation))unmark();
+    if((active?'1':'0')!==want||(active&&mine!==generation))flushPmset();
+    return;
+   }
+   applied=want;
+   if(want==='0'&&!active&&mine===generation)unmark();
+   if((active?'1':'0')!==want)flushPmset();
+  });
+ };
  return {
   isActive:()=>active,
   recover(){
    if(active||!markerPath||!fsSync.existsSync(markerPath))return false;
    try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore',timeout:5000});}catch{return false;}
+   applied='0';
    unmark();return true;
   },
+  ensure(){if(active&&!caffeinate)spawnCaffeinate();},
   start(){
-   if(active)return;
+   if(active){if(!caffeinate)spawnCaffeinate();return;}
    active=true;
+   generation++;
+   caffeinateFailures=0;
    mark();
-   const mine=++generation;
-   execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','1'],(error)=>{
-    if(error&&active&&mine===generation)unmark(); // not turned on (no sudo rule): nothing for a later launch to undo
-    if(!active||mine!==generation)execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],()=>{});
-   });
-   try{
-    caffeinate=spawn('/usr/bin/caffeinate',['-dimsu','-w',String(process.pid)],{stdio:'ignore'});
-    caffeinate.on('exit',()=>{caffeinate=null;});
-    caffeinate.unref();
-   }catch{caffeinate=null;}
+   flushPmset();
+   spawnCaffeinate();
   },
   stop({sync=false}={}){
    if(!active)return;
    active=false;
    generation++;
    stopCaffeinate();
-   if(sync){try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore'});unmark();}catch{}}
-   else execFile('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],(error)=>{if(!error&&!active)unmark();});
+   if(sync){try{execFileSync('/usr/bin/sudo',['-n','/usr/bin/pmset','-a','disablesleep','0'],{stdio:'ignore'});applied='0';unmark();}catch{}}
+   else flushPmset();
   },
  };
 }
@@ -92,8 +121,9 @@ const NOOP_LID_BLOCKER={isActive:()=>false,recover(){return false;},start(){},st
 const lidMarkerPath=(app)=>{try{const dir=app?.getPath?.('userData');return typeof dir==='string'&&dir?path.join(dir,'lid-sleep-disabled'):null;}catch{return null;}};
 const parentOfThread=(thread)=>thread?.parentThreadId||thread?.source?.subAgent?.thread_spawn?.parent_thread_id||null;
 const RUNNING_SUBAGENT_STATUS=new Set(['running','inProgress','active','pendingInit']);
-function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,getConfig,getClient,sessionOperations,save,emit,getWindow,gitStatus,isViewingSession,isAppFocused,isSessionBusy,onArchive,systemIdleMs,keepAwakeClock,keepAwakeTimers,keepAwakeLog,lidBlocker,sweepTimers}){
- const active=new Map(),workflowThreads=new Map(),modelWorkflows=new Map(),activeSubagents=new Map(),parents=new Map(),notices=new Map();let eventRevision=0;let blocker=null,timer=null,started=false,disposed=false,archiving=false,thermalNotified=false;
+function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,getConfig,getClient,sessionOperations,save,emit,getWindow,gitStatus,isViewingSession,isAppFocused,isSessionBusy,isKnownSession,onArchive,systemIdleMs,keepAwakeClock,keepAwakeTimers,keepAwakeLog,lidBlocker,sweepTimers}){
+ const active=new Map(),workflowThreads=new Map(),modelWorkflows=new Map(),activeSubagents=new Map(),parents=new Map(),notices=new Map();let eventRevision=0;let blocker=null,blockerMode=null,timer=null,started=false,disposed=false,archiving=false,thermalNotified=false;
+ const isKnown=(id)=>{const c=getConfig();return Boolean(Array.isArray(c?.threadIds)&&c.threadIds.includes(id))||(typeof isKnownSession==='function'&&isKnownSession(id)===true);};
  const setSweepInterval=sweepTimers?.setInterval??setInterval,clearSweepInterval=sweepTimers?.clearInterval??clearInterval;
  const lid=lidBlocker??(process.platform==='darwin'&&!process.env.NODE_TEST_CONTEXT?createDarwinLidBlocker({markerPath:lidMarkerPath(app)}):NOOP_LID_BLOCKER);
  const prefs=()=>desktopPreferences(getConfig());
@@ -102,6 +132,7 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  const hasKeepAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwake===true||metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
  const hasLidClosedAwakeFor=(id,metadata)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(metadata[cur]?.keepAwakeLidClosed===true)return true;return false;};
  const belongsTo=(id,sessionId)=>{for(let cur=id,depth=0;cur&&depth<8;cur=parents.get(cur),depth++)if(cur===sessionId)return true;return false;};
+ const anyWorkflowLive=()=>workflowThreads.size>0||modelWorkflows.size>0;
  const anyLiveWork=()=>active.size>0||workflowThreads.size>0||modelWorkflows.size>0||activeSubagents.size>0;
  const sessionLiveWork=(id)=>active.has(id)||[...workflowThreads.values()].includes(id)||[...modelWorkflows.values()].some(entry=>belongsTo(entry.threadId,id))||[...activeSubagents.entries()].some(([cid,pid])=>belongsTo(cid,id)||belongsTo(pid,id));
  const anySessionMatching=(metadata,matches)=>{
@@ -117,7 +148,7 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  // and is not running gets keptAwake={heldMs,endedAt:Date.now()} (here: a desktop-kept-awake event for the windows).
  // A new turn drops it (LG/Un clear e.keptAwake); turnFailed: the session's last turn failed (n.error).
  const keptAwakeSessions=new Map(),turnFailed=new Set();
- function noteKeptAwake(id,heldMs){const c=getConfig();if(disposed||!Array.isArray(c?.threadIds)||!c.threadIds.includes(id)||active.has(id)||turnFailed.has(id))return false;const keptAwake={heldMs,endedAt:Date.now()};keptAwakeSessions.set(id,keptAwake);emit({kind:'desktop-kept-awake',threadId:id,keptAwake});return true;}
+ function noteKeptAwake(id,heldMs){if(disposed||!isKnown(id)||active.has(id)||turnFailed.has(id))return false;const keptAwake={heldMs,endedAt:Date.now()};keptAwakeSessions.set(id,keptAwake);emit({kind:'desktop-kept-awake',threadId:id,keptAwake});return true;}
  function clearKeptAwake(id){if(keptAwakeSessions.delete(id))emit({kind:'desktop-kept-awake',threadId:id,keptAwake:null});}
  // W14-code fr2-12: DNPOm2Zc's sleepInterruption per session (sleep-interruption.cjs: qr on suspend, Yr on resume, Xr per
  // message), sent to the windows as desktop-sleep-interruption (the session view's CO field); n() = the same turn still runs.
@@ -130,16 +161,19 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  // 1. On AC power (!onBattery): always keep awake while any session/workflow/subagent runs, even when Settings keepAwake is off.
  // 2. On battery: auto keep-awake for all running sessions when enabled in Settings (keepAwake && keepAwakeOnBattery),
  //    or when a running session explicitly enables per-session keepAwake / keepAwakeLidClosed.
- // 3. Closed-lid wake (lidBlocker) is strictly per-session (sessionMetadata[id].keepAwakeLidClosed === true).
+ // 3. Closed-lid wake (lidBlocker) is per-session (sessionMetadata[id].keepAwakeLidClosed === true), OR workflow-scoped
+ //    when Settings › Code › Dynamic workflows › workflowKeepAwakeLidClosed === true (with workflowAntiStall !== false)
+ //    and at least one dynamic workflow (host runner or native core workflow) is running.
  function syncSweepTimer(p=prefs()){if(!disposed&&started&&p.archiveInactiveDays>0){if(!timer){timer=setSweepInterval(sweep,60000);timer?.unref?.();}}else if(timer!==null){clearSweepInterval(timer);timer=null;}}
- function power(){if(disposed)return;const p=prefs();syncSweepTimer(p);const metadata=getConfig()?.sessionMetadata||{},live=anyLiveWork(),onBattery=powerMonitor.isOnBatteryPower(),sessionAwake=anySessionAwake(metadata),sessionLidAwake=anySessionLidAwake(metadata),liveAwake=live&&(!onBattery||(p.keepAwake&&p.keepAwakeOnBattery)),needed=liveAwake||sessionAwake||p.keepAwakeEnabled===true;if(needed&&blocker===null)blocker=powerSaveBlocker.start('prevent-app-suspension');else if(!needed&&blocker!==null){powerSaveBlocker.stop(blocker);blocker=null;}
+ function power(){if(disposed)return;const p=prefs();syncSweepTimer(p);const metadata=getConfig()?.sessionMetadata||{},live=anyLiveWork(),workflowLive=anyWorkflowLive(),onBattery=powerMonitor.isOnBatteryPower(),sessionAwake=anySessionAwake(metadata),sessionLidAwake=anySessionLidAwake(metadata),workflowLidAwake=p.workflowAntiStall!==false&&p.workflowKeepAwakeLidClosed===true&&workflowLive,liveAwake=live&&(!onBattery||(p.keepAwake&&p.keepAwakeOnBattery)),needed=liveAwake||sessionAwake||workflowLidAwake||p.keepAwakeEnabled===true,desiredMode=needed?((sessionAwake||workflowLidAwake)?'prevent-display-sleep':'prevent-app-suspension'):null;if(desiredMode!==blockerMode){if(desiredMode!==null){const next=powerSaveBlocker.start(desiredMode);if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=next;blockerMode=desiredMode;}else{if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;blockerMode=null;}}
   const overheated=isOverheated();
   if(!overheated)thermalNotified=false;
-  const lidNeeded=sessionLidAwake&&!overheated;
-  if(lidNeeded&&!lid.isActive())lid.start();
-  else if(!lidNeeded&&lid.isActive()){
+  const lidRequested=sessionLidAwake||workflowLidAwake;
+  const lidNeeded=lidRequested&&!overheated;
+  if(lidNeeded){if(!lid.isActive())lid.start();else lid.ensure?.();}
+  else if(lid.isActive()){
    lid.stop();
-   if(overheated&&sessionLidAwake&&!thermalNotified&&Notification.isSupported()){
+   if(overheated&&lidRequested&&!thermalNotified&&Notification.isSupported()){
     thermalNotified=true;
     const n=new Notification({title:'OpenClaude Desktop',body:t('System temperature is high; closed-lid wake has been turned off automatically.'),silent:p.notificationSound==='none'});
     const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.show();
@@ -161,6 +195,27 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  const permissionSubtitle=id=>{const title=notificationTitle(getConfig()?.threadMetadata?.[id],'');return title?{subtitle:title}:{};};
  function notify(type,id){const p=prefs(),level=p[type+'Notifications'];if(!getConfig().threadIds.includes(id)||level==='off'||viewing(id))return;if(!appFocused()){app.dock?.setBadge('•');if(p.drawAttention)app.dock?.bounce('informational');}if(level!=='banner'||!Notification.isSupported())return;
  const n=new Notification({...(type==='permission'?{title:permissionTitle(id),...permissionSubtitle(id)}:{title:titleFor(id)}),body:((who)=>t(type==='complete'?'{who} has finished your instructions.':'{who} is waiting for your response.',{who}))((n=>typeof n==='string'&&n.length<=40&&!/[\x00-\x1f<>]/.test(n)?n:'')(getConfig().persona?.assistantName?.trim())||getAssistantName()),silent:p.notificationSound==='none'});const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));n.on('click',()=>{getWindow()?.show();getWindow()?.focus();if(id)emit({kind:'desktop-navigate',threadId:id});});n.show();}
+ // Cloud session completion / approval / question / auth OS notifications + Dock badge/bounce.
+ function notifyCloud(type,{id,title,subtitle}={}){
+  if(disposed||typeof id!=='string'||!id)return false;
+  const p=prefs();
+  const levelKey=type==='complete'?'completeNotifications':type==='question'?'questionNotifications':'permissionNotifications';
+  const level=p[levelKey];
+  if(level==='off'||viewing(id))return false;
+  if(!appFocused()){app.dock?.setBadge('•');if(p.drawAttention)app.dock?.bounce('informational');}
+  if(level!=='banner'||!Notification.isSupported())return true;
+  const localizedTitle=typeof title==='string'&&title.trim()==='Antigravity Cloud'?t('Antigravity Cloud'):title;
+  const cleanTitle=notificationTitle({name:localizedTitle},t('Antigravity Cloud'));
+  const localizedSub=typeof subtitle==='string'&&subtitle.trim()==='Antigravity Cloud'?t('Antigravity Cloud'):subtitle;
+  const cleanSub=typeof localizedSub==='string'&&localizedSub.trim()?notificationTitle({name:localizedSub},''):'';
+  const who=(n=>typeof n==='string'&&n.length<=40&&!/[\x00-\x1f<>]/.test(n)?n:'')(getConfig()?.persona?.assistantName?.trim())||getAssistantName();
+  const body=t(type==='complete'?'{who} has finished your instructions.':'{who} is waiting for your response.',{who});
+  const n=new Notification({title:cleanTitle,...(cleanSub&&cleanSub!==cleanTitle?{subtitle:cleanSub}:{}),body,silent:p.notificationSound==='none'});
+  const key=Symbol();notices.set(key,n);n.on('close',()=>notices.delete(key));
+  n.on('click',()=>{getWindow()?.show();getWindow()?.focus();emit({kind:'desktop-navigate',threadId:id});});
+  n.show();
+  return true;
+ }
  // A dynamic workflow the model started finished (workflow-tool-service.cjs): the Task complete level decides, as for turns.
  function notifyWorkflow(run){const p=prefs(),level=p.completeNotifications,id=run?.threadId;if(!id||!getConfig().threadIds.includes(id)||level==='off'||viewing(id)||!Notification.isSupported())return;
   const name=String(run.title||run.name||run.description||'').slice(0,80);const body=run.status==='completed'?t('Dynamic workflow “{name}” completed',{name}):run.status==='stopped'?t('Dynamic workflow “{name}” was stopped',{name}):t('Dynamic workflow “{name}” failed',{name});
@@ -219,11 +274,11 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
    for(const [key,entry] of modelWorkflows)if(entry.threadId===p.threadId&&!entry.background&&(!entry.turnId||!completedTurnId||entry.turnId===completedTurnId))delMap(modelWorkflows,key);
    if(activeSubagents.has(p.threadId))delMap(activeSubagents,p.threadId);
   }
-  if(e.method==='turn/completed'&&active.has(p.threadId)&&(active.get(p.threadId)===p.turn?.id||sessionOperations.isActive?.(p.threadId)===false)){delMap(active,p.threadId);if(p.turn?.status==='failed')turnFailed.add(p.threadId);else turnFailed.delete(p.threadId);keepAwake.turnEnded(p.threadId,'completed');if(p.turn.status==='completed')notify('complete',p.threadId);}
+  if(e.method==='turn/completed'&&active.has(p.threadId)&&(active.get(p.threadId)===p.turn?.id||sessionOperations.isActive?.(p.threadId)===false||(typeof p.threadId==='string'&&p.threadId.startsWith('cloud:')&&(!p.turn?.id||p.turn?.status==='interrupted')))){delMap(active,p.threadId);if(p.turn?.status==='failed')turnFailed.add(p.threadId);else turnFailed.delete(p.threadId);keepAwake.turnEnded(p.threadId,p.turn?.status==='interrupted'?'ended':'completed');if(p.turn?.status==='completed')notify('complete',p.threadId);}
   if(e.kind==='request')notify(e.method==='item/tool/requestUserInput'?'question':'permission',p.threadId);
-  // A lost connection ends every running turn (as a failed result) in the sleep record too, so a later suspend/resume
-  // does not take a long-gone turn for one the sleep interrupted.
-  if((e.kind==='connection'&&!e.connected)||e.kind==='approval-invalidated'){powerDirty=true;for(const id of active.keys()){keepAwake.turnEnded(id,'ended');sleep.message(id,'result',{isError:true});}active.clear();activeSubagents.clear();for(const [key,entry] of modelWorkflows)if(!entry.survivesDisconnect)modelWorkflows.delete(key);}
+  // A lost local ACP connection ends every local running turn (as a failed result) in the sleep record too,
+  // while preserving independent Cloud (`cloud:*`) PTY sessions across local ACP disconnects.
+  if((e.kind==='connection'&&!e.connected)||e.kind==='approval-invalidated'){powerDirty=true;for(const id of [...active.keys()]){if(typeof id==='string'&&id.startsWith('cloud:'))continue;active.delete(id);keepAwake.turnEnded(id,'ended');sleep.message(id,'result',{isError:true});}activeSubagents.clear();for(const [key,entry] of modelWorkflows)if(!entry.survivesDisconnect)modelWorkflows.delete(key);}
   if(powerDirty)power();
  }
  // P1-6: a session recorded by another core is not this core's to read (main.cjs sessionBelongsToCore's rule):
@@ -239,8 +294,8 @@ function createDesktopSettings({app,powerSaveBlocker,powerMonitor,Notification,g
  if(disposed||owner!==getClient())return;if(revision!==eventRevision||!prefs().archiveInactiveDays||isSessionBusy?.(id)===true)continue;const release=sessionOperations.reserveMessage(id);try{await owner.request('thread/archive',{threadId:id});try{onArchive?.(id);}catch{}const c=getConfig();c.threadIds=c.threadIds.filter(x=>x!==id);c.archivedThreadIds=[...new Set([...c.archivedThreadIds,id])];save();keepAwake.turnEnded(id,'gone');keptAwakeSessions.delete(id);emit({kind:'desktop-archived',threadId:id});}finally{release();}
  }catch{/* A failed state query is not permission to archive. */}}}finally{archiving=false;}}
  function start(){started=true;powerMonitor.on('on-ac',power);powerMonitor.on('on-battery',power);powerMonitor.on?.('thermal-state-change',power);powerMonitor.on('suspend',keepAwakeSuspended);powerMonitor.on('suspend',sleepSuspended);powerMonitor.on('resume',sleepResumed);getWindow()?.on('focus',clearNotices);syncSweepTimer();lid.recover?.();power();} // power(): a saved keepAwakeEnabled holds from launch
- function dispose(){disposed=true;started=false;if(timer!==null){clearSweepInterval(timer);timer=null;}keepAwake.dispose();powerMonitor.removeListener('on-ac',power);powerMonitor.removeListener('on-battery',power);powerMonitor.removeListener?.('thermal-state-change',power);powerMonitor.removeListener('suspend',keepAwakeSuspended);powerMonitor.removeListener('suspend',sleepSuspended);powerMonitor.removeListener('resume',sleepResumed);sleep.dispose();getWindow()?.removeListener('focus',clearNotices);clearNotices();if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;lid.stop({sync:true});}
+ function dispose(){disposed=true;started=false;if(timer!==null){clearSweepInterval(timer);timer=null;}keepAwake.dispose();powerMonitor.removeListener('on-ac',power);powerMonitor.removeListener('on-battery',power);powerMonitor.removeListener?.('thermal-state-change',power);powerMonitor.removeListener('suspend',keepAwakeSuspended);powerMonitor.removeListener('suspend',sleepSuspended);powerMonitor.removeListener('resume',sleepResumed);sleep.dispose();getWindow()?.removeListener('focus',clearNotices);clearNotices();if(blocker!==null)powerSaveBlocker.stop(blocker);blocker=null;blockerMode=null;lid.stop({sync:true});}
  // clearNotices: main.cjs also calls it when any other main window takes the focus (start() binds only the first).
- return {observe,notifyWorkflow,notifyAgent,power,start,dispose,sweep,clearNotices,noteKeptAwake,keptAwake:id=>keptAwakeSessions.get(id)??null,sleepInterruption:id=>sleep.get(id),snapshot:()=>({notifications:Notification.isSupported(),runOnStartup:app.getLoginItemSettings().openAtLogin,powerActive:blocker!==null,lidActive:lid.isActive()}),setStartup(value){if(typeof value!=='boolean')throw Error('Invalid startup setting.');app.setLoginItemSettings({openAtLogin:value});return app.getLoginItemSettings().openAtLogin;}};
+ return {observe,notifyCloud,notifyWorkflow,notifyAgent,power,start,dispose,sweep,clearNotices,noteKeptAwake,keptAwake:id=>keptAwakeSessions.get(id)??null,sleepInterruption:id=>sleep.get(id),snapshot:()=>({notifications:Notification.isSupported(),runOnStartup:app.getLoginItemSettings().openAtLogin,powerActive:blocker!==null,powerMode:blockerMode,lidActive:lid.isActive()}),setStartup(value){if(typeof value!=='boolean')throw Error('Invalid startup setting.');app.setLoginItemSettings({openAtLogin:value});return app.getLoginItemSettings().openAtLogin;}};
 }
 module.exports={defaults,NOTIFICATION_LEVELS,notificationTitle,desktopPreferences,desktopPatch,directoryUsage,createDesktopSettings,createDarwinLidBlocker};

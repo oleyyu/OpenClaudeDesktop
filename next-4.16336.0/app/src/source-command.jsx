@@ -165,9 +165,12 @@ function useSecondTick(active) {
   return now;
 }
 
-// KE :2894-2925 keeps only status, "Run in background" (no Codex equivalent,
-// not rendered) and Copy; View live output lives in the row heading (XM).
-function RunningFooter({ startedAtMs, copyText }) {
+// KE :2894-2925 keeps status, "Run in background" and Copy; View live output
+// lives in the row heading (XM). Run in background (4.16336.0 turn-mark Xo:
+// Button ghost xs text-secondary) is offered only when the core can hand the
+// command over (onBackground: capability backgroundCommands, DeepSeek Harness / OpenCode 2.x);
+// Codex and Antigravity have no such request, so their rows keep status and Copy only.
+function RunningFooter({ startedAtMs, copyText, onBackground = null }) {
   const now = useSecondTick(true);
   const suffix = elapsedSuffix(startedAtMs, now);
   return (
@@ -177,6 +180,11 @@ function RunningFooter({ startedAtMs, copyText }) {
         {suffix ? <span className="src-cmd-elapsed">{suffix}</span> : null}
       </span>
       <div className="src-cmd-footer-end">
+        {onBackground ? (
+          <button type="button" className="src-cmd-background" data-run-in-background=""
+            onClick={(event) => { event.stopPropagation(); onBackground(); }}
+            onKeyDown={(event) => event.stopPropagation()}>{t("Run in background")}</button>
+        ) : null}
         <CommandCopyButton text={copyText} compact={true} alwaysVisible={true} />
       </div>
     </div>
@@ -201,7 +209,7 @@ export function stdinLabel(stdin) {
 /**
  * @param state one of the TurnStatus.Step states produced by commandRowState.
  */
-export function SourceCommandBody({ item, state, scopeKey, inCard = false }) {
+export function SourceCommandBody({ item, state, scopeKey, inCard = false, onBackground = null }) {
   // The copy payload is the same unwrapped script the line shows (displayCommand).
   const command = displayCommand(item.command).text;
   const output = commandOutput(item, state);
@@ -234,7 +242,7 @@ export function SourceCommandBody({ item, state, scopeKey, inCard = false }) {
         </div>
       ) : null}
       {running ? (
-        <RunningFooter startedAtMs={item.startedAtMs} copyText={copyText} />
+        <RunningFooter startedAtMs={item.startedAtMs} copyText={copyText} onBackground={onBackground} />
       ) : null}
     </div>
   );

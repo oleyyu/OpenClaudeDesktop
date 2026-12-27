@@ -39,6 +39,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 // ── claude-6.28899.6-1to1-20261130 lane cowork, item cowork-04 (FIDELITY POLICY 3; scripts/official-6-ports.mjs) ──
 // cds-core stays 4.16336.0, so this area keeps its 4.16336.0 cut and provenance; the reviewed 6.28899.6 changes to the
@@ -122,6 +123,76 @@ export const PORTS_6 = [
     to: 'case"ArrowDown":nx=Math.min(ix+1,ls.length-1);break;case"ArrowUp":nx=Math.max(ix-1,0);break;case"Home":nx=0;break;case"End":nx=ls.length-1;break;',
     evidence: ['case"ArrowDown":s=Math.min(r+1,n.length-1);break', 'case"ArrowUp":s=Math.max(r-1,0);break', 'case"Home":s=0;break', 'case"End":s=n.length-1;break'],
     why: 'citation of roving toolbar hook key handling (6 c94fdb0fe-CPKBQ8AZ.js#o)' },
+];
+
+// ── web-live-482626c0a9 ports (chat-cowork-live-482626-20261219 cowork-home lane; scripts/official-live-ports.mjs) ───
+const RUNS_LIVE = 'c78a6fb39-C2kdf7MW.js', UPCOMING_LIVE = 'c21f11e6d-RzrwxPHq.js';
+export const PORTS_LIVE = [
+  // cw-runs-01: live c78a6fb39#jl drops legacy non-flat card arm and always renders CoworkPanelSection (t_).
+  { item: 'cw-runs-01', official: `${RUNS_LIVE}#jl`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'if(d){',
+    to: 'if(!0){',
+    evidence: ['F(Mo,{title:d,titleAccessory:e,isExpanded:i,onToggle:a,maxContentHeight:"16rem",children:t})'],
+    why: 'web-live-482626c0a9 c78a6fb39#jl drops legacy non-flat card arm and always renders CoworkPanelSection' },
+  // cw-runs-02: task chip uses group/control, xs badge, overflow-x-clip text-ellipsis bdi.
+  { item: 'cw-runs-02', official: `${RUNS_LIVE}#jl`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'className:"group/task-chip df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus",children:h(U,{variant:"neutral",size:"xxs",className:"min-w-0 shrink group-hover/task-chip:text-primary",children:[p("bdi",{className:"-my-[0.125em] truncate py-[0.125em] leading-3",children:n}),p(Y,{name:"ArrowOutSquare",size:"xs"})]})',
+    to: 'className:"group/control df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus",children:h(U,{variant:"neutral",size:"xs",className:"min-w-0 shrink group-hover/control:text-primary",children:[p("bdi",{className:"min-w-0 overflow-x-clip text-ellipsis",children:n}),p(Y,{name:"ArrowOutSquare",size:"xs"})]})',
+    evidence: ['className:"group/control df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus"', 'variant:"neutral",size:"xs",className:"min-w-0 shrink group-hover/control:text-primary"', 'G("bdi","min-w-0 overflow-x-clip text-ellipsis",n)'],
+    why: 'web-live-482626c0a9 c78a6fb39#jl updates task chip to group/control, size xs, and overflow-x-clip text-ellipsis bdi' },
+  // cw-runs-03: unified run row DOM matching c78a6fb39#Al + #_l (data-sidebar-row, reveal-root, current-nav-row, Counter dot).
+  { item: 'cw-runs-03', official: `${RUNS_LIVE}#Al`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'p("li",{children:h(_t,{href:`${Ei}/${e.sessionId}`,"aria-current":e.isCurrent?"page":void 0,className:f("-mx-2 flex items-center gap-2.5 rounded px-2 py-1.5 df-link-card",e.isCurrent?"bg-neutral-30":"hover:bg-fill-ghost-hover"),children:[p("span",{className:qg.glyph,children:p(Y,{name:"History",size:"sm"})}),h("span",{className:f("min-w-0 flex-1 truncate text-body first-letter:uppercase",e.isCurrent?"text-primary":"text-secondary"),children:[p("span",{"aria-hidden":"true",children:e.createdAt?Bc(new Date(e.createdAt),s,o,"past"):""}),p("span",{className:"sr-only",children:D(e.createdAt)}),p(M_,{origin:e.origin})]}),e.isCompletedUnread&&p("span",{"aria-label":o.formatMessage(yT.unreadCompletedRun),className:"size-2 shrink-0 rounded-full bg-fill-accent"})]})},e.sessionId)',
+    to: 'p("li",{children:p("div",{"data-sidebar-row":"",className:f("reveal-root -mx-2 flex items-center rounded group/row",e.isCurrent?"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover forced-colors:relative":"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover"),children:h(_t,{href:`${Ei}/${e.sessionId}`,"aria-current":e.isCurrent?"page":void 0,className:"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start df-link-card",children:[p("span",{"aria-hidden":!0,className:qg.glyph,children:p(Y,{name:"History",size:"sm"})}),p("span",{className:f(qg.name,"group-hover/row:text-primary"),children:h("span",{className:f("block truncate first-letter:uppercase",e.isCurrent&&"text-primary"),children:[p("span",{"aria-hidden":"true",children:e.createdAt?Bc(new Date(e.createdAt),s,o,"past"):""}),p("span",{className:"sr-only",children:D(e.createdAt)}),p(M_,{origin:e.origin})]})}),e.isCompletedUnread&&p("span",{role:"img","aria-label":o.formatMessage(yT.unreadCompletedRun),className:"flex shrink-0",children:p("span",{"data-cds":"Counter","aria-hidden":"true",className:"inline-block size-2 shrink-0 rounded-full align-middle bg-fill-accent forced-colors:bg-[color:CanvasText]"})})]})})},e.sessionId)',
+    evidence: ['"block truncate first-letter:uppercase"', 'role:"img","aria-label":e.formatMessage(Ol.unreadCompletedRun),className:"flex shrink-0"'],
+    why: 'web-live-482626c0a9 c78a6fb39#Al + #_l renders unified sidebar-row run item with Counter unread dot' },
+  { item: 'cw-runs-03', official: `${RUNS_LIVE}#_l`, binding: `${RUNS_PANEL_4}#xT`,
+    from: '"reveal-root -mx-2 flex items-center rounded group/row"',
+    to: '"reveal-root -mx-2 flex items-center rounded group/row"',
+    evidence: ['"reveal-root -mx-2 flex items-center rounded"', '"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover forced-colors:relative"', '"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover"', '"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start"', '"group-hover/row:text-primary"', '"data-sidebar-row":""'],
+    why: 'citation of live c78a6fb39#_l unified activity panel row structure' },
+  // cw-runs-04: dynamic skeleton count from heldPx and run-placeholder alternating widths.
+  { item: 'cw-runs-04', official: `${RUNS_LIVE}#jl`, binding: `${RUNS_PANEL_4}#xT`,
+    from: 'r.length===0&&Array.from({length:2},CT)',
+    to: 'r.length===0&&p("li",{children:p("div",{className:"flex flex-col",children:Array.from({length:hpx===void 0?2:Math.max(1,Math.floor((hpx+1)/32))},CT)})})',
+    evidence: ['u=o===void 0?2:ys(1,Math.floor((o+1)/Sl.a))', 'r.length===0&&W("li",G(Rn,"flex flex-col",Array.from({length:u},Ml),t))'],
+    why: 'web-live-482626c0a9 c78a6fb39#jl scales placeholder count from heldPx and wraps in li > div.flex.flex-col' },
+  { item: 'cw-runs-04', official: `${RUNS_LIVE}#Ml`, binding: `${RUNS_PANEL_4}#CT`,
+    from: 'h("li",{className:"flex items-center gap-2.5 py-1.5",children:[p("span",{className:qg.glyph,"aria-hidden":"true",children:p(H,{className:"size-4 rounded-full"})}),p("span",{className:"min-w-0 flex-1",children:p(H,{height:"0.875rem",width:t===0?"55%":"40%"})})]},t)',
+    to: 'h("div",{"data-testid":"run-placeholder",className:"flex items-center gap-2.5 py-1.5",children:[p("div",{className:qg.glyph,children:p(H,{className:"size-4 rounded-full"})}),p("div",{className:"min-w-0 flex-1",children:p(H,{height:"0.875rem",width:t%2===0?"55%":"40%"})})]},t)',
+    evidence: ['"data-testid":"run-placeholder",className:"flex items-center gap-2.5 py-1.5"', 'height:"0.875rem",width:t%2==0?"55%":"40%"'],
+    why: 'web-live-482626c0a9 c78a6fb39#Ml adds data-testid="run-placeholder" and alternates 55%/40% widths' },
+  // cw-runs-05: Upcoming unified to CoworkPanelSection + _l row, drop count badge & legacy card arm, add whenEmpty.
+  { item: 'cw-runs-05', official: `${UPCOMING_LIVE}#tE`, binding: `${RUNS_PANEL_4}#WT`,
+    from: '{triggers:t,isExpanded:n,onToggle:r,now:i}=e,',
+    to: '{triggers:t,isExpanded:n,onToggle:r,now:i,whenEmpty:we=null}=e,',
+    evidence: ['whenEmpty:a=null'],
+    why: 'web-live-482626c0a9 c21f11e6d#tE accepts whenEmpty=null prop' },
+  { item: 'cw-runs-05', official: `${UPCOMING_LIVE}#tE`, binding: `${RUNS_PANEL_4}#WT`,
+    from: 'if(x!==Symbol.for("react.early_return_sentinel"))return x;',
+    to: 'if(x!==Symbol.for("react.early_return_sentinel"))return x===null?we:x;',
+    evidence: ['if(i.length===0){e=a;break bb0}'],
+    why: 'web-live-482626c0a9 c21f11e6d#tE returns whenEmpty when no future triggers exist' },
+  { item: 'cw-runs-05', official: `${UPCOMING_LIVE}#tE`, binding: `${RUNS_PANEL_4}#WT`,
+    from: ',S=!o&&p("span",{className:"text-muted-as-secondary",children:i.length});J1($,22,S)?(_=h("span",{className:"inline-flex items-center gap-1.5",children:[c,S]}),K1($,22,S,_)):_=$[23]',
+    to: ';_=c',
+    evidence: ['d=V(J,"Upcoming","6/aEFZ")'],
+    why: 'web-live-482626c0a9 c21f11e6d#tE removes legacy count badge next to Upcoming title' },
+  { item: 'cw-runs-05', official: `${UPCOMING_LIVE}#tE`, binding: `${RUNS_PANEL_4}#WT`,
+    from: 'let C=o&&"-my-1";J1($,24,C)?(m=f("flex flex-col",C),K1($,24,C,m)):m=$[25]',
+    to: 'm="flex flex-col -my-1"',
+    evidence: ['u="flex flex-col -my-1"'],
+    why: 'web-live-482626c0a9 c21f11e6d#tE always uses flex flex-col -my-1 on Upcoming list' },
+  { item: 'cw-runs-05', official: `${UPCOMING_LIVE}#tE`, binding: `${RUNS_PANEL_4}#WT`,
+    from: 'e=>o?h("li",{className:"flex items-center gap-2.5 py-1.5",title:e.message,children:[p("div",{className:qg.glyph,children:p(Y,{name:"Clock",size:"sm"})}),p("span",{className:f(qg.name,s(UT(e.message))&&"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"),dir:s(UT(e.message)),children:UT(e.message)}),p("span",{className:qg.kind,children:Bc(e.fireAt,l,a,"future")})]},e.triggerId):h("li",{className:"flex items-center gap-2.5 py-1.5 px-1 -mx-1 rounded",children:[p("div",{className:"flex-shrink-0 w-7 h-7 flex items-center justify-center bg-alpha-1 rounded-md text-muted-as-secondary",children:p(Y,{name:"Clock",size:"sm"})}),h("div",{className:"flex-1 min-w-0 flex flex-col",children:[p("span",{className:"text-body text-secondary truncate first-letter:uppercase",children:Bc(e.fireAt,l,a,"future")}),p("span",{className:f("text-caption text-muted-as-secondary truncate",s(UT(e.message))&&"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"),title:e.message,dir:s(UT(e.message)),children:UT(e.message)})]})]},e.triggerId)',
+    to: 'e=>p("li",{title:e.message,children:p("div",{"data-sidebar-row":"",className:"reveal-root -mx-2 flex items-center rounded",children:h("div",{className:"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default",children:[p("span",{"aria-hidden":!0,className:qg.glyph,children:p(Y,{name:"Clock",size:"sm"})}),p("span",{className:f(qg.name,s(UT(e.message))&&"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"),dir:s(UT(e.message)),children:UT(e.message)}),p("span",{className:qg.kind,children:Bc(e.fireAt,l,a,"future")})]})})},e.triggerId)',
+    evidence: ['N("li",{title:e.message,children:N(av,{glyph:"Clock"'],
+    why: 'web-live-482626c0a9 c21f11e6d#tE + c78a6fb39#_l renders unified data-sidebar-row Upcoming item' },
+  { item: 'cw-runs-05', official: `${RUNS_LIVE}#_l`, binding: `${RUNS_PANEL_4}#WT`,
+    from: '"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default"',
+    to: '"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default"',
+    evidence: ['"reveal-root -mx-2 flex items-center rounded"', '"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start"', '"cursor-default"', '"data-sidebar-row":""'],
+    why: 'citation of live c78a6fb39#_l non-interactive cursor-default Upcoming row' },
 ];
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -333,7 +404,7 @@ export async function extractCoworkRunsV4({ check = false, dryRun = false } = {}
       };
     },
   };
-  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)) }, { check, dryRun });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

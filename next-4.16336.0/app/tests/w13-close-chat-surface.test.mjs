@@ -1,5 +1,5 @@
 // w13-close-chat-surface (plan-w13-closeout §0c): E73 the Chat chin has no "Project or folder" picker, E74 /chats is one
-// Tasks list of Chat and Cowork sessions while Cowork is available, E75 a local chat in the multi-selection is a
+// list of Chat and Cowork sessions while Cowork is available ("Chats and tasks" since web-live-482626c0a9; was "Tasks"), E75 a local chat in the multi-selection is a
 // cowork-source session with sessionType "chat", E77 the stale image-limit comment. Every check pins the official
 // 3.6556.2 raw text (parsed as text, never executed) next to the host model, markup or source it constrains.
 import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
@@ -12,10 +12,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { ionSource } from '../scripts/official-3.6556.2.mjs';
-import { chatsPageRows, chatsSelectionTargets, TASKS_PAGE_MESSAGES, runTasksBulk, tasksBulkToasts, tasksMoveToast,
-  tasksSearchAnnouncement, TASKS_SEARCH_ANNOUNCE_DELAY_MS } from '../src/chats-page-model.mjs';
+import { chatsPageRows, chatsSelectionTargets } from '../src/chats-page-model.mjs';
 import { hubBulkRow, hubBulkActions, hubBulkMenuEntries } from '../src/hub-sidebar-model.mjs';
-import zh from '../electron/i18n/zh-CN/index.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const read = name => fs.readFileSync(path.join(ionSource, name), 'utf8');
@@ -122,36 +120,13 @@ test('E74 official: Cowork folds the chat surface into cowork, /chats is H, H li
 
 test('E74 model: merged rows are Chat and Cowork sessions (no scheduled runs, no Code), chats not archivable', () => {
   const merged = chatsPageRows(sessions, { metadata, merged: true });
-  assert.deepEqual(merged.map(row => [row.ref.id, row.ref.kind, row.sessionType]), [['a', 'cowork', 'chat'], ['b', 'cowork', 'cowork'], ['e', 'cowork', 'cowork']]);
+  // was: every merged row was cowork-source with a sessionType; c03be4f3b K reads out "Chat" or "Task" per row.
+  assert.deepEqual(merged.map(row => [row.ref.id, row.ref.kind]), [['a', 'chat'], ['b', 'cowork'], ['e', 'cowork']]);
   assert.deepEqual(chatsPageRows(sessions, { metadata }).map(row => row.ref.id), ['a'], 'Cowork off: the chat list');
   const byId = new Map(merged.map(row => [row.ref.id, row]));
-  // H `Y`: cowork-source, not archived, sessionType !== "chat".
-  assert.equal(count(page, 't?.source.kind==="cowork"&&!M(t)&&t.source.data.sessionType!=="chat"'), 1);
-  assert.deepEqual(chatsSelectionTargets(['a', 'b', 'e'], byId), { archivable: ['b'], movable: ['b'] });
-});
-
-test('E74 copy: every task string is H\'s en-US text with its id, and zh-CN has each', () => {
-  for (const [key, message] of Object.entries(TASKS_PAGE_MESSAGES)) {
-    assert.equal(enUS[message.id], message.defaultMessage, key);
-    assert.ok(zh[message.defaultMessage], `zh-CN ${key}`);
-  }
-  for (const needle of ['defaultMessage:"Tasks",id:"yhU1etXT1A"', 'defaultMessage:"Search tasks...",id:"w0NtlmPvm/"', 'defaultMessage:"Select tasks",id:"J1sUqyavtv"',
-    'href:"/task/new",className:"df-link-card"', 'defaultMessage:"Archive selected tasks?",id:"eu9uwxVr58"', 'defaultMessage:"Delete selected tasks?",id:"zJ+lw+0q5+"',
-    'defaultMessage:"No projects yet.",id:"TqmgGJ+28h"'])
-    assert.ok(count(page, needle) >= 1, needle);
-});
-
-test('E74 bulk: H Ke counts fulfilled runs, explained ones neither way, and exits when nothing is left', async () => {
-  const byId = new Map(['b', 'e', 'x'].map(id => [id, { hostSession: { id } }]));
-  const outcome = await runTasksBulk(['b', 'e', 'x'], session => (session.id === 'e' ? false : session.id === 'x' ? Promise.reject(new Error('busy')) : true), byId);
-  assert.deepEqual(outcome, { done: ['b'], notDone: ['e', 'x'], explained: ['e'], exit: false });
-  assert.deepEqual(tasksBulkToasts(outcome, 'archive', intl), [{ message: '1 task archived', variant: 'neutral' }, { message: '1 task could not be archived.', variant: 'danger' }]);
-  assert.equal((await runTasksBulk(['b'], () => true, byId)).exit, true);
-  assert.deepEqual(tasksMoveToast({ moved: 2, skipped: 0, targetName: 'Lab' }, intl), { message: 'Moved 2 to Lab', variant: 'neutral' });
-  assert.equal(tasksMoveToast({ moved: 0, skipped: 1, targetName: 'Lab' }, intl).variant, 'danger');
-  assert.equal(tasksSearchAnnouncement(2, 'trip', intl), '2 tasks matching “trip”');
-  assert.equal(tasksSearchAnnouncement(0, 'trip', intl), 'No tasks match “trip”');
-  assert.equal(TASKS_SEARCH_ANNOUNCE_DELAY_MS, 500);
+  // Archive: tasks that are not archived. Move: every row that is not archived (was: tasks only, H `Y`).
+  const targets = chatsSelectionTargets(['a', 'b', 'e'], byId), ids = list => list.map(row => row.ref.id);
+  assert.deepEqual([ids(targets.archive), ids(targets.unarchive), ids(targets.move), targets.moveSkips], [['b'], ['e'], ['a', 'b'], 1]);
 });
 
 // The table reads its row selection with useSyncExternalStore and no server snapshot (as tests/w13-chats-page.test.mjs).
@@ -163,15 +138,16 @@ const renderPage = props => {
   try { return renderToStaticMarkup(React.createElement(Page.SourceChatsPage, props)); } finally { Object.defineProperty(internals, 'H', { ...descriptor, value: raw }); }
 };
 
-test('E74 page: merged is H with the task copy over Chat and Cowork rows; Cowork off keeps the Chats page', () => {
-  const html = renderPage({ sessions, metadata, merged: true, onDelete: noop, onArchive: noop, onMoveToProject: noop, projects: [], pendingPermissionsOf: id => (id === 'b' ? 2 : 0) });
-  for (const text of ['Tasks', 'Select tasks', 'New task', 'Trip chat', 'Trip task', '2 permissions']) assert.ok(html.includes(text), text);
-  assert.doesNotMatch(html, /Scheduled run|Code session|Old task/, 'scheduled runs, Code and (Active filter) archived rows stay out');
+test('E74 page: merged is one "Chats and tasks" list of Chat and Cowork rows; Cowork off keeps the Chats page', () => {
+  const html = renderPage({ sessions, metadata, merged: true, onDelete: noop, onArchive: noop, onMoveToProject: noop, projects: [] });
+  // was: 'Tasks', 'Select tasks', 'New task' and a "2 permissions" badge.
+  for (const text of ['>Chats and tasks<', '>Select<', '>New<', 'Trip chat', 'Trip task']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /Scheduled run|Code session|Old task/, 'scheduled runs, Code and archived rows stay out');
   assert.match(html, /data-surface="cowork"/);
   const chats = renderPage({ sessions, metadata, onDelete: noop });
-  assert.ok(chats.includes('Chats') && chats.includes('New chat') && !chats.includes('Trip task'));
+  assert.ok(chats.includes('>Chats<') && !chats.includes('Trip task'));
   const empty = renderPage({ sessions: [], metadata, merged: true });
-  assert.ok(empty.includes('No active tasks.'));
+  assert.ok(empty.includes('No activity yet.'));
 });
 
 test('E74 main.jsx: the Cowork rail views all, the sessions page serves both surfaces and merges while Cowork is listed', () => {
@@ -180,6 +156,9 @@ test('E74 main.jsx: the Cowork rail views all, the sessions page serves both sur
   assert.equal(count(main, "section === 'sessions' && (mode === 'chat' || mode === 'cowork') ? <SourceChatsPage "), 1);
   assert.equal(count(main, 'merged={coworkSurfaceListed()} projects={boot?.config?.localProjects ?? []}'), 1);
   assert.equal(count(main, 'onArchive={session => sessionAction("archive", session)}'), 1);
+  // The live page names itself; the title bar has no second "Chats" / "Tasks" beside it.
+  assert.doesNotMatch(main, /sectionLabel/);
+  assert.match(src('src/source-titlebar.jsx'), /section !== "new" && surface === "code"/);
   assert.equal(count(main, 'onMoveToProject={(id, projectId) => sessionAction("move-to-project", { id }, { projectId })}'), 1);
 });
 
@@ -267,7 +246,9 @@ test('E77 shell: inactive it is display: contents only; active it is VA\'s grid,
   assert.match(on, /<div class="flex items-center draggable px-2" style="z-index:30"><div class="flex-1 flex items-center gap-1"><div class="shrink-0" style="width:env\(titlebar-area-x, 0px\)"><\/div><div class="w-\[69px\] shrink-0"><\/div><\/div>/);
   assert.doesNotMatch(on, /desktop-topbar-sidebar-toggle|border-b/);
   // The 4.16336.0 GhostFilled label icon (shared-140 Xl) and the incognito copy (shared-123 kh).
-  assert.match(on, /<div class="flex items-center gap-2 text-bg-000"><svg width="20" height="20" viewBox="0 0 20 20"[^>]*class="group" aria-hidden="true"[^>]*><path[^>]*d="M10 3C6\.134 3 3 6\.134 3 10L3 14\.25[^"]*"><\/path><path class="group-hover:animate-\[icon-ghost-blink_4s_ease-in-out_infinite\] opacity-0"[^>]*><\/path><\/svg><span class="text-body-medium select-none">Incognito chat<\/span><\/div>/);
+  // was: assert.match(on, /<div class="flex items-center gap-2 text-bg-000"><svg ...
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#sg (SH-15): incognito middle wrapper uses text-on-primary.
+  assert.match(on, /<div class="flex items-center gap-2 text-on-primary"><svg width="20" height="20" viewBox="0 0 20 20"[^>]*class="group" aria-hidden="true"[^>]*><path[^>]*d="M10 3C6\.134 3 3 6\.134 3 10L3 14\.25[^"]*"><\/path><path class="group-hover:animate-\[icon-ghost-blink_4s_ease-in-out_infinite\] opacity-0"[^>]*><\/path><\/svg><span class="text-body-medium select-none">Incognito chat<\/span><\/div>/);
   // claude-6.28899.6-1to1 chat-17: the label is 6.28899.6 index-BGZ9T-YP.js#Fdn's text-body-medium (ported with citation).
   // Zw → Ix first in the trailing slot: the inverted CdsRoot (resolved light → dark) around the ghost iconOnly X.
   assert.match(on, /<div class="flex-1 flex items-center justify-end"><div class="cds-root text-primary contents"[^>]*data-mode="dark"[^>]*><button[^>]*data-cds="Button" data-cds-icon-only="" data-cds-ghost=""[^>]*class="[^"]*\bgroup draggable-none" aria-label="Exit incognito"/);

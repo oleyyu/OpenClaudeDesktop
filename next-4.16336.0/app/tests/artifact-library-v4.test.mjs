@@ -166,10 +166,13 @@ test('official text: the routes render vc, the thumbnail export list, the switch
   assert.deepEqual(manifest.callSites.map(c => c.raw), [true, true, true]);
 });
 
-test('viewer frame classes are the 4.16336.0 literals (byte-identical to 3.6556.2)', async () => {
+test('viewer frame classes are the 4.16336.0 literals with live 482626c0a9 bg-ground / border-divider ports', async () => {
   const old = await server.ssrLoadModule('/src/generated/artifact-library/index.mjs');
   assert.equal(frame.artifactFrameClass, 'cds-pane-ground flex h-full min-h-0 flex-col');
-  for (const n of ['artifactFrameClass', 'artifactHeaderClass', 'artifactBodyClass']) assert.equal(frame[n], old[n], n);
+  assert.equal(frame.artifactFrameClass, old.artifactFrameClass);
+  // web-live-482626c0a9 cca654f75-CDEx0FEB.js#mu/#xf: bg-surface-3/bg-surface-2 -> bg-ground, after:border-divider + print:after:hidden (was: equal to 3.6556.2 old[n])
+  assert.equal(frame.artifactHeaderClass, 'flex h-frame-row shrink-0 items-center justify-between gap-sm bg-ground ps-2 pe-3 pb-[var(--frame-row-line,0px)] -mb-[var(--frame-row-line,0px)]');
+  assert.equal(frame.artifactBodyClass, "relative min-h-0 flex-1 bg-ground after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-divider after:content-[''] print:after:hidden");
 });
 
 test('SSR: viewer title and action', () => {
@@ -188,7 +191,8 @@ test('SSR: viewer title and action', () => {
 test('SSR: glyph, thumbnail and the More options trigger', t => {
   if (!needGen(t)) return;
   const bare = renderToStaticMarkup(h(gen.ArtifactGlyph, { source: 'cowork', iconSize: 'lg', bare: true }));
-  assert.match(bare, /^<div data-gallery-type-media="" class="flex h-full w-full items-center justify-center text-muted-as-secondary">/);
+  // web-live-482626c0a9 cfcabf2fa-CbQfxvs7.js#O: text-muted-as-secondary -> text-secondary (was: text-muted-as-secondary)
+  assert.match(bare, /^<div data-gallery-type-media="" class="flex h-full w-full items-center justify-center text-secondary">/);
   const thumb = renderToStaticMarkup(h(gen.ArtifactThumbnail, { item: item('a'), markless: true }));
   assert.match(thumb, /data-gallery-type-media=""/);
   const trigger = renderToStaticMarkup(h(gen.ArtifactMenuTrigger, { label: 'Report a', placement: 'row' }));
@@ -214,7 +218,8 @@ test('SSR: library page grid, list, no search match, empty and loading', t => {
   // library-26 (6.28899.6 cce84abcc-CK7PKxif.js#kd): returnedTo > 0 adds [&_li]:[overflow-anchor:none], heroHidden sets hidden on header slot, gridTail renders in grid.
   const returned = page({ items, returnedTo: 2, hero: h('div', null, 'Hero'), heroHidden: true, gridTail: h('li', { 'data-tail': '1' }, 'Tail') });
   assert.match(returned, /\[&amp;_li\]:\[overflow-anchor:none\]|\[&_li\]:\[overflow-anchor:none\]/);
-  assert.match(returned, /<div hidden="" class="mb-10 empty:hidden">/);
+  // web-live-482626c0a9 cabf52553-DHAPVAay.js#En: hero slot adds flex flex-col gap-6 (was: <div hidden="" class="mb-10 empty:hidden">)
+  assert.match(returned, /<div hidden="" class="mb-10 flex flex-col gap-6 empty:hidden">/);
   assert.match(returned, /data-tail="1"/);
 });
 

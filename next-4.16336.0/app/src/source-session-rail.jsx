@@ -55,7 +55,7 @@ import { RAIL_COLUMN_ATTRIBUTE, RAIL_OVERLAY_SHIFT_CLASS } from "./generated/ses
 import { LazySessionRailHost } from "./source-session-rail-kit-adapters.jsx";
 import { useRailFlat } from "./generated/session-rail-kit/rail-card.mjs";
 import { createStore, useStore } from "./generated/session-rail-kit/react-store.mjs";
-import { RailFolderRow, RailNamedRow, RailRowButton, RAIL_ICON_BOX_CLASS, RAIL_ROW_BUTTON_CLASS } from "./generated/session-rail-kit/rail-rows.mjs";
+import { RailFolderRow } from "./generated/session-rail-kit/rail-rows.mjs";
 import { SessionRailHostContext, useIntl } from "./source-session-rail-kit-adapters.jsx";
 // 4.16336.0 rail cutover (2026-11-13): the rail body is cf74bc599 sN (src/generated/session-rail-v4, staged since round4
 // relink-w8), its props the 3.6556.2 Zj's plus the optional detailsAnswered / flaskSection (none here). With it go the
@@ -64,7 +64,20 @@ import { SessionRailHostContext, useIntl } from "./source-session-rail-kit-adapt
 // RailSaveEnvironmentRow / RailSaveEnvironmentLink from ./generated/session-rail/save-environment.mjs, RailEditEnvironmentButton
 // from ./generated/session-rail/environment-edit.mjs, SessionRailContext from ./generated/session-rail-context/context-card.mjs.
 import { SessionRail, NO_PLUGIN_SECTIONS, RailSaveEnvironmentLink, RailEditEnvironmentButton } from "./generated/session-rail-v4/index.mjs";
-import { RailFlatContext as RailFlatContextV4 } from "./generated/session-rail-kit-v4/index.mjs";
+import {
+  RailFlatContext as RailFlatContextV4,
+  RailFolderRow as RailFolderRowV4,
+  RailNamedRow as RailNamedRowV4,
+  RailInteractiveRow as RailInteractiveRowV4,
+  RailRowButton as RailRowButtonV4,
+  RailRowIcon as RailRowIconV4,
+  RailRowText as RailRowTextV4,
+  RailPctMeter as RailPctMeterV4,
+  BranchChip as BranchChipV4,
+  RAIL_ROW_BUTTON_CLASS as RAIL_ROW_BUTTON_CLASS_V4,
+} from "./generated/session-rail-kit-v4/index.mjs";
+import { RepoNameChip as RepoNameChipV4 } from "./generated/session-rail-changes-v4/c96d752d0.mjs";
+import { railEnvironment as railEnvironmentV4, environmentConnection as environmentConnectionV4 } from "./generated/session-rail-v4/c8b5c2821.mjs";
 import { SessionRailContext } from "./generated/session-rail-context-v4/index.mjs";
 import { RepoNameChip } from "./generated/session-rail/repo-name-chip.mjs";
 import { railFolder, railExtraFolders, otherRepos, knownBranch, railBranch, railWorktree, lazyWorktreePending, lazyWorktreeState, railEnvironment,
@@ -98,7 +111,7 @@ import { setRailSavedEnvironments, setRailLocalSession, useSessionEnvironmentId,
 import { sessionMcpCounts, heldMcpCounts, railConnectors, NO_SESSION_MCP_COUNTS, NO_MCP_TOOL_OPENER } from "./session-rail-connectors-model.mjs";
 import { SourceSavedEnvironmentDialog } from "./source-saved-environment-dialog.jsx";
 import { SessionRailContextHostContext } from "./source-session-rail-context-adapters.jsx";
-import { CdsIcon } from "./cds-core.mjs";
+import { CdsOverflowTooltip } from "./cds-core.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // ---- jre's geometry classes -----------------------------------------------------------------------------------------
@@ -391,7 +404,8 @@ export function SessionRailSaveEnvironment({ scopeStore, host }) {
   if (!canSave && !canEdit) return null;
   const close = () => { scopeStore.setState({ saveEnvironmentRequest: null, editEnvironmentRequest: null }); };
   return <SourceSavedEnvironmentDialog key={y ? `edit:${y.id}` : "save"} editing={y} initialTarget={r?.setup.target ?? null}
-    initialSettings={r?.checkout ?? {}} environments={o} recentFolders={host.recentFolders ?? []} call={host.call}
+    initialSettings={r?.checkout ?? {}} environments={o} recentFolders={host.recentFolders ?? []}
+    recentRepos={host.recentRepos ?? []} cloudEnabled={host.cloudEnabled === true} call={host.call}
     onVariables={host.openLocalEnvironment} onClose={close}
     onDelete={y && typeof host.deleteEnvironment === "function" ? (id) => host.deleteEnvironment(id) : undefined}
     onDeleteAsk={y && typeof host.askDeleteEnvironment === "function" ? host.askDeleteEnvironment : undefined}
@@ -647,6 +661,210 @@ function cloudRepoMenuItems(slug, branch, actions = {}) {
   return groupedItems([openGroup, copyGroup]);
 }
 
+const CLOUD_QUOTA_WINDOW_KEYS = [
+  "five_hour",
+  "fiveHour",
+  "session",
+  "primary",
+  "weekly",
+  "seven_day",
+  "sevenDay",
+  "secondary",
+];
+
+function isQuotaRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function formatQuotaResetDetail(raw) {
+  if (raw === null || raw === undefined) return undefined;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) return undefined;
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    const date = new Date(ms);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+  }
+  if (typeof raw !== "string") return undefined;
+  const text = raw.trim();
+  if (!text) return undefined;
+  if (/^-?\d+(?:\.\d+)?$/.test(text)) {
+    const num = Number(text);
+    if (!Number.isFinite(num) || num <= 0) return undefined;
+    const ms = num > 1e12 ? num : num * 1000;
+    const date = new Date(ms);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+  }
+  // Ignore Unix epoch-0 placeholders (e.g. agy's "1970-01-01T00:00:00Z" when a window hasn't started).
+  const parsedMs = Date.parse(text);
+  if (Number.isFinite(parsedMs) && parsedMs <= 0) return undefined;
+  return text;
+}
+
+/**
+ * Formats Antigravity Cloud quota telemetry (from agy statusLine / usage JSON) into a displayable
+ * summary + meter fill percentage for the Session Rail Usage card.
+ */
+export function formatCloudQuota(quota) {
+  if (quota === null || quota === undefined) return null;
+  if (typeof quota === "string") {
+    const trimmed = quota.trim();
+    return trimmed ? { summary: trimmed, usedPct: null, detail: undefined } : null;
+  }
+  if (!isQuotaRecord(quota)) return null;
+
+  const clampPct = (value) => Math.max(0, Math.min(100, Math.round(value)));
+  const readNum = (obj, ...keys) => {
+    if (!isQuotaRecord(obj)) return null;
+    for (const key of keys) {
+      const value = obj[key];
+      if (typeof value === "number" && Number.isFinite(value)) return value;
+      if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+    }
+    return null;
+  };
+  const readRemainingPct = (obj) => {
+    if (!isQuotaRecord(obj)) return null;
+    const rawRemainingPct = readNum(obj, "remaining_percentage", "remainingPercentage", "remainingPercent", "remaining_percent");
+    if (rawRemainingPct !== null) return clampPct(rawRemainingPct);
+    const rawRemainingFrac = readNum(obj, "remaining_fraction", "remainingFraction");
+    if (rawRemainingFrac !== null) {
+      return clampPct(Math.max(0, Math.min(1, rawRemainingFrac)) * 100);
+    }
+    const rawUsedPct = readNum(obj, "used_percentage", "usedPercentage", "usedPercent", "used_percent");
+    if (rawUsedPct !== null) return clampPct(100 - rawUsedPct);
+    const rawPct = readNum(obj, "percentage");
+    if (rawPct !== null) return clampPct(rawPct);
+    return null;
+  };
+
+  // Unwrap optional agy / ConnectRPC envelope containers (aligned with parseAgyUsageJson & cloudTelemetryToPlanLimits).
+  let container = quota;
+  if (isQuotaRecord(container.command?.data)) container = container.command.data;
+  if (isQuotaRecord(container.response)) container = container.response;
+  if (isQuotaRecord(container.quotaSummary)) container = container.quotaSummary;
+  if (isQuotaRecord(container.quota_summary)) container = container.quota_summary;
+
+  let primaryEntry = null;
+  let remainingPct = null;
+
+  // 1. Nested groups[].buckets[] shape (preferring Gemini group, and 5h window within a group).
+  if (Array.isArray(container.groups) && container.groups.length > 0) {
+    const parsedGroups = [];
+    for (const group of container.groups) {
+      if (!isQuotaRecord(group)) continue;
+      const rawName = group.displayName ?? group.display_name ?? group.name;
+      const name = typeof rawName === "string" && rawName.trim() ? rawName.trim() : "Antigravity";
+      const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+      let primary = null;
+      let secondary = null;
+      for (const bucket of buckets) {
+        if (!isQuotaRecord(bucket)) continue;
+        const pct = readRemainingPct(bucket);
+        if (pct === null) continue;
+        const win = String(
+          bucket.window ?? bucket.displayName ?? bucket.display_name ?? bucket.name ?? bucket.bucketId ?? bucket.bucket_id ?? "",
+        ).toLowerCase();
+        const candidate = { entry: bucket, remainingPct: pct };
+        if (/5[\s_-]?h|five[\s_-]?hour/.test(win)) {
+          primary = candidate;
+        } else if (/week|7[\s_-]?d|7[\s_-]?day/.test(win)) {
+          secondary = candidate;
+        } else if (!primary) {
+          primary = candidate;
+        } else if (!secondary) {
+          secondary = candidate;
+        }
+      }
+      if (primary || secondary) {
+        parsedGroups.push({ name, picked: primary ?? secondary });
+      }
+    }
+    if (parsedGroups.length > 0) {
+      parsedGroups.sort((a, b) => (/gemini/i.test(b.name) ? 1 : 0) - (/gemini/i.test(a.name) ? 1 : 0));
+      primaryEntry = parsedGroups[0].picked.entry;
+      remainingPct = parsedGroups[0].picked.remainingPct;
+    }
+  }
+
+  // 2. Nested window-key shape (five_hour / fiveHour / session / primary / weekly / seven_day / sevenDay / secondary).
+  if (remainingPct === null) {
+    for (const key of CLOUD_QUOTA_WINDOW_KEYS) {
+      const candidate = container[key];
+      if (!isQuotaRecord(candidate)) continue;
+      const pct = readRemainingPct(candidate);
+      if (pct !== null) {
+        primaryEntry = candidate;
+        remainingPct = pct;
+        break;
+      }
+    }
+  }
+
+  // 3. Flat-object shape (on unwrapped container, falling back to top-level quota).
+  if (remainingPct === null) {
+    const flatPct = readRemainingPct(container);
+    if (flatPct !== null) {
+      primaryEntry = container;
+      remainingPct = flatPct;
+    } else if (container !== quota) {
+      const topPct = readRemainingPct(quota);
+      if (topPct !== null) {
+        primaryEntry = quota;
+        remainingPct = topPct;
+      }
+    }
+  }
+
+  const usedPct = remainingPct !== null ? clampPct(100 - remainingPct) : null;
+  const sources = [];
+  if (primaryEntry) sources.push(primaryEntry);
+  if (!sources.includes(container)) sources.push(container);
+  if (!sources.includes(quota)) sources.push(quota);
+
+  let detail;
+  for (const src of sources) {
+    for (const key of ["reset_time", "resetTime", "resets_at", "resetsAt", "quota_resets"]) {
+      const formatted = formatQuotaResetDetail(src[key]);
+      if (formatted) {
+        detail = formatted;
+        break;
+      }
+    }
+    if (detail) break;
+  }
+  if (!detail) {
+    for (const src of sources) {
+      for (const key of ["quota_note", "remaining_credits", "description"]) {
+        const value = src[key];
+        if ((typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value))) {
+          detail = String(value).trim();
+          break;
+        }
+      }
+      if (detail) break;
+    }
+  }
+
+  let summary = "";
+  if (remainingPct !== null) {
+    summary = t("{pct}% remaining", { pct: remainingPct });
+  } else {
+    for (const src of sources) {
+      for (const key of ["summary", "quota_note"]) {
+        const value = src[key];
+        if (typeof value === "string" && value.trim()) {
+          summary = value.trim();
+          break;
+        }
+      }
+      if (summary) break;
+    }
+  }
+
+  if (!summary) return null;
+  return { summary, usedPct, detail };
+}
+
 function CloudSessionRailHostView({ sessionRef, scopeStore, readOnly = false, className = "h-full" }) {
   const mount = useMount();
   const host = mount?.host ?? {};
@@ -676,17 +894,20 @@ function CloudSessionRailHostView({ sessionRef, scopeStore, readOnly = false, cl
   const disconnected = cloud?.status === "disconnected" || cloud?.status === "exited";
   const connecting = cloud?.status === "connecting" || cloud?.status === "starting";
   const cloudSession = useMemo(() => {
-    const details = [];
-    if (accountLabel) details.push({ label: cloud?.account ? t("Account") : t("Plan"), value: accountLabel });
-    if (project) details.push({ label: t("Project"), value: project });
+    const rawConn = disconnected ? "disconnected" : connecting ? "connecting" : undefined;
+    const baseEnv = cloud ? railEnvironmentV4({
+      kind: "cloud",
+      environmentName: cloud.environmentName || undefined,
+      namePending: false,
+      labels: { local: t("This computer"), cloud: t("Cloud"), bridge: t("Remote Control") },
+      kinds: { cloud: t("Cloud session") },
+    }) : null;
     return {
-      environment: cloud ? {
-        label: cloud.environmentName || t("Cloud"),
+      environment: baseEnv ? {
+        ...baseEnv,
         icon: disconnected ? "CloudSlash" : "Cloud",
-        place: "cloud",
-        kind: t("Cloud session"),
-        connection: disconnected ? "disconnected" : connecting ? "connecting" : undefined,
-        details: details.length > 0 ? details : undefined,
+        connection: environmentConnectionV4(rawConn),
+        details: undefined,
       } : null,
       folder: primaryRepo ? {
         name: primaryRepo.key,
@@ -705,7 +926,7 @@ function CloudSessionRailHostView({ sessionRef, scopeStore, readOnly = false, cl
       goal: null,
       isLocal: false,
     };
-  }, [cloud, disconnected, connecting, accountLabel, project, primaryRepo, extraRepos]);
+  }, [cloud, disconnected, connecting, primaryRepo, extraRepos]);
   const copyText = cloud?.copyText ?? host.copyText;
   const onOpenExternal = cloud?.onOpenExternal;
   const repoActions = useMemo(() => ({ onOpenExternal, copyText }), [onOpenExternal, copyText]);
@@ -716,81 +937,143 @@ function CloudSessionRailHostView({ sessionRef, scopeStore, readOnly = false, cl
   const renderExtraFolder = useCallback((folder, trailing, after) => {
     const slug = folder.repoSlug ?? folder.name;
     const items = cloudRepoMenuItems(slug, folder.branch, repoActions);
-    return <RailFolderRow repository interactive={items.length > 0} trailing={trailing} after={after}>
-      <RepoNameChip
-        repoName={slug}
-        tooltip={t("Repository")}
-        tooltipDetail={folder.branch ? `${slug} · ${folder.branch}` : slug}
-        menuItems={items}
-        className="min-w-0 max-w-none text-primary"
-      />
-    </RailFolderRow>;
-  }, [repoActions]);
+    const extraBranchUrl = folder.branch ? cloudGitHubBranchUrl(slug, folder.branch) : null;
+    const extraBranchMenu = extraBranchUrl && typeof onOpenExternal === "function"
+      ? [{ label: t("Open branch on GitHub"), separatorBefore: true, onSelect: () => onOpenExternal(extraBranchUrl) }]
+      : undefined;
+    return (
+      <>
+        <RailFolderRowV4 repository interactive={items.length > 0} trailing={trailing} after={after}>
+          <RepoNameChipV4
+            repoName={slug}
+            tooltip={t("Repository")}
+            tooltipDetail={folder.branch ? `${slug} · ${folder.branch}` : slug}
+            menuItems={items}
+            className="min-w-0 max-w-none text-primary"
+          />
+        </RailFolderRowV4>
+        {folder.branch && (
+          <RailInteractiveRowV4 icon="GitBranch">
+            <BranchChipV4
+              branchName={folder.branch}
+              tooltip={t("Branch")}
+              tooltipDetail={folder.branch}
+              extraMenuItems={extraBranchMenu}
+              face={c ? "sans" : "mono"}
+              className="min-w-0 text-primary"
+            />
+          </RailInteractiveRowV4>
+        )}
+      </>
+    );
+  }, [repoActions, onOpenExternal, c]);
   const branchMenuItems = useMemo(() => {
     if (!primaryRepo?.key || !primaryRepo?.branch || typeof onOpenExternal !== "function") return undefined;
     const url = cloudGitHubBranchUrl(primaryRepo.key, primaryRepo.branch);
     if (!url) return undefined;
     return [{ label: t("Open branch on GitHub"), separatorBefore: true, onSelect: () => onOpenExternal(url) }];
   }, [primaryRepo?.key, primaryRepo?.branch, onOpenExternal]);
-  const computerNode = (accountLabel || project) ? (
+  const canRunSlash = cloud?.status === "running" || cloud?.status === "connected" || cloud?.status === "working" || cloud?.status === "waitingForYou";
+  const slashDisabled = readOnly || !canRunSlash;
+  const addFolder = !readOnly && !slashDisabled && typeof cloud?.onOpenProjects === "function"
+    ? {
+        repository: true,
+        label: t("Projects & repositories"),
+        onOpen: cloud.onOpenProjects,
+      }
+    : undefined;
+  const savedCloudEnvId = useMemo(() => {
+    const id = typeof cloud?.environmentId === "string" && cloud.environmentId.trim() ? cloud.environmentId.trim() : null;
+    if (!id || !Array.isArray(host.savedEnvironments)) return null;
+    const match = host.savedEnvironments.find((entry) => entry?.id === id && entry?.target?.kind === "cloud");
+    return match ? match.id : null;
+  }, [cloud?.environmentId, host.savedEnvironments]);
+  const canEditSavedCloudEnv = !!savedCloudEnvId && typeof host.updateEnvironment === "function";
+  const onEditCloudEnv = useCallback(() => {
+    if (canEditSavedCloudEnv) {
+      scopeStore.setState({ editEnvironmentRequest: savedCloudEnvId });
+      return;
+    }
+    cloud?.onEditEnvironment?.();
+  }, [canEditSavedCloudEnv, scopeStore, savedCloudEnvId, cloud?.onEditEnvironment]);
+  const showEditCloudEnv = !readOnly && (canEditSavedCloudEnv || typeof cloud?.onEditEnvironment === "function");
+  const hasComputerRows = (disconnected && !readOnly && typeof cloud?.onRestart === "function")
+    || !!accountLabel
+    || !!project
+    || (!readOnly && typeof cloud?.onOpenResume === "function" && !disconnected);
+  const computerNode = hasComputerRows ? (
     <>
+      {disconnected && !readOnly && typeof cloud?.onRestart === "function" && (
+        <RailRowButtonV4
+          className={`${RAIL_ROW_BUTTON_CLASS_V4} disabled:opacity-disabled disabled:pointer-events-none`}
+          disabled={!!cloud.restarting}
+          onClick={cloud.onRestart}
+        >
+          <RailRowIconV4 name="ArrowClockwise" />
+          <RailRowTextV4>{cloud.restarting ? t("Restarting…") : t("Restart session")}</RailRowTextV4>
+        </RailRowButtonV4>
+      )}
       {accountLabel && (
-        <RailNamedRow name={cloud?.account ? t("Account") : t("Plan")}>
-          <span className="min-w-0 max-w-[70%] truncate text-end text-footnote text-primary">{accountLabel}</span>
-        </RailNamedRow>
+        <RailNamedRowV4 name={cloud?.account ? t("Account") : t("Subscription plan")}>
+          <CdsOverflowTooltip lazy className="min-w-0 max-w-[70%] text-end text-footnote text-primary">
+            {accountLabel}
+          </CdsOverflowTooltip>
+        </RailNamedRowV4>
       )}
       {project && (
-        <RailNamedRow name={t("Project")}>
-          <span className="min-w-0 max-w-[70%] truncate text-end text-footnote text-primary">{project}</span>
-        </RailNamedRow>
+        <RailNamedRowV4 name={t("Project")}>
+          <CdsOverflowTooltip lazy className="min-w-0 max-w-[70%] text-end text-footnote text-primary">
+            {project}
+          </CdsOverflowTooltip>
+        </RailNamedRowV4>
+      )}
+      {!readOnly && typeof cloud?.onOpenResume === "function" && !disconnected && (
+        <RailRowButtonV4
+          className={`${RAIL_ROW_BUTTON_CLASS_V4} disabled:opacity-disabled disabled:pointer-events-none`}
+          disabled={slashDisabled}
+          data-cloud-command="/resume"
+          onClick={cloud.onOpenResume}
+        >
+          <RailRowIconV4 name="History" />
+          <span className="min-w-0 flex-1 truncate text-start text-secondary">{t("Resume conversation")}</span>
+        </RailRowButtonV4>
       )}
     </>
   ) : undefined;
-  const canRunSlash = cloud?.status === "running" || cloud?.status === "connected" || cloud?.status === "working" || cloud?.status === "waitingForYou";
-  const slashDisabled = readOnly || !canRunSlash;
-  const cloudActionsNode = (cloud?.onOpenProjects || cloud?.onOpenResume) ? (
-    <>
-      {cloud.onOpenProjects && (
-        <RailRowButton
-          className={`${RAIL_ROW_BUTTON_CLASS} disabled:opacity-50 disabled:pointer-events-none`}
-          disabled={slashDisabled}
-          onClick={cloud.onOpenProjects}
-        >
-          <span className={RAIL_ICON_BOX_CLASS}><CdsIcon name="Folder" size="sm" /></span>
-          <span className="min-w-0 flex-1 truncate text-start text-primary">{t("Projects & repositories")}</span>
-          <span className="shrink-0 font-mono-ui text-caption text-muted-as-secondary">/projects</span>
-        </RailRowButton>
-      )}
-      {cloud.onOpenResume && (
-        <RailRowButton
-          className={`${RAIL_ROW_BUTTON_CLASS} disabled:opacity-50 disabled:pointer-events-none`}
-          disabled={slashDisabled}
-          onClick={cloud.onOpenResume}
-        >
-          <span className={RAIL_ICON_BOX_CLASS}><CdsIcon name="History" size="sm" /></span>
-          <span className="min-w-0 flex-1 truncate text-start text-primary">{t("Resume conversation")}</span>
-          <span className="shrink-0 font-mono-ui text-caption text-muted-as-secondary">/resume</span>
-        </RailRowButton>
-      )}
-    </>
-  ) : null;
+  const quotaInfo = useMemo(() => formatCloudQuota(cloud?.quota), [cloud?.quota]);
+  const cloudPluginSections = useMemo(() => (quotaInfo ? [{
+    id: "plugin:cloud-usage",
+    title: t("Usage"),
+    plugin: quotaInfo.summary,
+    body: (
+      <RailNamedRowV4 name={t("Quota")} hint={quotaInfo.detail}>
+        <div className="flex shrink-0 items-center gap-xs">
+          {quotaInfo.usedPct !== null && <RailPctMeterV4 pct={quotaInfo.usedPct} />}
+          <span className="text-footnote tabular-nums text-primary">{quotaInfo.summary}</span>
+        </div>
+      </RailNamedRowV4>
+    ),
+  }] : NO_PLUGIN_SECTIONS), [quotaInfo]);
+  const cloudContext = useMemo(() => (cloud?.context ? { ...cloud.context, onCompact: undefined } : null), [cloud?.context]);
   const railNode = <SessionRail
     session={cloudSession}
     plan={NO_STEPS}
     artifacts={NO_ARTIFACTS}
     computer={computerNode}
     repoMenuItems={primaryRepoMenu.length > 0 ? primaryRepoMenu : undefined}
+    addFolder={addFolder}
     renderExtraFolder={renderExtraFolder}
     branchUrl={undefined}
     branchMenuItems={branchMenuItems}
     sessionKey={sessionRef.id}
-    environmentAction={!readOnly && cloud?.onEditEnvironment ? <RailEditEnvironmentButton onOpen={cloud.onEditEnvironment} /> : undefined}
-    saveEnvironment={cloudActionsNode}
+    environmentAction={showEditCloudEnv ? <RailEditEnvironmentButton onOpen={onEditCloudEnv} /> : undefined}
     contextSection={readOnly ? undefined : <SessionRailContext scopeStore={scopeStore} sessionRef={sessionRef} openConnectors={null} openSkills={null} openMemory={null} mcpToolOpener={NO_MCP_TOOL_OPENER} />}
+    usageSection={undefined}
+    pluginSections={cloudPluginSections}
     tailRef={tailRef}
     className={className} />;
   return <RailFlatContextV4.Provider value={c}>
-    <SessionRailContextHostContext.Provider value={cloud?.context ?? null}>{railNode}</SessionRailContextHostContext.Provider>
+    <SessionRailContextHostContext.Provider value={cloudContext}>{railNode}</SessionRailContextHostContext.Provider>
   </RailFlatContextV4.Provider>;
 }
 

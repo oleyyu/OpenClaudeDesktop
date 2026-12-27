@@ -14,7 +14,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ports6 } from './official-6-ports.mjs';
+import { mergeRewrites, portsLive } from './official-live-ports.mjs';
 import * as official6 from './official-6.28899.6.mjs';
+import { transcriptRowsPorts19, workingLinePorts19, r3bTranscriptPorts19 } from './code-19-ports.mjs'; // 19.39161.7: tool group ink, diff counts
 
 // A value a port names by reference (UC, a module constant of another chunk) must still read as the port assumes: the
 // fragment occurs exactly once in that 6.28899.6 chunk's raw text. Read only, never run.
@@ -28,6 +30,7 @@ const checkTurnEditsCardRefs = () => assertOfficial6('c425fb3cf-BvuCmGFL.js',
   'kHe\'s compact card class UC = Fx + the forced-colors outline');
 
 const C96 = 'c96d752d0-CWv_7-n9.js'; // 3.6556.2 renderer chunk (code-transcript, working-line, r3b-transcript turn edits card)
+const LIVE_RECEIPT = 'c071f8783-BWqYDKSe.js'; // web-live-482626c0a9 receipt / message row chunk (identical in 3701f3df63 code-pack-17166-p2bTCEQo.js)
 const C6 = 'cac57de41-C_2Dz0RV.js'; // 6.28899.6 Code session chunk
 const CE4 = 'ce461fba7-WFTlFNRG.js'; // 6.28899.6 user message row chunk
 const DIFF6 = 'c97bace38-C7xcqfWb.js'; // 6.28899.6 diff counts
@@ -133,7 +136,7 @@ const diffCountPorts = [
 ];
 
 /** src/generated/code-transcript (scripts/extract-code-transcript.mjs, 3.6556.2 c96d752d0). */
-export const codeTranscriptPorts = async () => (await checkTurnEditsCardRefs(), ports6([
+export const codeTranscriptPorts = async () => (await checkTurnEditsCardRefs(), mergeRewrites(await ports6([
   ...turnEditsCardPorts,
   { item: 'code-14', official: `${CE4}#Jz`, binding: `${C96}#kI`,
     from: '_("div",{className:"flex w-full min-w-0 flex-col gap-5 compact:gap-4",children:[m,h]})',
@@ -228,10 +231,42 @@ export const codeTranscriptPorts = async () => (await checkTurnEditsCardRefs(), 
     to: '"data-last-message":p||void 0,"data-transcript-rest-row":p?"":void 0,...we(g,Q-1-i,m)',
     evidence: ['"data-transcript-rest-row":t===vr?"":void 0'],
     why: 'transcript list rows emit data-transcript-rest-row on the resting tail row' },
-]));
+]), await portsLive([
+  // Queued / steered message receipt (web-live-482626c0a9 c071f8783-BWqYDKSe.js#yp / #Iu / #fp; verified identical in
+  // 2026-12-20 live 3701f3df63 code-pack-17166-p2bTCEQo.js#kq / #RM / #Sq): the 3.6556.2 cut read Vo("panels") from
+  // view-tabs/shared-52 (Qm=[]), always false, which activated the obsolete pre-panels branch (Tr=true) drawing the
+  // deleted faint single Check icon ($Te) before the invisible hover toolbar and forcing revealedByHost=true. Official
+  // live builds always run the panels receipt layout: no resting Check icon for unread queued/steered messages (hidden
+  // until hover/focus), restReceipt placed after [data-cds-reveal-on-hover], and text-caption text-secondary ps-sm.
+  { item: 'code-queued-receipt', official: `${LIVE_RECEIPT}#yp`, binding: `${C96}#DI`,
+    from: 'Cr=J0($,187)?K0($,187,Vo("panels")):$[187]',
+    to: 'Cr=!0',
+    evidence: ['C=T==="unread"&&d!=="parked"', 'T===null||C?null:V("span",{"aria-hidden":!0,"data-testid":"epitaxy-receipt-at-rest"', 'o=o||T!==null&&!C'],
+    why: 'use the official live receipt branch instead of the obsolete Vo("panels")===false single-Check ($Te) branch' },
+  { item: 'code-queued-receipt', official: `${LIVE_RECEIPT}#Iu`, binding: `${C96}#jA`,
+    from: 'jA=`${AA} flex min-h-control items-center self-center ps-1.25`',
+    to: 'jA="text-caption text-secondary flex min-h-control items-center self-center ps-sm"',
+    evidence: ['Iu="text-caption text-secondary flex min-h-control items-center self-center ps-sm"'],
+    why: 'at-rest receipt label uses caption secondary text with ps-sm padding' },
+  { item: 'code-queued-receipt', official: `${LIVE_RECEIPT}#fp`, binding: `${C96}#ZTe`,
+    from: 'ZTe="flex min-h-control items-center self-center text-caption text-muted-as-secondary"',
+    to: 'ZTe="flex min-h-control items-center self-center text-caption text-secondary"',
+    evidence: ['className:"flex min-h-control items-center self-center text-caption text-secondary pe-sm"'],
+    why: 'hover receipt label uses text-secondary' },
+  { item: 'code-queued-receipt', official: `${LIVE_RECEIPT}#fp`, binding: `${C96}#QTe`,
+    from: 'QTe="hidden min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-[\x27\\u00B7\x27] [time~&:not(:last-child)]:flex"',
+    to: 'QTe="hidden min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-[\x27\\u00B7\x27] [time~&:not(:last-child)]:flex"',
+    evidence: ['className:"flex min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-[\x27\\u00B7\x27]"'],
+    why: 'receipt dot separator uses text-secondary' },
+  { item: 'code-queued-receipt', official: `${LIVE_RECEIPT}#fp`, binding: `${C96}#cEe`,
+    from: 'className:"flex min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-[\x27\\u00B7\x27]"',
+    to: 'className:"flex min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-[\x27\\u00B7\x27]"',
+    evidence: ['className:"flex min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-[\x27\\u00B7\x27]"'],
+    why: 'hover receipt dot separator uses text-secondary' },
+])));
 
 /** src/generated/r3b-transcript (scripts/extract-r3b-transcript.mjs, 3.6556.2): turn edits card, DisclosureCaret, TranscriptUnavailable. */
-export const r3bTranscriptPorts = async () => (await checkTurnEditsCardRefs(), ports6([
+export const r3bTranscriptPorts = async () => (await checkTurnEditsCardRefs(), mergeRewrites(await ports6([
   ...turnEditsCardPorts,
   ...diffCountPorts,
   // code-06 (r3): 6.28899.6 shared-frame#hO DisclosureCaret uses CaretDownSmall + -rotate-90 page-rtl:rotate-90 + data-open.
@@ -262,10 +297,10 @@ export const r3bTranscriptPorts = async () => (await checkTurnEditsCardRefs(), p
     to: '(C=g?s(Q,{defaultMessage:"Earlier messages may have expired",id:"P7+Kxh5tAi"}):s(Q,{defaultMessage:"Session not found on disk",id:"OcN2GyDiz5"}),w=g?fmCanStart?s(Q,{defaultMessage:"This session\\u2019s history may have been removed under your organization\\u2019s retention policy. Send a message to start fresh in this directory, or archive or delete the session.",id:"LVXhsS1mg5"}):s(Q,{defaultMessage:"This session\\u2019s history may have been removed under your organization\\u2019s retention policy. You can archive or delete the session.",id:"SwQACuOjup"}):fmCanStart?s(Q,{defaultMessage:"Send a message to start fresh in this directory.",id:"VJ5vi2nLRk"}):null)',
     evidence: ['defaultMessage:"This session\\u2019s history may have been removed under your organization\\u2019s retention policy. You can archive or delete the session.",id:"SwQACuOjup"', 'S?m(Q,{defaultMessage:"Send a message to start fresh in this directory.",id:"VJ5vi2nLRk"}):null'],
     why: 'folderMissing hides "Send a message to start fresh in this directory." and uses the archive/delete retention copy' },
-]));
+]), await r3bTranscriptPorts19()));
 
 /** src/generated/transcript-rows (scripts/extract-transcript-rows.mjs, 3.6556.2): diff counts, DisclosureCaret, RRe tool summary. */
-export const transcriptRowsPorts = () => ports6([
+export const transcriptRowsPorts = async () => mergeRewrites(await ports6([
   ...diffCountPorts,
   // code-06 (r3): stop overriding DisclosureCaret to CaretRightFilled.
   { item: 'code-06', official: `${SF_6}#hO`, binding: 'cced621b6-BqCKLL3Y.js#n',
@@ -300,10 +335,10 @@ export const transcriptRowsPorts = () => ports6([
     to: 'p=null',
     evidence: ['h(uje,{state:e,label:T.label,meta:T.meta,'],
     why: 'single tool row drops the classic trailing text-warning "Needs approval" branch' },
-]);
+]), await transcriptRowsPorts19());
 
 /** src/generated/working-line (scripts/extract-working-line.mjs, 3.6556.2 c96d752d0 qet → 6 K0e, c734f318c → 6 shared-9). */
-export const workingLinePorts = () => ports6([
+export const workingLinePorts = async () => mergeRewrites(await ports6([
   // code-06 (r3): 6.28899.6 shared-9#cF + shared-frame#hO DisclosureCaret: CaretDownSmall (size xs = 12px = 0.6em of md 20px),
   // -rotate-90 page-rtl:rotate-90 when closed, data-open when open, translate 0 0.5px (besideText).
   { item: 'code-06', official: `${S9_6}#cF`, binding: 'c734f318c-SHcb2X2p.js#N',
@@ -348,7 +383,7 @@ export const workingLinePorts = () => ports6([
     to: ':e.delayMs>=6e4&&e.delayMs<864e5?t.formatMessage(bm.nextTry,{time:t.formatTime(e.receivedAt+e.delayMs,{hour:"numeric",minute:"2-digit"})}):e.attempt>e.maxRetries?t.formatMessage(bm.still):t.formatMessage(bm.counted,{attempt:e.attempt,maxRetries:e.maxRetries})}',
     evidence: ['return i>=6e4&&i<864e5?t.formatMessage(U8.nextTry,{time:ks(t.locale,t.formatTime(e.receivedAt+i,{hour:"numeric",minute:"2-digit"}))}):n>r?t.formatMessage(U8.still):t.formatMessage(U8.counted,{attempt:n,maxRetries:r})}'],
     why: 'a retry minutes away reads Next try {time}, one past the last attempt Still trying' },
-]);
+]), await workingLinePorts19());
 
 /** src/generated/transcript-rows-v4 (scripts/extract-transcript-rows-v4.mjs, 4.16336.0 c19e90103 k_ → 6 Xg). */
 export const transcriptRowsV4Ports = () => ports6([

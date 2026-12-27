@@ -86,7 +86,7 @@ function SN(e) {
           n,
           t,
           p("div", {
-            className: "text-pretty",
+            className: "text-pretty break-words",
             "data-question-stop-name": "",
             children:
               t === "read_only"
@@ -135,7 +135,10 @@ function SN(e) {
           11,
           d,
           f,
-          h("div", { className: "flex flex-col gap-1", children: [d, f] }),
+          h("div", {
+            className: "flex min-w-0 flex-col gap-1",
+            children: [d, f],
+          }),
         )
       : $[13],
     g = J5($, 14, l, i, n, a, r, t, s)
@@ -198,7 +201,7 @@ function SN(e) {
     ...u,
     "data-box-at-rest": !a_ask ? "replaced" : void 0,
     className:
-      "flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",
+      "flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between",
     children: [
       sid !== void 0 &&
         p(dy6, { sessionId: sid, archived: t === "archived", noticeRef: nref }),

@@ -6,7 +6,7 @@
 // (installFrameSidebarNavHost in frame-sidebar-nav-host.jsx) has to be installed before generated nav-body.mjs is evaluated.
 // ES modules evaluate a module's imports in order: frame-sidebar-nav-host.jsx (the table) first, then the nav body.
 import React, { useEffect, useState } from "react";
-import { FrameSidebarNavHost, mirrorNavPins, navigateOfficialPathname, provideNavGroups, provideNavPins } from "./frame-sidebar-nav-host.jsx";
+import { FrameSidebarNavHost, mirrorNavPins, navigateOfficialPathname, provideNavGroups, provideNavJumpHints, provideNavPins } from "./frame-sidebar-nav-host.jsx";
 import { SidebarNavBody, frameMountResets } from "./generated/frame-sidebar-nav/nav-body.mjs";
 import { PerformanceMetricsProvider } from "./generated/frame-sidebar-nav/shared-4.mjs";
 import { AppFeaturesBootstrap } from "./generated/frame-sidebar-nav/shared-23.mjs";
@@ -19,8 +19,9 @@ import { HubSidebarFirstLook } from "./generated/frame-sidebar-nav/shared-20.mjs
 // U-NAV-IMPORT: the host's Import history row under the official Customize row (main.jsx sidebarNavValue.openImport).
 import { NavImportRow } from "./frame-sidebar-nav-import-row.jsx";
 // U-NAV-MENU: the official Code pins (shared-39 Vf, the persisted "dframe-starred-code" store: Kf reads a session id, Jf
-// writes it), the Pinned section's source. The host's own Pin / Unpin (session metadata `pinned`) is mirrored into them.
-import { Jf as setCodeSessionStarred, Kf as codeSessionStarred, $f as useCodeStarredIds } from "./generated/frame-sidebar-nav/shared-39.mjs";
+// writes it, qf lists starred ids), the Pinned section's source. The host's own Pin / Unpin (session metadata `pinned`) is mirrored into them.
+import { Jf as setCodeSessionStarred, Kf as codeSessionStarred, qf as codeStarredIds, $f as useCodeStarredIds } from "./generated/frame-sidebar-nav/shared-39.mjs";
+import * as navShared57 from "./generated/frame-sidebar-nav/shared-57.mjs";
 export const isNavCodeSessionStarred = codeSessionStarred;
 // code-bugcheck sidebar-2: the official pins changed by the nav itself (drag into / out of Pinned) are written back to the
 // session metadata (frame-sidebar-nav-host.jsx mirrorNavPins); shared-39 $f is the official hook over the same store. Its
@@ -47,7 +48,10 @@ provideFrameMountResets(frameMountResets);
 // The router boundary both graphs reuse (shared-25 $u): the nav body's pathnames (shared-57 Ok `/epitaxy/${id}` …) are main.jsx's
 // routes through this host (officialPathToHostRoute); frame-sidebar-host.jsx keeps answering the settings routes itself.
 provideOfficialNavigation(navigateOfficialPathname);
-provideNavPins({ get: codeSessionStarred, set: setCodeSessionStarred });
+provideNavPins({ get: codeSessionStarred, set: setCodeSessionStarred, list: codeStarredIds });
+provideNavJumpHints((hintsByRowKey) => {
+  navShared57.RC?.setState?.({ hintsByRowKey: hintsByRowKey ?? null });
+});
 holdLocalGroupScope();
 loadModelGroupChoice();
 provideNavGroups(NAV_GROUP_ANSWERS);
@@ -60,8 +64,7 @@ export function HostSidebarNavBody({ value, ...props }) {
   const handleNavClickCapture = (event) => {
     if (event.button && event.button !== 0) return;
     const altSplit = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-    const modClick = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
-    if (!altSplit && !modClick) return;
+    if (!altSplit) return;
     if (event.target?.closest?.("button, input, textarea, select")) return;
     const link = event.target?.closest?.('a[href^="/epitaxy/"]');
     if (!link) return;
@@ -74,19 +77,10 @@ export function HostSidebarNavBody({ value, ...props }) {
     let sessionId;
     try { sessionId = decodeURIComponent(match[1]); } catch { return; }
     if (!sessionId) return;
-    if (altSplit) {
-      if (typeof value?.openSplit === "function") {
-        event.preventDefault();
-        event.stopPropagation();
-        value.openSplit(sessionId);
-      }
-      return;
-    }
-    if (modClick && sessionId.startsWith("cloud:")) {
+    if (typeof value?.openSplit === "function") {
       event.preventDefault();
       event.stopPropagation();
-      if (typeof value?.openSurface === "function") value.openSurface("code", sessionId);
-      else value?.navigateOfficial?.(`/epitaxy/${encodeURIComponent(sessionId)}`);
+      value.openSplit(sessionId);
     }
   };
   // The official PerformanceMetricsProvider (shared-4 jk, sliced by this graph; context cds-core ctx_shared4_rO) gives

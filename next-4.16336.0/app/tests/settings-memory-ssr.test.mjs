@@ -152,7 +152,8 @@ test('Manage memory: header description, the summary, the edit field and Manage 
   // G5 (chatfn-memory-02 / 03): the body is the sliced cffc9ea71 w — the memory as Chat Markdown, the clay gradient, the
   // E edit field with the c6bd2cd90 rotating placeholder, D's "Manage edits" row — over ChatMemoryHostContext.
   const html = renderToStaticMarkup(dialog.props.children);
-  assert.match(html, /<div class="h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg bg-bg-200\/20 h-full">/);
+  // web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#R: drops bg-bg-200/20 on memory scroll container (was: ... rounded-t-lg bg-bg-200/20 h-full)
+  assert.match(html, /<div class="h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg h-full">/);
   // w13 closeout: G8 put the official c89efce1a renderer under it; its vs() headings take the context headingLevelOffset
   // (_s[Math.min(e + c, 6) - 1]), so the summary's "## You" renders one level down, with dir="ltr".
   assert.match(html, /<h3 dir="ltr">You<\/h3>\s*<ul dir="ltr">\s*<li>Like tea<\/li>/, 'Markdown, not plain text');

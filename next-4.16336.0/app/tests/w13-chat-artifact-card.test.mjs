@@ -102,8 +102,8 @@ test('official: the Chat `artifacts` tool block is cc1aae219 Y3 over shared-9 sO
 
 test('block: a created markdown artifact — the Y3 wrapper, the oO block, the open button, title and type line', () => {
   const html = render([create()], 0);
-  // Y3: first and last block of its message → pt-2 / pb-2, `data-transcript-stays-put`.
-  assert.ok(html.startsWith('<div class="pt-2 pb-2" data-transcript-stays-put="">'), html);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: first/last block pt-2 pb-2 + unconditional msg-block-inset (was: '<div class="pt-2 pb-2" data-transcript-stays-put="">')
+  assert.ok(html.startsWith('<div class="pt-2 pb-2 ps-[var(--msg-block-inset,0.5rem)]" data-transcript-stays-put="">'), html);
   assert.ok(html.includes(`<div class="${BLOCK} border-border-300 hover:border-border-200">`), html);
   assert.match(html, /<button type="button" data-testid="artifact-card-open" class="absolute inset-0 cursor-pointer rounded-\[inherit\] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-200" aria-label="View Quarterly report"><\/button>/);
   assert.ok(html.includes('<div class="artifact-block-cell flex flex-1 justify-between w-full">'));
@@ -120,7 +120,8 @@ test('block: versions, edits, streaming, stopped and the open panel', () => {
   const html = render(rows, 2);
   assert.match(html, /Document<span class="opacity-50"> ∙ <\/span>Version 2/);
   assert.ok(html.includes('aria-label="View Quarterly report"'), 'the title comes from the create call (the store record)');
-  assert.ok(html.startsWith('<div class="pt-3 pb-2"'), html);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: universal pt-4/pb-4 + msg-block-inset (was: '<div class="pt-3 pb-2"')
+  assert.ok(html.startsWith('<div class="pt-4 pb-2 ps-[var(--msg-block-inset,0.5rem)]"'), html);
   // Two edits in a row: the first is multi_edit_not_last (h-0 wrapper, a hidden block), the last shows.
   const again = call('c3', { command: 'update', id: 'report', old_str: 'Text', new_str: 'More' }, { version: 3 });
   const pair = [create(), answer, update, again];
@@ -128,8 +129,8 @@ test('block: versions, edits, streaming, stopped and the open panel', () => {
   assert.equal(card.artifactCellOf(pair, 3).cellType, 'multi_edit_last');
   assert.equal(card.artifactCellOf([create(), answer], 0).cellType, 'individual_cell_create');
   const hidden = render(pair, 2);
-  // claude-6.28899.6-1to1 chat-11: 6.28899.6 cc1aae219 c1's hidden wrapper is `invisible h-0` (ported with citation).
-  assert.ok(hidden.startsWith('<div class="invisible h-0" data-transcript-stays-put="">'), hidden);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: unconditional msg-block-inset (was: '<div class="invisible h-0" data-transcript-stays-put="">')
+  assert.ok(hidden.startsWith('<div class="invisible h-0 ps-[var(--msg-block-inset,0.5rem)]" data-transcript-stays-put="">'), hidden);
   assert.ok(hidden.includes('opacity-0 pointer-events-none transition-none'));
   // Streaming without a title yet: "Drafting artifact..." in the shimmer, no type line text.
   const drafting = render([call('c4', { command: 'create', id: 'draft' }, { status: 'inProgress', result: null })], 0, { isStreaming: true });

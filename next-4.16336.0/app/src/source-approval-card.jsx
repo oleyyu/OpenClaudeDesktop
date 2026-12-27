@@ -519,7 +519,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   const clickArmKey = useMemo(() => readGate.held ? { identity, look: "held" } : identity, [identity, readGate.held]);
   const hotkeyArmed = useHotkeyArming(root, identity, isActive);
   const overflow = useOverflowFocus(body, `${model.detail?.text ?? ""}:${model.reason ?? ""}:${JSON.stringify(model.context)}:${JSON.stringify([model.servedText, model.changeTarget, model.changeGroups, model.footnote, model.detailWarning])}`);
-  const isSudoCard = model.agentTool === "sudo-command" && typeof request?.params?.command === "string" && request.params.command.trim().length > 0;
+  const isSudoCard = (model.agentTool === "sudo-command" || model.sudoCommand === true) && typeof request?.params?.command === "string" && request.params.command.trim().length > 0;
   const [sudoExplain, setSudoExplain] = useState({ open: false, loading: false, data: null, error: "" });
   const explainMounted = useRef(true);
   useEffect(() => {
@@ -542,7 +542,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
         threadId: request?.params?.threadId,
         command: request.params.command,
         cwd: request?.params?.cwd ?? "",
-        reason: request?.params?.codeDesktop?.agentTool?.reason ?? "",
+        reason: request?.params?.codeDesktop?.agentTool?.reason ?? request?.params?.codeDesktop?.sudoReview?.reason ?? request?.params?.reason ?? "",
       });
       if (!explainMounted.current) return;
       if (!result || typeof result.summary !== "string" || !result.summary.trim()) {
@@ -866,6 +866,18 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
   // The tool card: cc32965c2 Sv `a(ao, { className: oa, children: [da, fa, pa] })` — the body (lo, gap-[24px]) holding
   // Z_ (`div.flex.flex-col.gap-[10px]` > [title row, `div.flex.flex-col.gap-[12px]` > blocks], or the title row alone),
   // then the decisions, under the read gate's live line and hint when it holds them (pa).
+  const reasonParts = model.context.filter(part => part.key === "note" || part.key === "warning");
+  const contextParts = model.context.filter(part => part.key !== "note" && part.key !== "warning");
+  const separateReasonAndCommand = model.kind === "command" && model.detail?.kind === "command" && !!details && !model.detailFirst
+    && (!!model.reason || reasonParts.length > 0);
+  const reasonHasWarning = reasonParts.some(part => part.key === "warning");
+  const renderContextPart = part => part.key === "env"
+    ? <div key={part.key} data-context={part.key} className={`${DETAIL_VALUE} overflow-y-auto`} style={ENV_STYLE}>{part.text}</div>
+    // Z_ ke: the too-large sentence is `p.text-body.text-secondary.select-text.break-words`.
+    : <p key={part.key} data-context={part.key} className={part.key === "env-warning" || part.key === "warning" ? "text-body text-danger select-text break-words [unicode-bidi:plaintext]"
+        : part.key === "too-large" ? "text-body text-secondary select-text break-words" : BODY_WHOLE}>{contextText(part)}</p>;
+  const reasonBlock = model.reason ? <div key="reason" ref={reason} className={cdsClassNames(SCROLL_CLAMP, BODY_CLAMPED)}
+    title={tipOn === "reason" ? descriptionTip : undefined} {...scrollRegionProps(t("Reason"), reasonOverflow)}>{Y(model.reason)}</div> : null;
   const blocks = [
     // Ge [V, Ie, …]: a builder's detailFirst detail (Ie) leads the body.
     model.detailFirst && details ? <React.Fragment key="details">{details}</React.Fragment> : null,
@@ -874,9 +886,15 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
     model.changeGroups?.length ? <React.Fragment key="change">{changeArea}</React.Fragment> : null,
     // j, ie: the description (or its sr-only sentence) between the change block and the reason.
     model.heading?.overrideDescription ? <ApprovalDescription key="description" heading={model.heading} /> : null,
-    // ze (readable :11706-11716): the decision reason in so, C_ (three lines, scrolling), "Reason" its name while it scrolls.
-    model.reason ? <div key="reason" ref={reason} className={cdsClassNames(SCROLL_CLAMP, BODY_CLAMPED)}
-      title={tipOn === "reason" ? descriptionTip : undefined} {...scrollRegionProps(t("Reason"), reasonOverflow)}>{Y(model.reason)}</div> : null,
+    // Separate Reason and Command into distinct labelled sections on command cards so decision notes / double-check
+    // warnings never visually blend into the command about to run.
+    separateReasonAndCommand
+      ? <div key="reason-section" className="sac-section sac-section-reason" data-approval-section="reason" data-warning={reasonHasWarning ? "" : undefined}>
+          <div className="sac-section-label">{t("Reason")}</div>
+          {reasonBlock}
+          {reasonParts.map(renderContextPart)}
+        </div>
+      : reasonBlock,
     // request_access: the capabilities and apps asked for (official JEe: under the header, above the actions), after
     // Background mode's line, or that other windows will be hidden.
     model.access ? <ComputerUseAccessNote key="access-note" note={model.access.note ?? null} name={assistantName()} /> : null,
@@ -884,11 +902,7 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
     // An MCP request's own message (server text, shown as written), then the host's context lines (w_ prose; a
     // launch.json environment as a value block, its warning in the danger ink).
     model.message ? <p key="message" className={`${BODY_WHOLE} whitespace-pre-wrap`}>{Y(model.message)}</p> : null,
-    ...model.context.map(part => part.key === "env"
-      ? <div key={part.key} data-context={part.key} className={`${DETAIL_VALUE} overflow-y-auto`} style={ENV_STYLE}>{part.text}</div>
-      // Z_ ke: the too-large sentence is `p.text-body.text-secondary.select-text.break-words`.
-      : <p key={part.key} data-context={part.key} className={part.key === "env-warning" || part.key === "warning" ? "text-body text-danger select-text break-words [unicode-bidi:plaintext]"
-          : part.key === "too-large" ? "text-body text-secondary select-text break-words" : BODY_WHOLE}>{contextText(part)}</p>),
+    ...(separateReasonAndCommand ? contextParts : model.context).map(renderContextPart),
     !footnoteAfterDetails && model.footnote?.length && looseFootnote ? <React.Fragment key="footnote">{looseFootnote}</React.Fragment> : null,
     // Z_ I (readable :11989-12010): a workflow's token warning box; its "tasks pane" link opens the Tasks pane where the
     // card has one to open (Te: plain text otherwise, as the original without side panes).
@@ -896,7 +910,14 @@ export function SourceApprovalCardView({ request, item, busy = false, busyAction
       {richTitle(t("Dynamic workflows run many subagents in parallel and can use a lot of your usage limit. Stop them any time from the <link>tasks pane</link>."), {},
         { link: (chunks, key) => onOpenTasks ? <CdsTextLink key={key} onClick={onOpenTasks}>{chunks}</CdsTextLink> : <React.Fragment key={key}>{chunks}</React.Fragment> })}
     </div> : null,
-    !model.detailFirst && details ? <React.Fragment key="details">{details}</React.Fragment> : null,
+    !model.detailFirst && details
+      ? (separateReasonAndCommand
+          ? <div key="command-section" className="sac-section sac-section-command" data-approval-section="command">
+              <div className="sac-section-label">{t("Command")}</div>
+              {details}
+            </div>
+          : <React.Fragment key="details">{details}</React.Fragment>)
+      : null,
     isSudoCard && sudoExplain.open ? (() => {
       const risk = sudoExplain.data?.risk;
       const riskLabel = risk === "low" ? t("Low risk") : risk === "medium" ? t("Caution") : risk === "high" ? t("High risk") : null;

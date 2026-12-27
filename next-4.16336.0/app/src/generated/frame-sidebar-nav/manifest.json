@@ -17737,7 +17737,7 @@
       "target": "shared-92.mjs",
       "source": "shared-92-BOgyxePb.js",
       "sourceSha256": "ef73b1ca0bd064d1d7e606cdedd6c457cb99ffb02f93b7f8b00d8226941a3ada",
-      "sha256": "4f61d43c540743a7d7a8332c838ccb9899b61795ea295c0ecc2ea0579e9c6120",
+      "sha256": "c0f78e819cc030d8977b85c778d0c72d0d6f879f527c6934747b906716908a1a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -57746,7 +57746,7 @@
       "target": "shared-39.mjs",
       "source": "shared-39-ZCs0lAwB.js",
       "sourceSha256": "fbbdc3e3589752233fbb792abb01ef80fc15de2662c5a79456d7d44a766e7c4b",
-      "sha256": "e2e8bc3a57c84becc145b689cb362e27c905ca0e5608ee5fe0eb6bc2ff19f735",
+      "sha256": "64268155eda238767c3b99cfcbd3a342cffefa90de718711930090db53ad2833",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -63407,7 +63407,8 @@
       ],
       "linkExports": [
         "$y",
-        "mb"
+        "mb",
+        "qf"
       ]
     },
     {
@@ -69996,7 +69997,7 @@
       "target": "shared-18.mjs",
       "source": "shared-18-Cfqwgjc5.js",
       "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "796bfc20d0b772edec39c8191f29f1f5584cb6579566e9eeb68c81b1a5546cb6",
+      "sha256": "f0b924324a2dd654a2bdb8df87a8be3b043e8ce18694f9492f74927f93b6c8b2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -79172,7 +79173,7 @@
       "target": "shared-20.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "e7ea42dadf91b846488d2ce9235f22a04d0aadb725598e87273304fcc237f60d",
+      "sha256": "a0996c9422f521cb7c27ef847614987784dda74f3275224024025f14afa19ef5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -88960,7 +88961,7 @@
       "target": "shared-57.mjs",
       "source": "shared-57-grpFrBWt.js",
       "sourceSha256": "d53d34b38a219049c24efcea43e9771b73b36dc69318e770de481668daeed0f3",
-      "sha256": "2981271ff7a396c2cb8f032aeaf9aee5b27d2d79d3567e3e89787e7cab7feac9",
+      "sha256": "51950d9caab65e4e80e7c04efad452f466909035378932ddcaec61e498c4b241",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -98615,6 +98616,7 @@
         "Qm",
         "Qx",
         "RA",
+        "RC",
         "Rb",
         "SC",
         "SE",
@@ -98727,6 +98729,7 @@
       "heldByViewTabs": [],
       "linkExports": [
         "Kg",
+        "RC",
         "yS"
       ]
     },
@@ -98734,7 +98737,7 @@
       "target": "nav-body.mjs",
       "source": "shared-22-BACJUrcb.js",
       "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e",
-      "sha256": "8ebe1cecbf019f93caa2f290d8bc437915e46ca6d8c549a0dd3c14373bbbe563",
+      "sha256": "59bacb4e1b38d95a5ccf11b96191f04defa5c02fd4887c820f533ba8375b27cc",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -108485,6 +108488,38 @@
   "callSites": [],
   "rewrites": [
     {
+      "binding": "shared-92-BOgyxePb.js#AI",
+      "why": "F040/R48: gate \"remote\" (Cloud) in sidebar Environment filter (AI/NI/FI/zD/WD) on host cloud-filter flag without enabling claude.ai remote API fetches",
+      "fromSha256": "71b4b4894cd283d85b8501e76ad2b8f6f3bec62ad68ee4acbb31f92151aa011f",
+      "toSha256": "63af5b6891f3d0a1f150d3de9c6598e8cee43b65674ea8336f261beb6f07b8c5",
+      "from": "return kI.filter(t=>t!==\"slack\"&&(t!==\"remote\"||e))",
+      "to": "return kI.filter(t=>t!==\"slack\"&&(t!==\"remote\"||e||!!globalThis.__openclaudeCloudFilterEnabled))"
+    },
+    {
+      "binding": "shared-39-ZCs0lAwB.js#op",
+      "why": "F040/F042: preserve host Cloud sessionType, repoInfo, environmentName, pendingAction, and external_metadata in cp()",
+      "fromSha256": "51b7011b699629ee7d3cc8dca04e8c7d6cd6509b75d2d88c9de37e3096e5d519",
+      "toSha256": "43b3659f12a6b840522af6f95625f8a09e549f9fa04867dabcf36a9d49fddf61",
+      "from": ".bridgeSessionId.projectThreadStarted\".split(\".\")",
+      "to": ".bridgeSessionId.projectThreadStarted.sessionType.repoInfo.environmentName.pendingAction.external_metadata\".split(\".\")"
+    },
+    {
+      "binding": "shared-39-ZCs0lAwB.js#vp",
+      "why": "F042: forward host Cloud pendingAction / external_metadata.pending_action onto _originalSession for interactive 440px awaiting hover card (shared-20#UP)",
+      "fromSha256": "6f9529a3385b1fb493c6edbe4e2f501b400acfa048772ceb02fee03d7f461618",
+      "toSha256": "474a2148dac0a09e3325dde2590660ad05d4ea2c18f24c4e6bf61d11827e2429",
+      "from": "metadata:{},task_summary:e.taskSummary,",
+      "to": "metadata:{},...(e.pendingAction||e.external_metadata?.pending_action?{external_metadata:{...(e.external_metadata??{}),pending_action:e.pendingAction??e.external_metadata.pending_action}}:{}),task_summary:e.taskSummary,"
+    },
+    {
+      "binding": "shared-39-ZCs0lAwB.js#mC",
+      "why": "F040: preserve remote type, repoInfo, and environmentName for host Cloud sessions flowing through LocalSessions",
+      "fromSha256": "47c455ef015aef65eb7d765b5df181ffe14f8173e44165e792422bc9e39fe1b3",
+      "toSha256": "1ffb0fbe35c6bc2c8b1e2dffd01d54a6ccdfc0c801f85ada8755eb547357a2a7",
+      "from": "type:\"local\",repoInfo:a&&a.owner?{owner:a.owner,name:a.name,branch:l}:s?.owner&&e.branch?{owner:s.owner,name:s.name,branch:e.branch}:r?{owner:\"\",name:r,branch:\"\"}:void 0,cwd:n,",
+      "to": "type:e.sessionType===\"remote\"||e.sessionId?.startsWith(\"cloud:\")?\"remote\":\"local\",repoInfo:e.repoInfo??(a&&a.owner?{owner:a.owner,name:a.name,branch:l}:s?.owner&&e.branch?{owner:s.owner,name:s.name,branch:e.branch}:r?{owner:\"\",name:r,branch:\"\"}:void 0),...(e.environmentName?{environmentName:e.environmentName}:{}),cwd:n,"
+    },
+    {
       "binding": "shared-18-Cfqwgjc5.js#dP",
       "why": "6.28899.6 shared-18-D9aEQHpt.js#BA (shell-13): row base text-secondary → text-primary; the nav variant adds [.km-list_&]:[&_.df-leading-slot]:text-primary",
       "fromSha256": "eac11880a4a98c3afe22f574da817ca6f8c48fe5a9e662fd1c3b2bd041fde628",
@@ -108661,6 +108696,54 @@
       "to": "let w=tP;return g(\"div\",{ref:h===void 0?void 0:rFNoRowRef,\"data-sidebar-group-label\":\"\""
     },
     {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "web-live-482626c0a9 shared-140-DfwBEzO_.js#jO (SH-06): SidebarGroupLabel in nav-body uses text-secondary token",
+      "fromSha256": "91fa0accfc45c2e6194af45b040ada6b489fa72189882262c89697c1c38e6731",
+      "toSha256": "3e0759f867d850a97ec584cb57aa7fa313f118aab7292acdd7d3405f8602a0a7",
+      "from": "font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary",
+      "to": "font-normal font-header text-secondary [:where(.dframe-sidebar)_&]:text-primary"
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#rF",
+      "why": "web-live-482626c0a9 shared-140-DfwBEzO_.js#jO (SH-06): SidebarGroupLabel in nav-body uses empty string data-group-caret",
+      "fromSha256": "7023a8a0799decc104d2340cf8c762444476af903103afd948fd22702a15ba77",
+      "toSha256": "e410ca0ea37e25ef7f8822b18140be41d0745df7277d623dd8524a10996f9845",
+      "from": "\"data-group-caret\":\"stays\"",
+      "to": "\"data-group-caret\":\"\""
+    },
+    {
+      "binding": "shared-18-Cfqwgjc5.js#LF",
+      "why": "web-live-482626c0a9 shared-140-DfwBEzO_.js#_a (SH-06): Archive status glyph in nav-body uses text-secondary and contrast-more:opacity-100",
+      "fromSha256": "6f1917ef66bd1feddefbfdf8f1b6aecca1b915a20a262d5e701a323f6c270ed8",
+      "toSha256": "1bcc0520bcfe3ddaa1a8697391b2242987042359e27428046634e6b3f02796a2",
+      "from": "\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80\"",
+      "to": "\"text-secondary opacity-80 contrast-more:opacity-100\""
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#zD",
+      "why": "R48: reactively subscribe Filter by › Environment options (zD) to officialFrameStore.hostCloudFilterEnabled across core switches",
+      "fromSha256": "5805e8d48c520f4fc0ec752deed95db367037aded505547e021eac3dab80c887",
+      "toSha256": "dd44f1161fe242a93e72fa8bed65f343901978120310cf94978f943cce190360",
+      "from": "let $=J9(4),e=Oa(),t=Je(),n=Ie(),r;",
+      "to": "let $=J9(4),e=Oa(),t=Je(),n=((a,b)=>a||b||!!globalThis.__openclaudeCloudFilterEnabled)(Ie(),rs(x=>x.hostCloudFilterEnabled===!0)),r;"
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#qD",
+      "why": "R48: reactively subscribe Environment filter selection sanitizer (qD) to officialFrameStore.hostCloudFilterEnabled so switching away from Antigravity drops stale remote filters",
+      "fromSha256": "d0fa454db2cc1eb45ba52cb8e2f6caa91ad517aad6edf9ab166967789e487093",
+      "toSha256": "75f04462cd4e75795a1ec4f696fedc1fe84a199ed0e105e63c9853f6bf89b917",
+      "from": "s=Ie(),c=zD(),",
+      "to": "s=((a,b)=>a||b||!!globalThis.__openclaudeCloudFilterEnabled)(Ie(),rs(x=>x.hostCloudFilterEnabled===!0)),c=zD(),"
+    },
+    {
+      "binding": "shared-20-DUEo90UF.js#UP",
+      "why": "web-live-482626c0a9 shared-22-BhXy0FbR.js#Sm (SH-09): Nav-body hover card uses w-[440px]/w-[340px] and --preview-card-max-w clamped to --available-width",
+      "fromSha256": "870d20af14127835eb91ee13bdbbd3e89792d83700810e88f95eabf95c3c4285",
+      "toSha256": "09d588cde4e7033c0c0da9888de6d50c88b2f9409a1174349223aa11e63f42ea",
+      "from": "Me=l?\"epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0\":\"epitaxy-root break-words [--preview-card-min-w:340px] [--preview-card-max-w:340px]\"",
+      "to": "Me=l?\"epitaxy-root w-[440px] break-words [--preview-card-max-w:min(440px,var(--available-width))] !px-0 !py-0\":\"epitaxy-root w-[340px] break-words [--preview-card-max-w:min(340px,var(--available-width))]\""
+    },
+    {
       "binding": "shared-21-CuohtEoj.js#rj",
       "why": "6.28899.6 index-BGZ9T-YP.js#LGt (shell-15): the Search row label span is flex-auto (was flex-1)",
       "fromSha256": "ad0135ac6a7672a4dcf02363af6aa521d7e4ef57a40e6cf50e3f44f8885d2a0c",
@@ -108683,6 +108766,14 @@
       "toSha256": "abc07ba93203f469fecfca69832440c7dec2d204d7d58ca2c3b9ab5cab67e2c0",
       "from": "r??`hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_1px_var(--cds-fill-accent),",
       "to": "r??`hide-focus-ring focus-visible:outline-hidden focus-visible:shadow-[inset_0_0_0_var(--cds-ring-focus-width,1px)_var(--cds-fill-accent),"
+    },
+    {
+      "binding": "shared-57-grpFrBWt.js#mk",
+      "why": "web-live-482626c0a9 shared-161-DwvD24cK.js#V3 (SH-07): External link ArrowUpRight icon uses text-secondary token",
+      "fromSha256": "38d9774cd12431e878aa9f895f1529cbc3ccd468770037c21e6d15dee40907d6",
+      "toSha256": "4cfb33891a10497e4368cae68937e50a2011f501334e5cb8f08811dcb02ba7a3",
+      "from": "\"shrink-0 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 touch:opacity-100\"",
+      "to": "\"shrink-0 text-secondary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 touch:opacity-100\""
     },
     {
       "binding": "shared-57-grpFrBWt.js#Ek",
@@ -108709,6 +108800,14 @@
       "to": "ut=null"
     },
     {
+      "binding": "shared-57-grpFrBWt.js#VA",
+      "why": "web-live-482626c0a9 shared-198-CXIEAdie.js#x_ (SH-07): Sidebar empty sessions line uses text-secondary token",
+      "fromSha256": "a0fb7d7d283b80ade0d4e88c6b189c459eaf137a1ab3aa0e1b899b6bed01ae52",
+      "toSha256": "ae35f1d6569c43830a4347e81dffdb761d5ed1e7196549752717d74bf74b683a",
+      "from": "text-footnote text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+      "to": "text-footnote text-secondary"
+    },
+    {
       "binding": "shared-22-BACJUrcb.js#$w",
       "why": "6.28899.6 index-BGZ9T-YP.js#rfn (shell-34): the nested row container is text-primary and drops data-[selected=focused]:text-primary",
       "fromSha256": "cdf0273dd94ec64aadf00ce3554cb90e356543b9b13662c59bdf6e2e620b3346",
@@ -108731,6 +108830,46 @@
       "toSha256": "27642c35397ed69f379775a8293078a4e187ce35057277236ef646548df38cf9",
       "from": "\"text-secondary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] hover:text-primary focus-visible:opacity-100 focus-visible:pointer-events-auto\"",
       "to": "\"text-primary opacity-0 pointer-events-none hover:bg-[var(--df-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto\""
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#ET",
+      "why": "web-live-482626c0a9 shared-198-CXIEAdie.js#yy (SH-07): SessionBucket empty drag hint uses text-secondary token",
+      "fromSha256": "f71e7695d04a7e908bcae2d8f7b602c1aba1ec448b775ca10bcdb1a50f881edb",
+      "toSha256": "df5a97f1c17dc75f3895e86e59addd2b6518efe464e86feca42c1de90edfc2b0",
+      "from": "text-caption text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+      "to": "text-caption text-secondary"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#CD",
+      "why": "web-live-482626c0a9 shared-198-CXIEAdie.js#tv (SH-08): Bulk older-sessions delete confirm label aligned to \"Delete all sessions\"",
+      "fromSha256": "cb35668d81f2ec0a205317c73c77489aa571fc668e1bf3b3965e812c79a4d69e",
+      "toSha256": "6728d6a7db60fc26bfec898e053effcfcc568151bf1904a3514cf8b2b4f626ab",
+      "from": "olderDeleteConfirmButton:{defaultMessage:\"Delete all\",id:\"1L8nF4zVoa\"}",
+      "to": "olderDeleteConfirmButton:{defaultMessage:\"Delete all sessions\",id:\"fs9XMz\"}"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#wD",
+      "why": "web-live-482626c0a9 shared-198-CXIEAdie.js#tv (SH-08): Bulk older-sessions menu action copy aligned to \"Delete all sessions ({count})\"",
+      "fromSha256": "d91f6006d66a7d33b34ffb64ecb79942c49ad26f8e1f859bfb07bd983cfbe23f",
+      "toSha256": "88ec27cb3756779d5bf3f157954617df040f5930f5e27cd67fda808ceeafef24",
+      "from": "{defaultMessage:\"Delete all ({count})\",id:\"9v9gP5PFw/\",values:{count:ue.length}}",
+      "to": "{defaultMessage:\"Delete all sessions ({count})\",id:\"kD8v3h\",values:{count:ue.length}}"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#SO",
+      "why": "F040: include saved target.kind === \"cloud\" environments in Group by › Environment bucketing (CO)",
+      "fromSha256": "a32c6928148537d877da3803e8bf7c04555d38e54b44f61ec61eac12573a8726",
+      "toSha256": "61424ce83e62471c7aecead7260931473b384e3fa704bc3c38d2259d0c0d46b6",
+      "from": "return e.target.kind===\"local\"||e.target.kind===\"ssh\"",
+      "to": "return e.target.kind===\"local\"||e.target.kind===\"ssh\"||e.target.kind===\"cloud\""
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#$M",
+      "why": "web-live-482626c0a9 shared-161-DwvD24cK.js#fb (SH-07): View all sidebar row uses text-secondary token",
+      "fromSha256": "425762a25a1a35426641066ef8be109f8b81252dc3c58e08d83eb60163a4b7a4",
+      "toSha256": "b990b9fddc1d08456d2622d6ab05c951a7919a66a39c9031ee1931d78d502896",
+      "from": "o(\"span\",{className:\"text-muted\",children:c})",
+      "to": "o(\"span\",{className:\"text-secondary\",children:c})"
     }
   ],
   "publicAssets": [],

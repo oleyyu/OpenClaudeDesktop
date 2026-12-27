@@ -8,14 +8,14 @@ import { flushSync } from 'react-dom';
 // fE Outputs, the folder instructions dialog, cc5a62f6f h / contexts / s (cowork-progress-v4), gT Runs / WT Upcoming
 // (cowork-runs-v4), jb Claude in Chrome / Ib Computer use (cowork-live-v4) and gE Context (cowork-context-v4). 4.16 has no
 // file browser dialog (Bb, a REMOVED_ROOT) and no running-signal hook (pb): xE reads the pending flags inline.
+// web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ul/#Qc: Cowork activity panel dropped cardLayout and always renders
+// flatLayout (MergedContext=true, SectionToggleDisplayContext="hover" when >1 sections, vertical rail TodoList).
 import { CoworkProgressSection as ProgressSection, CoworkOutputsSection as OutputsSection, CoworkPanel as Panel,
   CoworkFolderInstructionsDialog as FolderInstructionsDialog,
   CoworkPanelMergedContext as MergedContext, CoworkPanelLayoutContext as LayoutContext,
-  coworkPanelCardLayout as cardLayout } from './generated/cowork-progress-v4/index.mjs';
+  coworkPanelFlatLayout as flatLayout } from './generated/cowork-progress-v4/index.mjs';
 // cc5a62f6f (xE's Zg): the section-header toggle display context, by its published name.
 import { CoworkPanelSectionToggleContext as SectionToggleDisplayContext } from './generated/cowork-progress-v4/index.mjs';
-// shared-120 Xn (xE's Tm): the docked panel's card chrome.
-import { Xn as coworkPanelChrome } from './generated/cowork-progress-v4/shared-120.mjs';
 import { CoworkRunsSection as RunsSection, CoworkUpcomingSection as UpcomingSection } from './generated/cowork-runs-v4/index.mjs';
 import { CoworkBrowserSection as BrowserSection, CoworkComputerUseSection as ComputerUseSection,
   useCoworkBrowserActivityText, useCoworkBrowserScreenshot } from './generated/cowork-live-v4/index.mjs';
@@ -89,16 +89,16 @@ export function SourceSurfaceGreeting({ name, core = null, incognito } = {}) {
 //   - the layout is Gh = `o ? ng : Yh` = Yh (cc5a62f6f S, the card layout), merged into one card (qh true);
 //   - the Panel chrome is `vt = ht ? void 0 : o ? Uh : Se ? Qp : Qh` with Se the desktop frame: Qp, shared-16 Nc;
 //   - the in-panel toggle (`!Oe && …`, Oe = `!a && !o && (Se || xe)`) is not rendered: the title bar has it.
-const headerHosted = false;
+// web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ul/#Qc: old cardLayout / "always" toggle arm was removed in live;
+// the activity panel always uses flatLayout + hover-revealed toggles (when >1 section, here Progress/Outputs/Context >= 3)
+// + vertical rail TodoList (c4038fd41).
+const headerHosted = true;
 const PANEL_WIDTH = '20rem'; // aT
-// 4.16336.0 xE `nn = Qt ? void 0 : X ? n_ : qe ? Tm : a_`: Tm is shared-120 Xn (export q), the 3.6556.2 Nc string plus the
-// shared-frame Sm forced-colors border suffix; read from the cowork-progress-v4 graph rather than restated.
-// claude-6.28899.6-1to1-20261130 cowork-03: 6.28899.6 moved this string to shared-100 ad (export `i`) as
-// `dframe-card rounded-lg ground-[var(--df-sidebar-bg,var(--cds-surface-1))] …`; the 6 chunk cannot be linked (cds-core
-// stays 4.16336.0), so extract-cowork-progress-v4.mjs PORTS_6 ports `bg-[…]` -> `ground-[…]` onto this Xn cut (cited).
-const PANEL_CHROME = coworkPanelChrome;
+// web-live-482626c0a9 c78a6fb39#Qc/#Tf & c51a27321#Pe (Cowork C27): flush edge-to-edge panel column (320px, border-s
+// border-divider, bg-surface-1) with no floating card chrome / border-radius / shadow; inner section hairlines stay.
+const PANEL_CHROME = undefined;
 const sectionHeight = (_count, fallback = '24rem') => ({ maxContentHeight: fallback }); // gt with ht false
-const sectionToggles = headerHosted ? 'hover' : 'always'; // wi
+const sectionToggles = headerHosted ? 'hover' : 'always'; // web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ul: P = s > 1 ? "hover" : "none"
 // shared-52 nk: a folder's display name (AT si = `Tn(oe[0]) || oe[0]` for one selected folder).
 const folderName = folder => {
   const trimmed = folder.replace(/[\\/]$/, '');
@@ -245,6 +245,12 @@ function useOutputsExpansion(hasOutputs, multipleFolders) {
  *  10 extra section (yi)     `Ha(q) ? co()?.Section : null` — the runtime's own section (shared-6 Nv); none here
  * hideEmptySections (`u`) is false, so the emptyState branch (`Si = u && xi === 0`) never shows.
  */
+// web-live-482626c0a9 c78a6fb39#el (Cowork C34): count visible output artifacts for the titlebar activity toggle badge.
+export function coworkActivityOutputsCount({ items = [], cwd, sessionId, gates = NO_GATES }) {
+  const data = coworkOutputsData({ items, cwd, sessionId, deliverables: itemDeliverables, gates, fileSystem: FileSystem });
+  return (data.outputResourcesActivity?.length ?? 0) + (data.scratchpadResourceActivity?.length ?? 0) + (data.nonFileOutputs?.length ?? 0);
+}
+
 export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [], cwd, running, sessions, metadata, state,
   scheduledTasks, gates = NO_GATES, onOpenFile, onOpenSession, onOpenRoutine, onRevealStep, canRevealStep, overlay = false, onCloseOverlay, shown = true, filesOpen = false, filesPath = null, onCloseFile, isTranscriptLoading = false }) {
   const steps = Array.isArray(plan) ? plan : plan?.plan ?? NO_STEPS;
@@ -374,24 +380,22 @@ export function SourceCoworkProgress({ call = noCall, sessionId, plan, items = [
     if (step === 'close-files') onCloseFile?.();
     else if (step === 'close-overlay') onCloseOverlay?.();
   }, [overlay, shown, filesOpen]);
-  const asideClass = ['h-full flex-shrink-0', ...(overlay
-    ? ['absolute end-[var(--df-ceded-gutter,0px)] top-0 z-20 bg-surface-3', 'stacks:bg-surface-2', shown && 'shadow-xl border-s border-strong']
-    : ['relative z-20']), !shown && 'overflow-hidden'].filter(Boolean).join(' ');
-  // claude-6.28899.6-1to1-20261130 cowork-09 (host wiring of 6.28899.6 ce5658dc8#xh): the backdrop (`yd`, Wn && !K) and
-  // the aside (`...Td` = { "data-plain-cover": "" }, always) are plain covers; the aside carries data-testid
-  // "activity-panel"; in the narrow arm (`pi`, here `overlay`) the aside caps at maxWidth "100%" (`Md`), and the inner
-  // column (`Gd` = { width: "20rem", maxWidth: Wn ? "100%" : void 0 }, Wn = narrow && overlay open) caps too.
-  // cowork-21 (fix pass 2): the hidden aside rests its motion: `"data-motion-rest": zd`, zd = !di && !ji ? "" : void 0
-  // (di = shown; ji = shared-18 Mk = fr("__gb__2375495043"), not served by src/host-growthbook.mjs, so false), which the 6
-  // sheets read to pause running status dots ([data-motion-rest] .dframe-dot …).
-  return <>{overlay && shown && <div data-plain-cover="" className="absolute inset-0 z-10 bg-neutral-50/20" onClick={() => onCloseOverlay?.()} aria-hidden="true" />}
+  // web-live-482626c0a9 c78a6fb39#Qc/#Tf & c51a27321#Pe (Cowork C27 / C40):
+  // - Non-overlay docked panel is a flush 320px column (`relative z-20 h-full flex-shrink-0 border-s border-divider bg-surface-1`)
+  //   reaching directly from below the 45px titlebar to the bottom with no outer gutter, border-radius, or card shadow.
+  // - Narrow overlay (<768px) drops the nested floating card shell and only paints a dark backdrop (`bg-backdrop`) below 640px (`max-sm:block`).
+  const asideClass = ['h-full flex-shrink-0 draggable-none', ...(overlay
+    ? ['absolute end-0 top-0 bottom-0 z-20 flex flex-col', shown && 'border-s border-divider bg-surface-1 shadow-field-drop']
+    : ['relative z-20', shown && 'border-s border-divider bg-surface-1']), !shown && 'overflow-hidden'].filter(Boolean).join(' ');
+  return <>{overlay && shown && <div data-plain-cover="" data-testid="hub-panel-backdrop" className="absolute inset-0 z-10 hidden bg-backdrop draggable-none max-sm:block" onClick={() => onCloseOverlay?.()} aria-hidden="true" />}
     <aside ref={asideRef} data-testid="activity-panel" data-plain-cover="" {...(!overlay && shown ? { 'data-gives-way-to-viewer': '' } : null)} data-activity-peek-zone="" className={asideClass}
     style={{ width: shown ? PANEL_WIDTH : 0, maxWidth: overlay ? '100%' : undefined }} inert={!shown || undefined} aria-hidden={!shown || undefined} data-motion-rest={!shown ? '' : undefined} aria-label={t('Session activity panel')}>
-    <div className={`flex flex-col ${overlay ? 'pe-2' : 'pe-[var(--df-pane-trailing-gutter,8px)]'} h-full ps-2 pt-0 pb-2`} style={{ width: PANEL_WIDTH, maxWidth: overlay && shown ? '100%' : undefined }}>
-      <div className="overflow-y-auto flex-1 min-h-0 -ms-8 -me-2 ps-8 pe-2 pointer-events-none">
-        <div className="flex flex-col gap-3 pt-2 pb-4 pointer-events-auto">
+    <div className="flex flex-col h-full" style={{ width: PANEL_WIDTH, maxWidth: overlay && shown ? '100%' : undefined }}>
+      <div className="overflow-y-auto flex-1 min-h-0">
+        <div className="flex flex-col pb-4">
+          {/* web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ul: always flatLayout + hover toggles */}
           <MergedContext.Provider value={true}><SectionToggleDisplayContext.Provider value={sectionToggles}>
-            <LayoutContext.Provider value={cardLayout}><CdsTooltipProvider delay={300} closeDelay={150}>
+            <LayoutContext.Provider value={flatLayout}><CdsTooltipProvider delay={300} closeDelay={150}>
               <RoutinesSharedHost.Provider value={routinesHost}><CoworkRunsHost.Provider value={runs.host}>
                 {/* cowork-r2-09 (6.28899.6 ce5658dc8-Bq4Y0bZt.js#xh/#vh/#yh): loading skeleton while transcript loads */}
                 {isTranscriptLoading && <Panel chrome={PANEL_CHROME} className="animate-placeholder-reveal" busy={true}>

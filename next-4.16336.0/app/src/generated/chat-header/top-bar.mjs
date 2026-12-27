@@ -121,6 +121,7 @@ function Ix(e) {
             tooltip: !1,
             className: _,
             "aria-label": f,
+            "data-incognito-ghost": t ? void 0 : "",
             disabled: p,
             onClick: n,
           }),
@@ -303,7 +304,7 @@ var Xw = f((e) => {
             className: "flex items-center justify-center",
             children: T
               ? o("div", {
-                  className: "flex items-center gap-2 text-bg-000",
+                  className: "flex items-center gap-2 text-on-primary",
                   children: [
                     i(md, {}),
                     i("span", {
@@ -382,7 +383,7 @@ var Zw = f((e) => {
           a(!r);
         })
       : $[2];
-  if (n || !(s || r) || !r) return null;
+  if (n || !(s || r)) return null;
   let l = r ? "left" : "bottom";
   return J5($, 3, c, r, o, t, l)
     ? K5(

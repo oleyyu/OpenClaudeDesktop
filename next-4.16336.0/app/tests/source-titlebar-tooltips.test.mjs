@@ -205,7 +205,7 @@ test('Code draft page: the official h1 title and the landing toggles Terminal â†
   assert.deepEqual(toggles(draft({ terminalAvailable: true, previewAvailable: true })), ['terminal', 'preview']);
   // Only Code has the draft title; other surfaces and other sections keep theirs.
   assert.doesNotMatch(draft({ surface: 'cowork' }), /data-pane-title/);
-  assert.doesNotMatch(render({ section: 'routines', session: null, sectionLabel: 'Routines' }), /data-pane-title/);
+  assert.doesNotMatch(render({ section: 'routines', session: null }), /data-pane-title/);
   // A session's title bar has no draft h1 and always lists Files (after Changes and Preview).
   const session = render({ previewAvailable: true, terminalAvailable: true });
   // W14-code r8 fr8-03: the session title is c9543da06 Mp's button[data-pane-title] (not the draft h1).

@@ -4,9 +4,9 @@
 // variant (incognitoModeEnabled), form (isNewConversation ? new : reply), size (vf() ? lg), editorMinLines and Actions gap
 // (twoLineNew ? … : void 0; the gap is shared-3-IQTrO7Gx.js Lp).
 export const chatComposerCard = Object.freeze({
-  holderClass: "relative in-data-cds-dock-masked:bg-page",
+  holderClass: "relative in-data-cds-dock-masked:bg-ground",
   className: "px-2 md:px-0",
-  cardFontClass: "[--cmp-font-size:var(--cds-font-size-heading)]",
+  cardFontClass: "",
   dropScope: { page: "page", card: "card" },
   variant: "incognito",
   form: { new: "new", reply: "reply" },
@@ -65,7 +65,6 @@ export const chatComposerMarlinEditor = Object.freeze({
     defaultMessage: "Write your prompt to Claude",
     id: "uxkiTeN6WU",
   },
-  ariaDescribedby: "claude-code-nudge-body",
 });
 // shared-9-BgdM6Y1f.js av (ChatComposerEditorImpl, the editor gD's props reach): {role, aria-multiline, aria-required,
 // aria-invalid, ...(placeholder === "" ? {} : {[ariaPlaceholderAttribute]: placeholder}), ...extraEditorAttributes}.

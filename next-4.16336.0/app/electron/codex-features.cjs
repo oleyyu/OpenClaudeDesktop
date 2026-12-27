@@ -15,6 +15,24 @@ const HIDDEN_BETA = new Set(["worktrees", "prevent_idle_sleep"]);
 const FEATURE_NAME = /^[a-z0-9_]{1,64}$/;
 const TIMEOUT = 15000;
 
+// The stable goals flag is beyond the first 200 rows on Codex 0.177.3.
+// Pin all pages to one connection so a core switch cannot mix capabilities.
+async function listCodexFeatures(owner, timeout = TIMEOUT, connection = owner.connection) {
+  const data = [], seen = new Set();
+  let cursor;
+  do {
+    const params = { limit: 200, ...(cursor ? { cursor } : {}) };
+    const page = await owner.request("experimentalFeature/list", params, timeout, connection);
+    if (!Array.isArray(page?.data)) throw new Error("Invalid Codex feature list.");
+    data.push(...page.data);
+    cursor = page.nextCursor;
+    if (!cursor) break;
+    if (typeof cursor !== "string" || seen.has(cursor) || seen.size >= 50) throw new Error("Invalid Codex feature cursor.");
+    seen.add(cursor);
+  } while (cursor);
+  return { data, nextCursor: null };
+}
+
 // The beta features' on/off as experimentalFeature/list reports them.
 const betaFeatures = (features) => (Array.isArray(features?.data) ? features.data : [])
   .filter((feature) => feature && typeof feature.name === "string" && feature.stage === "beta" && !HIDDEN_BETA.has(feature.name) && FEATURE_NAME.test(feature.name));
@@ -37,7 +55,7 @@ function createCodexFeatures({ getClient }) {
   async function read() {
     const client = await owner();
     const [features, config, status] = await Promise.all([
-      client.request("experimentalFeature/list", { limit: 200 }, TIMEOUT),
+      listCodexFeatures(client),
       client.request("config/read", { includeLayers: false }, TIMEOUT).catch(() => null),
       client.request("memory/status", {}, TIMEOUT).catch(() => null),
     ]);
@@ -66,7 +84,7 @@ function createCodexFeatures({ getClient }) {
     if (typeof name !== "string" || !offered.has(name) || typeof enabled !== "boolean") throw new Error("Unknown feature.");
     const client = await owner();
     if (name !== "memories" && client.child && !startedWith.has(client.child))
-      startedWith.set(client.child, betaSignature(await client.request("experimentalFeature/list", { limit: 200 }, TIMEOUT)));
+      startedWith.set(client.child, betaSignature(await listCodexFeatures(client)));
     // build_feature_enabled_edit: on is `true`; off clears a default-off feature. Memories also clears the legacy key.
     const edits = [{ keyPath: `features.${name}`, value: enabled ? true : null, mergeStrategy: "replace" }];
     if (name === "memories") edits.push({ keyPath: "features.memory_tool", value: enabled ? true : null, mergeStrategy: "replace" });
@@ -101,4 +119,4 @@ function createCodexFeatures({ getClient }) {
   };
 }
 
-module.exports = { createCodexFeatures, HIDDEN_BETA };
+module.exports = { listCodexFeatures, createCodexFeatures, HIDDEN_BETA };

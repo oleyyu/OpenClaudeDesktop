@@ -35,7 +35,9 @@ test('r3-02: the new-page column is TT\'s uO (one owner) with Se\'s 4.16336.0 cl
   assert.equal(column.NewPageColumn, owner.uO, 'shared-18 uO re-exported from cowork-scheduled-v4, not sliced again');
   assert.deepEqual({ ...column.newPageColumn }, {
     scrollClass: 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]',
-    columnClass: 'relative flex flex-col items-center gap-6 max-sm:!px-1 md:px-14',
+    // was: columnClass: 'relative flex flex-col items-center gap-6 max-sm:!px-1 md:px-14',
+    // web-live-482626c0a9 shared-160-Dzkxqkyf.js#xn (SH-20): gap-y-6 + max-md:!pt-0.
+    columnClass: 'relative flex flex-col items-center gap-y-6 max-sm:!px-1 md:px-14 max-md:!pt-0',
     bannerOffsetClass: '!mt-[calc(-1*min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))] h-[calc(100%+min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))]',
     dockHeightClass: 'dock:h-auto dock:min-h-[calc(100%+min(var(--organization-banner-column-height,0px),var(--prerender-activation-viewport-height,100vh)*0.25))]' });
   const source = read('src/source-surfaces.jsx');
@@ -53,9 +55,10 @@ test('r3-05: the Chat editor carries BD\'s classic attributes and "Write your pr
   assert.deepEqual({ ...card.chatComposerEditor, ariaLabel: { ...card.chatComposerEditor.ariaLabel } }, { role: 'textbox', testId: 'chat-input',
     kindAttribute: 'data-composer-editor', kind: 'classic', ariaLabel: { defaultMessage: 'Write your prompt to Claude', id: 'uxkiTeN6WU' },
     ariaMultiline: 'true', ariaRequired: 'false', ariaInvalid: 'false', ariaDescribedby: 'claude-code-nudge-body' });
+  // web-live-482626c0a9 shared-972-DepH1ZIJ.js#ky: marlin editor drops dead ariaDescribedby ('claude-code-nudge-body').
+  // was: included ariaDescribedby: 'claude-code-nudge-body'.
   assert.deepEqual({ ...card.chatComposerMarlinEditor, ariaLabel: { ...card.chatComposerMarlinEditor.ariaLabel } }, { testId: 'chat-input', kindAttribute: 'data-composer-editor', kind: 'marlin',
     hostShapeAttribute: 'data-chat-host-shape', draftPersistedAttribute: 'data-draft-persisted', ariaLabel: { defaultMessage: 'Write your prompt to Claude', id: 'uxkiTeN6WU' },
-    ariaDescribedby: 'claude-code-nudge-body',
     // composer U-ALL-FIX-1126 new#3: shared-2 Ov's two answers (gD's data-chat-host-shape value; the host takes "hub").
     hostShape: { hub: 'hub', legacy: 'legacy' } });
   const en = JSON.parse(fs.readFileSync(path.join(app, '../reference/snapshots/claude-4.16336.0-20261104/ion-dist/i18n/en-US.json'), 'utf8'));
@@ -64,11 +67,11 @@ test('r3-05: the Chat editor carries BD\'s classic attributes and "Write your pr
   const editorTag = props => { const html = renderToStaticMarkup(h(composer.SourceComposer, { ...base, ...props })); const at = html.indexOf('role="textbox"'); return html.slice(html.lastIndexOf('<div', at), html.indexOf('>', at) + 1); };
   for (const mode of ['chat', 'cowork']) {
     const tag = editorTag({ mode });
-    // chat-home r4-02 (U-MARLIN): gD's marlin editor — data-composer-editor "marlin" and aria-describedby; fix2: gD's
-    // attributes reach shared-9 av (ChatComposerEditorImpl), whose own {aria-required, aria-invalid: "false"} they sit over,
-    // so those stay. av carries no rows / aria-autocomplete / aria-expanded / placeholder.
-    for (const piece of ['data-testid="chat-input"', 'data-composer-editor="marlin"', 'aria-describedby="claude-code-nudge-body"', 'aria-label="Write your prompt to DeepSeek"', 'aria-multiline="true"', 'aria-required="false"', 'aria-invalid="false"'])
+    // chat-home r4-02 (U-MARLIN) + web-live-482626c0a9 shared-972#ky: marlin editor drops dead aria-describedby="claude-code-nudge-body"
+    // (was: asserted aria-describedby="claude-code-nudge-body").
+    for (const piece of ['data-testid="chat-input"', 'data-composer-editor="marlin"', 'aria-label="Write your prompt to DeepSeek"', 'aria-multiline="true"', 'aria-required="false"', 'aria-invalid="false"'])
       assert.ok(tag.includes(piece), `${mode}: ${piece} in ${tag}`);
+    assert.doesNotMatch(tag, /aria-describedby="claude-code-nudge-body"/, mode);
     assert.doesNotMatch(tag, / rows=| aria-autocomplete=| aria-expanded=| placeholder=/, mode);
     assert.deepEqual({ ...card.chatComposerEditorImpl }, { role: 'textbox', ariaMultiline: 'true', ariaRequired: 'false', ariaInvalid: 'false', ariaPlaceholderAttribute: 'aria-placeholder' });
   }

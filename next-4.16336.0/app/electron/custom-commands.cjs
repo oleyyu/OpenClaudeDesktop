@@ -26,16 +26,19 @@ function settings(config) {
 async function exists(target) {
   try { await fs.promises.access(target); return true; } catch { return false; }
 }
-async function readCommands(dir) {
+async function readCommands(dir, { noLinks = false } = {}) {
   let entries;
-  try { entries = await fs.promises.readdir(dir); }
+  try {
+    if (noLinks && !(await fs.promises.lstat(dir)).isDirectory()) return { exists: false, files: [] };
+    entries = await fs.promises.readdir(dir);
+  }
   catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return { exists: false, files: [] }; throw error; }
   const names = entries.filter((entry) => entry.toLowerCase().endsWith(".md") && NAME.test(entry.slice(0, -3))).sort().slice(0, MAX_FILES);
   const files = [];
   for (const entry of names) {
     const file = path.join(dir, entry);
     try {
-      const stat = await fs.promises.stat(file);
+      const stat = noLinks ? await fs.promises.lstat(file) : await fs.promises.stat(file);
       if (!stat.isFile() || stat.size > MAX_BYTES) continue;
       files.push({ name: entry.slice(0, -3), path: file, text: await fs.promises.readFile(file, "utf8"), mtimeMs: stat.mtimeMs });
     } catch {}
@@ -181,4 +184,9 @@ function createCustomCommands({ app, shell, dialog, getConfig, emit = () => {}, 
   };
 }
 
-module.exports = { createCustomCommands, COMMAND_NAME: NAME, MAX_COMMAND_BYTES: MAX_BYTES };
+// The renderer never chooses this path and cannot edit the Codex templates.
+async function readCodexPrompts(home) {
+  const { files } = await readCommands(path.join(home, "prompts"), { noLinks: true });
+  return files.map(({ name, text }) => ({ name, text }));
+}
+module.exports = { readCodexPrompts, createCustomCommands, COMMAND_NAME: NAME, MAX_COMMAND_BYTES: MAX_BYTES };

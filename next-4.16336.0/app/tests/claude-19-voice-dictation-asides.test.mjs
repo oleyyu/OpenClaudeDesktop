@@ -210,3 +210,44 @@ test("Feature 1 (Desktop Hold-to-Talk & Quick Entry Voice): settings validation,
 
   hotkeys.dispose();
 });
+
+test("Long dictation: HUD keeps newest tail visible and voice-hotkeys recovers text on error", async () => {
+  const { hudHtml } = require("../electron/dictation-hud.cjs");
+  assert.match(hudHtml(), /rawText\.slice\(-63\)/);
+
+  const inserted = [];
+  let state = { state: "recording", session: 9, text: "This is a long dictation transcript that must not disappear", level: 0.4 };
+  const native = {
+    call: async (method, params) => {
+      if (method === "insertTextAtCursor") { inserted.push(params.text); return { inserted: true, method: "ax" }; }
+      return {};
+    },
+  };
+  const dictation = {
+    call: async ({ op }) => {
+      if (op === "start") return { session: 9, locale: "en-US" };
+      if (op === "state") return state;
+      return {};
+    },
+  };
+  const hud = { show: () => {}, update: () => {}, hide: () => {}, dispose: () => {} };
+  const hotkeys = createVoiceHotkeys({
+    globalShortcut: { register: () => true, unregister: () => {} },
+    BaseWindow: { getFocusedWindow: () => null },
+    webContents: { getFocusedWebContents: () => null },
+    getConfig: () => ({ sableOtterEnabled: true, sableOtterCleanUpDictation: "off", sableOtterTerms: [] }),
+    getNative: () => native,
+    getDictation: () => dictation,
+    getQuickEntry: () => null,
+    hud,
+    onToggleQuickEntry: () => {},
+    platform: "darwin",
+  });
+
+  await hotkeys.startCursorDictation();
+  await new Promise((r) => setTimeout(r, 150));
+  state = { state: "error", session: 9, text: "This is a long dictation transcript that must not disappear", level: 0, error: "recognition_failed" };
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(inserted, ["This is a long dictation transcript that must not disappear"]);
+  hotkeys.dispose();
+});

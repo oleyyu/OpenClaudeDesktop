@@ -1,6 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
+import { reportRenderError } from "./render-error-reporter.mjs";
 import {
   FIND_ACTIVE_HIGHLIGHT, FIND_HIGHLIGHT, FIND_LABELS, FIND_MUTATION_DEBOUNCE_MS, centerScrollOffset, createFindInput,
   findInputKey, findMatches, findResult, findShortcut, findStatusText, keepActiveIndex, nextActiveIndex,
@@ -75,33 +76,44 @@ function rootInert() {
   return typeof document !== "undefined" && !!document.getElementById("root")?.closest("[inert]");
 }
 
+// Track which mounted SourceFindBar instance currently owns document-global CSS.highlights
+// so an unfocused Split View pane's streaming MutationObserver never overwrites or clears
+// the focused pane's highlights (F086).
+let activeHighlightOwner = null;
+
 // shortcuts: false while this bar's split side is not the focused one (source-split-view.jsx): the bar stays as it is,
 // but ⌘F / ⌘G / Escape belong to the focused side's bar.
-export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true, shortcuts = true, getScope, scroll, sessionKey = null }, ref) {
+export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true, shortcuts = true, getScope, scroll, sessionKey = null, onOpenChange = null }, ref) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState(ZERO);
   const rootRef = useRef(null), inputRef = useRef(null), restoreRef = useRef(null);
   const closing = useRef(false);
+  const ownerId = useRef(Symbol("find-bar")).current;
   // shared-18 provider state: Z (searched query), Q (active index), the ranges.
   const found = useRef({ query: "", matches: [], index: -1 });
   const latest = useRef({});
-  latest.current = { getScope, scroll, open, query, enabled };
+  latest.current = { getScope, scroll, open, query, enabled, shortcuts, onOpenChange };
 
   function paint(matches, index) {
     const highlights = globalThis.CSS?.highlights;
     if (!highlights || typeof globalThis.Highlight !== "function") return;
     if (matches.length === 0) {
-      highlights.delete(FIND_HIGHLIGHT);
-      highlights.delete(FIND_ACTIVE_HIGHLIGHT);
+      if (activeHighlightOwner === ownerId || activeHighlightOwner === null) {
+        highlights.delete(FIND_HIGHLIGHT);
+        highlights.delete(FIND_ACTIVE_HIGHLIGHT);
+        if (activeHighlightOwner === ownerId) activeHighlightOwner = null;
+      }
       return;
     }
+    if (!latest.current.shortcuts) return;
     for (const match of matches) adoptHighlightSheet(match.range);
     // shared-18 Oo: the active pair outranks the match pair (priority 1 vs 0).
     const all = new globalThis.Highlight(...matches.map((match) => match.range));
     all.priority = 0;
     const active = new globalThis.Highlight(...(index >= 0 ? [matches[index].range] : []));
     active.priority = 1;
+    activeHighlightOwner = ownerId;
     highlights.set(FIND_HIGHLIGHT, all);
     highlights.set(FIND_ACTIVE_HIGHLIGHT, active);
   }
@@ -161,7 +173,9 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
     if (!latest.current.open) {
       const active = document.activeElement;
       restoreRef.current = active && active !== document.body ? active : null;
+      latest.current.open = true;
       setOpen(true);
+      latest.current.onOpenChange?.(true);
     }
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -177,13 +191,16 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
   // ZB N: clear everything, then give the focus back to where ⌘F found it
   // (not after an overlay took over).
   function close(via) {
+    const wasOpen = latest.current.open;
     closing.current = true;
     input.current.cancel();
+    latest.current.open = false;
     setOpen(false);
     setQuery("");
     setResult(ZERO);
     found.current = { query: "", matches: [], index: -1 };
     paint([], -1);
+    if (wasOpen) latest.current.onOpenChange?.(false);
     const target = via === "overlay" ? null : restoreRef.current;
     restoreRef.current = null;
     if (target instanceof HTMLElement && document.contains(target)) {
@@ -197,6 +214,7 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
     open: () => { if (latest.current.enabled && !rootInert()) openBar(); },
     step: (forward = true) => { if (latest.current.enabled && !rootInert()) step(forward !== false); },
     close: () => { if (latest.current.open) closeRef.current("api"); },
+    isOpen: () => latest.current.open === true,
   }), []);
 
   // ZB :17838-17860 / :17968-17985: one window keydown listener, re-added when
@@ -204,6 +222,7 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
   useEffect(() => {
     if (!enabled || !shortcuts) return undefined;
     const onKey = (event) => {
+      if (event.target?.closest?.(".stp-pane, .acv-terminal-pane")) return;
       const action = findShortcut(event, { open, mac: isMac() });
       if (!action) return;
       if (rootInert()) return;
@@ -304,7 +323,12 @@ export const SourceFindBar = forwardRef(function SourceFindBar({ enabled = true,
     observer.observe(scope, { childList: true, subtree: true, characterData: true });
     return () => { observer.disconnect(); clearTimeout(timer); };
   }, [open, sessionKey]);
+  useEffect(() => {
+    if (!shortcuts || !open) return;
+    paint(found.current.matches, found.current.index);
+  }, [shortcuts, open]);
   useEffect(() => () => { input.current?.cancel(); paint([], -1); }, []);
+  useEffect(() => () => { if (latest.current.open) latest.current.onOpenChange?.(false); }, []);
 
   if (!open || typeof document === "undefined") return null;
   const hasMatches = result.total > 0;
@@ -355,4 +379,39 @@ function FindButton({ label, icon, ...props }) {
       <Icon name={icon} size={16} />
     </button>
   );
+}
+
+// Mandatory Design Correction #10: lightweight local error boundary around the lifted app-level
+// <SourceFindBar> so any runtime throw inside Find/Highlight fails silently without affecting
+// .conversation layout or bubbling to RootErrorBoundary. Resets via getDerivedStateFromProps on
+// resetKey (sessionKey) change rather than React `key`, keeping <SourceFindBar> mounted across
+// normal Local <-> Cloud switches (preserving F086 open state and query).
+export class FindBarErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, resetKey: props.resetKey ?? null };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  static getDerivedStateFromProps(props, state) {
+    const nextKey = props.resetKey ?? null;
+    if (nextKey !== state.resetKey) {
+      return { hasError: false, resetKey: nextKey };
+    }
+    return null;
+  }
+  componentDidCatch(error, info) {
+    console.error("[OpenClaude Desktop] Find bar render error:", error, info?.componentStack);
+    reportRenderError(error, {
+      source: "render_error_boundary",
+      component: "FindBarErrorBoundary",
+      sessionKey: this.props.resetKey ?? undefined,
+      componentStack: info?.componentStack,
+    });
+    try { this.props.onError?.(error); } catch {}
+  }
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
 }

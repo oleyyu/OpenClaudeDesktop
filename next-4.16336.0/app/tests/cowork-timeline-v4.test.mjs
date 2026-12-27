@@ -94,13 +94,15 @@ test('SSR: TurnTimeline loads and draws the caller\'s blocks through renderBlock
 // per file, its type line from ER / mT / fT / Wa and the group named by MH("present") — en-US and zh-CN.
 test('SSR: the delivered files are the official file-card stack of ArtifactBlocks, named "Shared files"', async () => {
   assert.equal(loadError, null);
-  assert.equal(gen.fileCardStackClassName('classic', false), 'flex flex-col gap-2 py-2 ps-[var(--msg-block-inset,0.5rem)]');
+  // web-live-482626c0a9 shared-984-DsbUuEVo.js#so: always pb-2 pt-4 when !compact (was: py-2 when layout !== "sheet").
+  assert.equal(gen.fileCardStackClassName('classic', false), 'flex flex-col gap-2 pb-2 pt-4 ps-[var(--msg-block-inset,0.5rem)]');
   assert.deepEqual(gen.fileDisplayName('research_report.md', gen.fileKind('research_report.md')), { displayName: 'Research report', displayExt: 'MD' });
   assert.equal(gen.fileKind('budget.xlsx'), 'spreadsheet');
   const D = await server.ssrLoadModule('/src/source-deliverables.jsx');
   const item = { id: 'd1', type: 'dynamicToolCall', tool: 'present', codeDesktop: { deliverables: [{ path: '/w/out/research_report.md' }, { path: '/w/out/budget.xlsx' }] } };
   const html = renderToStaticMarkup(h(D.SourceDeliverables, { item, sessionKey: 's' }));
-  assert.match(html, /^<div class="flex flex-col gap-2 py-2 ps-\[var\(--msg-block-inset,0\.5rem\)\]" data-testid="file-card-stack" data-transcript-item-id="d1" data-deliverables="" role="group" aria-label="Shared files">/);
+  // web-live-482626c0a9 shared-984-DsbUuEVo.js#so: pb-2 pt-4 (was: py-2).
+  assert.match(html, /^<div class="flex flex-col gap-2 pb-2 pt-4 ps-\[var\(--msg-block-inset,0\.5rem\)\]" data-testid="file-card-stack" data-transcript-item-id="d1" data-deliverables="" role="group" aria-label="Shared files">/);
   assert.equal(html.split('data-testid="file-card-block"').length - 1, 2);
   assert.match(html, /<div data-transcript-stays-put="" data-deliverable="\/w\/out\/research_report\.md"><div data-testid="file-card-block" class="group\/artifact-block /);
   assert.match(html, /data-testid="file-card-open"[^>]*aria-label="View Research report"/);

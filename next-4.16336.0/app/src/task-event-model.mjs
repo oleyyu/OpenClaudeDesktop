@@ -48,7 +48,10 @@ export function workflowTaskEvent(notification) {
   // A failed run with no name still says why ('failed: {error}'); a named one names the run, as Claude's description.
   const error = status === "failed" && !name ? summary.replace(/^Dynamic workflow[\s\S]*? failed:\s*/, "") : "";
   const durationMs = Number(notification.durationMs);
-  return { taskId: notification.taskId ?? null, taskType: "local_workflow", status, description: name || error || null,
+  const issue = status !== "completed" ? null : notification.coverage === "partial" ? t("Some steps did not finish")
+    : notification.coverage === "no-result" ? t("No result returned") : null;
+  const description = [name || error, issue].filter(Boolean).join(" · ") || null;
+  return { taskId: notification.taskId ?? null, taskType: "local_workflow", status, description,
     durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null };
 }
 

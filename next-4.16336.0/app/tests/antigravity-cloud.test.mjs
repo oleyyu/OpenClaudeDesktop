@@ -44,7 +44,7 @@ const require = createRequire(import.meta.url);
 const { createAntigravityCloudService, buildCloudEnv, createBridgeDir } = require('../electron/antigravity-cloud-service.cjs');
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-let server, Menu, MenuAdapters, Bar, Dialog, CloudUi, ComposerUi, SsrI18n, SidebarNavHost, ChapterModel, TranscriptUi;
+let server, Menu, MenuAdapters, Bar, Dialog, CloudUi, ComposerUi, AddMenuUi, SsrI18n, SidebarNavHost, ChapterModel, TranscriptUi;
 let TitlebarUi, TitlebarControls, SessionChordModel, SidebarUi, SessionRailUi, SidebarBulkModel;
 
 // Official CodeTranscriptRenderer is client-rendered (useSyncExternalStore without getServerSnapshot).
@@ -73,6 +73,7 @@ before(async () => {
   Dialog = await server.ssrLoadModule('/src/source-saved-environment-dialog.jsx');
   CloudUi = await server.ssrLoadModule('/src/source-antigravity-cloud.jsx');
   ComposerUi = await server.ssrLoadModule('/src/source-composer.jsx');
+  AddMenuUi = await server.ssrLoadModule('/src/source-composer-add-menu.jsx');
   SsrI18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   SidebarNavHost = await server.ssrLoadModule('/src/frame-sidebar-nav-host.jsx');
   ChapterModel = await server.ssrLoadModule('/src/session-chapters-model.mjs');
@@ -365,7 +366,7 @@ test('antigravity-cloud-service strips API keys from PTY env and manages full PT
   assert.equal(slashRes.interactive, true);
   assert.equal(spawned[0].writes[0], '/projects\r');
 
-  // Normal prompt uses bracketed paste and appends optimistic user bubble immediately.
+  // A successful send acknowledges both paste and Enter before publishing the optimistic bubble.
   const sendRes = await service.send({ id: started.session.id, text: 'Explain the diff' });
   assert.equal(sendRes.ok, true);
   assert.equal(sendRes.interactive, false);
@@ -374,7 +375,7 @@ test('antigravity-cloud-service strips API keys from PTY env and manages full PT
 
   // Interrupt sends Escape.
   assert.deepEqual(service.interrupt({ id: started.session.id }), { ok: true });
-  assert.equal(spawned[0].writes[2], '\x1b');
+  assert.deepEqual(spawned[0].writes.slice(2), ['\r', '\x1b']);
 
   service.resize({ id: started.session.id, cols: 140, rows: 40 });
   assert.deepEqual(spawned[0].resizes, [[140, 40]]);
@@ -553,12 +554,28 @@ test('EnvironmentPickerBody, ComposerEnvironmentBar, Dialog, and Cloud views ren
     }),
   );
   assert.match(cloudBarWithReposHtml, /data-testid="environment-bar-repo"/);
-  assert.match(cloudBarWithReposHtml, /acme\/api/);
-  assert.match(cloudBarWithReposHtml, /\+1/);
+  assert.match(cloudBarWithReposHtml, /acme\/api \+ 1/);
   assert.match(cloudBarWithReposHtml, /data-testid="environment-bar-repo-branch"/);
   assert.match(cloudBarWithReposHtml, /Branches/);
   assert.match(cloudBarWithReposHtml, /gap-1/);
   assert.doesNotMatch(cloudBarWithReposHtml, /environment-bar-folder/);
+
+  const cloudBarProjectOnlyHtml = renderToStaticMarkup(
+    React.createElement(Bar.SourceComposerEnvironmentBar, {
+      workdir: '/work/app',
+      environmentName: 'Antigravity Cloud',
+      environmentKind: 'cloud',
+      environmentMenu: true,
+      cloudRepos: [],
+      cloudProject: 'API',
+      onCloudRepoClick: () => {},
+      onMenu: () => {},
+    }),
+  );
+  assert.match(cloudBarProjectOnlyHtml, /data-testid="environment-bar-repo"/);
+  assert.match(cloudBarProjectOnlyHtml, />API</);
+  assert.match(cloudBarProjectOnlyHtml, /aria-label="Remote project: API"/);
+  assert.doesNotMatch(cloudBarProjectOnlyHtml, /data-testid="environment-bar-repo-branch"/);
 
   const cloudBarPlaceholderHtml = renderToStaticMarkup(
     React.createElement(Bar.SourceComposerEnvironmentBar, {
@@ -567,7 +584,7 @@ test('EnvironmentPickerBody, ComposerEnvironmentBar, Dialog, and Cloud views ren
       environmentKind: 'cloud',
       environmentMenu: true,
       cloudRepos: [],
-      cloudProject: 'API',
+      cloudProject: '',
       onCloudRepoClick: () => {},
       onMenu: () => {},
     }),
@@ -688,8 +705,10 @@ test('EnvironmentPickerBody, ComposerEnvironmentBar, Dialog, and Cloud views ren
   );
   assert.match(exitedNonZeroRestartingHtml, /This cloud session has ended \(code 1\)\./);
   assert.match(exitedNonZeroRestartingHtml, /Restarting…/);
-  assert.match(exitedNonZeroRestartingHtml, /disabled=""/);
-  assert.doesNotMatch(exitedNonZeroRestartingHtml, /aria-busy="true"|animate-spin|cds-spinner/);
+  // Track C F062: CloudSessionEndedBanner matches SourceArchivedBanner using CdsButton busy={restarting} + disabled Start new.
+  assert.match(exitedNonZeroRestartingHtml, /data-testid="antigravity-cloud-restart"[^>]*aria-busy="true"|aria-busy="true"[^>]*data-testid="antigravity-cloud-restart"/);
+  assert.match(exitedNonZeroRestartingHtml, /data-cds="Spinner"/);
+  assert.match(exitedNonZeroRestartingHtml, /disabled=""[^>]*data-testid="antigravity-cloud-start-new"|data-testid="antigravity-cloud-start-new"[^>]*disabled=""/);
 });
 
 test('QA regressions: star adapter, default cloud localization, zh-CN picker search, and usage bucket label', () => {
@@ -1044,9 +1063,15 @@ test('Round 1 QA regressions: null itemPhases crash guard, Unix-seconds elapsed 
   assert.doesNotMatch(exitedEmptyHtml, /data-testid="antigravity-cloud-empty"/);
   assert.doesNotMatch(exitedEmptyHtml, /Connected to Google/);
 
-  // 4. Active Cloud session routes sidebar pathname away from "/epitaxy" so "+ New" is not highlighted.
-  assert.equal(SidebarNavHost.officialPathname({ mode: 'code', section: 'new', current: null, cloudSessionId: 'agy-cloud-123' }), '/epitaxy/cloud/agy-cloud-123');
+  // 4. Active Cloud session routes sidebar pathname to canonical /epitaxy/cloud%3A<id> (Contract 12) so the active row
+  // lights up and "+ New" is not highlighted, while officialPathToHostRoute accepts both canonical and legacy paths.
+  assert.equal(SidebarNavHost.officialPathname({ mode: 'code', section: 'new', current: null, cloudSessionId: 'agy-cloud-123' }), '/epitaxy/cloud%3Aagy-cloud-123');
   assert.equal(SidebarNavHost.officialPathname({ mode: 'code', section: 'new', current: null, cloudSessionId: null }), '/epitaxy');
+  const routedCloud = [];
+  const routeActions = { openSurface: (surface, id) => routedCloud.push([surface, id]), openRoutines() {}, openSection() {}, openSettings() {}, showSessionsPage() {} };
+  assert.equal(SidebarNavHost.officialPathToHostRoute('/epitaxy/cloud%3Aagy-cloud-123', routeActions), true);
+  assert.equal(SidebarNavHost.officialPathToHostRoute('/epitaxy/cloud/agy-cloud-123', routeActions), true);
+  assert.deepEqual(routedCloud, [['code', 'cloud:agy-cloud-123'], ['code', 'cloud:agy-cloud-123']]);
 
   // 5. resolveCloudComposerModel strips English "(Medium)" suffix and populates effort + supportedReasoningEfforts for localized composer chin.
   const resolvedMatched = resolveCloudComposerModel(
@@ -1741,13 +1766,14 @@ test('Round 2 QA regressions: cloudViewMode crash guard, early appearance core, 
   // Interactive slash command queued behind in-flight paste never interleaves before delayed CR.
   const proc = spawned.at(-1);
   proc.writes.length = 0;
-  await svc.send({ id: started.session.id, text: 'Hello prompt' });
+  const paste = svc.send({ id: started.session.id, text: 'Hello prompt' });
   await new Promise((r) => setTimeout(r, 10));
-  const slashRes = await svc.send({ id: started.session.id, text: '/projects' });
-  assert.equal(slashRes.interactive, true);
+  const slash = svc.send({ id: started.session.id, text: '/projects' });
+  await new Promise(r => setImmediate(r));
   // While paste CR is still pending, /projects must NOT have interleaved yet.
   assert.deepEqual(proc.writes, ['\x1b[200~Hello prompt\x1b[201~']);
-  await new Promise((r) => setTimeout(r, 90));
+  assert.equal((await paste).ok, true);
+  assert.equal((await slash).interactive, true);
   assert.deepEqual(proc.writes, ['\x1b[200~Hello prompt\x1b[201~', '\r', '/projects\r']);
 
   // Interactive slash command when queue is idle flushes immediately without waiting for PASTE_ENTER_DELAY_MS.
@@ -2098,7 +2124,8 @@ test('Round 3 QA regressions: bridge packaging/quoting, dirty input buffer clear
   assert.ok(mainSrc.indexOf('if (!current && mode === "code" && selectedCloudEnvironment && antigravityCloudEnabled)') < mainSrc.indexOf('if (signInRequired) { startCoreSignIn(); return; }'));
   assert.match(cloudViewSrc, /routeTerminalKey\(event, term/);
   assert.match(cloudViewSrc, /terminalLinkBlocked\(term, event\)/);
-  assert.doesNotMatch(cloudViewSrc, /navigator\.clipboard\?\.readText/);
+  assert.match(cloudViewSrc, /navigator\.clipboard\?\.readText/);
+  assert.match(cloudViewSrc, /term\.paste\(/);
   assert.doesNotMatch(cloudViewSrc, /event\.key === 'Enter' && !inEditor/);
   assert.doesNotMatch(cloudViewSrc, /!inEditor && \/\^\[1-9\]\$\//);
   assert.doesNotMatch(cloudViewSrc, /\/compact/);
@@ -2139,8 +2166,8 @@ test('Round 3 verify regressions: activeCloudSnapshot TDZ guard, narrow @contain
   assert.doesNotMatch(cloudCss, /\.acv-(?:header|tabs|tab-item|home-card|footer|prompt-card)\b/);
 
   // 3. Cloud Home Composer decouples from local ACP boot: no aria-busy skeleton permission pill or Loading models, and submission stays unlocked.
-  assert.match(mainSrc, /const cloudHomeSelected = antigravityCloudEnabled && mode === "code" && !current && !!selectedCloudEnvironment;/);
-  assert.match(mainSrc, /canSubmit=\{cloudHomeSelected \? !loading : \(!!boot\?\.connected && !loading\)\}/);
+  assert.match(mainSrc, /const cloudHomeSelected = antigravityCloudEnabled && mode === "code" && section === "new" && !current && !cloudViewActive && !activeCloudSessionId && !!selectedCloudEnvironment;/);
+  assert.match(mainSrc, /canSubmit=\{cloudHomeSelected \? !cloudStarting : \(!!boot\?\.connected && !loading\)\}/);
   assert.match(mainSrc, /modelsLoading=\{cloudHomeSelected \? false : boot === null\}/);
   assert.match(mainSrc, /permission=\{cloudHomeSelected \? \(cloudHomePermissionPending \? "default" : effectivePermission\) : \(boot \|\| initSettled \? effectivePermission : null\)\}/);
   assert.match(mainSrc, /permissionChipLabel=\{cloudHomePermissionPending \? t\("Permissions"\) : null\}/);
@@ -2191,10 +2218,12 @@ test('Round 3 verify regressions: activeCloudSnapshot TDZ guard, narrow @contain
   assert.match(longRowFactsHtml, /class="acv-row-facts-repo-text[^"]*">very-long-org-name\/very-long-repository-name<\/span>/);
   assert.match(longRowFactsHtml, /class="acv-row-facts-branch-text[^"]*">feature\/ellipsis-check<\/span>/);
 
-  // 6. CloudPendingPromptCard capture-phase Enter shortcut must never hijack focused interactive controls,
-  //    and must share activeIndex resolution (including fallback to opt.selected when selectedIndex is omitted).
+  // 6. CloudPendingPromptCard hotkey resolution (F068/F069): never auto-approves on bare Enter, maps Escape to CLI Deny
+  //    option first, routes ⌘↵ -> primaryAllow and ⇧⌘↵ -> persistentAllow, gates digits behind allowDigits: true, and
+  //    preserves resolvePendingPromptActiveIndex fallback to opt.selected when selectedIndex is omitted.
   assert.match(cloudViewSrc, /resolvePendingPromptActiveIndex\(prompt\)/);
-  assert.match(cloudViewSrc, /resolvePendingPromptKeyAction\(event, document\.activeElement, pendingPrompt\)/);
+  assert.match(cloudViewSrc, /resolvePendingPromptKeyIntent\(/);
+  assert.match(cloudViewSrc, /resolvePendingPromptKeyIntent\(event, document\.activeElement, prompt, \{\s*armed: hotkeyArmed\(\),\s*allowDigits: true,\s*inCard: card\.contains\(document\.activeElement\),\s*\}\)/);
 
   const promptWithoutSelectedIndex = {
     kind: 'approval',
@@ -2203,6 +2232,14 @@ test('Round 3 verify regressions: activeCloudSnapshot TDZ guard, narrow @contain
       { index: 0, label: 'Allow', selected: false },
       { index: 1, label: 'Allow for this session', selected: true },
       { index: 2, label: 'Deny', selected: false },
+    ],
+  };
+  const promptWithoutDeny = {
+    kind: 'question',
+    title: 'Choose target',
+    options: [
+      { index: 0, label: 'Staging', selected: true },
+      { index: 1, label: 'Production', selected: false },
     ],
   };
   assert.equal(CloudUi.resolvePendingPromptActiveIndex(promptWithoutSelectedIndex), 1);
@@ -2219,7 +2256,7 @@ test('Round 3 verify regressions: activeCloudSnapshot TDZ guard, narrow @contain
     },
   });
 
-  // Focused Deny / Cancel / Open Terminal button or tab / menuitem: Enter MUST NOT be intercepted.
+  // Focused Deny / Cancel / Open Terminal button or tab / menuitem: bare Enter MUST NOT be intercepted.
   for (const matcher of ['button', 'a[href]', 'select', '[role="button"]', '[role="tab"]', '[role="menuitem"]']) {
     const focusedBtn = makeEl({ tagName: 'BUTTON', matches: [matcher] });
     assert.equal(
@@ -2228,43 +2265,61 @@ test('Round 3 verify regressions: activeCloudSnapshot TDZ guard, narrow @contain
       `Enter on focused ${matcher} must not be hijacked into approving prompt`,
     );
   }
-  // While focused on a card button, Escape still cancels and digit 3 still picks Deny (index 2).
+  // While focused on a card button, Escape maps to the Deny option index (2) first (and falls back to { cancel: true }
+  // when no Deny option exists), and digits only fire when { allowDigits: true } is enabled.
   const denyBtn = makeEl({ tagName: 'BUTTON', matches: ['button'] });
   assert.deepEqual(
     CloudUi.resolvePendingPromptKeyAction({ key: 'Escape' }, denyBtn, promptWithoutSelectedIndex),
-    { cancel: true },
+    { optionIndex: 2, cancel: false },
   );
   assert.deepEqual(
+    CloudUi.resolvePendingPromptKeyAction({ key: 'Escape' }, denyBtn, promptWithoutDeny),
+    { cancel: true },
+  );
+  assert.equal(
     CloudUi.resolvePendingPromptKeyAction({ key: '3' }, denyBtn, promptWithoutSelectedIndex),
+    null,
+    'digits do not fire on approval cards without allowDigits: true',
+  );
+  assert.deepEqual(
+    CloudUi.resolvePendingPromptKeyAction({ key: '3' }, denyBtn, promptWithoutSelectedIndex, { allowDigits: true }),
     { optionIndex: 2, cancel: false },
   );
 
-  // Empty composer editor: Enter approves the resolved activeIndex (1 via opt.selected fallback).
+  // Empty composer editor: bare Enter NEVER auto-approves (F068); digits stay blocked inside any editor.
   const emptyComposer = makeEl({ tagName: 'DIV', isContentEditable: true, textContent: '' });
-  assert.deepEqual(
-    CloudUi.resolvePendingPromptKeyAction({ key: 'Enter' }, emptyComposer, promptWithoutSelectedIndex),
-    { optionIndex: 1, cancel: false },
-  );
+  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Enter' }, emptyComposer, promptWithoutSelectedIndex), null);
+  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: '1' }, emptyComposer, promptWithoutDeny, { allowDigits: true }), null);
 
-  // Non-empty composer editor: Enter and digits are left to editor; Escape cancels.
+  // Non-empty composer editor: Enter, Escape, and digits are left to the editor.
   const typedComposer = makeEl({ tagName: 'DIV', isContentEditable: true, textContent: 'Wait a sec' });
   assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Enter' }, typedComposer, promptWithoutSelectedIndex), null);
-  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: '1' }, typedComposer, promptWithoutSelectedIndex), null);
-  assert.deepEqual(CloudUi.resolvePendingPromptKeyAction({ key: 'Escape' }, typedComposer, promptWithoutSelectedIndex), { cancel: true });
+  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: '1' }, typedComposer, promptWithoutSelectedIndex, { allowDigits: true }), null);
+  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Escape' }, typedComposer, promptWithoutSelectedIndex), null);
 
   // Inside Find bar ([role="search"]) or popup menu ([role="menu"]): none of Enter/Escape/digits are stolen.
   const findInput = makeEl({ tagName: 'INPUT', value: '', matches: ['[role="search"]'] });
   assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Enter' }, findInput, promptWithoutSelectedIndex), null);
   assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Escape' }, findInput, promptWithoutSelectedIndex), null);
-  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: '1' }, findInput, promptWithoutSelectedIndex), null);
+  assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: '1' }, findInput, promptWithoutSelectedIndex, { allowDigits: true }), null);
 
-  // ⌘↵ / Ctrl+Enter triggers the active primary option (even from a focused button), while staying blocked in typed editor.
+  // ⌘↵ / Ctrl+Enter triggers the active primary allow option (1 via opt.selected fallback), and on a standard
+  // prompt (selectedIndex: 0) ⌘↵ triggers Allow (0) while ⇧⌘↵ triggers Allow for this session (1); blocked in typed editor.
   assert.deepEqual(
     CloudUi.resolvePendingPromptKeyAction({ key: 'Enter', metaKey: true }, emptyComposer, promptWithoutSelectedIndex),
     { optionIndex: 1, cancel: false },
   );
   assert.deepEqual(
     CloudUi.resolvePendingPromptKeyAction({ key: 'Enter', ctrlKey: true }, denyBtn, promptWithoutSelectedIndex),
+    { optionIndex: 1, cancel: false },
+  );
+  const standardApprovalPrompt = { ...promptWithoutSelectedIndex, selectedIndex: 0 };
+  assert.deepEqual(
+    CloudUi.resolvePendingPromptKeyAction({ key: 'Enter', metaKey: true }, denyBtn, standardApprovalPrompt),
+    { optionIndex: 0, cancel: false },
+  );
+  assert.deepEqual(
+    CloudUi.resolvePendingPromptKeyAction({ key: 'Enter', metaKey: true, shiftKey: true }, denyBtn, standardApprovalPrompt),
     { optionIndex: 1, cancel: false },
   );
   assert.equal(CloudUi.resolvePendingPromptKeyAction({ key: 'Enter', metaKey: true }, typedComposer, promptWithoutSelectedIndex), null);
@@ -2455,10 +2510,11 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
   );
   assert.match(cloudTitlebarHtml, /data-testid="epitaxy-origin-gutter"/);
   assert.match(cloudTitlebarHtml, /aria-label="Cloud · Connected"/);
-  assert.match(cloudTitlebarHtml, /acme\/api \+1/);
+  assert.match(cloudTitlebarHtml, /data-testid="epitaxy-origin-label">acme\/api<\/span>/);
+  assert.match(cloudTitlebarHtml, /data-testid="epitaxy-origin-extra-count">\+ 1<\/span>/);
   assert.match(cloudTitlebarHtml, /Prod Cloud/);
   assert.match(cloudTitlebarHtml, /Deploy Check/);
-  assert.doesNotMatch(cloudTitlebarHtml, /epitaxy-origin-indicator/);
+  assert.match(cloudTitlebarHtml, /data-slot="origin-glyph" data-testid="epitaxy-origin-indicator"/);
   assert.doesNotMatch(cloudTitlebarHtml, /aria-label="Changes"|aria-label="Browser"|aria-label="Files"/);
 
   const disconnectedTitlebarHtml = renderToStaticMarkup(
@@ -2481,10 +2537,10 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
   assert.match(disconnectedTitlebarHtml, /text-danger/);
   assert.match(disconnectedTitlebarHtml, /aria-label="Cloud · Disconnected"/);
 
-  // Surface 4: CloudTerminalPane passes ⌘J/⌃` through via isTerminalToggle and gates term.focus() behind pendingFocusRef.
+  // Surface 4: CloudTerminalPane passes ⌘J/⌃` through via isTerminalToggle and guards pendingFocusRef against other active controls.
   const cloudViewSrc = await fs.readFile(path.join(ROOT, 'src/source-antigravity-cloud.jsx'), 'utf8');
   assert.match(cloudViewSrc, /if \(isTerminalToggle\(event\)\) return false;/);
-  assert.match(cloudViewSrc, /if \(pendingFocusRef\.current\) \{\s*pendingFocusRef\.current = false;\s*term\.focus\(\);\s*\}/);
+  assert.match(cloudViewSrc, /if \(pendingFocusRef\.current\) \{\s*pendingFocusRef\.current = false;[\s\S]{0,450}focusInOtherControl/);
 
   // Surface 6: CloudComposerRowFacts + Cloud `+` menu (`Only available in local sessions` + `Slash commands` submenu).
   const rowFactsFallbackHtml = renderToStaticMarkup(
@@ -2520,13 +2576,18 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
   assert.match(cloudComposerAddMenuHtml, /data-testid="composer-row-facts"/);
   assert.match(cloudComposerAddMenuHtml, /acme\/api/);
   assert.match(cloudComposerAddMenuHtml, /main/);
-  assert.match(cloudComposerAddMenuHtml, /Only available in local sessions/);
-  assert.match(cloudComposerAddMenuHtml, /Slash commands/);
-  assert.match(cloudComposerAddMenuHtml, /\/projects/);
-  assert.match(cloudComposerAddMenuHtml, /\/resume/);
-  assert.match(cloudComposerAddMenuHtml, /\/model/);
-  assert.match(cloudComposerAddMenuHtml, /\/effort/);
-  assert.match(cloudComposerAddMenuHtml, /\/permissions/);
+  // Contract 13: SourceAntigravityCloudComposer mounts Cloud `+` entries through CDS Dropdown (CdsDropdown.Popup portal
+  // omits popup items in SSR), backed by cloudAddMenuEntries() from CLOUD_SLASH_CATALOG.
+  const activeCloudAddEntries = AddMenuUi.cloudAddMenuEntries({ sessionActive: true, onRunCommand: () => {} });
+  const localOnlyRows = activeCloudAddEntries.filter((entry) => entry.disabled && entry.disabledReason === 'Only available in local sessions');
+  assert.deepEqual(localOnlyRows.map((entry) => entry.label), ['Add files or photos', 'Add folder']);
+  const slashSubmenu = activeCloudAddEntries.find((entry) => entry.type === 'submenu' && entry.label === 'Slash commands');
+  assert.ok(slashSubmenu, 'Cloud + menu includes Slash commands submenu');
+  const slashLabels = slashSubmenu.items.map((item) => item.label);
+  for (const cmd of ['/projects', '/resume', '/model', '/effort', '/permissions', '/btw']) {
+    assert.ok(slashLabels.includes(cmd), `Slash commands submenu must include ${cmd}`);
+  }
+  assert.ok(!slashLabels.includes('/compact'), 'Canonical Contract #2/#13: Cloud + menu must never include /compact');
   assert.doesNotMatch(cloudViewSrc, /icon:\s*['"](?:Gauge|Shield|SplitView|ExternalLink)['"]/);
 
   // Surface 7: CloudSessionRailHostView renders Cloud Environment + Context cards cleanly (including multi-repo path safety).
@@ -2587,8 +2648,7 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
   assert.match(cloudRailHtml, /dev@gmail\.com \(Google AI Ultra\)/);
   assert.match(cloudRailHtml, /acme\/api/);
   assert.match(cloudRailHtml, /acme\/web/);
-  assert.match(cloudRailHtml, /Projects &amp; repositories/);
-  assert.match(cloudRailHtml, /\/projects/);
+  assert.match(cloudRailHtml, /aria-label="Projects &amp; repositories"/);
   assert.match(cloudRailHtml, /Resume conversation/);
   assert.match(cloudRailHtml, /\/resume/);
   assert.match(cloudRailHtml, /Edit cloud environment/);
@@ -2629,6 +2689,7 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
     'Repositories',
     'Remote projects',
     'Switch conversation',
+    'Subscription plan',
   ];
   setLocale('zh-CN');
   try {
@@ -2642,17 +2703,18 @@ test('1:1 Claude Desktop Cloud UI: Surfaces 1-7, CSS/split/find cleanup, and ded
 
   const zhDir = path.join(ROOT, 'electron/i18n/zh-CN');
   const zhFiles = (await fs.readdir(zhDir)).filter((f) => f.endsWith('.mjs')).sort();
+  const cloudOwnedZhFiles = new Set(['app.mjs', 'panes.mjs', 'session.mjs', 'settings.mjs']);
   const seenKeys = new Map();
   const duplicateKeys = [];
   for (const file of zhFiles) {
     const src = await fs.readFile(path.join(zhDir, file), 'utf8');
-    // Check both intra-file duplicate object keys and cross-file duplicate keys (for newly added Cloud keys).
+    // Check intra-file duplicate keys in Cloud-owned zh-CN dictionaries and cross-file collisions for Cloud keys across all zh-CN files.
     const fileKeys = new Set();
     const keyRe = /^\s*(['"])((?:\\.|(?!\1).)+)\1\s*:/gm;
     let m;
     while ((m = keyRe.exec(src))) {
       const key = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
-      if (fileKeys.has(key)) duplicateKeys.push(`${file} (intra-file): ${key}`);
+      if (cloudOwnedZhFiles.has(file) && fileKeys.has(key)) duplicateKeys.push(`${file} (intra-file): ${key}`);
       fileKeys.add(key);
       if (newZhKeys.includes(key)) {
         if (seenKeys.has(key)) duplicateKeys.push(`${file} duplicates ${seenKeys.get(key)}: ${key}`);

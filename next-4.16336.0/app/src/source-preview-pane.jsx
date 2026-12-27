@@ -16,6 +16,7 @@ import { SourceAnsiText } from "./source-ansi-text.jsx";
 import { SourcePreviewAddress, SourcePreviewNavigation } from "./source-preview-address.jsx";
 import { SourcePreviewServerMenu } from "./source-preview-server-menu.jsx";
 import { SourcePreviewCloseTabsDialog, SourcePreviewTabs } from "./source-preview-tabs.jsx";
+import { previewSeedTabId } from "./generated/code-editor/preview-tab-strip.mjs";
 import { ownsSelectedElement } from './preview-element-attachments.mjs';
 // host-wiring code-b: the Buttons, Icon, Spinner and the Discard your annotations? CdsConfirmationDialog the pane draws in its
 // own markup are the 4.16336.0 cds-core originals (shared-frame-CJdE5Ria, semantic facade). panes-07 (fix2): the
@@ -149,12 +150,12 @@ export function PreviewServerDetection({ candidates, busy, addError, onUse, onBa
 export function PreviewStartPrompt({ onSetUp, detection = null, detectionActive = false, landing = false }) {
   const assistant = assistantName();
   return (
-    <div role="status" className="flex h-full w-full items-center justify-center overflow-y-auto p-lg">
-      <div className="flex w-full max-w-[420px] flex-col items-center gap-md text-center">
+    <div role="status" className="spv-start-prompt flex h-full w-full items-center justify-center overflow-y-auto p-lg">
+      <div className="flex w-full max-w-[420px] flex-col items-center gap-sm text-center">
         {!detectionActive && <>
-          <Icon name="Globe" size={32} className="text-disabled" />
+          <Icon name="Globe" size={32} className="spv-start-globe text-secondary" />
           <div className="flex flex-col items-center gap-[4px]">
-            <p className="m-0 max-w-[36ch] text-body text-primary">{landing ? t("Browse the web") : t("Browse with {assistant}", { assistant })}</p>
+            <p className="m-0 max-w-[36ch] text-body font-medium text-primary">{landing ? t("Browse the web") : t("Browse with {assistant}", { assistant })}</p>
             <p className="m-0 max-w-[44ch] text-footnote text-muted">{landing ? t("Type a URL to open a site.") : t("Type a URL or ask {assistant} to open a site. {assistant} can read, click, and type.", { assistant })}</p>
           </div>
           {onSetUp && <p className="m-0 flex flex-wrap items-center justify-center gap-x-[3px] text-footnote text-muted">
@@ -229,8 +230,9 @@ function StartPage({ state, rows, onStart, onStop, onOpen, onSetUp, starting, ca
   // Si: the start page (gr + fr) whenever there is no configuration to list (t.length === 0) — a launch.json with an
   // empty "configurations" too, which "Use this" then appends to. A launch.json that doesn't parse keeps the list
   // view so its error stays visible.
-  if (!launch?.exists || (!launch.error && rows.length === 0)) return <PreviewNoConfig call={call} sessionId={sessionId} cwd={state?.cwd} onSetUp={onSetUp} onServerAdded={onStart} />;
-  return <ServerList launch={launch} rows={rows} starting={starting} onStart={onStart} onStop={onStop} onOpen={onOpen} />;
+  if (launch?.error) return <ServerList launch={launch} rows={rows} starting={starting} onStart={onStart} onStop={onStop} onOpen={onOpen} />;
+  // Match latest Claude Desktop browser new-tab UI: clean "Browse the web" / "Type a URL to open a site." empty state.
+  return <div className="absolute inset-0" data-preview-start="empty"><PreviewStartPrompt landing onSetUp={null} /></div>;
 }
 
 
@@ -554,8 +556,16 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
   const skip = useRef(null);
   const [addressFocus, setAddressFocus] = useState();
   const addressSequence = useRef(0), pendingNewTab = useRef({ pending: false, seq: 0 });
+  const didAutoFocusBlank = useRef(false);
   const activeTab = useRef(state?.activeTabId);activeTab.current = state?.activeTabId;
   const focusAddress = (mode = 'edit-current') => setAddressFocus({ key: ++addressSequence.current, mode });
+  useEffect(() => {
+    if (didAutoFocusBlank.current || !state) return;
+    didAutoFocusBlank.current = true;
+    if (!state.hasPage && (!state.url || state.url === 'about:blank')) {
+      queueMicrotask(() => { focusAddress('blank'); });
+    }
+  }, [state]);
   const shortcutRef = useRef(null);
   const sent = useRef({ bounds: null, visible: null });
   // Refused shows (another pane has the page): the bounds refused, how many retries ran, the pending retry.
@@ -589,6 +599,7 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
   };
   const selectTab = id => { closeSketch(); call('preview-tab-activate', { tabId: id }).then(acceptTabState, report); };
   const closeTab = async (tabId, others = false, decision = null) => {
+    if (tabId === previewSeedTabId) { onClose?.(); return; }
     if (closingTab) return;
     setClosingTab(true);
     try {
@@ -602,7 +613,7 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
   // cf580efe9 Xr xt: the Dev servers trigger shows only with a server to list or Add server to offer. When it goes away
   // while it had focus, focus moves to the next button of the header group (Xr's r() effect on St / Ct).
   const menuRows = useMemo(() => serverMenuRows(state), [state]);
-  const showServerMenu = serverTriggerVisible({ rows: menuRows, canAddServer: !!onAskAgent });
+  const showServerMenu = serverTriggerVisible({ rows: menuRows, canAddServer: !!onAskAgent }) && (!!state?.hasPage || rows.some((row) => row.running || row.status === "starting"));
   const serverGroup = useRef(null);
   const hadServerMenu = useRef(showServerMenu);
   useLayoutEffect(() => {
@@ -929,7 +940,14 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
         <span ref={serverGroup} className="contents">
         {showServerMenu && <SourcePreviewServerMenu rows={menuRows} loading={!state} onStart={start} onStop={stop}
           onAddServer={onAskAgent ? () => onAskAgent(ADD_SERVER_PROMPT) : undefined} />}
-        <SourcePreviewSettingsMenu
+        </span>
+        {headerCenter}{controls}
+      </header>
+      <SourcePreviewNavigation followsPaneHeader canGoBack={!!state?.canGoBack} canGoForward={!!state?.canGoForward} canReload={!!state?.hasPage}
+        onBack={() => history('back')} onForward={() => history('forward')} onReload={() => history('reload')}
+        labels={{ navigation: t('Navigation'), pageTools: t('Page tools'), back: t('Back'), forward: t('Forward'), reload: t('Reload'), selectElement: t('Select element'), exitSelection: t('Exit selection mode'), selectElementDetail: t('Sends Claude a screenshot plus the element’s HTML, styles, selector and any React component details.') }}
+        selectElement={(state?.hasPage || sketch) ? { shortcut: sketch ? SKETCH_SHORTCUT : PICK_SHORTCUT, pressed: picking || !!sketch, pressedLabel: sketch ? t('Annotate') : undefined, disabled: (!state?.hasPage && !sketch) || !onAttachElement, onToggle: sketch ? toggleSketch : togglePick } : undefined}
+        extraTool={<SourcePreviewSettingsMenu
           onOpenExternal={() => call("preview-external").catch(report)} openExternalDisabled={!/^https?:/i.test(state?.url ?? '')}
           onCopyUrl={copyUrl} copyUrlDisabled={state !== null && !/^https?:/i.test(state?.url ?? '')}
           onScreenshot={desktop?.call ? saveScreenshot : undefined} screenshotDisabled={!state?.hasPage || !!sketch}
@@ -948,15 +966,8 @@ export function SourcePreviewPane({ sessionId, desktop = globalThis.desktop, hea
           onPreviewStorageChange={mode => { closeTools(); call('preview-storage', { mode }).then(next => { if (next) setState(next); }, report); }}
           onClearBrowsingData={() => setSessionData(true)}
           onAllowedSites={desktop?.call ? () => setAllowedSites(true) : undefined}
-          labels={{ showSessionLogs: logsOpen ? t('Hide dev server logs') : t('Show dev server logs'), openLinksInPreview: t('Open links in built-in browser') }} />
-        </span>
-        {headerCenter}{controls}
-      </header>
-      <SourcePreviewNavigation followsPaneHeader canGoBack={!!state?.canGoBack} canGoForward={!!state?.canGoForward} canReload={!!state?.hasPage}
-        onBack={() => history('back')} onForward={() => history('forward')} onReload={() => history('reload')}
-        labels={{ navigation: t('Navigation'), pageTools: t('Page tools'), back: t('Back'), forward: t('Forward'), reload: t('Reload'), selectElement: t('Select element'), exitSelection: t('Exit selection mode'), selectElementDetail: t('Sends Claude a screenshot plus the element’s HTML, styles, selector and any React component details.') }}
-        selectElement={{ shortcut: sketch ? SKETCH_SHORTCUT : PICK_SHORTCUT, pressed: picking || !!sketch, pressedLabel: sketch ? t('Annotate') : undefined, disabled: (!state?.hasPage && !sketch) || !onAttachElement, onToggle: sketch ? toggleSketch : togglePick }}>
-        <SourcePreviewAddress state={state} sessionId={sessionId} focusRequest={addressFocus} pendingNewTabRef={pendingNewTab}
+          labels={{ showSessionLogs: logsOpen ? t('Hide dev server logs') : t('Show dev server logs'), openLinksInPreview: t('Open links in built-in browser') }} />}>
+        <SourcePreviewAddress state={state} sessionId={sessionId} focusRequest={addressFocus} pendingNewTabRef={pendingNewTab} autoFocusWhenEmpty
           onNavigate={url => {
             if (url.trim()) {
               const tabId = state?.activeTabId;

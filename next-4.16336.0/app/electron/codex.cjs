@@ -6,6 +6,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const { ApprovalLedger } = require("./approval-transport.cjs");
+const { timeoutResponse } = require("./approval-timeout.cjs");
 const { proxyEnv, loginShellProxy, loginShellVariables, shellVariables } = require("./proxy-env.cjs");
 
 // This registry contains only processes spawned by this module. A reconnect
@@ -230,13 +231,32 @@ function stderrReason(tail) {
     .slice(0, 300);
 }
 
+// 0.177 no longer accepts these config.toml switches. Older apps still
+// send them on hidden title, memory and custom-prompt threads. Filter only
+// the host's false overrides, never change the stored config or a bridge.
+function codexRequestParams(info, method, params) {
+  if (!params?.config || !["thread/start", "thread/resume", "thread/fork"].includes(method)
+      || coreForEngine(info?.engine).id !== "codex") return params;
+  const version = /\/(\d+)\.(\d+)\./.exec(info?.userAgent ?? "");
+  if (!version || (Number(version[1]) === 0 && Number(version[2]) < 177)) return params;
+  const remove = ["include_apps_usage_instructions", "include_plugin_usage_instructions", "include_skills_usage_instructions"]
+    .filter(key => params.config[key] === false);
+  if (!remove.length) return params;
+  const config = { ...params.config };
+  for (const key of remove) delete config[key];
+  return { ...params, config };
+}
+
 class CodexClient extends EventEmitter {
   constructor(options = {}) {
     super();
     this.options = options;
     this.seq = 0;
     this.pending = new Map();
-    this.approvalLedger = new ApprovalLedger((event) => this.emit("event", event));
+    this.approvalLedger = new ApprovalLedger((event) => this.emit("event", event), {
+      ...(options.approvalTimeoutMs !== undefined ? { timeoutMs: options.approvalTimeoutMs } : {}),
+      onTimeout: (entry) => this.handleApprovalTimeout(entry),
+    });
     this.approvals = this.approvalLedger.pending;
     this.ready = null;
     this.child = null;
@@ -410,7 +430,7 @@ class CodexClient extends EventEmitter {
       }, timeout);
       this.pending.set(String(id), { resolve, reject, timer, connection });
       try {
-        this.send({ id, method, params }, connection);
+        this.send({ id, method, params: codexRequestParams(this.serverInfo, method, params) }, connection);
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(String(id));
@@ -485,6 +505,33 @@ class CodexClient extends EventEmitter {
     catch (error) { this.approvalLedger.release(entry); throw error; }
     this.approvalLedger.resolve(entry, "responded");
     return { ...entry.identity };
+  }
+
+  handleApprovalTimeout(entry) {
+    let current;
+    try { current = this.approvalLedger.requirePending(entry.request.id, entry.identity); }
+    catch { return false; }
+    const plan = timeoutResponse(current.request, { local: current.local === true });
+    if (!plan) return false;
+    if (current.local) {
+      this.approvalLedger.begin(current);
+      this.approvalLedger.resolve(current, "timeout", plan.response);
+    } else {
+      const response = { id: current.request.id, result: plan.response };
+      try { JSON.stringify(response); } catch { return false; }
+      this.approvalLedger.begin(current);
+      try { this.send(response, current.connection); }
+      catch { this.approvalLedger.release(current); return false; }
+      this.approvalLedger.resolve(current, "timeout");
+    }
+    this.emit("approvalTimeout", {
+      request: current.request,
+      identity: { ...current.identity },
+      message: plan.message,
+      needsSteer: plan.needsSteer,
+      local: current.local === true,
+    });
+    return true;
   }
 
   settleConnection(connection, result) {

@@ -327,7 +327,7 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
         } catch {}
       }
     }
-    // The key travels only while the endpoint is in use (OpenAI mode resumes its threads on OpenAI, decorateThread).
+    // The key travels only while the endpoint is in use (never pass a saved key to OpenAI mode).
     // custom: the endpoint's ids when they run without a catalog, so connect() lists them, not model/list's bundled ones.
     const custom = saved && provider.mode === "custom" && provider.models.length && !catalogPath ? { ids: [...provider.models], template: codexPrefs().CODEX_CATALOG_TEMPLATE } : null;
     // A local model server saved without a key runs keyless (no env_key in the provider table).
@@ -353,7 +353,11 @@ function createModelSettings({ getConfig, getClient, app, getHarnessProfile = ()
     if (!CODEX_PROVIDER_METHODS.has(method) && method !== "thread/list") return params;
     if (method === "thread/list") { if (codexPrefs().codexThreadProvider(readCodexProvider()) || launchedProvider(client)) params.modelProviders ??= []; return params; }
     const provider = launchedProvider(client);
-    // OpenAI mode moves only a thread recorded under the custom endpoint (it can't run there without the key); any
+    // Codex load_for_resume validates the saved route. Never reassign an existing
+    // transcript to the selected endpoint, including when metadata is missing.
+    // A new fork can still choose the running provider.
+    if (method === "thread/resume" && provider !== getConfig()?.threadMetadata?.[params.threadId]?.modelProvider) return params;
+    // When forking, OpenAI mode moves only a thread recorded under the custom endpoint. Any
     // other thread keeps its own provider, including one the user's ~/.codex/config.toml names (azure, ollama, …).
     if (provider === "openai" && getConfig()?.threadMetadata?.[params.threadId]?.modelProvider !== codexPrefs().CODEX_PROVIDER_ID) return params;
     if (provider) params.modelProvider ??= provider;

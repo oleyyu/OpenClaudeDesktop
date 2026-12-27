@@ -13,6 +13,20 @@ export function SourceToastProvider({children}) {
   useEffect(()=>()=>store.dispose(),[store]);
   return <ToastContext.Provider value={store}>{children}<ToastViewport store={store}/></ToastContext.Provider>;
 }
+export function useToastClearance(scope, shown) {
+  useLayoutEffect(()=>{
+    const node=scope.current;if(!shown||!node)return;
+    const view=node.ownerDocument.defaultView;let frame=0;
+    const update=()=>{frame=0;const regions=[...node.ownerDocument.querySelectorAll('[data-toast-safe-region]')].filter(region=>!region.closest('[inert]')).map(region=>{const {left,right,top,bottom,width,height}=region.getBoundingClientRect();return {left,right,top,bottom,width,height,nearWindowBottomOnly:region.getAttribute('data-toast-safe-region')==='near-bottom'};});
+      const value=toastClearance(node.getBoundingClientRect(),regions,view.innerHeight);
+      if(value>0)node.style.setProperty('--toast-clearance',`${Math.round(value)}px`);else node.style.removeProperty('--toast-clearance');};
+    const schedule=()=>{if(!frame)frame=view.requestAnimationFrame(update);};
+    update();
+    const resize=new view.ResizeObserver(schedule);for(const region of node.ownerDocument.querySelectorAll('[data-toast-safe-region]'))resize.observe(region);
+    view.addEventListener('resize',schedule);
+    return()=>{resize.disconnect();view.removeEventListener('resize',schedule);if(frame)view.cancelAnimationFrame(frame);};
+  },[shown]);
+}
 function ToastViewport({store}) {
   const entries=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot),viewport=useRef(null),previous=useRef(null),scope=useRef(null);
   const [frontHeight,setFrontHeight]=useState(0),[font,setFont]=useState('sans');
@@ -46,18 +60,7 @@ function ToastViewport({store}) {
     }
   };
   const shown=entries.length>0;
-  useLayoutEffect(()=>{
-    const node=scope.current;if(!shown||!node)return;
-    const view=node.ownerDocument.defaultView;let frame=0;
-    const update=()=>{frame=0;const regions=[...node.ownerDocument.querySelectorAll('[data-toast-safe-region]')].filter(region=>!region.closest('[inert]')).map(region=>{const {left,right,top,bottom,width,height}=region.getBoundingClientRect();return {left,right,top,bottom,width,height,nearWindowBottomOnly:region.getAttribute('data-toast-safe-region')==='near-bottom'};});
-      const value=toastClearance(node.getBoundingClientRect(),regions,view.innerHeight);
-      if(value>0)node.style.setProperty('--toast-clearance',`${Math.round(value)}px`);else node.style.removeProperty('--toast-clearance');};
-    const schedule=()=>{if(!frame)frame=view.requestAnimationFrame(update);};
-    update();
-    const resize=new view.ResizeObserver(schedule);for(const region of node.ownerDocument.querySelectorAll('[data-toast-safe-region]'))resize.observe(region);
-    view.addEventListener('resize',schedule);
-    return()=>{resize.disconnect();view.removeEventListener('resize',schedule);if(frame)view.cancelAnimationFrame(frame);};
-  },[shown]);
+  useToastClearance(scope, shown);
   if(!shown)return null;
   let visibleIndex=0;
   return createPortal(<div ref={scope} className="cds-root source-toast-scope" data-cds-portal="" data-cds="Toast" data-font={font}>

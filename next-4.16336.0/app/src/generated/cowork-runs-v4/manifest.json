@@ -149,7 +149,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "a48acd4f63115d0a03327fb5e2109e0eb89a3528680902cc414207e1e28fd878",
+      "sha256": "310363447efe6737e66b74217c5701554bc5125e5b233e7d8e221e6de4a57d3a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -773,6 +773,46 @@
       "to": "let H=p(\"div\",{className:\"overflow-hidden\",children:p(\"div\",{className:\"px-3 pb-3 overflow-y-auto\",style:z,children:p(sm6,{count:r.length,className:\"flex flex-col gap-px\",heldPx:hpx,listRef:lref,children:[B,V]})})}),"
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#jl (cw-runs-01): web-live-482626c0a9 c78a6fb39#jl drops legacy non-flat card arm and always renders CoworkPanelSection",
+      "fromSha256": "72755424f8517e6dc464cd351600daf75c66958138e87c10fa71ad8679cbbcb2",
+      "toSha256": "ddcf675a8fd149a3444a48f5721e90a68d5a199e91420784b288b6ec521c05a6",
+      "from": "if(d){",
+      "to": "if(!0){"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#jl (cw-runs-02): web-live-482626c0a9 c78a6fb39#jl updates task chip to group/control, size xs, and overflow-x-clip text-ellipsis bdi",
+      "fromSha256": "9a604cf652d64f1b7798746c296f681c5ac73933e2cc66cdeb94f6c01191bcc3",
+      "toSha256": "1adce272009aaeb711f685b7d404b7be284cb6fc35b4bd57248d5d0e7e30d3e6",
+      "from": "className:\"group/task-chip df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus\",children:h(U,{variant:\"neutral\",size:\"xxs\",className:\"min-w-0 shrink group-hover/task-chip:text-primary\",children:[p(\"bdi\",{className:\"-my-[0.125em] truncate py-[0.125em] leading-3\",children:n}),p(Y,{name:\"ArrowOutSquare\",size:\"xs\"})]})",
+      "to": "className:\"group/control df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus\",children:h(U,{variant:\"neutral\",size:\"xs\",className:\"min-w-0 shrink group-hover/control:text-primary\",children:[p(\"bdi\",{className:\"min-w-0 overflow-x-clip text-ellipsis\",children:n}),p(Y,{name:\"ArrowOutSquare\",size:\"xs\"})]})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Al (cw-runs-03): web-live-482626c0a9 c78a6fb39#Al + #_l renders unified sidebar-row run item with Counter unread dot",
+      "fromSha256": "4fa50fc49dba0a03d1825e6b6f068ac470b1fd9624682786bc13b6f400771427",
+      "toSha256": "21589224725c4cf8b873aeab1ef8083cfbaa83f41b57e945dbc83d732079cb28",
+      "from": "p(\"li\",{children:h(_t,{href:`${Ei}/${e.sessionId}`,\"aria-current\":e.isCurrent?\"page\":void 0,className:f(\"-mx-2 flex items-center gap-2.5 rounded px-2 py-1.5 df-link-card\",e.isCurrent?\"bg-neutral-30\":\"hover:bg-fill-ghost-hover\"),children:[p(\"span\",{className:qg.glyph,children:p(Y,{name:\"History\",size:\"sm\"})}),h(\"span\",{className:f(\"min-w-0 flex-1 truncate text-body first-letter:uppercase\",e.isCurrent?\"text-primary\":\"text-secondary\"),children:[p(\"span\",{\"aria-hidden\":\"true\",children:e.createdAt?Bc(new Date(e.createdAt),s,o,\"past\"):\"\"}),p(\"span\",{className:\"sr-only\",children:D(e.createdAt)}),p(M_,{origin:e.origin})]}),e.isCompletedUnread&&p(\"span\",{\"aria-label\":o.formatMessage(yT.unreadCompletedRun),className:\"size-2 shrink-0 rounded-full bg-fill-accent\"})]})},e.sessionId)",
+      "to": "p(\"li\",{children:p(\"div\",{\"data-sidebar-row\":\"\",className:f(\"reveal-root -mx-2 flex items-center rounded group/row\",e.isCurrent?\"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover forced-colors:relative\":\"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover\"),children:h(_t,{href:`${Ei}/${e.sessionId}`,\"aria-current\":e.isCurrent?\"page\":void 0,className:\"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start df-link-card\",children:[p(\"span\",{\"aria-hidden\":!0,className:qg.glyph,children:p(Y,{name:\"History\",size:\"sm\"})}),p(\"span\",{className:f(qg.name,\"group-hover/row:text-primary\"),children:h(\"span\",{className:f(\"block truncate first-letter:uppercase\",e.isCurrent&&\"text-primary\"),children:[p(\"span\",{\"aria-hidden\":\"true\",children:e.createdAt?Bc(new Date(e.createdAt),s,o,\"past\"):\"\"}),p(\"span\",{className:\"sr-only\",children:D(e.createdAt)}),p(M_,{origin:e.origin})]})}),e.isCompletedUnread&&p(\"span\",{role:\"img\",\"aria-label\":o.formatMessage(yT.unreadCompletedRun),className:\"flex shrink-0\",children:p(\"span\",{\"data-cds\":\"Counter\",\"aria-hidden\":\"true\",className:\"inline-block size-2 shrink-0 rounded-full align-middle bg-fill-accent forced-colors:bg-[color:CanvasText]\"})})]})})},e.sessionId)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_l (cw-runs-03): citation of live c78a6fb39#_l unified activity panel row structure",
+      "fromSha256": "715335e64afcef7f8093ce327bb99a5eb9a83bbbbbbc8ac1a779ff38a5a21ece",
+      "toSha256": "715335e64afcef7f8093ce327bb99a5eb9a83bbbbbbc8ac1a779ff38a5a21ece",
+      "from": "\"reveal-root -mx-2 flex items-center rounded group/row\"",
+      "to": "\"reveal-root -mx-2 flex items-center rounded group/row\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#xT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#jl (cw-runs-04): web-live-482626c0a9 c78a6fb39#jl scales placeholder count from heldPx and wraps in li > div.flex.flex-col",
+      "fromSha256": "1fa65dff0f116bee56b98af0c8e2456a23c2fe2b02835cb4da9a3ebf421a1a27",
+      "toSha256": "d3add5f9eacf1680a818ce0818ce298fc04162e03b6dd276b1316e05c1c50f81",
+      "from": "r.length===0&&Array.from({length:2},CT)",
+      "to": "r.length===0&&p(\"li\",{children:p(\"div\",{className:\"flex flex-col\",children:Array.from({length:hpx===void 0?2:Math.max(1,Math.floor((hpx+1)/32))},CT)})})"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#ST",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#dm (cowork-r2-01): loading skeleton row uses h-9 flex container (6 ce5658dc8#dm)",
       "fromSha256": "1eaf4ed5f9e7bb27b824c5da1e2e1385892d8c1b7e18f0a64831b0c6d2059142",
@@ -795,6 +835,62 @@
       "toSha256": "14b992d3fc6e97c79f25456d54685c653c94bfc3c5ce80fd0d0825cdff4e99d0",
       "from": "case\"ArrowDown\":nx=Math.min(ix+1,ls.length-1);break;case\"ArrowUp\":nx=Math.max(ix-1,0);break;case\"Home\":nx=0;break;case\"End\":nx=ls.length-1;break;",
       "to": "case\"ArrowDown\":nx=Math.min(ix+1,ls.length-1);break;case\"ArrowUp\":nx=Math.max(ix-1,0);break;case\"Home\":nx=0;break;case\"End\":nx=ls.length-1;break;"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#CT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ml (cw-runs-04): web-live-482626c0a9 c78a6fb39#Ml adds data-testid=\"run-placeholder\" and alternates 55%/40% widths",
+      "fromSha256": "39a880ffcb417d53c23e2d7f6b0f9dcd8cdebc921c8d1ce1404c4eea9aa17370",
+      "toSha256": "3d5182b5aff32ed5e8e25b853ba8a237e1afad5c9bdc1e10318a4fc746e8e901",
+      "from": "h(\"li\",{className:\"flex items-center gap-2.5 py-1.5\",children:[p(\"span\",{className:qg.glyph,\"aria-hidden\":\"true\",children:p(H,{className:\"size-4 rounded-full\"})}),p(\"span\",{className:\"min-w-0 flex-1\",children:p(H,{height:\"0.875rem\",width:t===0?\"55%\":\"40%\"})})]},t)",
+      "to": "h(\"div\",{\"data-testid\":\"run-placeholder\",className:\"flex items-center gap-2.5 py-1.5\",children:[p(\"div\",{className:qg.glyph,children:p(H,{className:\"size-4 rounded-full\"})}),p(\"div\",{className:\"min-w-0 flex-1\",children:p(H,{height:\"0.875rem\",width:t%2===0?\"55%\":\"40%\"})})]},t)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#tE (cw-runs-05): web-live-482626c0a9 c21f11e6d#tE accepts whenEmpty=null prop",
+      "fromSha256": "d8ba68f8c81b1ea13a900d1e907cd76ef9c890f7cd1da6fc0e544e20ee4d951a",
+      "toSha256": "b3d99fb9e158718cd15b300bc41bdc05f4d474e6396e2144e39c402320f0594a",
+      "from": "{triggers:t,isExpanded:n,onToggle:r,now:i}=e,",
+      "to": "{triggers:t,isExpanded:n,onToggle:r,now:i,whenEmpty:we=null}=e,"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#tE (cw-runs-05): web-live-482626c0a9 c21f11e6d#tE returns whenEmpty when no future triggers exist",
+      "fromSha256": "c2a4eb883a93cc99e85cbe203eccbc4e9d4f8be542df6a7c9bfdf2c853cd20e0",
+      "toSha256": "64e9b2eebcb050c90538db531322ca267c64881d2f96edc3f90eb959005aae43",
+      "from": "if(x!==Symbol.for(\"react.early_return_sentinel\"))return x;",
+      "to": "if(x!==Symbol.for(\"react.early_return_sentinel\"))return x===null?we:x;"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#tE (cw-runs-05): web-live-482626c0a9 c21f11e6d#tE removes legacy count badge next to Upcoming title",
+      "fromSha256": "a67835edb0c9febf61cfc30b90e258713ffba2a094708834f9b2c29e9dd9a755",
+      "toSha256": "b0d7a710af4375f2de91156b98664f4d12b844775cafdada8a1a15b3578c11b3",
+      "from": ",S=!o&&p(\"span\",{className:\"text-muted-as-secondary\",children:i.length});J1($,22,S)?(_=h(\"span\",{className:\"inline-flex items-center gap-1.5\",children:[c,S]}),K1($,22,S,_)):_=$[23]",
+      "to": ";_=c"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#tE (cw-runs-05): web-live-482626c0a9 c21f11e6d#tE always uses flex flex-col -my-1 on Upcoming list",
+      "fromSha256": "12d61918e44b2ee3cad734b0e687cee774a40c3bf25cd05d7324cbc722e59f8f",
+      "toSha256": "3a4aa780db4ac9d6dbeed4cf5a0efcc300b6331d53f0d028e4d0093249f564eb",
+      "from": "let C=o&&\"-my-1\";J1($,24,C)?(m=f(\"flex flex-col\",C),K1($,24,C,m)):m=$[25]",
+      "to": "m=\"flex flex-col -my-1\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#tE (cw-runs-05): web-live-482626c0a9 c21f11e6d#tE + c78a6fb39#_l renders unified data-sidebar-row Upcoming item",
+      "fromSha256": "fd5308fb647af2f1387d81d70d8dfff49027de76bbadd966c4e52d08acac552f",
+      "toSha256": "b262d11fc5bbe04e88c4011204e9c7c5b6161c6d2fb7c53e403c41d819048010",
+      "from": "e=>o?h(\"li\",{className:\"flex items-center gap-2.5 py-1.5\",title:e.message,children:[p(\"div\",{className:qg.glyph,children:p(Y,{name:\"Clock\",size:\"sm\"})}),p(\"span\",{className:f(qg.name,s(UT(e.message))&&\"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\"),dir:s(UT(e.message)),children:UT(e.message)}),p(\"span\",{className:qg.kind,children:Bc(e.fireAt,l,a,\"future\")})]},e.triggerId):h(\"li\",{className:\"flex items-center gap-2.5 py-1.5 px-1 -mx-1 rounded\",children:[p(\"div\",{className:\"flex-shrink-0 w-7 h-7 flex items-center justify-center bg-alpha-1 rounded-md text-muted-as-secondary\",children:p(Y,{name:\"Clock\",size:\"sm\"})}),h(\"div\",{className:\"flex-1 min-w-0 flex flex-col\",children:[p(\"span\",{className:\"text-body text-secondary truncate first-letter:uppercase\",children:Bc(e.fireAt,l,a,\"future\")}),p(\"span\",{className:f(\"text-caption text-muted-as-secondary truncate\",s(UT(e.message))&&\"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\"),title:e.message,dir:s(UT(e.message)),children:UT(e.message)})]})]},e.triggerId)",
+      "to": "e=>p(\"li\",{title:e.message,children:p(\"div\",{\"data-sidebar-row\":\"\",className:\"reveal-root -mx-2 flex items-center rounded\",children:h(\"div\",{className:\"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default\",children:[p(\"span\",{\"aria-hidden\":!0,className:qg.glyph,children:p(Y,{name:\"Clock\",size:\"sm\"})}),p(\"span\",{className:f(qg.name,s(UT(e.message))&&\"[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]\"),dir:s(UT(e.message)),children:UT(e.message)}),p(\"span\",{className:qg.kind,children:Bc(e.fireAt,l,a,\"future\")})]})})},e.triggerId)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#WT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_l (cw-runs-05): citation of live c78a6fb39#_l non-interactive cursor-default Upcoming row",
+      "fromSha256": "281a06fa7767c57ad3466909726c597a37d2fa07c6367c6efd373c61e44b32dd",
+      "toSha256": "281a06fa7767c57ad3466909726c597a37d2fa07c6367c6efd373c61e44b32dd",
+      "from": "\"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default\"",
+      "to": "\"flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default\""
     }
   ],
   "publicAssets": []

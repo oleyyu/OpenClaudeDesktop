@@ -1,6 +1,15 @@
 {
   "referenceVersion": "4.16336.0",
   "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
+  "portedFrom": {
+    "live": {
+      "version": "web-live-482626c0a9",
+      "module": "scripts/shell-live-ports.mjs",
+      "bindings": [
+        "shared-20-DUEo90UF.js#s_"
+      ]
+    }
+  },
   "pins": "scripts/titlebar-frame-v4.pins.json",
   "roots": {
     "TitlebarFrame": {

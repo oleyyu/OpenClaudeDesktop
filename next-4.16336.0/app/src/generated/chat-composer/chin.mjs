@@ -16,14 +16,13 @@ export const chatComposerChin = Object.freeze({
   trailingClass: "flex min-w-0 items-center",
   fadeClass: "animate-marlin-chin-fade motion-reduce:animate-none",
   trail: {
-    className:
-      "group/chin-trail flex min-w-0 items-center text-muted-as-secondary",
+    className: "group/chin-trail flex min-w-0 items-center text-secondary",
     flexClass: "flex-1",
   },
   band: {
     frameClass:
       "pointer-events-none absolute inset-x-0 flex h-control items-center justify-center",
-    textClass: "whitespace-nowrap text-muted-as-secondary",
+    textClass: "whitespace-nowrap text-secondary",
     shownClass: "pointer-events-auto",
     hiddenClass: "invisible",
     gapPx: 12,
@@ -42,7 +41,7 @@ export const chatComposerChin = Object.freeze({
   mic: {
     frameClass: "ms-1 flex items-center",
     testId: "chin-mic",
-    splitClass: "flex items-center [&_button]:!rounded",
+    splitClass: "inline-flex gap-1",
     hiddenClass: "invisible",
     dimmedClass: "opacity-40",
     movedClass: "order-last",
@@ -83,8 +82,7 @@ export const chatHubChin = Object.freeze({
   },
   permissionSlot: {
     attribute: "data-hub-permission-slot",
-    className:
-      "relative grid shrink-0 place-items-center [&>*]:col-start-1 [&>*]:row-start-1",
+    className: "grid shrink-0 place-items-center *:col-start-1 *:row-start-1",
     sizerClass: "invisible flex",
   },
   sessionTrigger: {
@@ -159,11 +157,8 @@ export const chatHubPermissionMessages = Object.freeze({
   permissionMode: { defaultMessage: "Permission mode", id: "gOtSUIHPxN" },
   manual: { defaultMessage: "Manual", id: "tyocYVS5Ma" },
   auto: { defaultMessage: "Auto", id: "NXI/XLSYwc" },
-  manuallyApprove: { defaultMessage: "Manually approve", id: "jBDj0CUO5X" },
-  automaticallyApprove: {
-    defaultMessage: "Automatically approve",
-    id: "3AfgKEM6TG",
-  },
+  manuallyApprove: { defaultMessage: "Manual", id: "tyocYV" },
+  automaticallyApprove: { defaultMessage: "Auto", id: "88XTrQ" },
   manualDescription: {
     defaultMessage: "Claude asks before using new tools or opening new sites.",
     id: "eCi+UKsOdD",

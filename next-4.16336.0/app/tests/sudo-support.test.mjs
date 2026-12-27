@@ -216,7 +216,7 @@ test('sudo-service encrypts password, verifies before replacing, sanitizes env, 
   }
 });
 
-test('run_sudo enforces settings opt-in, mandatory user confirmation outside Bypass, and double check in Bypass', async () => {
+test('run_sudo enforces settings opt-in, mandatory user confirmation outside Bypass, and automated security review in Bypass', async () => {
   assert.equal(sudoGroup, 'sudo');
   const runSudo = sudoTools.find((tool) => tool.name === 'run_sudo');
   assert.ok(runSudo);
@@ -274,15 +274,15 @@ test('run_sudo enforces settings opt-in, mandatory user confirmation outside Byp
     assert.match(res.content[0].text, /Approved: user confirmation/);
   }
 
-  // Bypass + double check approved: runs immediately WITHOUT asking user.
+  // Bypass + automated security review approved: runs immediately WITHOUT asking user.
   {
     const { ctx, events } = makeCtx({ bypass: true, review: { approved: true, reason: 'Read-only check.' } });
     const res = await runSudo.handler({ command: 'pmset -g' }, ctx);
     assert.deepEqual(events.map((e) => e.type), ['review', 'run']);
-    assert.match(res.content[0].text, /Bypass model double check/);
+    assert.match(res.content[0].text, /Automated security review/);
   }
 
-  // Bypass + double check rejected: falls back to mandatory user confirmation with warning reason.
+  // Bypass + automated security review rejected: falls back to mandatory user confirmation with warning reason.
   {
     const { ctx, events } = makeCtx({ bypass: true, review: { approved: false, reason: 'Modifies sudoers' }, userAnswer: false });
     await assert.rejects(() => runSudo.handler({ command: 'visudo' }, ctx), /Modifies sudoers/);
@@ -327,4 +327,65 @@ test('preferences, approval copy, approval card model, and zh-CN translations su
   assert.ok(zh['Allow models to run sudo commands']);
   assert.ok(zh['Sudo password']);
   assert.ok(zh['Run with sudo']);
+
+  // acp-bridge shell sudo command with structured sudoReview renders an unclipped warning context instead of clamped reason.
+  const bridgeCard = approvalCardModel({
+    method: 'item/commandExecution/requestApproval',
+    params: {
+      command: 'sudo -n -l',
+      cwd: '/work',
+      reason: 'Double check did not approve this sudo command: Unverified scope',
+      sessionGrantable: false,
+      codeDesktop: {
+        sudoCommand: true,
+        sudoReview: { rejected: true, reason: 'Unverified scope' },
+      },
+    },
+  });
+  assert.equal(bridgeCard.supported, true);
+  assert.equal(bridgeCard.sudoCommand, true);
+  assert.equal(bridgeCard.reason, null);
+  assert.ok(bridgeCard.context.some((part) => part.key === 'warning' && part.text.includes('Unverified scope')));
+  assert.deepEqual(bridgeCard.allows, [{ key: 'accept', label: 'Allow once', primary: true }]);
+});
+
+test('SourceApprovalCardView separates Reason and Command sections and shows Explain for bridge sudo commands', async () => {
+  await import('./support/official-dom-at-load.mjs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createServer } = await import('vite');
+  const react = (await import('@vitejs/plugin-react')).default;
+  const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const server = await createServer({ configFile: false, root: appDir, plugins: [react()], appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+  try {
+    const { SourceApprovalCardView } = await server.ssrLoadModule('/src/source-approval-card.jsx');
+    const html = renderToStaticMarkup(React.createElement(SourceApprovalCardView, {
+      request: {
+        method: 'item/commandExecution/requestApproval',
+        bridgeApproval: { instanceId: 'sudo-bridge-1' },
+        params: {
+          command: 'sudo -n -l',
+          cwd: '/work',
+          reason: 'Double check did not approve this sudo command: Unverified scope',
+          sessionGrantable: false,
+          codeDesktop: {
+            sudoCommand: true,
+            sudoReview: { rejected: true, reason: 'Unverified scope' },
+          },
+        },
+      },
+      onAction: () => {},
+    }));
+    assert.match(html, /data-approval-section="reason"[^>]*data-warning=""/);
+    assert.match(html, /data-approval-section="command"/);
+    assert.match(html, />Reason<\/div>/);
+    assert.match(html, />Command<\/div>/);
+    assert.match(html, /data-sudo-explain-btn=""/);
+    assert.match(html, /Unverified scope/);
+    assert.ok(html.indexOf('data-approval-section="reason"') < html.indexOf('data-approval-section="command"'));
+  } finally {
+    await server.close();
+  }
 });

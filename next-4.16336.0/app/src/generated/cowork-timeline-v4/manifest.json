@@ -1020,7 +1020,7 @@
       "target": "turn-timeline.mjs",
       "source": "cc1aae219-BbSf__8R.js",
       "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
-      "sha256": "c7c4e63515073fea4458df4981f251a5fce4ca0c3bc001eee2b21a27ae946900",
+      "sha256": "f007da53ea994359aefe168bb920f27386b628c7a42fc016f898f7b7368eaa05",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1790,6 +1790,38 @@
     }
   ],
   "rewrites": [
+    {
+      "binding": "cc1aae219-BbSf__8R.js#kR",
+      "why": "web-live-482626c0a9 shared-984-DsbUuEVo.js#so (cowork-session-timeline-2): always use pb-2 pt-4 on non-compact file card stack regardless of layout",
+      "fromSha256": "ca5e649b56e1749b720d76049e207de464eebb7c84fd360f2e16e85d39fa7e07",
+      "toSha256": "9f147b35a10a258df11a6166a5540d54a29cbc670b3656faf888e05571ee3466",
+      "from": "!t&&(e===\"sheet\"?\"pb-2 pt-4\":\"py-2\")",
+      "to": "!t&&\"pb-2 pt-4\""
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#IU",
+      "why": "web-live-482626c0a9 c3e2391e3-CXAAoTAm.js#Uc (cowork-session-timeline-3): add touch:opacity-100 and use text-secondary on tool-status-caret",
+      "fromSha256": "c81253e554278f07e6fcbbfaf61848eefff343fccf033040198fb0d33635eded",
+      "toSha256": "c4dcb26ba5e55ef2e32a397038e302952289f81c39e89a6406e82dabe94ec791",
+      "from": "className:p(\"inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100\",W.working&&\"text-secondary dark:text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\")",
+      "to": "className:p(\"inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100 touch:opacity-100\",W.working&&\"text-secondary\")"
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#IU",
+      "why": "web-live-482626c0a9 c3e2391e3-CXAAoTAm.js#Uc (cowork-session-timeline-4): align tool-status-pill text color to text-secondary",
+      "fromSha256": "bc602751f66acbe5fb41a5b31375b0b644946148d9c035317c6cbbeca6667bf6",
+      "toSha256": "9e598d5645b0a95054a820086ae5b71b3c481015350f9b9820f1843c7a6aff22",
+      "from": "se=ne?\"text-text-300\":\"text-text-500\",le=ne?\"hover:text-text-200\":\"hover:text-text-300\",ue=J2($,22,se,le)?K2($,22,se,le,p(\"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start\",\"cursor-pointer\",se,le)):$[24],de=J1($,25,se)?K1($,25,se,p(\"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start\",se)):$[26],",
+      "to": "se=\"text-secondary\",le=\"\",ue=J2($,22,se,le)?K2($,22,se,le,p(\"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary\",\"cursor-pointer\")):$[24],de=J1($,25,se)?K1($,25,se,p(\"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary\")):$[26],"
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#IU",
+      "why": "web-live-482626c0a9 c3e2391e3-CXAAoTAm.js#Uc (cowork-session-timeline-5): remove pt-1 offset from tool-status-spark inner container",
+      "fromSha256": "1ef54913668c3e4e31bf005c4a022f77b6b8979b0cc149fd5285ea170f07f522",
+      "toSha256": "dfb25551f5530b4cac683292e7d2e5744ec09c4e5f595ef761b0e2bddd49860a",
+      "from": "className:p(\"pt-1 motion-reduce:transition-none\",ne?\"opacity-100 transition-opacity duration-150\":\"opacity-0\")",
+      "to": "className:p(\"motion-reduce:transition-none\",ne?\"opacity-100 transition-opacity duration-150\":\"opacity-0\")"
+    },
     {
       "binding": "shared-9-BgdM6Y1f.js#mT",
       "why": "6.28899.6 shared-31-BVA5hc9B.js#G_ (cowork-13): code files are recognised by extension (M_ ∪ N_, inlined), not by language name",

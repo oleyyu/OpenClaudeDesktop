@@ -238,6 +238,9 @@ export function capabilitiesFor(flavor, api = flavor?.api ?? 'v1', options = {})
     customProviders: true,
     computerUse: false,
     backgroundTerminals: v2,
+    // Run in background on a running Bash card (codeDesktop/command/background): OpenCode 2.x's session.background
+    // moves the session's running foreground shell calls to the background. Not MiMo (no such route).
+    backgroundCommands: v2 && flavor?.id === 'opencode',
     // review/start runs read-only (OpenCode's plan agent under the bridge's 'review' mode), whatever the session's mode.
     reviewReadOnly: 'noEdits',
     // The review command also takes a pull request (number or URL: command/template/review.txt runs `gh pr view|diff`).
@@ -2320,6 +2323,20 @@ export class Bridge {
           })),
           nextCursor: null,
         }
+      }
+      case 'codeDesktop/command/background': {
+        if (!this.v2 || this.flavor.id !== 'opencode') throw new RpcError(METHOD_NOT_FOUND, `${method} is not supported by the ${this.flavor.name} core.`)
+        const id = this.requireId(params.threadId)
+        if (typeof params?.itemId !== 'string' || !params.itemId) throw new RpcError(INVALID_PARAMS, 'itemId is required')
+        const thread = this.threads.get(id) ?? this.children.get(id)
+        const sessionID = thread?.sessionID ?? id
+        // session.background is session-wide (every running foreground backgroundable call), as the official turn
+        // toolbar's Run in background is; the card asks for its own call, which is one of them.
+        try { await this.v2Api().then((api) => api.background(sessionID)) } catch (error) {
+          this.log(`run in background ${sessionID}: ${error?.message ?? error}`)
+          return { backgrounded: false }
+        }
+        return { backgrounded: true }
       }
       case 'thread/backgroundTerminals/terminate': {
         if (!this.v2) throw new RpcError(METHOD_NOT_FOUND, `${method} is not supported by the ${this.flavor.name} core.`)

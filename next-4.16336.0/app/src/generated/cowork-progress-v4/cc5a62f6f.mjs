@@ -28,17 +28,16 @@ var E = o(C);
 var D = o(!0);
 var O = {
   button:
-    "can-focus -mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded px-2 py-1.5 text-start hover:bg-fill-ghost-hover",
+    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded px-2 py-1.5 text-start hover:bg-fill-ghost-hover",
   glyph: "flex h-5 w-5 shrink-0 items-center justify-center text-secondary",
   square: "flex size-8 shrink-0 items-center justify-center rounded-chip",
   name: "min-w-0 flex-1 truncate text-body text-secondary",
-  kind: "shrink-0 text-caption text-muted-as-secondary",
+  kind: "shrink-0 text-caption text-secondary",
 };
 var k = "flex flex-col gap-2";
 var A = "[--panel-card-surface:var(--cds-surface-2)]";
 var ie = `${f} ${A}`;
-var ce =
-  "*:relative [&>:not(:first-child)]:before:absolute [&>:not(:first-child)]:before:inset-x-4 [&>:not(:first-child)]:before:top-0 [&>:not(:first-child)]:before:h-px [&>:not(:first-child)]:before:bg-alpha-1";
+var ce = "[&>*]:relative [&>:not(:first-child)]:before:inset-hairline";
 function I(n) {
   let $ = J9(10),
     {
@@ -52,7 +51,7 @@ function I(n) {
     u = a !== void 0 && a,
     ee = o !== void 0 && o,
     d = c !== void 0 && c,
-    { flat: f } = s(E),
+    f = s(re) !== "always",
     p = ee || void 0,
     m = u ? "hidden" : "flex",
     h = f ? ce : "divide-y divide-alpha-1",
@@ -86,7 +85,7 @@ function R(r) {
       shrinkTo: w,
       disableTransition: T,
     } = r,
-    O = o === void 0 ? "span" : o,
+    O = o === void 0 ? (s(ne) ? "h3" : "span") : o,
     k = b !== void 0 && b,
     A = te === void 0 || te,
     j = T !== void 0 && T,
@@ -102,7 +101,7 @@ function R(r) {
     I = P ? "px-4 pb-3" : "px-3 pb-3",
     L = w !== void 0,
     R = P ? "3rem" : "2.75rem",
-    z = P ? "min-w-0 truncate text-footnote" : "text-sm",
+    z = P ? "min-w-0 truncate text-footnote" : "text-body",
     B = J1($, 0, z) ? K1($, 0, z, e("font-medium text-primary", z)) : $[1],
     V = J2($, 2, B, a)
       ? K2($, 2, B, a, t("span", { className: B, children: a }))
@@ -111,7 +110,7 @@ function R(r) {
     U =
       oe &&
       h &&
-      "opacity-0 group-hover/section-header:opacity-100 group-has-[[data-section-toggle]:focus-visible]/section-header:opacity-100",
+      "opacity-0 group-hover/leaf:opacity-100 group-has-[[data-section-toggle]:focus-visible]/leaf:opacity-100",
     W = J2($, 5, H, U)
       ? K2(
           $,
@@ -119,7 +118,7 @@ function R(r) {
           H,
           U,
           e(
-            "inline-flex shrink-0 items-center justify-center text-muted-as-secondary transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none",
+            "inline-flex shrink-0 items-center justify-center text-secondary transition-opacity duration-200 ease-out motion-reduce:transition-none",
             H,
             U,
           ),
@@ -178,7 +177,7 @@ function R(r) {
                 ? [
                     "flex flex-col",
                     !j &&
-                      "transition-[min-height] duration-200 motion-reduce:transition-none",
+                      "transition-[min-height] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none",
                   ]
                 : "shrink-0",
             y,
@@ -221,7 +220,7 @@ function R(r) {
                 },
                 "data-section-header": "",
                 className: e(
-                  "group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none",
+                  "group/leaf w-full flex items-center justify-between cursor-interactive select-none draggable-none in-data-scrolls-under-page-header:[app-region:initial]",
                   L && "shrink-0",
                   !(P && N) &&
                     e(
@@ -234,19 +233,22 @@ function R(r) {
                   S,
                 ),
                 children: [
-                  n("button", {
-                    type: "button",
-                    id: l,
-                    "aria-expanded": h,
-                    "data-section-toggle": "",
-                    "data-testid": "activity-section-toggle",
-                    className: e(
-                      "hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start",
-                      !(P && N)
-                        ? "outline-none"
-                        : "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent",
-                    ),
-                    children: [V, N && J],
+                  t(N ? "h3" : "span", {
+                    className: "flex min-w-0",
+                    children: n("button", {
+                      type: "button",
+                      id: l,
+                      "aria-expanded": h,
+                      "data-section-toggle": "",
+                      "data-testid": "activity-section-toggle",
+                      className: e(
+                        "flex items-center gap-1 min-w-0 scroll-my-3 text-start",
+                        !(P && N)
+                          ? "outline-none"
+                          : "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent",
+                      ),
+                      children: [V, N && J],
+                    }),
                   }),
                   Y,
                   X,
@@ -282,8 +284,8 @@ function R(r) {
     ve =
       !j &&
       (P
-        ? "transition-[grid-template-rows,padding] duration-200 motion-reduce:transition-none"
-        : "transition-[grid-template-rows] duration-200 motion-reduce:transition-none"),
+        ? "transition-[grid-template-rows,padding] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none"
+        : "transition-[grid-template-rows] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none"),
     ye = k && M && "flex-1 min-h-0",
     be = L && "min-h-0",
     xe = P && !M && "pb-1",
@@ -307,19 +309,21 @@ function R(r) {
       : $[63],
     ke = C && "overflow-y-auto",
     Z = k && M && "flex-1 min-h-0 flex flex-col",
-    Ae = L && "min-h-0 overflow-y-auto scroll-fade-y scroll-fade-size-10",
-    je = J5($, 64, x, I, ke, Z, Ae)
-      ? K5(
-          $,
-          64,
-          x,
-          I,
-          ke,
-          Z,
-          Ae,
-          e("pointer-events-auto", I, ke, Z, Ae, (!!C || L) && "pt-2 -mt-2", x),
-        )
-      : $[69],
+    Ae = L && "min-h-0 overflow-y-auto",
+    je = e(
+      "pointer-events-auto",
+      !M && "opacity-0",
+      !M &&
+        !j &&
+        "transition-opacity duration-fast ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none",
+      I,
+      ke,
+      Z,
+      Ae,
+      L && M && "scroll-fade-y scroll-fade-size-10",
+      (!!C || L) && "pt-2 -mt-2",
+      x,
+    ),
     Me = J1($, 70, C)
       ? K1($, 70, C, C ? { maxHeight: `calc(${C} + 0.25rem)` } : void 0)
       : $[71],
@@ -348,7 +352,14 @@ function R(r) {
           Se,
           we,
           Ie,
-          t("div", { inert: _e, className: Se, style: we, children: Ie }),
+          t("div", {
+            "data-section-body": "",
+            inert: _e,
+            "data-find-omitted": M ? void 0 : "",
+            className: Se,
+            style: we,
+            children: Ie,
+          }),
         )
       : $[86];
   return J4($, 87, me, he, ge, Q)

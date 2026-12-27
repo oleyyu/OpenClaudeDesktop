@@ -299,7 +299,7 @@ function PaneSettingsItem({ item }) {
     hint={item.hint} onClick={item.onSelect}>{item.label}</SourceMenu.Item>;
 }
 
-export function PaneSettingsMenu({ paneName, sections = [], unroll = true }) {
+export function PaneSettingsMenu({ paneName, sections = [], unroll = true, icon = "DotsVertical" }) {
   const [open, setOpen] = useState(null);
   const trigger = useRef(null);
   const filled = sections.filter((section) => section.items.length > 0);
@@ -316,7 +316,7 @@ export function PaneSettingsMenu({ paneName, sections = [], unroll = true }) {
       {/* ca5db7aaf H (W14-code r2 fr2-19): `t(f,{content:b, children: d.Trigger({render: t(c,{ref, variant:"ghost",
           iconOnly:!0, icon:"DotsVertical", "aria-label":b, tooltip:!1})})})`. */}
       <SourceTooltip content={label} hoverable={false} open={open ? false : undefined}>
-        <CdsButton ref={trigger} variant="ghost" iconOnly icon="DotsVertical" aria-label={label} tooltip={false} aria-haspopup="menu" aria-expanded={!!open}
+        <CdsButton ref={trigger} variant="ghost" iconOnly icon={icon} aria-label={label} tooltip={false} aria-haspopup="menu" aria-expanded={!!open}
           data-popup-open={open ? "" : undefined} data-pane-settings="" onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => setOpen(open ? null : { token: Date.now(), entry: event.detail === 0 ? "first" : undefined })}
           onKeyDown={(event) => {
@@ -378,7 +378,7 @@ function ExpandButton({ expanded, onToggleExpand }) {
 // `leading` is the pane's own first trailing control (c_ for the file pane,
 // panes-tile-current.js:16366-16378), before the settings menu.
 // W14-code r2 fr2-19: the close label is c4db265df's "Close" (rbrahOGMC3), not a host "Close panel".
-export function SourcePaneControls({ tileId, paneName, layout, expanded = false, menuSections, leading = null, onMoveToEdge, onToggleExpand, onPopOut, onClose, closeLabel = "Close" }) {
+export function SourcePaneControls({ tileId, paneName, layout, expanded = false, menuSections, leading = null, onMoveToEdge, onToggleExpand, onPopOut, onClose, closeLabel = "Close", closeIcon = "X" }) {
   return (
     <div className="spc-controls" data-pane-controls={tileId}>
       {leading}
@@ -388,7 +388,7 @@ export function SourcePaneControls({ tileId, paneName, layout, expanded = false,
       )}
       {!ARRANGE_POPUP && onPopOut && <GhostButton label="Open in new window" icon="WindowNew" onClick={onPopOut} data-pane-popout="" />}
       {!ARRANGE_POPUP && onToggleExpand && <ExpandButton expanded={expanded} onToggleExpand={onToggleExpand} />}
-      {onClose && <GhostButton label={closeLabel} icon="X" shortcut={CLOSE_SHORTCUT_LABEL} onClick={onClose} className="shrink-0 epitaxy-pane-close-control" />}
+      {onClose && <GhostButton label={closeLabel} icon={closeIcon} shortcut={CLOSE_SHORTCUT_LABEL} onClick={onClose} className="shrink-0 epitaxy-pane-close-control" />}
     </div>
   );
 }

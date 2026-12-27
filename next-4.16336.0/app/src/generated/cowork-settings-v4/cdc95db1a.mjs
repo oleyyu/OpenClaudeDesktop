@@ -82,8 +82,8 @@ function p() {
     ? ((f = e(c, { defaultMessage: "Allowed sites", id: "BxVqgx1N4R" })),
       (p = e(c, {
         defaultMessage:
-          "Sites where Claude can use its Browser tools without a permission prompt.",
-        id: "gFpafVw2/r",
+          "Sites where Claude can use its built-in browser tools without a permission prompt.",
+        id: "3oR4yh",
       })),
       ($[2] = f),
       ($[3] = p))
@@ -95,12 +95,14 @@ function p() {
         e(o, {
           label: f,
           description: p,
-          control: e(i, {
-            variant: "secondary",
-            size: "sm",
-            onClick: l,
-            children: e(c, { defaultMessage: "Manage", id: "rtbNQQ2C8O" }),
-          }),
+          control: (_r) =>
+            e(i, {
+              "aria-describedby": _r.labelId,
+              variant: "secondary",
+              size: "sm",
+              onClick: l,
+              children: e(c, { defaultMessage: "Manage", id: "rtbNQQ2C8O" }),
+            }),
         }),
       )
     : $[4];

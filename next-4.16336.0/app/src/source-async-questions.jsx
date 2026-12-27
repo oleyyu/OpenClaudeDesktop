@@ -21,7 +21,7 @@ import { QuestionCardHeader, questionDisplayText } from "./generated/question-ca
 import { ii as questionRichText } from "./generated/code-transcript/cb8c5a88f-h6ooJ7Al.mjs";
 import { questionRowMouseDown, questionEndsDragSelect } from "./generated/question-card-v4/row-pointer.mjs";
 import { QuestionAnswerOption, QuestionRadioMark, endsAnswerSelection, preventAnswerMouseDown, stopAnswerClick } from "./generated/question-card-v4/answer-option.mjs";
-import { QUESTION_CARD_EN } from "./source-question-card.jsx";
+import { CARD_FOCUS_RING, CardTitleBlock, CURRENT_NAV_ROW, DECISION_ROW, PagedPager, QUESTION_CARD_EN, SkipLabel } from "./source-question-card.jsx";
 import "./source-async-questions.css";
 import { t } from "../electron/i18n/index.mjs";
 
@@ -74,9 +74,8 @@ export function SourceAsyncQuestions({ item }) {
     const checked = choice?.kind === "option" && choice.label === option;
     setChoices((all) => ({ ...all, [at]: checked ? undefined : { kind: "option", label: option } }));
   };
-  // W14-code r3 R2T-TS6: in the Code transcript the question card is c2f6611a3 En (source-question-card.jsx), so this
-  // card wears En's structure there too: the bg-alpha-1 header with the "‹ n of m ›" pager in place of Back, Tn rows
-  // with the radio mark, the Other row whose field shows once Other is chosen, Skip / primary in En's actions row.
+  // W14-code r3 R2T-TS6 + ask-ui-live-482626: in the Code transcript the question card is c2f6611a3 ki with pagedFooter
+  // (source-question-card.jsx), so this card wears the same latest header, answers, footer pager and responsive Skip.
   // Its own behaviour stays (no preselection, a second press clears a choice, the answer goes out as a message).
   if (context.presentation === "card") {
     const otherField = (
@@ -86,24 +85,16 @@ export function SourceAsyncQuestions({ item }) {
         onChange={(event) => { const value = event.target.value; setTexts((all) => ({ ...all, [at]: value })); }} />
     );
     return (
-      <div className={cdsClassNames("source-async-questions", QUESTION_CARD_EN.shell)} role="group" aria-label={questionDisplayText(question.title)}
-        data-async-questions={item.id} onClick={stopAnswerClick}
+      <div className={cdsClassNames("source-async-questions", QUESTION_CARD_EN.shell)} role="group" tabIndex={-1}
+        aria-label={questionDisplayText(question.title)} data-approval-card-root="" data-async-questions={item.id} onClick={stopAnswerClick}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.repeat) { event.preventDefault(); void submit(); }
         }}>
-        <div className={QUESTION_CARD_EN.header}>
-          <div id={questionId} className={QUESTION_CARD_EN.title}>{questionRichText(questionDisplayText(question.title), at, undefined, undefined, undefined, undefined, undefined, true)}</div>
-          {questions.length > 1 ? (
-            <span className={QUESTION_CARD_EN.pager}>
-              <CdsButton size="sm" variant="ghost" icon="CaretLeft" iconOnly disabled={busy || at === 0} aria-label={t("Show previous question")}
-                onMouseDown={preventAnswerMouseDown} onClick={() => setPage(at - 1)} />
-              {t("{position} of {count}", { position: at + 1, count: questions.length }) /* W14-code r5 R5T-05: c2f6611a3 En GW+MSxzG18 */}
-              <CdsButton size="sm" variant="ghost" icon="CaretRight" iconOnly disabled={busy || last} aria-label={t("Show next question")}
-                onMouseDown={preventAnswerMouseDown} onClick={() => setPage(at + 1)} />
-            </span>
-          ) : null}
+        <div className={QUESTION_CARD_EN.headerPaged}>
+          <CardTitleBlock classNames={QUESTION_CARD_EN.titleClassesPaged}
+            title={questionRichText(questionDisplayText(question.title), at, undefined, undefined, undefined, undefined, undefined, true)} />
         </div>
-        <div className="flex flex-col">
+        <div className="epitaxy-question-answers flex flex-col">
           {question.options.map((option, index) => (
             <QuestionAnswerOption key={`${index}-${option}`} option={{ label: option }} index={index}
               isSelected={choice?.kind === "option" && choice.label === option} isMultiSelect={false} disabled={unavailable} onSelect={pick} />
@@ -121,10 +112,14 @@ export function SourceAsyncQuestions({ item }) {
           ) : <div className={QUESTION_CARD_EN.freeRow}>{otherField}</div>}
         </div>
         {error && <p className={QUESTION_CARD_EN.error} role="alert">{error}</p>}
-        <div className={QUESTION_CARD_EN.actions}>
-          <CdsButton variant="secondary" onMouseDown={preventAnswerMouseDown} disabled={busy} onClick={() => context.skip(item.id)}>{t("Skip")}</CdsButton>
-          <CdsButton variant="primary" onMouseDown={preventAnswerMouseDown} busy={busy} disabled={!busy && (unavailable || (last && !text))}
-            onClick={() => { if (!busy) void submit(); }}>
+        <div className={QUESTION_CARD_EN.actionsPaged(questions.length > 1)}>
+          {questions.length > 1 ? <PagedPager page={at} count={questions.length} disabled={busy}
+            navigate={(next) => { if (!busy && next >= 0 && next < questions.length) setPage(next); }} /> : null}
+          <CdsButton variant="secondary" className="whitespace-nowrap" onMouseDown={preventAnswerMouseDown} disabled={busy} onClick={() => context.skip(item.id)}>
+            <SkipLabel paged />
+          </CdsButton>
+          <CdsButton variant="primary" onMouseDown={preventAnswerMouseDown} busy={busy} busyLabel={busy && last ? t("Sending…") : undefined}
+            disabled={!busy && (unavailable || (last && !text))} onClick={() => { if (!busy) void submit(); }}>
             {last ? t("Send answer") : t("Next")}
           </CdsButton>
         </div>
@@ -132,8 +127,8 @@ export function SourceAsyncQuestions({ item }) {
     );
   }
   return (
-    <div className={cdsClassNames("source-async-questions", CARD_SHELL, "epitaxy-card-outline", "outline-none")} role="group"
-      aria-labelledby={questionId} data-async-questions={item.id}
+    <div className={cdsClassNames("source-async-questions", CARD_SHELL, "epitaxy-card-outline", CARD_FOCUS_RING, "epitaxy-approval-gives-way")} role="group"
+      tabIndex={-1} aria-labelledby={questionId} data-async-questions={item.id}
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.repeat) { event.preventDefault(); void submit(); }
       }}>
@@ -146,14 +141,16 @@ export function SourceAsyncQuestions({ item }) {
         </QuestionCardHeader>
         <div className="flex flex-col gap-0.75">
           {question.options.map((option, index) => (
-            <QuestionOptionRow key={`${index}-${option}`} option={{ label: option }} index={index}
-              isSelected={choice?.kind === "option" && choice.label === option} isHighlighted={false} isMultiSelect={false}
-              showDigitHint={false} onRowMouseDown={pointer.current.down} endsDragSelect={pointer.current.ends} onOptionClick={pick} />
+            <div key={`${index}-${option}`} className="flex flex-col">
+              <QuestionOptionRow option={{ label: option }} index={index}
+                isSelected={choice?.kind === "option" && choice.label === option} isHighlighted={false} isMultiSelect={false}
+                showDigitHint={false} onRowMouseDown={pointer.current.down} endsDragSelect={pointer.current.ends} onOptionClick={pick} />
+            </div>
           ))}
-          <div className={`flex flex-col gap-[12px] rounded-[5px] px-md py-md ${custom && hasOptions ? selectedRowClass : "bg-alpha-1 hover:bg-alpha-2"}`}>
+          <div className={`flex flex-col gap-sm rounded-md px-md py-md ${custom && hasOptions ? `${selectedRowClass} ${CURRENT_NAV_ROW}` : "bg-alpha-1 hover:bg-alpha-2"}`}>
             {hasOptions && (
-              <button type="button" onMouseDown={pointer.current.down} data-question-answer=""
-                className="flex items-center gap-sm text-body text-primary text-start focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"
+              <button type="button" onMouseDown={pointer.current.down} aria-pressed={custom} data-question-answer=""
+                className="flex items-center gap-sm text-body text-primary text-start focus-visible:outline-hidden focus-visible:shadow-focus"
                 onClick={(event) => { if (!pointer.current.ends(event) && !unavailable) setChoices((all) => ({ ...all, [at]: { kind: "other" } })); }}>
                 <span className="flex-1 select-text">{t("Other")}</span>
               </button>
@@ -168,11 +165,11 @@ export function SourceAsyncQuestions({ item }) {
         </div>
       </div>
       {error && <p className="text-footnote text-danger" role="alert">{error}</p>}
-      <div className="flex items-center justify-end gap-[8px]">
+      <div className={DECISION_ROW("flex-nowrap items-center justify-end gap-xs")}>
         {at > 0 && <CdsButton variant="secondary" className="me-auto" onMouseDown={preventMouseDown} disabled={busy} onClick={() => setPage(at - 1)}>{t("Back")}</CdsButton>}
-        <CdsButton variant="secondary" onMouseDown={preventMouseDown} disabled={busy} onClick={() => context.skip(item.id)}>{t("Skip")}</CdsButton>
-        <CdsButton variant="primary" onMouseDown={preventMouseDown} busy={busy} disabled={!busy && (unavailable || (last && !text))}
-          onClick={() => { if (!busy) void submit(); }}>
+        <CdsButton variant="secondary" className="whitespace-nowrap" onMouseDown={preventMouseDown} disabled={busy} onClick={() => context.skip(item.id)}>{t("Skip")}</CdsButton>
+        <CdsButton variant="primary" onMouseDown={preventMouseDown} busy={busy} busyLabel={busy && last ? t("Sending…") : undefined}
+          disabled={!busy && (unavailable || (last && !text))} onClick={() => { if (!busy) void submit(); }}>
           {last ? t("Send answer") : t("Next")}
         </CdsButton>
       </div>

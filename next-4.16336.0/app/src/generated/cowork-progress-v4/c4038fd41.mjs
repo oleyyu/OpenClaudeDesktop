@@ -187,7 +187,22 @@ function C(i) {
         X,
         Z,
         Q,
-        n("div", { ref: G, className: J, children: [Y, X, Z, Q] }),
+        n("div", {
+          ref: G,
+          className: J,
+          children: [
+            Y,
+            X,
+            g
+              ? t("div", {
+                  role: "list",
+                  className: "flex flex-col",
+                  children: Z,
+                })
+              : Z,
+            Q,
+          ],
+        }),
       )
     : $[64];
 }
@@ -269,14 +284,18 @@ function te(r) {
         )
       : $[3],
     p = J2($, 4, s, f)
-      ? K2($, 4, s, f, t("div", { className: f, children: s }))
+      ? K2($, 4, s, f, t("div", { role: "list", className: f, children: s }))
       : $[6],
     m = J1($, 7, o)
       ? K1(
           $,
           7,
           o,
-          o && t("span", { className: "absolute inset-0 bg-alpha-3" }),
+          o &&
+            t("span", {
+              className:
+                "absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]",
+            }),
         )
       : $[8],
     h = J1($, 9, m)
@@ -339,12 +358,16 @@ function ne(r) {
               "span",
               {
                 className: e(
-                  "absolute left-1/2 w-0.5 -translate-x-1/2 bg-alpha-2 transition-transform duration-snap ease-snap motion-reduce:transition-none",
+                  "absolute left-1/2 w-0.5 -translate-x-1/2 bg-alpha-2 transition-transform duration-snap ease-snap motion-reduce:transition-none contrast-more:opacity-100",
                   n,
                   i > N.length && r === N.length - 1 ? F : P[r],
                 ),
                 children:
-                  o && t("span", { className: "absolute inset-0 bg-alpha-3" }),
+                  o &&
+                  t("span", {
+                    className:
+                      "absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]",
+                  }),
               },
               n,
             ),
@@ -371,7 +394,11 @@ function ne(r) {
           $,
           10,
           o,
-          o && t("span", { className: "absolute inset-0 bg-alpha-3" }),
+          o &&
+            t("span", {
+              className:
+                "absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]",
+            }),
         )
       : $[11],
     _ = J2($, 12, h, g)
@@ -415,7 +442,7 @@ function ne(r) {
           21,
           x,
           e(
-            "shrink-0 transition-[opacity,rotate] duration-snap ease-snap motion-reduce:transition-none",
+            "shrink-0 transition-motion duration-snap ease-snap motion-reduce:transition-none",
             x,
           ),
         )
@@ -431,7 +458,7 @@ function ne(r) {
           C,
           n("span", {
             className:
-              "-mx-1 my-1 flex min-w-0 items-center gap-1 rounded-md px-1 text-caption text-muted-as-secondary transition-colors duration-snap ease-snap group-hover/fold:text-secondary group-focus-visible/fold:text-secondary group-focus-visible/fold:shadow-focus motion-reduce:transition-none",
+              "-mx-1 my-1 flex min-w-0 items-center gap-1 rounded-md px-1 text-caption text-secondary transition-colors duration-snap ease-snap group-focus-visible/fold:shadow-focus motion-reduce:transition-none",
             children: [b, C],
           }),
         )
@@ -512,7 +539,7 @@ function z(n) {
               icon: "ChatAdd",
               tooltip: !1,
               "aria-label": c,
-              className: "text-muted-as-secondary hover:text-secondary",
+              className: "text-secondary hover:text-primary",
               onClick: r,
             }),
           }),
@@ -620,12 +647,7 @@ function re(i) {
         )
       : $[13],
     E = b && "motion-safe:animate-progress-step-in",
-    D =
-      a.status === "completed" && !l
-        ? "text-muted"
-        : x
-          ? "text-primary dark:text-secondary"
-          : "text-secondary",
+    D = x ? "text-primary dark:text-secondary" : "text-secondary",
     O = J2($, 14, E, D)
       ? K2(
           $,
@@ -633,7 +655,7 @@ function re(i) {
           E,
           D,
           e(
-            "min-w-0 flex-1 text-body transition-colors duration-base ease-out motion-reduce:transition-none",
+            "min-w-0 flex-1 text-body break-words transition-colors duration-base ease-out motion-reduce:transition-none",
             E,
             D,
           ),
@@ -650,7 +672,16 @@ function re(i) {
         )
       : $[20],
     A = J2($, 21, O, k)
-      ? K2($, 21, O, k, t("span", { className: O, children: k }))
+      ? K2(
+          $,
+          21,
+          O,
+          k,
+          t("span", {
+            className: O,
+            children: t("span", { "data-step-text": "", children: k }),
+          }),
+        )
       : $[23],
     j =
       J1($, 24, f) || J1($, 25, a.status)
@@ -670,7 +701,12 @@ function re(i) {
         T,
         A,
         j,
-        n("div", { ref: y, className: C, children: [w, T, A, j, M] }),
+        n("div", {
+          ref: y,
+          role: "listitem",
+          className: C,
+          children: [w, T, A, j, M],
+        }),
       )
     : $[37];
 }
@@ -707,7 +743,10 @@ function H(i) {
           4,
           o,
           o === "whole" &&
-            t("span", { className: "absolute inset-0 bg-alpha-3" }),
+            t("span", {
+              className:
+                "absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]",
+            }),
         )
       : $[5],
     S = J2($, 6, s, o)
@@ -719,7 +758,7 @@ function H(i) {
           o === "toKnob" &&
             t("span", {
               className: e(
-                "absolute inset-x-0 top-0 bg-alpha-3",
+                "absolute inset-x-0 top-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]",
                 s ? "h-2.5" : "h-4",
               ),
             }),
@@ -780,7 +819,7 @@ function U(n) {
             })
           : t("span", {
               className: e(
-                "absolute left-1/2 top-2.5 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-muted-as-secondary ring-2 ring-ground",
+                "absolute left-1/2 top-2.5 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-secondary forced-colors:bg-[color:CanvasText] ring-2 ring-ground",
                 s,
               ),
             }),
@@ -797,7 +836,8 @@ function W(e) {
         i,
         r,
         n("span", {
-          className: "sr-only",
+          "data-find-omitted": "",
+          className: "sr-only select-none",
           children: [
             ", ",
             r === "completed"

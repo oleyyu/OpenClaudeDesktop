@@ -234,6 +234,26 @@
       "to": "text-fill-warning"
     }
   ],
+  "portsLive": [
+    {
+      "binding": "cc43287c9-dzfX-J5i.js#Uye",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-902-Dojf1FGq.js#tn_ (CMP-08-tail-plain): live tn_ plain model trigger tail uses text-secondary (text-muted-as-secondary removed)",
+      "fromSha256": "4f813cf3e4fb410269e6b5a14336e79da5e6010b35a986383161116a9fef888f",
+      "toSha256": "26c46b44f17649132faa5324642250c8559fa8f0dcc6a038c2c26c83e004b7be",
+      "from": "text-muted-as-secondary",
+      "to": "text-secondary"
+    },
+    {
+      "binding": "cc43287c9-dzfX-J5i.js#Jge",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-902-Dojf1FGq.js#utU (CMP-08-folder-inline): live utU formats multi-folder chip inline as \"{folder} + {count}\" (r30A+y)",
+      "fromSha256": "ecadd87ff0e5d0aae37c13a232e27fcaa9de4d802037d54636e4a536097a8db9",
+      "toSha256": "6fcdb87ae886e32ee0b9a3c421af9337a5d4831680ffbbf6615c16ee956cb8c5",
+      "from": "+{count}",
+      "to": "{folder} + {count}"
+    }
+  ],
   "imports": [
     {
       "module": "model-effort.mjs",

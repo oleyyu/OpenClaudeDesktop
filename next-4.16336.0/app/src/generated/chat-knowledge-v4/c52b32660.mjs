@@ -239,7 +239,7 @@ function be(r) {
     V = J1($, 29, B)
       ? K1($, 29, B, e("flex gap-2 items-center text-xs", B))
       : $[30],
-    H = x < 100 && "text-muted-as-secondary",
+    H = x < 100 && "text-secondary",
     re = x >= 100 && "text-danger font-medium",
     ie = J2($, 31, H, re) ? K2($, 31, H, re, e("flex-1", H, re)) : $[33],
     ae = J1($, 34, x)
@@ -269,7 +269,7 @@ function be(r) {
             t(d, {
               multiline: !0,
               className: "text-center mt-0.5",
-              side: ue("inline-start", f),
+              side: "bottom",
               content:
                 o ??
                 t(O, {
@@ -305,7 +305,7 @@ function be(r) {
           v,
           v &&
             t("div", {
-              className: "text-muted-as-secondary text-xs flex gap-1",
+              className: "text-secondary text-xs flex gap-1",
               children: t(d, {
                 hoverable: !0,
                 multiline: !0,
@@ -337,7 +337,7 @@ function be(r) {
           x,
           x >= 100 &&
             t("div", {
-              className: "text-muted-as-secondary text-xs",
+              className: "text-secondary text-xs",
               children: t(O, {
                 defaultMessage:
                   "Remove an existing file in order to add to knowledge",

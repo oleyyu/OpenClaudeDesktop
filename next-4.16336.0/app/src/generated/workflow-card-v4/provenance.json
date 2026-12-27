@@ -16,14 +16,14 @@
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "artifact-library-v4": "149ba24acca18af61a0126148b40308388a3b4467652a26a3f10910f295ba882",
-    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
-    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "artifact-library-v4": "751a961aa34b15c8e97302f18de2a2cf719aaadb6c076a3ba19b9921ce053577",
+    "cowork-progress-v4": "4a533710e7a99f60dcf4df7c483b0dc10c4d537844eec65ad5337b643a7e7d78",
+    "cowork-scheduled-v4": "fd4eb1e7aeb78f8c96f95a67ed7b1e3f50abadaba5ca44a6641615dd781eb832",
     "files-changes-v4": "f60bba19c644823576b55ab5537950c062167b10b883c6503b6a669cc8ec2dc7",
-    "frame-sidebar-nav": "f4ded6d7f5e73407d1bdd5a97ead2bf43ba45428afaae77d458c4f353881cb87",
+    "frame-sidebar-nav": "95fbf6258f6897fe5bf1bb4f83f05a870d4e8ced162715ccf83691b4054b797a",
     "proposal-group-v4": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
     "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
-    "session-rail-changes-v4": "fc60edc8e3365bdf22473648db50392da1f19ae072bd277e5552129bb1ef79a4",
+    "session-rail-changes-v4": "ef7cca26607b23609f85fdb63193fba493c8c54c3dfabb660d227da954dddfde",
     "session-rail-context-v4": "d422ffd1c66d7cbb2555149402aa474f44c4e1ef55d73f3d6e6a518d1a19b683",
     "session-rail-kit-v4": "0dd80e17f7cd8fefcfbacc976f65239f74c434de98956761478feed61136f061",
     "session-rail-sections-v4": "d9b8ab4dee1057b32e35042636b21954fd4692f2e7c128a5af37eb3f1fd19f96",
@@ -173,6 +173,14 @@
       "why": "User customisation U-BT-KEEP (2026-11-11), not official: the panel card's description line reads agents + tokens (the non-panels card's official counts / tokens cell, running branch) instead of task.description",
       "fromSha256": "b16b1a75c9ab445b7990c0e4c42dafae368c7dca7fd75dc1b02f48f444496879",
       "toSha256": "5e3af84e22c7fcf3d722a2333b0d61138068cfdc9b78dbb4e51daf11c030fa41"
+    },
+    {
+      "decision": "U-BT-KEEP",
+      "official": false,
+      "binding": "c96d752d0-D9VB6ArX.js#CQe",
+      "why": "Host fix (2026-12-21): while a workflow is still running between agents or during script/shell steps (0 running, 0 queued), append shimmering Running beside completed agent counts so the card never looks stuck at \"N agents done\"",
+      "fromSha256": "3f1bcda1f728d5685affc459265a2f045328b8c007999000a6cc1eda5a09a748",
+      "toSha256": "50dc01d28b15cea3e42a937d32b5b92e86308192bb41912810317cfbb044ac0d"
     }
   ],
   "imports": [

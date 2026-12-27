@@ -73,12 +73,14 @@ test("second: the folder chip shows the basename or 'Choose…', the path as its
   assert.match(second, /^<div data-testid="environment-bar-second" class="flex shrink-\[3\] rounded /);
   const folder = tag(second, 'environment-bar-folder');
   assert.match(folder, /title="\/tmp\/fixture\/project, \/tmp\/other\/lib"/);
-  // W14-code composer-02: an extra folder folds into the chip (hse Ce "+{count}", Te kIIspeB92o).
-  assert.match(folder, /aria-label="project \+1, folder: \/tmp\/fixture\/project, \/tmp\/other\/lib"/);
-  assert.match(second, /<span class="shrink-0 text-secondary">\+1<\/span>/);
+  // web-live-482626c0a9 shared-902-Dojf1FGq.js#utU: extra folders fold inline into label "{folder} + {count}" (r30A+y)
+  // with tail undefined and aria-label "Folder: {value}" (hSyWJr).
+  // was: aria-label="project +1, folder: /tmp/fixture/project, /tmp/other/lib", separate tail <span class="shrink-0 text-secondary">+1</span>, and >project</span>.
+  assert.match(folder, /aria-label="Folder: \/tmp\/fixture\/project, \/tmp\/other\/lib"/);
+  assert.match(second, />project \+ 1<\/span>/);
+  assert.doesNotMatch(second, /<span class="shrink-0 text-secondary">\+1<\/span>/);
   assert.match(folder, /aria-haspopup="menu"/);
   assert.doesNotMatch(folder, /data-placeholder/);
-  assert.match(second, />project<\/span>/);
   assert.equal([...second.matchAll(/data-cds="Icon"/g)].length, 1);
   const empty = slot(home({ workdir: '' }), 'environment-bar-second');
   // composer-16: 6.28899.6 c73f45bc3 hWe's empty label is "Choose folder" (BFbBbXwroR, generated/composer-v6/folder-chip.mjs).
@@ -126,17 +128,17 @@ test('model, mode and ring: vge’s right group holds the Exe model slot, then t
   assert.match(model, /<button type="button" data-cds="Button" data-cds-ghost=""[^>]*class="[^"]* shrink text-secondary sc-model-trigger" aria-label="Model: Fixture High" data-testid="environment-row-model"/);
   assert.equal(Env.environmentTriggerClass(true, true), 'shrink text-secondary');
   assert.ok(model.includes(`<span class="flex min-w-0 items-center gap-1 "><span class="${Tokens.environmentTriggerGivesWayClass}">Fixture</span><span class="shrink-0 whitespace-pre text-pro font-medium" data-top-tier=""> High</span></span>`), 'X5: the name, then the effort tail (High is the fixture model\'s highest level: purple, user decision 2026-10-18)');
-  // cc43287c9 (4.16336.0) Uye: a plain tail word is text-muted-as-secondary (3.6556.2 x6 had text-muted-control).
-  assert.ok(slot(home({ effort: 'low' }), 'environment-bar-model').includes('<span class="shrink-0 whitespace-pre text-muted-as-secondary"> Low</span>'), 'a lower level reads text-muted-as-secondary');
-  assert.doesNotMatch(html, /text-muted-control/);
+  // web-live-482626c0a9 shared-902-Dojf1FGq.js#tn_: plain tail word uses text-secondary (was: text-muted-as-secondary).
+  assert.ok(slot(home({ effort: 'low' }), 'environment-bar-model').includes('<span class="shrink-0 whitespace-pre text-secondary"> Low</span>'), 'a lower level reads text-secondary');
+  assert.doesNotMatch(html, /text-muted-control|text-muted-as-secondary/);
   assert.doesNotMatch(model, /sc-effort-trigger|ModelSelectorEffort|environment-row-effort/);
   // The bar ring (inComposerRow): the `flex shrink-0 ms-px` slot and the 14px ring on the alpha-3 track, in its own u8 group
   // after the mode slot.
   const ring = right.slice(right.indexOf('data-testid="environment-bar-mode"'));
   assert.match(ring, /<div class="flex empty:hidden rounded [^"]*"><span class="flex shrink-0 ms-px"><button type="button" data-cds="Button" data-cds-icon-only=""[^>]*sc-usage-trigger"[^>]*>[\s\S]*?<svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke-width="2" stroke="var\(--cds-alpha-3\)" data-ring-track="">/);
-  // The fast tier rides before the effort, in text-muted-as-secondary (Uye: fastMode then effort).
+  // The fast tier rides before the effort, in text-secondary (web-live-482626c0a9 shared-902#tn_; was: text-muted-as-secondary).
   assert.ok(slot(home({ fastAvailable: true, fastMode: true, speedLabel: 'Fast' }), 'environment-bar-model')
-    .includes('<span class="shrink-0 whitespace-pre text-muted-as-secondary"> Fast</span><span class="shrink-0 whitespace-pre text-pro font-medium" data-top-tier=""> High</span>'));
+    .includes('<span class="shrink-0 whitespace-pre text-secondary"> Fast</span><span class="shrink-0 whitespace-pre text-pro font-medium" data-top-tier=""> High</span>'));
   // The Fast status (the bare chin's sr-only live region) follows the bar inside the host scope.
   assert.match(html, /<\/div><span role="status" aria-live="polite" class="sr-only">Fast mode off<\/span><\/div>/);
   // No effort: no tail word.

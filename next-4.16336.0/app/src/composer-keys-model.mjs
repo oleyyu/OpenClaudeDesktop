@@ -23,6 +23,14 @@ export function escapeAction({ event, running = false, interrupting = false, esc
   return "none";
 }
 
+// An idle Escape makes the editor give up focus (OP `keepFocusOnIdleEscape || Z.commands.blur()`), except when it still
+// belongs to a press that did something else: a key repeat, or another Escape after the one that stopped the turn
+// (afterStop, until any other key). Blurring there leaves no text input for the IME, so the next pinyin letter lands
+// in the draft as plain text and the input method starts over in the middle of the word.
+export function idleEscapeBlurs({ event, running = false, afterStop = false } = {}) {
+  return !running && !event?.defaultPrevented && !event?.repeat && !afterStop;
+}
+
 // Escape anywhere in the window while the composer's panel is active (c099c328d-CbkcmYSW.js:10129-10150):
 // an event nobody claimed (not defaultPrevented, not composing — isComposing or keyCode 229 — not on
 // a canvas / [role=application] target, shared-6 JL) stops a busy, non-interrupting turn once; the

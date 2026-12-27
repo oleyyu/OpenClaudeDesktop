@@ -71,11 +71,22 @@ function statDbFile(file) {
     walMtimeMs = wal.mtimeMs
     walCtimeMs = wal.ctimeMs
   } catch {}
+  let shmSize = 0
+  let shmMtimeMs = 0
+  let shmCtimeMs = 0
+  try {
+    const shm = fs.statSync(`${file}-shm`)
+    shmSize = shm.size
+    shmMtimeMs = shm.mtimeMs
+    shmCtimeMs = shm.ctimeMs
+  } catch {}
   const activeWalMtime = walSize > 0 ? walMtimeMs : 0
   const activeWalCtime = walSize > 0 ? walCtimeMs : 0
+  const activeShmMtime = shmSize > 0 ? shmMtimeMs : 0
+  const activeShmCtime = shmSize > 0 ? shmCtimeMs : 0
   return {
-    fingerprint: `${st.mtimeMs}:${st.size}:${walSize}:${activeWalMtime}`,
-    cacheKey: `${st.mtimeMs}:${st.ctimeMs}:${st.size}:${walSize}:${activeWalMtime}:${activeWalCtime}`,
+    fingerprint: `${st.mtimeMs}:${st.size}:${walSize}:${activeWalMtime}:${shmSize}:${activeShmMtime}`,
+    cacheKey: `${st.mtimeMs}:${st.ctimeMs}:${st.size}:${walSize}:${activeWalMtime}:${activeWalCtime}:${shmSize}:${activeShmMtime}:${activeShmCtime}`,
     touchedMs: Math.max(st.mtimeMs, activeWalMtime),
   }
 }
@@ -1019,7 +1030,13 @@ export function readAntigravityWorkflows(env, sessionId) {
         const heading = protoText(group, 1) ?? ''
         if (heading.startsWith('#')) { title = heading.replace(/^#+\s*/, '').trim() || null; if (title) groups.push({ title, agents: [] }) }
         const agents = protoAll(group, 4)
-          .map((agent) => ({ id: protoText(agent, 1)?.toLowerCase() ?? '', label: protoText(agent, 2) }))
+          .map((agent) => {
+            const id = protoText(agent, 1)?.toLowerCase() ?? ''
+            const label = protoText(agent, 2)
+            const meta = protoText(agent, 3) ?? ''
+            const runnerState = /^Running(?:\s*·|$)/i.test(meta) ? 'running' : null
+            return { id, label, ...(runnerState ? { runnerState } : {}) }
+          })
           .filter((agent) => UUID.test(agent.id))
         if (!agents.length) continue
         const last = groups.at(-1)
@@ -1226,6 +1243,11 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
   const phaseCount = () => progress.filter((entry) => entry.type === 'workflow_phase').length
   const agentCount = () => progress.filter((entry) => entry.type === 'workflow_agent').length
   const seen = new Set()
+  const runtimePhases = []
+  const origPhaseIndex = new Map()
+  for (const entry of progress) {
+    if (entry.type === 'workflow_phase') origPhaseIndex.set(entry, entry.index)
+  }
   const wfRunning = found.status === STEP_STATUS_RUNNING
   const resolvedRunId = run.runId ?? run.callId ?? run.id ?? null
   for (const group of found.groups ?? []) {
@@ -1234,12 +1256,22 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
       phase = progress.find((entry) => entry.type === 'workflow_phase' && entry.title === group.title && !seen.has(entry))
       if (!phase) { phase = { type: 'workflow_phase', index: phaseCount(), title: group.title }; progress.push(phase) }
       seen.add(phase)
+      runtimePhases.push(phase)
     }
-    for (const { id, label } of group.agents) {
+    for (const { id, label, runnerState } of group.agents) {
       const prevAgent = (run.workflowProgress ?? []).find((entry) => entry.type === 'workflow_agent' && entry.id === id) ?? null
       let agent = progress.find((entry) => entry.type === 'workflow_agent' && entry.id === id)
       if (!agent) {
-        agent = { type: 'workflow_agent', index: agentCount() + 1, id, label: label ?? 'Agent', state: 'start', childId: id, ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}) }
+        agent = {
+          type: 'workflow_agent',
+          index: agentCount() + 1,
+          id,
+          label: label ?? 'Agent',
+          state: wfRunning && runnerState === 'running' ? 'progress' : 'start',
+          childId: id,
+          ...(wfRunning && runnerState === 'running' ? { startedAt: time, lastProgressAt: time } : {}),
+          ...(phase ? { phaseIndex: phase.index, phaseTitle: phase.title } : {}),
+        }
         progress.push(agent)
       }
       // agy may list an agent before its phase's heading: it joins the phase once that is there.
@@ -1247,8 +1279,19 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
       if (agent.state === 'skipped') continue
       if (!wfRunning && !stepDone && (agent.state === 'done' || agent.state === 'error')) continue
       const fact = facts?.(id)
-      if (!fact) continue
-      const nextState = AGENT_STATE[fact.state] ?? agent.state
+      if (!fact) {
+        if (wfRunning && runnerState === 'running' && agent.state === 'start') {
+          agent.state = 'progress'
+          agent.startedAt ??= time
+          agent.lastProgressAt ??= time
+        }
+        continue
+      }
+      // While agy's own workflow step is still RUNNING and lists this agent as "Running · <type>", the runner has not
+      // collected its finish result yet (or is hung collecting it): keep it in progress with activeTools=0 and static
+      // lastProgressAt so the UI matches agy's count and surfaces Stalled after 90s instead of falsely reporting done.
+      const runnerRunning = wfRunning && runnerState === 'running'
+      const nextState = runnerRunning && fact.state === 'completed' ? 'progress' : (AGENT_STATE[fact.state] ?? agent.state)
       const prevTokens = agent.tokens ?? 0
       const nextTokens = Number.isFinite(fact.tokens) && fact.tokens > 0 ? fact.tokens : prevTokens
       const prevToolCalls = agent.toolCalls
@@ -1293,6 +1336,39 @@ export function antigravityWorkflowFromProgress(run, found, facts, { time = Date
         if (!unchangedFromPrev || !Number.isFinite(prevAgent?.lastProgressAt) || fact.lastAt - (prevAgent?.lastProgressAt ?? 0) >= 15_000) {
           agent.lastProgressAt = fact.lastAt
         }
+      } else if (agent.state === 'progress' && !Number.isFinite(agent.lastProgressAt)) {
+        agent.lastProgressAt = time
+      }
+    }
+  }
+  // Keep runtime phases in actual execution order ahead of unstarted static pre-parsed phases (so dynamic f-string
+  // phases never get pushed after upcoming static phases and hide "Up next: ..."), while leaving earlier skipped
+  // static branches ahead of their matched successors.
+  if (runtimePhases.length) {
+    const allPhases = progress.filter((entry) => entry.type === 'workflow_phase')
+    const phaseHasAgents = new Set(progress.filter((entry) => entry.type === 'workflow_agent' && entry.phaseIndex !== undefined).map((entry) => entry.phaseIndex))
+    let maxMatchedOrigIdx = -1
+    for (const p of runtimePhases) {
+      const idx = origPhaseIndex.get(p)
+      if (Number.isInteger(idx) && idx > maxMatchedOrigIdx) maxMatchedOrigIdx = idx
+    }
+    const unseenEarlier = []
+    const unseenUpcoming = []
+    for (const p of allPhases) {
+      if (seen.has(p)) continue
+      const orig = origPhaseIndex.get(p)
+      if (phaseHasAgents.has(p.index) || (Number.isInteger(orig) && orig < maxMatchedOrigIdx)) unseenEarlier.push(p)
+      else unseenUpcoming.push(p)
+    }
+    const orderedPhases = [...unseenEarlier, ...runtimePhases, ...unseenUpcoming]
+    const indexMap = new Map()
+    orderedPhases.forEach((p, nextIdx) => {
+      indexMap.set(p.index, nextIdx)
+      p.index = nextIdx
+    })
+    for (const entry of progress) {
+      if (entry.type === 'workflow_agent' && entry.phaseIndex !== undefined && indexMap.has(entry.phaseIndex)) {
+        entry.phaseIndex = indexMap.get(entry.phaseIndex)
       }
     }
   }
@@ -1337,6 +1413,130 @@ export function antigravityWorkflowAgentIds(env, sessionId) {
   const ids = new Set()
   for (const found of readAntigravityWorkflows(env, sessionId)?.values() ?? []) for (const group of found.groups) for (const agent of group.agents) ids.add(agent.id)
   return ids
+}
+
+const SUBAGENT_LAUNCH_HINT = /invoke_subagent|swarm|Created the following subagent/i
+const MAX_DESCENDANT_CASCADE = 10_000
+const CONV_DB_SUFFIXES = ['.db', '.db-wal', '.db-shm', '.db-journal']
+
+function collectDbSubagentChildIds(convDir, sessionId, out) {
+  const file = path.join(convDir, `${sessionId}.db`)
+  if (!fs.existsSync(file) || !sqlite?.DatabaseSync) return
+  let db
+  try {
+    db = openReadOnlyDb(file)
+    const rows = db.prepare('SELECT step_payload FROM steps WHERE step_payload IS NOT NULL ORDER BY idx').all()
+    const exclude = new Set([sessionId])
+    const found = []
+    const seen = new Set()
+    for (const row of rows) {
+      const buf = Buffer.from(row.step_payload)
+      const payload = buf.toString('latin1')
+      if (!SUBAGENT_LAUNCH_HINT.test(payload)) continue
+      const callName = protoText(protoPath(buf, 5, 4), 2)
+      const isSubagentCall = callName === 'invoke_subagent' || callName === 'swarm'
+      const allowBare = isSubagentCall || /Created the following subagent/i.test(payload)
+      collectChildrenFromText(payload, exclude, found, seen, { allowBare, convDir })
+    }
+    for (const entry of found) out.add(entry.id)
+  } catch {} finally {
+    try { db?.close() } catch {}
+  }
+}
+
+/**
+ * All descendant conversation ids (run_workflow agents, invoke_subagent/swarm children, conversation_summaries
+ * parent_conversation_id links, and caller-supplied extraChildIds) belonging to `rootId`, walked recursively with
+ * a cycle guard. Every returned id is a lowercase UUID distinct from `rootId`.
+ */
+export function collectAntigravityDescendantIds(env, rootId, extraChildIds = []) {
+  const home = homeOf(env)
+  const convDir = path.join(home, 'conversations')
+  const normRoot = typeof rootId === 'string' ? rootId.trim().toLowerCase() : ''
+  const rootValid = UUID.test(normRoot)
+  const visited = new Set(rootValid ? [normRoot] : [])
+  const queue = []
+  const descendants = new Set()
+  const enqueue = (raw) => {
+    const id = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    if (!UUID.test(id) || visited.has(id) || descendants.size >= MAX_DESCENDANT_CASCADE) return
+    visited.add(id)
+    descendants.add(id)
+    queue.push(id)
+  }
+  if (rootValid) queue.push(normRoot)
+  for (const extra of Array.isArray(extraChildIds) ? extraChildIds : []) enqueue(extra)
+  let summaryDb = null
+  let summaryStmt = null
+  const summaryFile = path.join(home, 'conversation_summaries.db')
+  if (sqlite?.DatabaseSync && fs.existsSync(summaryFile)) {
+    try {
+      summaryDb = openReadOnlyDb(summaryFile)
+      summaryStmt = summaryDb.prepare('SELECT conversation_id FROM conversation_summaries WHERE LOWER(parent_conversation_id) = ?')
+    } catch {
+      try { summaryDb?.close() } catch {}
+      summaryDb = null
+      summaryStmt = null
+    }
+  }
+  try {
+    while (queue.length && descendants.size < MAX_DESCENDANT_CASCADE) {
+      const current = queue.shift()
+      const found = new Set()
+      for (const id of antigravityWorkflowAgentIds(env, current)) found.add(id)
+      collectDbSubagentChildIds(convDir, current, found)
+      if (summaryStmt) {
+        try {
+          for (const row of summaryStmt.all(current)) {
+            if (typeof row?.conversation_id === 'string') found.add(row.conversation_id.trim().toLowerCase())
+          }
+        } catch {}
+      }
+      for (const id of found) enqueue(id)
+    }
+  } finally {
+    try { summaryDb?.close() } catch {}
+  }
+  return [...descendants]
+}
+
+function removeExactChildPath(parentDir, childName, recursive = false) {
+  const resolvedParent = path.resolve(parentDir)
+  const target = path.resolve(resolvedParent, childName)
+  if (path.dirname(target) !== resolvedParent) return false
+  try {
+    fs.lstatSync(target)
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    return false
+  }
+  try {
+    fs.rmSync(target, { recursive, force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Deletes one Antigravity conversation's on-disk files under ~/.gemini/antigravity-cli:
+ * conversations/<id>.db* (with WAL/SHM/journal), annotations/<id>.pbtxt, and brain/<id>.
+ * Only strict UUID ids are accepted, and paths are verified to stay directly under their store directory.
+ */
+export function removeAntigravitySessionFiles(env, conversationId) {
+  const id = typeof conversationId === 'string' ? conversationId.trim().toLowerCase() : ''
+  if (!UUID.test(id)) return false
+  const home = homeOf(env)
+  const convDir = path.join(home, 'conversations')
+  const annDir = path.join(home, 'annotations')
+  const brainDir = path.join(home, 'brain')
+  let removed = false
+  for (const suffix of CONV_DB_SUFFIXES) {
+    if (removeExactChildPath(convDir, `${id}${suffix}`, false)) removed = true
+  }
+  if (removeExactChildPath(annDir, `${id}.pbtxt`, false)) removed = true
+  if (removeExactChildPath(brainDir, id, true)) removed = true
+  return removed
 }
 
 const isRunCommand = (update) => update?.name === 'run_command' || antigravityToolName(update) === 'run_command'
@@ -2400,6 +2600,21 @@ function extractWorkflowPhases(script) {
 
 const EXPLICIT_WORKFLOW_CANCELLED = /^(?:Workflow\s+)?(?:was\s+)?(?:cancelled|canceled|stopped)(?:\s+by\s+user)?[.!]?$/i
 
+const MAX_WORKFLOW_SCRIPT_PHASE_BYTES = 512 * 1024
+function readWorkflowScriptForPhases(input) {
+  const inline = input?.Script ?? input?.script
+  if (typeof inline === 'string' && inline) return inline
+  const scriptPath = cleanStr(input?.ScriptPath ?? input?.scriptPath)
+  if (!scriptPath) return ''
+  try {
+    const st = fs.statSync(scriptPath)
+    if (!st.isFile() || st.size <= 0 || st.size > MAX_WORKFLOW_SCRIPT_PHASE_BYTES) return ''
+    return fs.readFileSync(scriptPath, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = false, failed = false, cancelled = false, output = '' } = {}) {
   const input = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}
   const desc = cleanStr(input.Description ?? input.description)
@@ -2409,7 +2624,7 @@ export function antigravityWorkflowRun(call, prev, { time = Date.now(), done = f
   const description = prev?.description ?? desc ?? name
   const phases = prev?.workflowProgress?.length
     ? prev.workflowProgress.map((entry) => ({ ...entry }))
-    : extractWorkflowPhases(input.Script ?? input.script).map((title, index) => ({ type: 'workflow_phase', index, title }))
+    : extractWorkflowPhases(readWorkflowScriptForPhases(input)).map((title, index) => ({ type: 'workflow_phase', index, title }))
   const hasAgents = phases.some((entry) => entry.type === 'workflow_agent')
 
   const next = {
@@ -2588,7 +2803,15 @@ export default {
   // agy keeps about 192,000 bytes of one user message and cuts the rest ("<truncated N bytes>"): /btw's transcript
   // stays under that, with room for agy's own wrapping.
   sideQuestionMaxBytes: 180_000,
-  sessionFeatures: { deleteHistory: false },
+  sessionFeatures: { deleteHistory: true },
+  deleteSession(ctx, sessionId, _cwd, options = {}) {
+    const descendants = collectAntigravityDescendantIds(ctx?.env ?? process.env, sessionId, options?.childIds)
+    let removed = false
+    for (const id of [sessionId, ...descendants]) {
+      if (removeAntigravitySessionFiles(ctx?.env ?? process.env, id)) removed = true
+    }
+    return removed
+  },
   configFile: (env) => userSettingsFile(env),
   presentModels: (rows) => antigravityModelRows(rows),
 
@@ -3314,6 +3537,22 @@ export default {
     return antigravityToolPlan(call)
   },
 
+  /** run_workflow's approval card: the app's own workflow card (name, phases, script), not a raw command line. */
+  approvalTool(call) {
+    if (antigravityToolName(call) !== 'run_workflow') return null
+    const run = antigravityWorkflowRun(call, null)
+    const input = call?.rawInput && typeof call.rawInput === 'object' ? call.rawInput : {}
+    const script = readWorkflowScriptForPhases(input), limit = 200_000
+    return {
+      kind: 'workflow', name: run.name, always: false,
+      ...(run.description !== run.name ? { description: run.description } : {}),
+      phases: run.workflowProgress.filter((entry) => entry.type === 'workflow_phase').slice(0, 50).map(({ title }) => ({ title })),
+      ...(script.trim() ? { script: script.slice(0, limit), ...(script.length > limit ? { scriptTruncated: true } : {}) } : {}),
+      // A script file the bridge couldn't read is still named.
+      ...(!script.trim() && cleanStr(input.ScriptPath ?? input.scriptPath) ? { note: cleanStr(input.ScriptPath ?? input.scriptPath) } : {}),
+    }
+  },
+
   workflowRun(_ctx, call, run, opts) {
     if (antigravityToolName(call) !== 'run_workflow') return undefined
     return antigravityWorkflowRun(call, run, opts)
@@ -3335,19 +3574,26 @@ export default {
     const facts = new Map()
     return {
       found,
-      facts: (id) => {
+      facts: (id, opts = null) => {
         const key = String(id ?? '').toLowerCase()
-        if (!facts.has(key)) {
-          const agentSettled = settled || (settledIds.has(key) && !liveIds.has(key))
-          facts.set(key, antigravityAgentFacts(ctx.env, key, { now, staleMs, settled: agentSettled, workflow: true }))
+        const agentSettled = typeof opts?.settled === 'boolean'
+          ? (settled || opts.settled)
+          : (settled || (settledIds.has(key) && !liveIds.has(key)))
+        const cacheKey = `${key}\0${agentSettled ? 1 : 0}`
+        if (!facts.has(cacheKey)) {
+          facts.set(cacheKey, antigravityAgentFacts(ctx.env, key, { now, staleMs, settled: agentSettled, workflow: true }))
         }
-        return facts.get(key)
+        return facts.get(cacheKey)
       },
     }
   },
   workflowFromTask(run, tasks, { time } = {}) {
     const entry = tasks?.found instanceof Map ? tasks.found.get(run?.callId) : null
-    return antigravityWorkflowFromProgress(run, entry, tasks?.facts, { time })
+    const entrySettled = entry != null && entry.status !== STEP_STATUS_RUNNING
+    const readFacts = typeof tasks?.facts === 'function'
+      ? (id) => tasks.facts(id, { settled: entrySettled })
+      : tasks?.facts
+    return antigravityWorkflowFromProgress(run, entry, readFacts, { time })
   },
   /** Whether a relayed call's conversation is one of the session's workflow agents (shown in its workflow card only). */
   workflowAgent: (ctx, sessionId, id) => antigravityWorkflowAgentIds(ctx.env, sessionId).has(String(id).toLowerCase()),

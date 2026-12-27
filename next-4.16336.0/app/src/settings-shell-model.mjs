@@ -135,6 +135,5 @@ export const PREVIEW_STORAGE_ITEMS = Object.freeze([
 export function previewStorageChoice(value, legacyKeep = false) {
   return PREVIEW_STORAGE_ITEMS.some(item => item.value === value) ? value : legacyKeep === true ? 'shared' : 'none';
 }
-// c71860c77-DzP8HoeV cr (:877-899): Prompt suggestions (ccPromptSuggestions, default on) is listed only where the
-// suggestions exist; locally, a core that sends codeDesktop/promptSuggestion (capabilities.promptSuggestion).
+// ccPromptSuggestions defaults to on for both native suggestions and desktop predictions.
 export const promptSuggestionsEnabled = value => value !== false;

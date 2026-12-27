@@ -1,2 +1,37 @@
-/* The original tab bar's dimensions and colours are source-owned: its utility classes apply over the layered
-   native-button reset (D26), so no local rule is needed. */
+/* Latest Claude Desktop web-served ViewTabBar (cfe7c4b3b-BO9HTtH-.js):
+   active tab renders as an elevated surface-1 card with border and subtle shadow.
+   Override the CSS var AND use @layer utilities so this beats Tailwind's layered !bg-fill-ghost-selected / !bg-surface-3. */
+.source-view-tabs [data-vtb-id][data-selected] {
+  --cds-fill-ghost-selected: var(--cds-surface-1, #ffffff);
+  --cds-surface-3: var(--cds-surface-1, #ffffff);
+  border-radius: 8px;
+  /* 3.6556.2 ViewTab puts overflow-clip on [data-vtb-id] (unlike live 482626c0a9 Rr),
+     which would clip the underlay's outer --pane-tab-shadow on all 4 sides. */
+  overflow: visible;
+}
+
+.source-view-tabs [data-vtb-id][data-selected] > span[aria-hidden] {
+  background-color: var(--cds-surface-1, #ffffff);
+  border: 1px solid var(--pane-tab-outline, var(--cds-border, rgba(11, 11, 11, 0.12)));
+  box-shadow: var(--pane-tab-shadow, 0 1px 2px rgba(0, 0, 0, 0.06));
+  border-radius: 8px;
+}
+
+[data-mode="dark"] .source-view-tabs [data-vtb-id][data-selected] {
+  --cds-fill-ghost-selected: var(--cds-surface-1, #262624);
+  --cds-surface-3: var(--cds-surface-1, #262624);
+}
+
+[data-mode="dark"] .source-view-tabs [data-vtb-id][data-selected] > span[aria-hidden] {
+  background-color: var(--cds-surface-1, #262624);
+  border-color: var(--pane-tab-outline, var(--cds-border, rgba(255, 255, 255, 0.14)));
+}
+
+@layer utilities {
+  .source-view-tabs [data-vtb-id][data-selected] > span[aria-hidden] {
+    background-color: var(--cds-surface-1, #ffffff) !important;
+  }
+  [data-mode="dark"] .source-view-tabs [data-vtb-id][data-selected] > span[aria-hidden] {
+    background-color: var(--cds-surface-1, #262624) !important;
+  }
+}

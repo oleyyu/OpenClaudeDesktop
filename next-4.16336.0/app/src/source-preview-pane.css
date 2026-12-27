@@ -74,6 +74,96 @@
 .spv-download[data-preview-download="failed"] .spv-download-icon, .spv-download[data-preview-download="cancelled"] .spv-download-icon { color: var(--cds-text-warning); }
 .spv-download-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
-/* Current native Preview: shared 32px view-tab row above navigation. */
-.spv-tabs-header { flex:none;gap:4px; }
+/* Latest Claude Desktop web-served browser UI (cfe7c4b3b-BO9HTtH- ViewTabBar + code-pack-73877-aYqd_wr3 AddressField).
+   Match specificity of .source-file-panel > .source-pane-header (source-session.css) so height, padding, and divider apply. */
+.source-file-panel.spv-pane {
+  background: var(--cds-surface-1, #ffffff);
+}
+
+.source-file-panel.spv-pane > .source-pane-header.spv-tabs-header {
+  flex: none;
+  gap: 6px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 10px 0 8px;
+  background: var(--cds-surface-1, #ffffff);
+  border-bottom: 1px solid var(--cds-border, rgba(11, 11, 11, 0.08));
+}
+
+.source-file-panel.spv-pane .spv-tab-bar [data-vtb-id] {
+  height: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+}
+
+.source-file-panel.spv-pane .spv-tab-bar [data-vtb-id] [role="tab"] {
+  gap: 6px;
+  padding-inline: 10px 4px;
+}
+
+.source-file-panel.spv-pane [data-pane-controls="preview"] {
+  gap: 4px;
+}
+
+/* Address bar row and rounded URL input with crisp blue focus ring (code-pack-73877 So). */
+.source-file-panel.spv-pane > [data-pane-header-line],
+.source-file-panel.spv-pane > .border-b {
+  min-height: 42px;
+  height: 42px;
+  padding: 6px 8px;
+  gap: 6px;
+  background: var(--cds-surface-1, #ffffff);
+  border-bottom: 1px solid var(--cds-border, rgba(11, 11, 11, 0.08));
+}
+
+.source-file-panel.spv-pane .spv-address {
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 7px;
+  background: var(--cds-alpha-1, rgba(11, 11, 11, 0.03));
+  box-shadow: inset 0 0 0 1px var(--cds-border, rgba(11, 11, 11, 0.12));
+  transition: box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+
+.source-file-panel.spv-pane .spv-address:hover:not(:has(input:focus)) {
+  box-shadow: inset 0 0 0 1px var(--cds-border-strong, rgba(11, 11, 11, 0.22));
+}
+
+.source-file-panel.spv-pane .spv-address:has(input:focus) {
+  background: var(--cds-alpha-1, rgba(11, 11, 11, 0.025));
+  box-shadow: inset 0 0 0 1.25px #1d74e8, 0 0 0 2px rgba(29, 116, 232, 0.14);
+}
+
+.source-file-panel.spv-pane .spv-address input {
+  caret-color: #1d74e8;
+}
+
+/* Keep placeholder visible immediately while focused and empty, matching Claude Desktop.
+   Only match the placeholder overlay (no dir attribute), never the formatted URL overlay (dir="ltr"). */
+.source-file-panel.spv-pane .spv-address:has(input:focus) > div > span[aria-hidden]:not([dir]) {
+  opacity: 1 !important;
+  transition-delay: 0ms !important;
+}
+
+[data-mode="dark"] .source-file-panel.spv-pane,
+[data-mode="dark"] .source-file-panel.spv-pane > .source-pane-header.spv-tabs-header,
+[data-mode="dark"] .source-file-panel.spv-pane > [data-pane-header-line],
+[data-mode="dark"] .source-file-panel.spv-pane > .border-b {
+  background: var(--cds-surface-1, #1f1e1c);
+}
+
+[data-mode="dark"] .source-file-panel.spv-pane .spv-address {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+[data-mode="dark"] .source-file-panel.spv-pane .spv-address:has(input:focus) {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1.25px var(--cds-fill-accent, #3b82f6), 0 0 0 2px rgba(59, 130, 246, 0.22);
+}
+
+/* Empty state prompt ("Browse the web" / "Type a URL to open a site."). */
+.spv-start-prompt .spv-start-globe {
+  color: var(--cds-text-secondary, #6b6b6b);
+}
 

@@ -144,7 +144,7 @@ export function SessionStatusDialog({ session, model, effort, efforts=null, serv
   const Frame=inline?InlineStatusFrame:ActionDialog;
   return <Frame title={t("Session status")} onClose={onClose}>
     <dl className="session-status-details">
-      <dt>{t('Connection')}</dt><dd>{connected?t('Connected to local DeepSeek'):t('Disconnected')}</dd>
+      <dt>{t('Connection')}</dt><dd>{connected?(core?.engine==='codex'?t('Connected to local Codex'):t('Connected to local DeepSeek')):t('Disconnected')}</dd>
       <dt>{t('Account')}</dt><dd>{currentAccount?.type==='chatgpt' ? [currentAccount.email,planLabel(currentAccount.planType)].filter(Boolean).join(' · ') || accountName
         : currentAccount?.type==='apiKey' ? t('API key')
         // Codex's managed Bedrock login (AmazonBedrock account; tui status/card.rs: limits are managed by AWS).

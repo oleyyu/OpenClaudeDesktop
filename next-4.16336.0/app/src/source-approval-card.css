@@ -149,3 +149,41 @@ html[data-reduce-motion="true"] .sac-sudo-skeleton { animation: none; }
   white-space: nowrap;
 }
 .sac-sudo-retry:hover { background: var(--cds-alpha-2, rgba(127, 127, 127, 0.14)); }
+
+/* Separate Reason and Command sections on command approval cards. */
+.sac-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sac-section-reason {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--cds-alpha-1, rgba(127, 127, 127, 0.05));
+}
+.sac-section-reason[data-warning] {
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.18);
+}
+:is([data-mode="dark"], .dark, [data-theme="dark"], [data-color-mode="dark"], [data-appearance="dark"]) .sac-section-reason[data-warning] {
+  background: rgba(248, 113, 113, 0.09);
+  border-color: rgba(248, 113, 113, 0.24);
+}
+@media (prefers-color-scheme: dark) {
+  [data-mode="system"]:not([data-mode="light"]) .sac-section-reason[data-warning] {
+    background: rgba(248, 113, 113, 0.09);
+    border-color: rgba(248, 113, 113, 0.24);
+  }
+}
+.sac-section-command {
+  padding-top: 10px;
+  border-top: 1px solid var(--cds-border);
+}
+.sac-section-label {
+  font-size: var(--cds-font-size-footnote, 11.5px);
+  line-height: 15px;
+  font-weight: 500;
+  color: var(--cds-text-secondary);
+  user-select: none;
+}

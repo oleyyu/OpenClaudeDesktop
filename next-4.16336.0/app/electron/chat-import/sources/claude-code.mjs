@@ -1,12 +1,13 @@
 // Claude Code (CLI, IDE, Claude Desktop's Code tab): <config>/projects/<slug>/<sessionId>.jsonl — formats.md "Claude Code /
-// Desktop". <config> is CLAUDE_CONFIG_DIR when set, and ~/.claude (both are scanned; a session found in both keeps the
-// newer file). The slug is not reversible: cwd comes from the records.
+// Desktop". <config> is CLAUDE_CONFIG_DIR when set, ~/.claude, and any isolated profile under
+// ~/Library/Application Support/ClaudeProfiles/<profile>/config (all are scanned; a session found in more than one
+// keeps the newer file). The slug is not reversible: cwd comes from the records.
 //
 //   records  user / assistant / system (subtype compact_boundary, stop_hook_summary, api_error, local_command, …), all with
 //            uuid, parentUuid, sessionId, cwd, gitBranch, version, isSidechain, timestamp. Metadata appended over and
-//            over: custom-title {customTitle}, agent-name, last-prompt {lastPrompt, leafUuid}, mode, summary {summary,
-//            leafUuid} (older CLIs). Noise: attachment (it has a uuid and can be a parent), file-history-*,
-//            queue-operation, cost-state, bridge-session, atis-latch, api-request*.
+//            over: custom-title {customTitle}, ai-title {aiTitle}, agent-name, last-prompt {lastPrompt, leafUuid},
+//            mode, summary {summary, leafUuid} (older CLIs). Noise: attachment (it has a uuid and can be a parent),
+//            file-history-*, queue-operation, cost-state, bridge-session, atis-latch, api-request*.
 //   content  user: text | image | tool_result {tool_use_id, content, is_error} (structured toolUseResult beside it);
 //            assistant: text | thinking {thinking, signature} (often only a signature) | redacted_thinking {data} |
 //            tool_use {id, name, input}; one content block per line, a message's blocks chained by parentUuid.
@@ -17,13 +18,17 @@
 //            leaf is last-prompt.leafUuid, unless the last conversation record in the file descends from it (the
 //            session went on after that prompt was recorded): then that record. On this machine every divergence
 //            between the two was of that kind (or the leaf a trailing system record after the last reply).
-//   list     Head (64 KB) + tail (64 KB) of each file only: first prompt, cwd, branch and start from the head; title,
-//            leaf, model and last activity from the tail.
-//   Desktop  ~/Library/Application Support/Claude{,-3p}/claude-code-sessions/<acct>/<org>/local_*.json {title, cwd,
-//            model, createdAt, lastActivityAt, isArchived, cliSessionId}: the title and archive state of the CLI
-//            session with that id (deleted_* tombstones are skipped; local-agent-mode-sessions are Cowork, not read).
+//   list     Head (64 KB) + tail (64 KB) of each file only (streaming past the first 64 KB up to 64 lines only when an
+//            oversized first message — e.g. an inline base64 screenshot — pushes the first prompt past 64 KB): first
+//            prompt, cwd, branch and start from the head; title, leaf, model and last activity from the tail.
+//   Desktop  ~/Library/Application Support/{Claude,Claude-3p}/claude-code-sessions and
+//            ~/Library/Application Support/ClaudeProfiles/<profile>/{desktop,desktop-3p}/claude-code-sessions
+//            /<acct>/<org>/local_*.json {title, cwd, model, createdAt, lastActivityAt, isArchived, cliSessionId}: the
+//            title and archive state of the CLI session with that id (deleted_* tombstones are skipped;
+//            local-agent-mode-sessions are Cowork, not read).
 //   agents   <sessionId>/subagents/agent-*.jsonl (+ .meta.json {agentType, description}) and
 //            subagents/workflows/wf_*/…: listed only with includeSubagents, keyed `<sessionId>/<relative path>`.
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   ItemList, isClaudeInjected, isRecord, makeSession, makeSummary, oneLine, parseKey, textOfBlocks,
@@ -37,13 +42,53 @@ export const id = 'claude-code';
 export const label = 'Claude Code';
 export const experimental = false;
 
-function configDirs(ctx) {
+const profilesRoot = ctx => path.join(homeOf(ctx), 'Library', 'Application Support', 'ClaudeProfiles');
+const isProfileEntry = entry => !entry.name.startsWith('.') && (entry.isDirectory() || entry.isSymbolicLink());
+
+function profileDirsSync(ctx) {
+  const root = profilesRoot(ctx);
+  try {
+    return fs.readdirSync(root, { withFileTypes: true }).filter(isProfileEntry).map(entry => path.join(root, entry.name)).sort();
+  } catch { return []; }
+}
+
+async function profileDirs(ctx) {
+  const root = profilesRoot(ctx);
+  return (await listDir(root)).filter(isProfileEntry).map(entry => path.join(root, entry.name)).sort();
+}
+
+function explicitConfigDirs(ctx) {
   const env = envOf(ctx), home = homeOf(ctx);
   return [env.CLAUDE_CONFIG_DIR, path.join(home, '.claude'), ...(Array.isArray(ctx?.claudeConfigDirs) ? ctx.claudeConfigDirs : [])].filter(Boolean);
 }
-const desktopDirs = ctx => ['Claude', 'Claude-3p'].map(name => path.join(homeOf(ctx), 'Library', 'Application Support', name, 'claude-code-sessions'));
+
+async function configDirs(ctx) {
+  const profiles = await profileDirs(ctx);
+  return [...new Set([...explicitConfigDirs(ctx), ...profiles.map(dir => path.join(dir, 'config'))])];
+}
+
+function desktopCandidates(home, profiles, configs) {
+  const out = ['Claude', 'Claude-3p'].map(name => path.join(home, 'Library', 'Application Support', name, 'claude-code-sessions'));
+  for (const dir of profiles) {
+    out.push(path.join(dir, 'desktop', 'claude-code-sessions'), path.join(dir, 'desktop-3p', 'claude-code-sessions'));
+  }
+  for (const dir of configs) {
+    if (path.basename(dir) === 'config') {
+      const parent = path.dirname(dir);
+      out.push(path.join(parent, 'desktop', 'claude-code-sessions'), path.join(parent, 'desktop-3p', 'claude-code-sessions'));
+    }
+  }
+  return [...new Set(out)];
+}
+
+async function desktopDirs(ctx) {
+  return desktopCandidates(homeOf(ctx), await profileDirs(ctx), explicitConfigDirs(ctx));
+}
+
 export function roots(ctx) {
-  return [...configDirs(ctx).map(dir => path.join(dir, 'projects')), ...desktopDirs(ctx)];
+  const profiles = profileDirsSync(ctx);
+  const configs = [...new Set([...explicitConfigDirs(ctx), ...profiles.map(dir => path.join(dir, 'config'))])];
+  return [...new Set([...configs.map(dir => path.join(dir, 'projects')), ...desktopCandidates(homeOf(ctx), profiles, configs)])];
 }
 
 const SESSION_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl$/i;
@@ -52,15 +97,19 @@ const CONVERSATION = new Set(['user', 'assistant', 'system']);
 /** cliSessionId → Claude Desktop metadata {title, archived, model, cwd, createdAt, updatedAt}. */
 async function desktopMeta(ctx) {
   const out = new Map();
-  for (const dir of desktopDirs(ctx)) {
-    const files = await findFiles(dir, name => /^local_.*\.json$/.test(name), { depth: 4 });
+  for (const dir of await existingDirs(await desktopDirs(ctx))) {
+    if (isExcluded(dir, ctx.exclude)) continue;
+    const files = (await findFiles(dir, name => /^local_.*\.json$/.test(name), { depth: 4 })).filter(file => !isExcluded(file, ctx.exclude));
     const metas = await mapLimit(files, CONCURRENCY, file => cachedSummary(ctx, file, () => readJsonFile(file)));
     for (const meta of metas) {
       if (!isRecord(meta) || typeof meta.cliSessionId !== 'string') continue;
       const previous = out.get(meta.cliSessionId);
       if (previous && (previous.updatedAt ?? 0) > (meta.lastActivityAt ?? 0)) continue;
-      out.set(meta.cliSessionId, { title: meta.title, archived: meta.isArchived === true, model: meta.model, cwd: meta.cwd,
-        createdAt: meta.createdAt, updatedAt: meta.lastActivityAt });
+      const cwd = typeof meta.cwd === 'string' && meta.cwd
+        ? meta.cwd
+        : (Array.isArray(meta.userSelectedFolders) ? meta.userSelectedFolders.find(folder => typeof folder === 'string' && folder) ?? null : null);
+      out.set(meta.cliSessionId, { title: meta.title || previous?.title || '', archived: meta.isArchived === true, model: meta.model || previous?.model,
+        cwd: cwd || previous?.cwd || null, createdAt: meta.createdAt ?? previous?.createdAt, updatedAt: meta.lastActivityAt ?? previous?.updatedAt });
     }
   }
   return out;
@@ -77,17 +126,35 @@ function promptText(record) {
 }
 
 async function fileSummary(file, stat, extra = {}) {
-  const head = (await readHeadLines(file)).map(parseLine).filter(Boolean);
+  const isModelRecord = record => record.type === 'assistant' && typeof record.message?.model === 'string' && record.message.model !== '<synthetic>';
+  let head = (await readHeadLines(file)).map(parseLine).filter(Boolean);
   const tail = stat.size > 65536 ? (await readTailLines(file)).map(parseLine).filter(Boolean) : head;
+  const tailHasModel = tail.some(isModelRecord);
+  if (stat.size > 65536 && (!head.some(record => CONVERSATION.has(record.type)) || !head.some(promptText) || (!tailHasModel && !head.some(isModelRecord)))) {
+    const scanned = [];
+    let seen = 0, hasConv = false, hasPrompt = false, hasModel = tailHasModel;
+    for await (const line of readLines(file)) {
+      if (++seen > 64) break;
+      const record = parseLine(line);
+      if (!record) continue;
+      scanned.push(record);
+      if (CONVERSATION.has(record.type)) hasConv = true;
+      if (promptText(record)) hasPrompt = true;
+      if (isModelRecord(record)) hasModel = true;
+      if (hasConv && hasPrompt && hasModel) break;
+    }
+    if (scanned.length > head.length) head = scanned;
+  }
   const first = head.find(record => CONVERSATION.has(record.type));
   if (!first && !tail.some(record => CONVERSATION.has(record.type))) return null;
   const prompt = head.map(promptText).find(Boolean) ?? tail.map(promptText).find(Boolean) ?? '';
   const pick = (records, test) => records.findLast(test);
   const title = pick(tail, record => record.type === 'custom-title')?.customTitle ?? pick(head, record => record.type === 'custom-title')?.customTitle
+    ?? pick(tail, record => record.type === 'ai-title')?.aiTitle ?? pick(head, record => record.type === 'ai-title')?.aiTitle
     ?? pick(tail, record => record.type === 'summary')?.summary ?? '';
-  const lastConv = pick(tail, record => CONVERSATION.has(record.type) && record.timestamp);
+  const lastConv = pick(tail, record => CONVERSATION.has(record.type) && record.timestamp) ?? pick(head, record => CONVERSATION.has(record.type) && record.timestamp);
   const withCwd = head.find(record => typeof record.cwd === 'string') ?? pick(tail, record => typeof record.cwd === 'string');
-  const model = pick(tail, record => record.type === 'assistant' && typeof record.message?.model === 'string' && record.message.model !== '<synthetic>')?.message.model;
+  const model = (pick(tail, isModelRecord) ?? pick(head, isModelRecord))?.message.model;
   return {
     sessionId: first?.sessionId ?? path.basename(file, '.jsonl'), title, firstPrompt: prompt, cwd: withCwd?.cwd ?? null,
     gitBranch: pick(tail, record => record.gitBranch)?.gitBranch ?? head.find(record => record.gitBranch)?.gitBranch ?? null,
@@ -101,7 +168,7 @@ async function subagentFiles(sessionDir) {
 }
 
 export async function list(ctx = {}) {
-  const projectRoots = await existingDirs(configDirs(ctx).map(dir => path.join(dir, 'projects')));
+  const projectRoots = await existingDirs((await configDirs(ctx)).map(dir => path.join(dir, 'projects')));
   const entries = [];
   for (const root of projectRoots) {
     for (const project of await listDir(root)) {
@@ -154,17 +221,20 @@ async function toSummary(entry, base, stat, desktop) {
 
 async function locate(sourceId, ctx) {
   const [sessionId, ...rest] = sourceId.split('/');
-  for (const root of await existingDirs(configDirs(ctx).map(dir => path.join(dir, 'projects')))) {
+  let best = null;
+  for (const root of await existingDirs((await configDirs(ctx)).map(dir => path.join(dir, 'projects')))) {
     for (const project of await listDir(root)) {
       if (!project.isDirectory()) continue;
       const dir = path.join(root, project.name);
       const file = rest.length ? path.join(dir, sessionId, ...rest) : path.join(dir, `${sessionId}.jsonl`);
-      if (!path.resolve(file).startsWith(path.resolve(dir) + path.sep)) continue;
+      if (!path.resolve(file).startsWith(path.resolve(dir) + path.sep) || isExcluded(file, ctx.exclude)) continue;
       const stat = await statOf(file);
-      if (stat?.isFile()) return { file, stat, parentId: rest.length ? sessionId : null, root: path.join(dir, sessionId) };
+      if (stat?.isFile() && (!best || stat.mtimeMs > best.stat.mtimeMs)) {
+        best = { file, stat, parentId: rest.length ? sessionId : null, root: path.join(dir, sessionId) };
+      }
     }
   }
-  return null;
+  return best;
 }
 
 /** The current branch: records from the root to the leaf (formats.md "排序"). */

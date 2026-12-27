@@ -297,7 +297,7 @@ test('TB-3 wiring: main.jsx mounts the slot in the Code transcript tail and the 
   // transcript and before the main composer.
   assert.ok(slot > main.indexOf('<SourceTranscript\n') && slot < main.indexOf('</SourceTranscript>'));
   assert.ok(slot < main.indexOf('{recap && <SourceRecapCard'));
-  assert.ok(region > main.indexOf('</SourceTranscript>') && region < main.indexOf(': renderMainComposer({ notices: true })}\n                {!current && mode === \'cowork\'') /* r4 shell */); // W14-code r2: yu stands in for an archived Code session
+  assert.ok(region > main.indexOf('</SourceTranscript>') && region < main.indexOf(': renderMainComposer({ notices: true })}') /* r4 shell */); // W14-code r2: yu stands in for an archived Code session
   assert.ok(main.includes('const turnBoxSession = useMemo(() => codeTurnBoxSession(current, mode), [current, mode]);'));
   assert.deepEqual(M.codeTurnBoxSession('P', 'code'), { id: 'P', type: 'local' });
   assert.equal(M.codeTurnBoxSession('P', 'cowork'), null);
@@ -415,13 +415,13 @@ test('R4g review: main.jsx\'s App wiring over the reducer — the box shows on a
   // The expressions the finding names are the ones evaluated here.
   for (const piece of ['codeTurnBoxRegionProps({ items, running, shownApprovals, isPlanReview: isPlanReviewRequest, archived: session?.archived })',
     'useCodeTurnBoxHost({ state, planMarks: turnBoxPlanMarks, requestOwner: approvalOwner, currentId: current', 'codeTurnBoxSession(current, mode)',
-    'state.items[current] || []', '!!state.active[current]', 'visibleApprovals(approvals)', 'ownerThreadId(state, approval.params?.threadId)'])
+    'state.items[current] || EMPTY_ITEMS', '!!state.active[current]', 'visibleApprovals(approvals)', 'ownerThreadId(state, approval.params?.threadId)'])
     assert.equal(count(body, piece), 1, piece);
   const navigated = [];
   // App's scope: the module functions main.jsx imports, React's hooks, and inert stand-ins for the App callbacks the
   // box only calls on a click (none here).
   const env = (state, current, mode, session = null) => ({
-    state, current, mode, React, useMemo: React.useMemo,
+    state, current, mode, EMPTY_ITEMS: [], React, useMemo: React.useMemo,
     useTurnBoxScope: M.useTurnBoxScope, useTurnBoxPlanMarks: M.useTurnBoxPlanMarks, useCodeTurnBoxHost: M.useCodeTurnBoxHost,
     useTurnBoxComposerHandle: M.useTurnBoxComposerHandle, codeTurnBoxSession: M.codeTurnBoxSession, codeTurnBoxRegionProps: M.codeTurnBoxRegionProps,
     SourceTurnBoxSlot: M.SourceTurnBoxSlot, SourceTurnBoxRegion: M.SourceTurnBoxRegion,

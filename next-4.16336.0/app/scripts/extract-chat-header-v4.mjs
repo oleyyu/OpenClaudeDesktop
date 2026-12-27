@@ -39,6 +39,8 @@ import { fileURLToPath } from 'node:url';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import * as official from './official-4.16336.0.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { mergeRewrites, portVersion as livePortVersion } from './official-live-ports.mjs';
+import { chatHeaderLivePorts } from './shell-live-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -255,13 +257,15 @@ export async function extractChatHeader(options = {}) {
   // index-BGZ9T-YP.js Fdn (the top bar row, 4.16 Xw) sets the incognito label in text-body-medium. Its other change, the sidebar
   // toggle + Back / Forward group leaving the row, is not drawn here either way: Xw draws that group only when not incognito
   // (`!T && …`) and the host mounts the top bar only while incognito. cds-core stays 4.16336.0, so index is not cut.
-  const rewrites = await ports6([{ item: 'chat-17', official: 'index-BGZ9T-YP.js#Fdn', binding: `${S20}#Xw`,
+  const rewrites6 = await ports6([{ item: 'chat-17', official: 'index-BGZ9T-YP.js#Fdn', binding: `${S20}#Xw`,
     from: 'i("span",{className:"text-sm select-none",children:i(X,{...c.incognito})})',
     to: 'i("span",{className:"text-body-medium select-none",children:i(X,{...c.incognito})})',
     evidence: ['k("span",{className:"text-body-medium select-none",children:k(fx,{...i.incognito})})'], why: 'incognito label type size' }]);
+  const rewrites = mergeRewrites(rewrites6, chatHeaderLivePorts);
   return runSlicer({ ...sliceConfig(pins), rewrites,
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot, migrationComplete: false,
+      portedFrom: { live: { version: livePortVersion, module: 'scripts/shell-live-ports.mjs', bindings: Object.keys(chatHeaderLivePorts) } },
       scope: 'Chat desktop top bar while incognito (Yw / Xw), its incognito toggle (Zw / Ix); the incognito frame and shell grid stay host code',
       pins: 'scripts/chat-header-v4.pins.json', roots: pins.roots, boundaries: pins.boundaries, cdsCore: pins.cdsCore, adapterSha256: sha(adapter),
       linkedAreas,

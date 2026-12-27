@@ -35,6 +35,8 @@ import { runSlicer, readSource, featureText, assertFeatures } from './extract-wo
 import * as official from './official-4.16336.0.mjs';
 // shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 4.16336.0 roots (each cites its 6 chunk#local).
 import { frameSidebarNavPorts } from './shell-6-ports.mjs';
+import { mergeRewrites, portVersion as livePortVersion } from './official-live-ports.mjs';
+import { frameSidebarNavLivePorts } from './shell-live-ports.mjs';
 import { boundaries as frameBoundaries } from './extract-frame-sidebar-v4.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
@@ -188,8 +190,10 @@ const extraExports = { [S25]: { zh: 'hf' }, ...Object.fromEntries(Object.entries
 // pierre-changes-v4 holds Cp / Kl / the cc8941b7b store roots on that hold (PENDING_ROOTS unexportedLinks), and Cp also
 // waits for the cds-core writers c34e6410a s / cb8c5a88f go (W8B-D8 / W8B-D9); the export lands with that root review.
 const navLinkExports = {
-  'shared-57-grpFrBWt.js': ['yS', 'Kg'],
-  'shared-39-ZCs0lAwB.js': ['$y', 'mb'],
+  // F108: RC (sidebar row jump-hints Zustand store) exported for host provideNavJumpHints (⌘1–9 hold-⌘ badges).
+  'shared-57-grpFrBWt.js': ['yS', 'Kg', 'RC'],
+  // F045: qf (code starred IDs reader) pinned alongside $y / mb for host provideNavPins.list.
+  'shared-39-ZCs0lAwB.js': ['$y', 'mb', 'qf'],
   'shared-8-BqfCbkJd.js': ['$_', 'ev'],
   'shared-62-DoCqVpIq.js': ['sp'],
 };
@@ -413,6 +417,73 @@ export function localAdapters(pins) {
     ...Object.fromEntries(boundaries.map(b => [b.key, { name: b.name, features: [pins.boundaries[b.key].head] }])),
   };
 }
+// Host Cloud session rewrites (Antigravity Cloud / remote records flowing through LocalSessions):
+//   - shared-39#op: preserve host Cloud fields (sessionType, repoInfo, environmentName, pendingAction, external_metadata)
+//     across cp() projection so eb() detects changes and downstream mC()/vp() receive them.
+//   - shared-39#vp: forward pendingAction / external_metadata.pending_action onto _originalSession.external_metadata so
+//     shared-20#UP enables interactive: true on the 440px awaiting hover card (F042).
+//   - shared-39#mC: preserve type: "remote" (for sessionType === "remote" or cloud: ids), repoInfo, and environmentName so
+//     Environment filter (Cloud), Group by › Environment / Folder, Show › Metadata, and the official trailing Cloud badge
+//     (DN/uN) operate natively while local sessions remain untouched (F040).
+//   - shared-22#SO: accept saved environments with target.kind === "cloud" alongside "local" and "ssh" so Group by ›
+//     Environment buckets Cloud sessions under their saved Cloud environment (F040).
+//   - shared-92#AI: gate "remote" (Cloud) in the sidebar's allowed environment-filter kinds on the live host flag
+//     `globalThis.__openclaudeCloudFilterEnabled` (default off on non-Antigravity cores, on for Antigravity or when
+//     live Cloud sessions exist), without flipping global selfHostedSessionsSupported / claude.ai API gates (F040, R48).
+//   - shared-20#zD / shared-20#qD: subscribe Filter by › Environment options and selection sanitization to
+//     `officialFrameStore.hostCloudFilterEnabled` alongside `Ie()` so core switches update reactively (R48).
+export const HOST_CLOUD_REWRITES = Object.freeze({
+  'shared-39-ZCs0lAwB.js#op': [
+    {
+      from: '.bridgeSessionId.projectThreadStarted".split(".")',
+      to: '.bridgeSessionId.projectThreadStarted.sessionType.repoInfo.environmentName.pendingAction.external_metadata".split(".")',
+      why: 'F040/F042: preserve host Cloud sessionType, repoInfo, environmentName, pendingAction, and external_metadata in cp()',
+    },
+  ],
+  'shared-39-ZCs0lAwB.js#vp': [
+    {
+      from: 'metadata:{},task_summary:e.taskSummary,',
+      to: 'metadata:{},...(e.pendingAction||e.external_metadata?.pending_action?{external_metadata:{...(e.external_metadata??{}),pending_action:e.pendingAction??e.external_metadata.pending_action}}:{}),task_summary:e.taskSummary,',
+      why: 'F042: forward host Cloud pendingAction / external_metadata.pending_action onto _originalSession for interactive 440px awaiting hover card (shared-20#UP)',
+    },
+  ],
+  'shared-39-ZCs0lAwB.js#mC': [
+    {
+      from: 'type:"local",repoInfo:a&&a.owner?{owner:a.owner,name:a.name,branch:l}:s?.owner&&e.branch?{owner:s.owner,name:s.name,branch:e.branch}:r?{owner:"",name:r,branch:""}:void 0,cwd:n,',
+      to: 'type:e.sessionType==="remote"||e.sessionId?.startsWith("cloud:")?"remote":"local",repoInfo:e.repoInfo??(a&&a.owner?{owner:a.owner,name:a.name,branch:l}:s?.owner&&e.branch?{owner:s.owner,name:s.name,branch:e.branch}:r?{owner:"",name:r,branch:""}:void 0),...(e.environmentName?{environmentName:e.environmentName}:{}),cwd:n,',
+      why: 'F040: preserve remote type, repoInfo, and environmentName for host Cloud sessions flowing through LocalSessions',
+    },
+  ],
+  [`${S22}#SO`]: [
+    {
+      from: 'return e.target.kind==="local"||e.target.kind==="ssh"',
+      to: 'return e.target.kind==="local"||e.target.kind==="ssh"||e.target.kind==="cloud"',
+      why: 'F040: include saved target.kind === "cloud" environments in Group by › Environment bucketing (CO)',
+    },
+  ],
+  'shared-92-BOgyxePb.js#AI': [
+    {
+      from: 'return kI.filter(t=>t!=="slack"&&(t!=="remote"||e))',
+      to: 'return kI.filter(t=>t!=="slack"&&(t!=="remote"||e||!!globalThis.__openclaudeCloudFilterEnabled))',
+      why: 'F040/R48: gate "remote" (Cloud) in sidebar Environment filter (AI/NI/FI/zD/WD) on host cloud-filter flag without enabling claude.ai remote API fetches',
+    },
+  ],
+  'shared-20-DUEo90UF.js#zD': [
+    {
+      from: 'let $=J9(4),e=Oa(),t=Je(),n=Ie(),r;',
+      to: 'let $=J9(4),e=Oa(),t=Je(),n=((a,b)=>a||b||!!globalThis.__openclaudeCloudFilterEnabled)(Ie(),rs(x=>x.hostCloudFilterEnabled===!0)),r;',
+      why: 'R48: reactively subscribe Filter by › Environment options (zD) to officialFrameStore.hostCloudFilterEnabled across core switches',
+    },
+  ],
+  'shared-20-DUEo90UF.js#qD': [
+    {
+      from: 's=Ie(),c=zD(),',
+      to: 's=((a,b)=>a||b||!!globalThis.__openclaudeCloudFilterEnabled)(Ie(),rs(x=>x.hostCloudFilterEnabled===!0)),c=zD(),',
+      why: 'R48: reactively subscribe Environment filter selection sanitizer (qD) to officialFrameStore.hostCloudFilterEnabled so switching away from Antigravity drops stale remote filters',
+    },
+  ],
+});
+
 export function sliceConfig(pins) {
   return {
     name: 'frame-sidebar-nav 4.16336.0', generator: 'extract-frame-sidebar-nav.mjs',
@@ -421,8 +492,8 @@ export function sliceConfig(pins) {
     generatedRoot, output,
     adapterModule: '../../frame-sidebar-nav-adapter.mjs', adapterFile: 'src/frame-sidebar-nav-adapter.mjs',
     adapters: {}, localAdapters: localAdapters(pins), sharedGraph: 'cds-core', linkedAreas, linkedCopies, modules, absentChunks,
-    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs): recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
-    rewrites: frameSidebarNavPorts,
+    // Ported 6.28899.6 + web-live-482626c0a9 + host Cloud rewrites: recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
+    rewrites: mergeRewrites(frameSidebarNavPorts, frameSidebarNavLivePorts, HOST_CLOUD_REWRITES),
     // round-4 addendum C (W8C-P1): the PerformanceMetricsProvider closure reads it behind a typeof guard (shared-4 yE:
     // `typeof PerformanceObserver<"u"&&…&&typeof PerformanceEventTiming<"u"&&"interactionId"in PerformanceEventTiming.prototype`,
     // the Event Timing support probe; same global and reason as the cds-core wave-8 extraGlobals entry for vendor-datadog).
@@ -554,7 +625,8 @@ export async function extractFrameSidebarNav(options = {}) {
   return runSlicer({ ...sliceConfig(pins),
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
-      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(frameSidebarNavPorts) },
+      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(frameSidebarNavPorts),
+        live: { version: livePortVersion, module: 'scripts/shell-live-ports.mjs', bindings: Object.keys(frameSidebarNavLivePorts) } },
       pins: 'scripts/frame-sidebar-nav.pins.json', links: 'scripts/frame-sidebar-nav-links.json', roots: pins.roots, boundaries: pins.boundaries, cdsCore: pins.cdsCore, adapterSha256: sha(adapter),
       sharedGraphImports: [...new Set(m.modules.flatMap(x => x.imports.filter(i => i.kind === 'shared-graph').map(i => `${i.name} <- ${i.via}`)))].sort(),
       heldByCdsCore: Object.fromEntries(m.modules.filter(x => x.heldByViewTabs.length).map(x => [x.target, x.heldByViewTabs.length])),

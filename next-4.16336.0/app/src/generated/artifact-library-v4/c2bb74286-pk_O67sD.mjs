@@ -29,7 +29,9 @@ import { jsx as t } from "react/jsx-runtime";
 function pt(t, n, r = !1) {
   return t
     ? e(
-        "px-1 first:ps-3",
+        n
+          ? "px-1 first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]"
+          : "first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]",
         !n && "min-w-[3ch] truncate text-body font-normal font-control",
         !n && "text-primary",
       )

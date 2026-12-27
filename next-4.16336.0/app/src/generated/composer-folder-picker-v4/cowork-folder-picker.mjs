@@ -420,8 +420,8 @@ function LY(e) {
                           ? it
                             ? g(Pe, {
                                 name: "CaretDown",
-                                customSize: 12,
-                                className: "text-muted-as-secondary",
+                                size: "sm",
+                                className: "shrink-0 opacity-60 -me-0.75",
                               })
                             : void 0
                           : "X",
@@ -483,7 +483,7 @@ function LY(e) {
                           g(Pe, {
                             name: "CaretDown",
                             customSize: 12,
-                            className: "ms-1 me-1 text-muted-as-secondary",
+                            className: "ms-1 me-1 shrink-0 opacity-60",
                           }),
                       ],
                     })),

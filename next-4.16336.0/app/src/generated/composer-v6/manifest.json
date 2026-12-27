@@ -160,7 +160,7 @@
     }
   },
   "files": {
-    "hub-chin.mjs": "bd8edc38e8c6f0f25118b5458ee68fc0068cf7cb16e327e578460865ef1c41e8",
+    "hub-chin.mjs": "4b59cb8c2ca429bd38cf4beadcd84c3a07faf40257d3c70be365acbaf73c5076",
     "placeholder.mjs": "d88317280d8c169b83714022839ee19dd9b414db7143e880b93f7cfffe4a3500",
     "editor.mjs": "e636533e06a120a1e1b6193de6fd179a71e7464efd7b80b3800a30e2358803e8",
     "permission.mjs": "0d92c1b64d0ede2a7ac66ac0907a601b2cd18abdf6a2b7b990716a650fce0d79",
@@ -169,5 +169,15 @@
     "held-text.mjs": "d7877edac1ca1da38f89d2b7ea8d3ef88dfac3006a822eae90509709bc56e228",
     "folder-picker.mjs": "fd12e3e28b072a8b4822a067dafaefbce2c6ccdaaa9caa8098f4bfac9859a2d1",
     "cowork-ideas.mjs": "0ae6b3ecf1ecc2343ae45af69cc14c747a69697275aa787256b556886724a93e"
-  }
+  },
+  "portsLive": [
+    {
+      "binding": "shared-19-CxubpVir.js#Vy",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-160-Dzkxqkyf.js#Ct (CMP-02-v6): live Ct uses *:col-start-1 *:row-start-1 matching compiled CSS and drops yields",
+      "fromSha256": "1cddd2bb478836046de25077d83375e36af41d87d2bd82e31f6b6d1b0c1f32b1",
+      "toSha256": "b59877563bddd3f566c1d583b071c7f52c7221b85e5c0bbda5ee7e22f7716a62",
+      "to": "grid shrink-0 place-items-center *:col-start-1 *:row-start-1"
+    }
+  ]
 }

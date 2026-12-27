@@ -39,6 +39,8 @@ export function SourceUnifiedTabBar({
   reloadingPath = null,
   onMoveToEdge,
   onPopOut,
+  canPopOutTab = null,
+  allowedPanes = null,
   onCreateTab,
   onToggleExpand,
   onTogglePanel,
@@ -50,10 +52,18 @@ export function SourceUnifiedTabBar({
   const [contextMenu, setContextMenu] = useState(null);
   const [dragId, setDragId] = useState(null);
 
-  const createItems = useMemo(() => unifiedCreateMenuItems(createOptions ?? {}), [createOptions]);
+  const createItems = useMemo(
+    () => unifiedCreateMenuItems({
+      ...(createOptions ?? {}),
+      ...(allowedPanes != null && createOptions?.allowedPanes === undefined ? { allowedPanes } : {}),
+    }),
+    [createOptions, allowedPanes],
+  );
 
   const menuIndex = contextMenu ? tabs.findIndex((tab) => tab.id === contextMenu.id) : -1;
   const menuTab = menuIndex >= 0 ? tabs[menuIndex] : null;
+  const canPopOutMenuTab = typeof onPopOut === "function"
+    && (typeof canPopOutTab === "function" ? canPopOutTab(menuTab) === true : true);
   const menuEntries = menuTab ? unifiedTabContextMenuItems({
     tab: menuTab,
     index: menuIndex,
@@ -67,7 +77,7 @@ export function SourceUnifiedTabBar({
     reloading: menuTab.kind === "file" && reloadingPath === menuTab.path,
     canReorder: typeof onReorder === "function",
     canMoveTo: typeof onMoveToEdge === "function",
-    canPopOut: typeof onPopOut === "function",
+    canPopOut: canPopOutMenuTab,
   }) : [];
 
   const openContextMenu = (event, tab) => {
@@ -89,7 +99,9 @@ export function SourceUnifiedTabBar({
     else if (item.action === "reload-file" && tab.kind === "file") onReloadFile?.(tab.path);
     else if (item.action === "reorder") onReorder?.(tab.id, item.toIndex);
     else if (item.action === "move-to") onMoveToEdge?.(item.edge, tab);
-    else if (item.action === "open-in-new-window") onPopOut?.(tab);
+    else if (item.action === "open-in-new-window") {
+      if (typeof canPopOutTab !== "function" || canPopOutTab(tab) === true) onPopOut?.(tab);
+    }
     else if (tab.kind === "file") fileMenu?.select(item, tab.path);
   };
 
@@ -168,7 +180,7 @@ export function SourceUnifiedTabBar({
                 onClick={() => onActivate?.(tab)}
                 onKeyDown={(event) => handleKeyDown(event, tab, index)}
               >
-                {tab.icon && <span className="sut-tab-icon" aria-hidden="true"><CdsIcon name={tab.icon} size="sm" /></span>}
+                {tab.icon && <span className="sut-tab-icon" aria-hidden="true"><CdsIcon name={tab.icon} /></span>}
                 <span className="sut-tab-label">{tab.label}</span>
               </button>
               {tab.closable !== false && onClose && (
@@ -187,7 +199,7 @@ export function SourceUnifiedTabBar({
                     onClose(tab);
                   }}
                 >
-                  <CdsIcon name="X" size="xs" />
+                  <CdsIcon name="X" size="sm" />
                 </button>
               )}
             </div>
@@ -197,7 +209,7 @@ export function SourceUnifiedTabBar({
         {onCreateTab && createItems.length > 0 && (
           <CdsDropdown.Root>
             <CdsDropdown.Trigger render={
-              <CdsButton variant="ghost" size="sm" iconOnly icon="Add" aria-label={t("New tab")} tooltip={t("New tab")}
+              <CdsButton variant="ghost" iconOnly icon="Add" aria-label={t("New tab")} tooltip={t("New tab")}
                 className="sut-add-btn" data-unified-tab-add="" />
             } />
             <CdsDropdown.Popup side="bottom" align="start" sideOffset={4}>
@@ -215,13 +227,13 @@ export function SourceUnifiedTabBar({
         {trailing}
         {onToggleExpand && (
           <CdsTooltip content={expanded ? t("Collapse") : t("Expand")} side="bottom">
-            <CdsButton variant="ghost" size="sm" iconOnly icon={expanded ? "Collapse" : "Expand"}
+            <CdsButton variant="ghost" iconOnly icon={expanded ? "Collapse" : "Expand"}
               aria-label={expanded ? t("Collapse") : t("Expand")} data-unified-expand="" onClick={onToggleExpand} />
           </CdsTooltip>
         )}
         {onTogglePanel && (
           <CdsTooltip content={t("Close")} side="bottom">
-            <CdsButton variant="ghost" size="sm" iconOnly icon="SidebarRight"
+            <CdsButton variant="ghost" iconOnly icon="SidebarRight"
               aria-label={t("Close")} data-unified-panel-toggle="" onClick={onTogglePanel} />
           </CdsTooltip>
         )}

@@ -21,6 +21,8 @@ import { runSlicer, readSource, featureText, assertFeatures } from './extract-wo
 import * as official from './official-4.16336.0.mjs';
 // shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 4.16336.0 roots (each cites its 6 chunk#local).
 import { frameSidebarPorts } from './shell-6-ports.mjs';
+import { mergeRewrites, portVersion as livePortVersion } from './official-live-ports.mjs';
+import { frameSidebarLivePorts } from './shell-live-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -339,8 +341,8 @@ export function sliceConfig(pins) {
     generatedRoot, output,
     adapterModule: '../../frame-sidebar-adapter.mjs', adapterFile: 'src/frame-sidebar-adapter.mjs',
     adapters: {}, localAdapters: localAdapters(pins), sharedGraph: 'cds-core', modules,
-    // Ported 6.28899.6 changes (scripts/shell-6-ports.mjs): recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
-    rewrites: withHostFixes(frameSidebarPorts), portImports: HOST_FIX_IMPORTS,
+    // Ported 6.28899.6 + web-live-482626c0a9 changes: recorded in manifest.json `rewrites`; the slice stays 4.16336.0.
+    rewrites: withHostFixes(mergeRewrites(frameSidebarPorts, frameSidebarLivePorts)), portImports: HOST_FIX_IMPORTS,
     // D1 (analysis/.../d1): shared-183 HW / UW (the per-document "menu pending" hold, a WeakMap counter that shared-8 JI takes
     // while the sliced ZA drag claims Escape) is stateful and already sliced by files-changes-v4 (menu-pending.mjs, which
     // reads it as menuPending): linked, one instance, not cut again (sidebar-body lane, surfaces-prod-2).
@@ -460,7 +462,8 @@ export async function extractFrameSidebar(options = {}) {
   return runSlicer({ ...sliceConfig(pins),
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
-      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(frameSidebarPorts) },
+      portedFrom: { version: '6.28899.6', module: 'scripts/shell-6-ports.mjs', bindings: Object.keys(frameSidebarPorts),
+        live: { version: livePortVersion, module: 'scripts/shell-live-ports.mjs', bindings: Object.keys(frameSidebarLivePorts) } },
       pins: 'scripts/frame-sidebar-v4.pins.json', roots: pins.roots, boundaries: pins.boundaries, cdsCore: pins.cdsCore, adapterSha256: sha(adapter),
       sharedGraphImports: [...new Set(m.modules.flatMap(x => x.imports.filter(i => i.kind === 'shared-graph').map(i => `${i.name} <- ${i.via}`)))].sort(),
       heldByCdsCore: Object.fromEntries(m.modules.filter(x => x.heldByViewTabs.length).map(x => [x.target, x.heldByViewTabs.length])),

@@ -3108,7 +3108,7 @@
       "target": "sidebar-layout.mjs",
       "source": "shared-140-DfG6VwpK.js",
       "sourceSha256": "c23715333142677854aedb06a57a4993941dbe8da6b7dba8f687d7d8428433d3",
-      "sha256": "cd18076f48e175a866b8c10065917fb618e31b7811fbdcbb5b156a0ac17d6ef9",
+      "sha256": "0ce6d012e8140770cb0844d10f40b5475d52621b3334789c61d4180bec217975",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4169,7 +4169,7 @@
       "target": "shared-19.mjs",
       "source": "shared-19-UalAfDtn.js",
       "sourceSha256": "17a7839fb39b22485dcb90f549bcdc92f115afbefa43e73d08d98e7bea4220f1",
-      "sha256": "2f441ecbd71f20a6f8013deb3403c98b4a88c082b9d87f3b3ed9b891d1255f4c",
+      "sha256": "cd82786d618a4b62c672e6a2dd8e74ab08a1a05b1d3032b5c65eb6c35ad268fb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4793,7 +4793,7 @@
       "target": "frame-chrome.mjs",
       "source": "shared-21-CuohtEoj.js",
       "sourceSha256": "8513ed8b2bdb0e469685841a90fb35d63529a0c18733e6fd20f3d7a96f3a765d",
-      "sha256": "21c37086e664a194ccb34427146be007d7f1c0ba12f871ebb762e82cfb24ac7a",
+      "sha256": "f0beefd1478c18e9d116151ec96734d5905c902c67eab9c9aefa6de0f7a4369d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6207,7 +6207,7 @@
       "target": "frame.mjs",
       "source": "shared-22-BACJUrcb.js",
       "sourceSha256": "6629e87cd46c19aaace5887518795ac2e1417a958d4849ebe4f63c52176fdd3e",
-      "sha256": "1bf45e1c5c52d4f60bea75a40dbd9e78d69081c4994442976e904f16e4210130",
+      "sha256": "3b862ad285611f475cf2e11daebe5e0c373622646655ca47bfdc61673aa98b5f",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7982,6 +7982,14 @@
       "to": "{trafficLightSpacerPx:e,hasTitlebarSwitcher:t,hasTitlebarSearch:n=!0,hasWordmarkRowCollapse:r=!1,hasDesktopNav:i=!1,hasChromeBarSwitcher:a=!1,iconShiftPx:o=0}){let s=(e>0?0:o)+16+e+(n?58:30)+(i?64:0)+(t?70:0),c=r?tr():0;return Wn(Math.max(s,c,a?216:0))}"
     },
     {
+      "binding": "shared-140-DfG6VwpK.js#za",
+      "why": "web-live-482626c0a9 shared-497-CuSEJJDm.js#ln (SH-05): sidebarTitleRowMinWidth drops obsolete hasTitlebarSearch 58px branch",
+      "fromSha256": "f6d056aeed5b0a3aac0b8526067116b91e0fb90f35aee331a2dec2181ac458aa",
+      "toSha256": "aee657b27f2510a0eb90dd0056712969fa0dbd0b5d6d735781a11357d640e61a",
+      "from": "+(n?58:30)+",
+      "to": "+30+"
+    },
+    {
       "binding": "shared-19-UalAfDtn.js#QF",
       "why": "6.28899.6 shared-19-CxubpVir.js#zR (shell-04): the trigger avatar is size \"xs\" (no density switch)",
       "fromSha256": "e52d0bb5b0198f13cba8e8badb097098e476a16a3bb08f996e7b6caafa8ced93",
@@ -8012,6 +8020,54 @@
       "toSha256": "0405f256a8300dfa8d21a2c14a25e747ef4ae99dc8ffe220e882c9c5145685c9",
       "from": "h(\"df-footer-name whitespace-nowrap text-secondary\",F)",
       "to": "h(\"df-footer-name whitespace-nowrap text-secondary [.dframe-sidebar_&]:text-primary\",F)"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#lev (SH-03): AccountTrigger caret uses text-secondary token",
+      "fromSha256": "ba42a5b164f7269845eb95d715d04f4a7e9df647fcf669055b25d30210dd7e1b",
+      "toSha256": "35192e6c52f05f9ecd2212c6101d38cf0f90101e275951dd7c8fc18d14a94111",
+      "from": "className:\"df-user-menu-caret shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\"",
+      "to": "className:\"df-user-menu-caret shrink-0 text-secondary\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#lev (SH-03): AccountTrigger separator dot uses text-secondary token",
+      "fromSha256": "e12456a0cc0f16d6c7e44a0587485528b8e341d967f1affdb254dafd0d60ce59",
+      "toSha256": "976feecb6b5a2a64df09c58844e5f9fafe88f8ab70bda0f21c3b194b0564240a",
+      "from": "className:\"df-footer-suffix-text text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\"",
+      "to": "className:\"df-footer-suffix-text text-secondary\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#lev (SH-03): AccountTrigger plan suffix uses text-secondary token",
+      "fromSha256": "1c57aa4f5f3c99d83ffef2d9f13d59222bb2825c4fbac53e2ecf518353e81b88",
+      "toSha256": "67bd002cc4fa677c1c05da8ee2da0ce43ecd79a2e6be7da27e67c09b411f2358",
+      "from": "className:\"df-footer-suffix-text min-w-0 whitespace-nowrap text-[color:var(--muted-as-secondary,var(--cds-text-muted))]\"",
+      "to": "className:\"df-footer-suffix-text min-w-0 whitespace-nowrap text-secondary\""
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#QF",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#lev (SH-03): AccountTrigger pending-invite avatar badge drops forced-color-adjust-none forced-colors:bg-[Canvas]",
+      "fromSha256": "b0297827f205c858a17f69fc6874b5999f0620ac3a013bc1c428dbe35d89d5b3",
+      "toSha256": "24bbb3274ba1f986d954d66016d79f052c9c60758c3cc1f106a0f190b9b225df",
+      "from": "bg-[var(--df-web-sidebar-bg,var(--df-sidebar-bg))] p-0.5 forced-color-adjust-none forced-colors:bg-[Canvas]",
+      "to": "bg-[var(--df-web-sidebar-bg,var(--df-sidebar-bg))] p-0.5"
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#v_",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#xi (SH-04): ModeSwitcher SegmentedControl passes fullWidth: true (activateOnFocus blocked by cds-core 4.16)",
+      "fromSha256": "323444069634ed014553792a7fbc262feacba6c36a40f039cfc45b2503628f85",
+      "toSha256": "83e9a8a054a89bb8dd4792de5bfcf02e2ec5fa7f5e957f67375b35fc972b2f16",
+      "from": "l(ce,{segments:_,value:o,onChange:a,size:s,tooltipSide:\"bottom\",\"aria-label\":y})",
+      "to": "l(ce,{segments:_,value:o,onChange:a,size:s,fullWidth:!0,tooltipSide:\"bottom\",\"aria-label\":y})"
+    },
+    {
+      "binding": "shared-21-CuohtEoj.js#x_",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#gk (SH-04): ModeSwitcher drops retired data-chorus-callout=\"pills\"",
+      "fromSha256": "51d234af3ab9eb322358faea1eaac8e39877803c15f141db8c014774ce4c534d",
+      "toSha256": "249267336078921be13952db9a43eb16d48fe224439b78308a7ffd38fee0df74",
+      "from": "\"data-compact-mode-switcher\":!0,\"data-chorus-callout\":\"pills\",className:\"flex\"",
+      "to": "\"data-compact-mode-switcher\":!0,className:\"flex\""
     },
     {
       "binding": "shared-21-CuohtEoj.js#fO",
@@ -8164,6 +8220,14 @@
       "toSha256": "f178f7542e2e491ebf4cbe401938d5b6034a81c094683fb15e0c00eb3799aea3",
       "from": "className:\"dframe-content\",...G,children:[de,fe]",
       "to": "className:\"dframe-content\",...G,children:[de,fe,o(\"div\",{className:\"pointer-events-none absolute start-0 top-0 size-px\",\"aria-hidden\":!0})]"
+    },
+    {
+      "binding": "shared-22-BACJUrcb.js#vB",
+      "why": "web-live-482626c0a9 shared-1-BMaGObLZ.js#k0 (SH-01): main.dframe-content trailing sentinel adds -z-1",
+      "fromSha256": "ccdbed8ac68987ada9cb570780bd5991b917af678f5ed4b9bb5d665358e758cd",
+      "toSha256": "a3ba4fa3313afa9f6f78aeddbd01c41abd350053668fb6c40e4943c8ce5af6c3",
+      "from": "className:\"pointer-events-none absolute start-0 top-0 size-px\",\"aria-hidden\":!0",
+      "to": "className:\"pointer-events-none absolute start-0 top-0 -z-1 size-px\",\"aria-hidden\":!0"
     }
   ],
   "publicAssets": []

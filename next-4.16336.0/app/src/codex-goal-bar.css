@@ -1,0 +1,69 @@
+.codex-goal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 4px 8px;
+  color: var(--cds-text-primary);
+  font-size: var(--cds-font-size-small, 13px);
+}
+.codex-goal-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 160px;
+  text-align: start;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.codex-goal-text:hover {
+  background: var(--cds-alpha-1);
+}
+.codex-goal-text strong {
+  flex: none;
+  font-weight: 500;
+}
+.codex-goal-text span {
+  min-width: 0;
+  color: var(--cds-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.codex-goal-text[aria-expanded='true'] span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 7em;
+  overflow-y: auto;
+}
+.codex-goal-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.codex-ide-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 6px 6px;
+  font-size: 13px;
+}
+.codex-ide-preview span {
+  color: var(--cds-text-secondary);
+}
+.codex-ide-preview bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The resident pet sits above a zero-height slot. Keep its drag target
+   clear of the last row of actions even when the composer wraps. */
+:is(.codex-goal, .codex-ide-preview):not(:has(~ .codex-goal)):has(~ :is(.sc-pet-slot, [data-quiet-clawd])) {
+  margin-bottom: 38px;
+}

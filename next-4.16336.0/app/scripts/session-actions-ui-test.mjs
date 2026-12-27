@@ -58,7 +58,7 @@ try{
  // HANDOFF 0.2.68/0.2.124: /usage opens the standalone Usage dialog (fidelity F14: its close button is named 'Close', shared-22:4511-4515) whose
  // meters show usedPercent (source-usage.jsx UsageRow); the codex bucket's 20% used (was "80% remaining") must win
  // over the legacy rateLimits.primary 99% (was "1% remaining"), session-actions-server.cjs:34.
- await command('/usage');const settings=page.getByRole('dialog',{name:'Usage',exact:true});await settings.waitFor();await settings.getByText('20% used',{exact:true}).waitFor();assert.equal(await settings.getByText('99% used',{exact:true}).count(),0);await page.screenshot({path:path.join(profile,'usage-home.png')});await settings.getByRole('button',{name:'Close',exact:true}).click();
+ await command('/usage');const settings=page.getByRole('dialog',{name:'Usage',exact:true});await settings.waitFor();await settings.getByText('20%',{exact:true}).waitFor();assert.equal(await settings.getByText('99%',{exact:true}).count(),0);await page.screenshot({path:path.join(profile,'usage-home.png')});await settings.getByRole('button',{name:'Close',exact:true}).click();
  // HANDOFF 0.2.124 product fix (source-settings.jsx opener layout effect): closing Usage opened by /usage returns focus to the composer, not Account menu.
  await settings.waitFor({state:'detached'});await page.waitForFunction(()=>document.activeElement?.getAttribute('data-cds')==='ChatComposerEditor');
  report.checks.push('slash suggestion gating, Escape, unknown command does not send; Add inserts slash; Usage settings prefers actual rate-limit buckets');

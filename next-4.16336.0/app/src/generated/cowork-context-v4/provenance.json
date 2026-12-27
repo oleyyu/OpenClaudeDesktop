@@ -16,11 +16,11 @@
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "cowork-progress-v4": "6a9ee1f9b09f60b505ecf45c019a033b9ec894a687c778c3b4976b8395b7af7b",
-    "cowork-runs-v4": "56eff3e445558023f1f756c10f4d7540583d3c5ffacb44ac4c412583852aab24",
-    "cowork-session-states-v4": "1b1a0a7fa64a7294430e595c27f4408c5f84c29aa725d120f589709cdf990bab",
-    "cowork-session-actions": "f478abae12a18977971dd0117a0c521a869d73364ea4fee13466790010589778",
-    "cowork-live-v4": "49ec33c0edcc1020faa5b2ebe4dc41e3040f5279d2aa764fc96e0b7fac0e867c",
+    "cowork-progress-v4": "4a533710e7a99f60dcf4df7c483b0dc10c4d537844eec65ad5337b643a7e7d78",
+    "cowork-runs-v4": "3c30f0af5257e5d58ec71a4464eff25864a6077100b9690b6beb2eafa6478e8b",
+    "cowork-session-states-v4": "3c5cb66d49d49fa9ab299835aa714252bb56ebd1b20d81aa295cbd7d471bd721",
+    "cowork-session-actions": "3ea5d1e653738c3f74e8439020b7267836dd7aa1134373390759f53b78d7da22",
+    "cowork-live-v4": "f91fdb2c5b8f7a910934dee593713d5b12f7857d738443254ef3b44af0e1facf",
     "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
   },
   "requiredLinks": {

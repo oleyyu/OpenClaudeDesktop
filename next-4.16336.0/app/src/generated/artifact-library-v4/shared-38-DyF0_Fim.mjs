@@ -3,9 +3,9 @@
 
 var xa = "cds-pane-ground flex h-full min-h-0 flex-col";
 var Sa =
-  "flex h-frame-row shrink-0 items-center justify-between gap-sm bg-surface-3 ps-2 pe-3 pb-[var(--frame-row-line,0px)] -mb-[var(--frame-row-line,0px)]";
+  "flex h-frame-row shrink-0 items-center justify-between gap-sm bg-ground ps-2 pe-3 pb-[var(--frame-row-line,0px)] -mb-[var(--frame-row-line,0px)]";
 var Ca =
-  "relative min-h-0 flex-1 bg-surface-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-[color:var(--cds-border-line,var(--cds-alpha-1))] after:content-['']";
+  "relative min-h-0 flex-1 bg-ground after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-divider after:content-[''] print:after:hidden";
 var Ea = "aspect-square w-control px-0";
 var Da = "text-primary";
 export {

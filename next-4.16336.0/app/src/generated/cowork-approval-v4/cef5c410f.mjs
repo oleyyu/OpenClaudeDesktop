@@ -160,6 +160,7 @@ function x(e) {
     e6 = u(
       "text-heading text-primary text-start",
       "ps-[var(--hub-card-text-indent,--spacing(1))]",
+      "group-has-[[data-report-corner]]/report:me-8 group-has-[[data-report-corner]]/report:min-h-6",
       g,
     ),
     a6 = i != null,
@@ -267,7 +268,7 @@ function x(e) {
     ),
     k = y
       ? n(s.Root, {
-          className: "flex min-w-0 flex-col",
+          className: "group/report relative flex min-w-0 flex-col",
           open: d,
           onOpenChange: f,
           children: [
@@ -284,7 +285,7 @@ function x(e) {
           ],
         })
       : n("div", {
-          className: "flex min-w-0 flex-col",
+          className: "group/report relative flex min-w-0 flex-col",
           children: [M6, w, T, E, D],
         }),
     H6 = wi6 ? wi6(k) : k;

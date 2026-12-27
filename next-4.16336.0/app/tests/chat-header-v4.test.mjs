@@ -86,6 +86,8 @@ test('boundaries: every capability is answered by the host table; the unreachabl
 test('SSR incognito: Xw\'s row with the 69px traffic-light spacer, the ghost label and Ix\'s Exit X (4.16336.0 ghost Button)', () => {
   const html = bar();
   assert.match(html, /^<div class="flex items-center draggable px-2" style="z-index:30"><div class="flex-1 flex items-center gap-1"><div class="shrink-0" style="width:env\(titlebar-area-x, 0px\)"><\/div><div class="w-\[69px\] shrink-0"><\/div><\/div>/);
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#sg (SH-15): incognito middle wrapper uses text-on-primary (was: text-bg-000).
+  assert.match(html, /<div class="flex items-center gap-2 text-on-primary">/);
   assert.match(html, /<span class="text-body-medium select-none">Incognito chat<\/span>/); // claude-6.28899.6-1to1 chat-17: index-BGZ9T-YP Fdn
   const button = html.match(/<button[^>]*aria-label="Exit incognito"[^>]*>/)?.[0];
   assert.ok(button);
@@ -102,16 +104,18 @@ test('SSR incognito: Xw\'s row with the 69px traffic-light spacer, the ghost lab
     assert.equal(official.split(needle).length - 1, 1, needle);
 });
 
-test('incognito toggle gate: Zw draws nothing when incognito is off (the frozen bundle has no ghost "Use incognito" button)', () => {
-  // Zw: `if(n||!(s||r)||!r)return null` — not enabled ⇒ null, whatever the route. The ghost button of the official
-  // screenshot 03 is not reachable from this snapshot's code (recorded in the chat-header report).
+test('incognito toggle gate: Zw draws Use incognito ghost on /new and /chat when off, null on session routes, Exit incognito when on', () => {
+  // was: assert.equal(toggle(false, '/new'), ''); assert.equal(toggle(false, '/chat'), '');
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#kg + shared-62-CUnRpVYC.js#b6 (SH-16): Zw drops `!r` so /new & /chat render
+  // the ghost "Use incognito" button with data-incognito-ghost=""; non-new routes stay null when incognito is off.
   assert.equal(official.split('if(n||!(s||r)||!r)return null').length - 1, 1);
   const toggle = (incognito, pathname) => renderToStaticMarkup(el(Host.ChatHeaderHost, { value: { incognito, onToggleIncognito() {}, pathname } },
     el(TopBar.TopBarIncognitoToggle)));
-  assert.equal(toggle(false, '/new'), '');
-  assert.equal(toggle(false, '/chat'), '');
+  assert.match(toggle(false, '/new'), /aria-label="Use incognito"[^>]*data-incognito-ghost=""/);
+  assert.match(toggle(false, '/chat'), /aria-label="Use incognito"[^>]*data-incognito-ghost=""/);
   assert.equal(toggle(false, '/chat/fixture'), '');
   assert.match(toggle(true, '/new'), /aria-label="Exit incognito"/);
+  assert.doesNotMatch(toggle(true, '/new'), /data-incognito-ghost/);
 });
 
 test('Exit X toggles incognito off through the host (setIncognitoModeEnabled(false) → onToggleIncognito once)', () => {

@@ -1544,7 +1544,7 @@
       "target": "shared-18.mjs",
       "source": "shared-18-Cfqwgjc5.js",
       "sourceSha256": "6828aa7109628e08360fd1e7b4ddc2ff022f5f369a297ce690cd4b19e4205436",
-      "sha256": "f49e64a42fc5989d229fe744a5d79940a045f51a1622fbf34a0c35aa0af05e5f",
+      "sha256": "661c9d59c9926dcd2eb44dfc2a8709099f5a7fe7763b643895ac71b0663a6ba5",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2059,7 +2059,7 @@
       "target": "shared-55.mjs",
       "source": "shared-55-BRv2XBP7.js",
       "sourceSha256": "84e184eeb3f901dcf2ae406c08be9dc7d96b8119e493b026f8f5d80f4537844e",
-      "sha256": "44fd490a411793334ef14b738c4d36efe7582230acfc03329a802a79b8cba744",
+      "sha256": "0e705c8504dcf90ad818149bb5469f8fcf4dd6fa9fb0d061d7171973f3bf72bd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2427,7 +2427,7 @@
       "target": "shared-23.mjs",
       "source": "shared-23-BRmsPtuN.js",
       "sourceSha256": "f52e23053cdcb6378fb347c14ff7a6243e4d89a5dfb63cf27d4b2217d2cb01c9",
-      "sha256": "17797a3018c967d9fa3881e747e7e32b310a6f55c651116f8d600a7bd0db0b60",
+      "sha256": "9f7a661833933155e6cf602b6f9aa5ca45bf7e20b337b52dcd602efaae80ab87",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3119,6 +3119,14 @@
           "kind": "react"
         },
         {
+          "local": "_CdsBtn",
+          "from": "../cds-core/shared-frame.mjs",
+          "name": "CdsButton",
+          "via": "shared-frame-CJdE5Ria.js:Id",
+          "kind": "shared-graph",
+          "original": "Xu"
+        },
+        {
           "local": "_u",
           "from": "./shared-19.mjs",
           "name": "$x",
@@ -3443,7 +3451,7 @@
       "target": "c05c7c31d.mjs",
       "source": "c05c7c31d-CsbIKKsT.js",
       "sourceSha256": "36ccc7419218900a36f69d62c99f86bf6d80c383cacdf65ca38671a63aeb231c",
-      "sha256": "2dd7f23a44de11bbbcbea70a7d5e8a24e537312717fa9ed215233d91e62655ec",
+      "sha256": "3e80681874d4d6afe6e5375734990ae4c8a70a9b5ae6e29ecce50b93010e24dd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3654,7 +3662,7 @@
       "target": "ce266b9be-DwMu7QWG.js",
       "source": "ce266b9be-DwMu7QWG.js",
       "sourceSha256": "7bc02618202f1a5008ca76f4041c55e75d1cc07267529a16658992d3535e2e86",
-      "sha256": "d82c7f93e51237f2f49f25c1a630fe6f8aa586d9a725fdcb07eff2485e86b0dd",
+      "sha256": "9609768ee43f42ec6f9a5fffe61e0eb1b0bf71202234ed0a603986ae738b650c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4312,6 +4320,14 @@
       "to": "\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100\""
     },
     {
+      "binding": "shared-18-Cfqwgjc5.js#LF",
+      "why": "web-live-482626c0a9 shared-140-DfwBEzO_.js#_a (SH-17): Archive status glyph uses text-secondary token",
+      "fromSha256": "f1d0b52cd1ab53ffe734bf802b40a92fae4e1cad140467fb9dc0428bdfc4a4c5",
+      "toSha256": "1bcc0520bcfe3ddaa1a8697391b2242987042359e27428046634e6b3f02796a2",
+      "from": "\"text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100\"",
+      "to": "\"text-secondary opacity-80 contrast-more:opacity-100\""
+    },
+    {
       "binding": "shared-18-Cfqwgjc5.js#HF",
       "why": "port-with-citation 6.28899.6:shared-18-D9aEQHpt.js#Uj (sha256 0c1646fdf330b1b2): cowork-r2-06 inline row action uses aria-description",
       "fromSha256": "d6fc3d96eed7fe3d1d37fa88dd6279b86cc7b0f0e3e772b66a350f8bfd5447ef",
@@ -4424,12 +4440,92 @@
       "to": "a(\"span\",{id:`${_rid}-time`,\"aria-hidden\":!0,className:\"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100\",children:a(gu,{value:M,numeric:\"auto\",updateIntervalInSeconds:60})})"
     },
     {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow overlay link carries data-row-link",
+      "fromSha256": "0ddc2a840ef8e47b614ee7a54b88d2d086ba7d5fc91b8e7828e6c204305786d7",
+      "toSha256": "77db2cbba17ab3e8d3643f54254ebb6d43397443db050d77bd5d1081ad232040",
+      "from": "a(Dt,{href:D,onClick:R,\"aria-labelledby\":`${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,className:\"absolute inset-0 rounded-lg -outline-offset-2\"})",
+      "to": "a(Dt,{href:D,onClick:R,\"data-row-link\":\"\",\"aria-labelledby\":`${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,className:\"absolute inset-0 rounded-lg -outline-offset-2\"})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow Pin icon uses text-secondary",
+      "fromSha256": "6d18be3a933b44416945e9cdf4e7d8abea8a5a09dd9717f2a5a2598a057d754d",
+      "toSha256": "b383d1ff5b6ed777b5bcb9a7ecb8c1276fe4963092311aaf7cfc61e35d416695",
+      "from": "a(J,{name:\"Pin\",size:\"md\",className:\"text-muted-as-secondary\",alt:_pinAlt})",
+      "to": "a(J,{name:\"Pin\",size:\"md\",className:\"text-secondary\",alt:_pinAlt})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow StarFilled icon uses text-secondary",
+      "fromSha256": "ebef90beb2e370bbe1537b4c248b29322e06c04964b5d1a3c3df001b85b0f3ea",
+      "toSha256": "aa8ad2acb20f3f752d25d247ef4d4436b78ee4de49daed85d96236f2ea5bb36e",
+      "from": "a(J,{id:`${_rid}-star`,name:\"StarFilled\",alt:_pinAlt,\"aria-hidden\":!0,size:\"sm\",className:\"text-muted-as-secondary\"})",
+      "to": "a(J,{id:`${_rid}-star`,name:\"StarFilled\",alt:_pinAlt,\"aria-hidden\":!0,size:\"sm\",className:\"text-secondary\"})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow Clock icon uses text-secondary",
+      "fromSha256": "7766377d3bdf4018df24f3423f56306746c1b272f71bd5f6f81e6a068fb8ad80",
+      "toSha256": "1fd2543b9fac3d0d0a180c590d7fdd8407d239e43c15edb0381f4e4e6cb242bd",
+      "from": "a(J,{name:\"Clock\",size:\"sm\",className:\"text-muted-as-secondary\"})",
+      "to": "a(J,{name:\"Clock\",size:\"sm\",className:\"text-secondary\"})"
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow metadata subtitle uses text-secondary",
+      "fromSha256": "d17b5abac35ca2a49dbabad1cd434de3af8ecbc7f16a820bb6b411e7f8e806aa",
+      "toSha256": "92eed28ff732acba5980de7a6cd222e6a195c9a28852ccadb6e532b4982266fe",
+      "from": "className:\"text-caption text-muted-as-secondary\"",
+      "to": "className:\"text-caption text-secondary\""
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow compact time uses text-secondary",
+      "fromSha256": "598a4c041b1492e77c5ad621b49c58f5ea438a18db55f1140bc80fe3bd46d6f0",
+      "toSha256": "1c4e801bc82ccbcba8987841d9a6ed22db06b676659acc590628be64e5287de5",
+      "from": "className:\"pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100\"",
+      "to": "className:\"pointer-events-none shrink-0 text-caption text-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100\""
+    },
+    {
+      "binding": "shared-55-BRv2XBP7.js#$S",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#xeA (SH-17): CoworkTaskRow metadata dot uses text-secondary",
+      "fromSha256": "d180b61006e6ef04473de29c4432ad8f080fb5dfa4dbf37356fe6b069a469f3a",
+      "toSha256": "7c5552ef25c1eec6e35a063c753095ad0dc6e0234d6718471e3d7cc79f3523a9",
+      "from": "before:mx-1 before:text-text-500/50",
+      "to": "before:mx-1 before:text-secondary"
+    },
+    {
       "binding": "shared-23-BRmsPtuN.js#lx",
       "why": "port-with-citation 6.28899.6:shared-23-C8IBEf2w.js#Ys (sha256 9777a9d0be71ae07): composer-22 greeting frame",
       "fromSha256": "e11e4f23d20a2444c58beb3eb2034b38b0ac9147e7e3ae0cbf0e0191331408e9",
       "toSha256": "2a30dc6d09889440d3ba40769708761f65bf0343a7549fb0de02bc0613d276e1",
       "from": "className:\"w-full flex justify-center\"",
       "to": "className:\"w-full flex items-end justify-center\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#lx",
+      "why": "web-live-482626c0a9 shared-971-D55nihPN.js#sw (SH-18): HomeGreeting inner greeting line carries data-greeting-line",
+      "fromSha256": "94e68d224ce991aacba1df211bc0d961aa9148ad2057968fffc6e235867458fb",
+      "toSha256": "ace87e11c5a86c8fd8a0136de8b03025d14c79c7cc5a76413a4c6740f20c33a2",
+      "from": "p(\"div\",{className:x,style:S,children:[C,E]},v)",
+      "to": "p(\"div\",{\"data-greeting-line\":\"\",className:x,style:S,children:[C,E]},v)"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#lx",
+      "why": "web-live-482626c0a9 shared-971-D55nihPN.js#sw (SH-18): HomeGreeting outer seat container carries data-greeting-seat",
+      "fromSha256": "02ba322da1a0b1691de346c83a7db4f91371a8abf012841f7df7c2883647a3a3",
+      "toSha256": "1de342436310e533e6f89d91135ea22d29d134ca66bd1924a730b1fb933c84bd",
+      "from": "d(\"div\",{className:\"w-full flex items-end justify-center\",style:b,children:O})",
+      "to": "d(\"div\",{\"data-greeting-seat\":\"\",className:\"w-full flex items-end justify-center\",style:b,children:O})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#lx",
+      "why": "web-live-482626c0a9 shared-971-D55nihPN.js#sw (SH-18): HomeGreeting agent-route title uses the voice page title",
+      "fromSha256": "50102fea1676015fcfd4dcd6bad175cdcec1436f3c6de70bbd0da15e64e1cb17",
+      "toSha256": "3bd09383dd78d3f0f656e11a2144183381d2ef8eb73007bd4dcb3e07e43b6b07",
+      "from": "\"font-heading min-h-[65px] flex items-end justify-center\"",
+      "to": "\"font-voice text-page-title font-medium min-h-[65px] flex items-end justify-center\""
     },
     {
       "binding": "shared-23-BRmsPtuN.js#QC",
@@ -4456,12 +4552,196 @@
       "to": "\"text-caption text-muted-as-secondary\""
     },
     {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList outer wrapper switches from space-y-8 to flex-col gap-8",
+      "fromSha256": "6487a5c21923fd7a6d389958ae63c02f3fa02e79295ad81b2bb4aff9b7316e16",
+      "toSha256": "a492a59d0437121c3538761f8e2cc1d921afc82a6d3c72a14b0d2920728a2f04",
+      "from": "ye(\"w-full max-w-2xl mt-4 space-y-8\",n)",
+      "to": "ye(\"flex w-full max-w-2xl flex-col gap-8 mt-4\",n)"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList active header row uses min-h-6 and mb-1",
+      "fromSha256": "b934c58c7aca01007e6892ffc47c7583ba4b34b81b5ebdbc602bb2e0d76dadfd",
+      "toSha256": "e5cde47a84ffe3b2abc58543868240ee67252d7f24740f7eccfef8cb2bbbbf78",
+      "from": "className:\"flex items-center justify-between mb-2 px-2\"",
+      "to": "className:\"flex min-h-6 items-center justify-between mb-1 px-2\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#hu (SH-17): CoworkTaskList active section heading uses text-secondary",
+      "fromSha256": "62d06485b8bd595809d28e8793f7dfa3e15b8927ff35c6ab7fdf84468e9c441d",
+      "toSha256": "eb722f882d6401704ace78b32720818ef61df8215269258a86e6f5ebd6f82d20",
+      "from": "className:\"text-caption-regular text-muted-as-secondary\"",
+      "to": "className:\"text-caption-regular text-secondary\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList Clear active button uses ghost xs CdsButton with flush=\"end\"",
+      "fromSha256": "5df25cf86470f358654a87573080d41604ca1f2ab57164d78c11d9d66cda2de5",
+      "toSha256": "b5806eeb9bcc7c7147f06ecc3af92e169ea6ef17e64a5863a4e67257bfc07ecf",
+      "from": "d(\"button\",{onClick:F,className:\"text-xs text-muted-control hover:text-secondary-control transition-colors\",children:d(Y,{defaultMessage:\"Clear active\",id:\"0QF5AZ1ArL\"})})",
+      "to": "d(_CdsBtn,{variant:\"ghost\",size:\"xs\",flush:\"end\",onClick:F,children:d(Y,{defaultMessage:\"Clear active\",id:\"0QF5AZ1ArL\"})})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList active task divider uses border-t",
+      "fromSha256": "aba8e07db42ef9b519cb56a0d53d84e64623dae1074fbdf62444c578a83a66fc",
+      "toSha256": "3b35d13607d1d0eb3fd69fe7ed3c2c83885d499b8ce50a2df734a8d32f4d79a1",
+      "from": "t<R.length-1&&d(\"hr\",{className:\"border-t-0.5 mx-2 transition-opacity\"})",
+      "to": "t<R.length-1&&d(\"hr\",{className:\"border-t mx-2 transition-opacity\"})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList active Show more/less uses ghost xs CdsButton with mt-1 mb-3 text-secondary",
+      "fromSha256": "d8e98b20d118712a5a711625aa567610839c9411064babde97561414c16cec29",
+      "toSha256": "4df31f078fa7aef1c3f2a342e657c22a1dc60f147b0803768f2160cd41befc0f",
+      "from": "d(\"button\",{onClick:N,className:\"px-2 pt-2 pb-4 text-xs text-text-500/80 hover:text-primary transition\",children:f?d(Y,{defaultMessage:\"Show less\",id:\"qyJtWyZ0yt\"}):d(Y,{defaultMessage:\"Show more\",id:\"aWpBzjCXKS\"})})",
+      "to": "d(_CdsBtn,{variant:\"ghost\",size:\"xs\",className:\"mt-1 mb-3 text-secondary\",onClick:N,children:f?d(Y,{defaultMessage:\"Show less\",id:\"qyJtWyZ0yt\"}):d(Y,{defaultMessage:\"Show more\",id:\"aWpBzjCXKS\"})})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled heading unconditionally reads \"Scheduled tasks\"",
+      "fromSha256": "3c4e5dd22ec16cc03e2ad26bb2fd1b12a94dba3e9eed3fd17988cfe888bcefaf",
+      "toSha256": "2181bd555c180dc3102e697e61c10a76e1518bac3b9827ff95236baf116f53ab",
+      "from": "x?d(Y,{defaultMessage:\"Scheduled tasks\",id:\"sy7vzf+1SO\"}):d(Y,{defaultMessage:\"Scheduled\",id:\"cc+3C6KB4m\"})",
+      "to": "d(Y,{defaultMessage:\"Scheduled tasks\",id:\"sy7vzf+1SO\"})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled row Clock/Pause icons use text-secondary",
+      "fromSha256": "bd4a72be85aa7596eea506bae25f3762717959df7dc6f45eadfee2c02becc36c",
+      "toSha256": "a3782ae8aa4194139c765a18026d302b792f57de9bd300df4bb8fac2b094e3b1",
+      "from": "e.enabled?d(pe,{name:\"Clock\",size:\"md\",className:\"text-muted-as-secondary\"}):d(pe,{name:\"Pause\",size:\"md\",className:\"text-muted-as-secondary\"})",
+      "to": "e.enabled?d(pe,{name:\"Clock\",size:\"md\",className:\"text-secondary\"}):d(pe,{name:\"Pause\",size:\"md\",className:\"text-secondary\"})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled row subtitle uses text-secondary",
+      "fromSha256": "d17b5abac35ca2a49dbabad1cd434de3af8ecbc7f16a820bb6b411e7f8e806aa",
+      "toSha256": "92eed28ff732acba5980de7a6cd222e6a195c9a28852ccadb6e532b4982266fe",
+      "from": "className:\"text-caption text-muted-as-secondary\"",
+      "to": "className:\"text-caption text-secondary\""
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled row CaretRight icon uses text-secondary",
+      "fromSha256": "73c5f1e3035f4c29721c58ecb515b34bd5d8c10094038cfa9d17aeb96f81512b",
+      "toSha256": "06e611a4deb264e8d7aba9f6a060ea9013d26f3225548cef5d5bb99d4c6a5a72",
+      "from": "d(pe,{name:\"CaretRight\",size:\"md\",className:\"invisible text-muted-as-secondary group-hover:visible\"})",
+      "to": "d(pe,{name:\"CaretRight\",size:\"md\",className:\"invisible text-secondary group-hover:visible\"})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled task divider uses border-t",
+      "fromSha256": "f52151d16dae88888aba6a8729e549eb62898c1f56576d16be84dc09932e3e01",
+      "toSha256": "2030b03b0fc6393b47efeed7c065c443fc575989881b6d38daae1927ae0a907d",
+      "from": "t<B.length-1&&d(\"hr\",{className:\"border-t-0.5 mx-2 transition-opacity\"})",
+      "to": "t<B.length-1&&d(\"hr\",{className:\"border-t mx-2 transition-opacity\"})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#QC",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#gg (SH-17): CoworkTaskList scheduled Show more/less uses ghost xs CdsButton with mt-1 mb-3 text-secondary",
+      "fromSha256": "244d964a692836ff2eff23fced3b0df2a0fe3fc55195ef693b67af5d9bad8551",
+      "toSha256": "776f2499cc49a10abd8aa9b767d804572e19e6c8c4b16a3ce002197fd40a0003",
+      "from": "d(\"button\",{onClick:P,className:\"px-2 pt-2 pb-4 text-xs text-text-500/80 hover:text-primary transition\",children:h?d(Y,{defaultMessage:\"Show less\",id:\"qyJtWyZ0yt\"}):d(Y,{defaultMessage:\"Show more\",id:\"aWpBzjCXKS\"})})",
+      "to": "d(_CdsBtn,{variant:\"ghost\",size:\"xs\",className:\"mt-1 mb-3 text-secondary\",onClick:P,children:h?d(Y,{defaultMessage:\"Show less\",id:\"qyJtWyZ0yt\"}):d(Y,{defaultMessage:\"Show more\",id:\"aWpBzjCXKS\"})})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#dw",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#dy (SH-17): CoworkHome passes emptyFallback ChorusCoworkSuggestions without standalone: true",
+      "fromSha256": "713b2f2ff23eda022832bf64513fd9423ae142b1190f5d9b5fd19e516f258e00",
+      "toSha256": "5a20d4947622dd691e4989c5f1316e304750093626420dcfa66e4003b98885fa",
+      "from": "emptyFallback:y?null:d(cw,{standalone:!0})",
+      "to": "emptyFallback:y?null:d(cw,{})"
+    },
+    {
+      "binding": "shared-23-BRmsPtuN.js#dw",
+      "why": "web-live-482626c0a9 shared-790-CFWbgdtS.js#dy (SH-17): CoworkHome setup card keeps its mt-4 inside a make-room band that is not first",
+      "fromSha256": "86402db326e740aca532e185d956e96aaf9042af6880ddecee01a0167d5b6950",
+      "toSha256": "ffb5567d4a1a0c733022bd70aa01deecc80a693bce892fe9bf7298c8e18c04be",
+      "from": "ye(\"mt-4 first:mt-0\",w,C)",
+      "to": "ye(\"mt-4 first:mt-0 [[data-make-room]:not(:first-child)>&]:mt-4\",w,C)"
+    },
+    {
+      "binding": "c05c7c31d-CsbIKKsT.js#t",
+      "why": "web-live-482626c0a9 c95789da1-CYextnjQ.js#mr (SH-19): idea picture text strokes use text-secondary in both themes",
+      "fromSha256": "11b89968bb6697b768bbc0d9c19a8f6887c9c73afdfeab1ce92268295afaa924",
+      "toSha256": "038aaa418abbf304ca059b5f787f08e8503e96837438f471b74561b9a6549fc5",
+      "from": "textStroke:`light-dark(${e}, var(--cds-text-secondary))`",
+      "to": "textStroke:\"var(--cds-text-secondary)\""
+    },
+    {
       "binding": "ce266b9be-DwMu7QWG.js#Le",
       "why": "port-with-citation 6.28899.6:ce266b9be-BfP5NtBF.js#H (sha256 9d3ad5351fcdeba8): composer-23 the Ideas list keeps list semantics (role=\"list\")",
       "fromSha256": "9f446b7bedb203a6cd781da5c41888b439d3e6cedd191b8e2b475087b9631f7a",
       "toSha256": "00aff353302f6ba8bf1eb431003008ca29cf72f9c1813707fdb7d6e664e28c87",
       "from": "r(\"ul\",{children:X})",
       "to": "r(\"ul\",{role:\"list\",children:X})"
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions root container carries data-own-content",
+      "fromSha256": "e4af7aebe9aa253fc74155e2b52c905b7c2572a4a59278324c30bfffbb454758",
+      "toSha256": "d4945004a10913467964eb2a92c5cc92ff569f8798d57574d2580c9662ee8939",
+      "from": "i(\"div\",{className:Z,children:[Q,Ze]})",
+      "to": "i(\"div\",{\"data-own-content\":\"\",className:Z,children:[Q,Ze]})"
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions Ideas heading uses text-secondary",
+      "fromSha256": "5ad982860a69ea23416eeeb9796c15bb93a7f84339e8666ad6fa41553b46f0a5",
+      "toSha256": "559aacc127b10131c383419998355d5fbf538eecacbe7c33b1c8cc64aeb9944b",
+      "from": "n(\"text-caption text-muted-as-secondary mb-2\",y)",
+      "to": "n(\"text-caption text-secondary mb-2\",y)"
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions fallback icon uses text-secondary",
+      "fromSha256": "8909aea9e67a671154da742ad4431cd406cebd75cc28241932d165729e48bdc1",
+      "toSha256": "47e7e09ade599b54fb2efe956556d38689975c097566edd8a4d107b3674f92d0",
+      "from": "className:\"grid w-7 shrink-0 place-items-center text-muted-as-secondary\"",
+      "to": "className:\"grid w-7 shrink-0 place-items-center text-secondary\""
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions trailing Cowork tag is a plain text-secondary label without the fade box",
+      "fromSha256": "bb55d6f450bc5e1908198c4308ff8ec940d445077c6fd0f0cbd328e3d8e34e12",
+      "toSha256": "3467d8b6577f49964fb6a9952ef0e3a7e1fa4b878b97e4144b2d427a984e4e6f",
+      "from": "!g&&i(\"span\",{className:n(\"absolute inset-y-0 flex items-center gap-1.5 text-caption text-muted-as-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100\",ee),children:[r(\"span\",{\"aria-hidden\":!0,className:n(\"absolute inset-y-0 -start-8 rounded-e-lg [&:where(:root[dir=rtl]_:dir(rtl))]:[--ideas-fade-to:to_left]\",_),style:{background:\"linear-gradient(var(--ideas-fade-to, to right), transparent, var(--cds-fill-ghost-hover) 2rem), linear-gradient(var(--ideas-fade-to, to right), transparent, var(--cds-surface-1) 2rem)\"}}),r(\"span\",{className:\"relative flex items-center gap-1.5\",children:c(o.surface)})]})",
+      "to": "r(\"span\",{className:\"text-caption text-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-sm:hidden\",children:c(o.surface)})"
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions list keeps pt-4 and px-5 rows (max-sm:pe-2) with no standalone arm",
+      "fromSha256": "5e960ab1159fd78ce1042f3851039487afa028dbf6413354979f2cde1865b807",
+      "toSha256": "d0a5367a7e6a67894bf24ce7a55521a88471f02faa986d1bb976658f4e294fec",
+      "from": "h=o?\"py-2 ps-5 pe-2\":\"px-2 py-2\",ee=o?\"end-5\":\"end-2\",_=o?\"-end-5\":\"-end-2\",v=o&&\"pt-4\";",
+      "to": "h=\"px-5 py-2 max-sm:pe-2\",v=\"pt-4\";"
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions Ideas heading is px-5",
+      "fromSha256": "651a68864df61ea7b7fce57e28a04f95757c50b84f536485c73400161cb62154",
+      "toSha256": "df0acbbcf99f9f9d3986f563a92d3ff010b742d2bf4c5cd856f6f07902a3601e",
+      "from": "let y=o?\"px-5\":\"px-2\",",
+      "to": "let y=\"px-5\","
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#me (SH-19): ChorusCoworkSuggestions row is not a positioning box",
+      "fromSha256": "9f793ea72ff700ae821d8ab16538cb2ac97f143e3ffb4fa6a2f4b68b839620f8",
+      "toSha256": "cf5b910a4524e585da2992813c555a2f11dce5e0e5ad12e3bc132af94e3f0152",
+      "from": "\"group relative flex w-full items-center gap-4 rounded-lg text-start hover:bg-fill-ghost-hover\"",
+      "to": "\"group flex w-full items-center gap-4 rounded-lg text-start hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "ce266b9be-DwMu7QWG.js#Le",
+      "why": "web-live-482626c0a9 ce266b9be-Cgb2b6SF.js#X (SH-19): the idea picture carries drop-shadow-xs (on the 4.16 picture box: same alpha, same shadow)",
+      "fromSha256": "a10b1cc5ee6bb32d79eb664d25f4ab6f0ab3adb08339edb05d70b2e8997d9dd7",
+      "toSha256": "b5206a1c94ad97c6bc691bcb156ed8fd7859c1c46801c595c87e2e115f5d6db0",
+      "from": "\"grid size-8 shrink-0 place-items-center [&_svg]:h-8 [&_svg]:w-8\"",
+      "to": "\"grid size-8 shrink-0 place-items-center drop-shadow-xs [&_svg]:h-8 [&_svg]:w-8\""
     },
     {
       "binding": "c2bf50d9e-C85ZHUZy.js#o",

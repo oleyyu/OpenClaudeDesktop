@@ -44,6 +44,7 @@ import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import * as official from './official-4.16336.0.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, liveText, mergeRewrites } from './official-live-ports.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -497,9 +498,85 @@ export async function extractQuestionCardV4({ check = false, dryRun = false } = 
       why: 'stop propagation on plain Enter when custom send keybinding is configured',
     },
   ]);
+  // ask-ui-live-482626-20261220 (user, 2026-12-20: 「适配一下最新 Ask 的 UI 1:1」; scripts/official-live-ports.mjs): the live
+  // claude.ai build 482626c0a9 moved the AskUserQuestion card to shared-904 oz (rows _u, selected class oo, digit hint F1)
+  // and c2f6611a3 ki (answer button Pr, radio mark Hr). cds-core stays 4.16336.0 (D1), so each reviewed change is a cited
+  // rewrite on this cut, applied after the 6.28899.6 ports above:
+  // - shared-904#_u (4.16 c9ed5627b#_t): rounded-md rows, single-select pick adds YM (current-nav-row forced-colors:relative),
+  //   description text-secondary.
+  // - shared-904#F1 (4.16 c9ed5627b#_t): the digit hint hides while the card does not hold focus ([data-digits-need-focus]).
+  // - shared-904#oo (4.16 c9ed5627b#mt): the picked row's inset ring is light-dark(var(--cds-border),transparent).
+  // - c2f6611a3#Hr (4.16 c2f6611a3#Dr): the radio mark is the CDS check (shared-frame u$: cds-check + bg-fill-accent when
+  //   checked) with a size-full on-accent dot, replacing epitaxy-radio-mark.
+  // - c2f6611a3#Pr (4.16 c2f6611a3#hr): the answer text column breaks long words.
+  // - c2f6611a3#Ar (4.16 c2f6611a3#ur): the answer button's focus classes drop hide-focus-ring.
+  await liveText('shared-904-B4uPEGQA.js', ['YM="current-nav-row forced-colors:relative"'], 'ask-ui-01 YM');
+  await liveText('shared-frame-CnPzUlNh.js', ['function u$(l=!1,a=!1){return er("cds-check",(l||a)&&"bg-fill-accent border-transparent")}'], 'ask-ui-05 u$');
+  const livePorts = await portsLive([
+    {
+      item: 'ask-ui-01',
+      official: 'shared-904-B4uPEGQA.js#_u',
+      binding: `${QUESTION}#_t`,
+      from: 'p=`flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i?mt:a?"bg-alpha-2":"bg-alpha-1 hover:bg-alpha-2"}`',
+      to: 'p=`flex items-center gap-sm rounded-md px-md py-md text-start ${i?`${mt} ${o?"":"current-nav-row forced-colors:relative"}`:a?"bg-alpha-2":"bg-alpha-1 hover:bg-alpha-2"}`',
+      evidence: ['s=`flex items-center gap-sm rounded-md px-md py-md text-start ${i?`${oo} ${E?"":YM}`:s?"bg-alpha-2":"bg-alpha-1 hover:bg-alpha-2"}`'],
+      why: 'rounded-md option rows; a single-select pick also carries YM (current-nav-row forced-colors:relative)',
+    },
+    {
+      item: 'ask-ui-02',
+      official: 'shared-904-B4uPEGQA.js#_u',
+      binding: `${QUESTION}#_t`,
+      from: 'descriptionClassName:"text-footnote text-muted-as-secondary"',
+      to: 'descriptionClassName:"text-footnote text-secondary"',
+      why: 'option description colour text-secondary',
+    },
+    {
+      item: 'ask-ui-03',
+      official: 'shared-904-B4uPEGQA.js#F1',
+      binding: `${QUESTION}#_t`,
+      from: 'e("span",{className:"pointer-events-none flex pointer-coarse:hidden",children:e(te,{keys:String(r+1)})})',
+      to: 'e("span",{className:"pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&]:invisible",children:e(te,{keys:String(r+1)})})',
+      evidence: ['"pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&]:invisible"'],
+      why: 'digit hint (F1) is invisible while the card that asks for focus (data-digits-need-focus) does not hold it',
+    },
+    {
+      item: 'ask-ui-04',
+      official: 'shared-904-B4uPEGQA.js#oo',
+      binding: `${QUESTION}#mt`,
+      from: '"bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_var(--cds-fill-secondary-ring)]"',
+      to: '"bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_light-dark(var(--cds-border),transparent)]"',
+      why: 'picked row ring light-dark(var(--cds-border),transparent)',
+    },
+    {
+      item: 'ask-ui-05',
+      official: 'c2f6611a3-CIFkk0UG.js#Hr',
+      binding: `${ANSWER}#Dr`,
+      from: 'o=`epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r??""}`,s=J1($,0,n)?K1($,0,n,n?t("span",{className:"epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]"}):null):$[1]',
+      to: 'o=`cds-check ${n?"bg-fill-accent border-transparent":""} rounded-full p-1 forced-colors:data-[checked]:border-[color:Highlight] ${r??""}`,s=J1($,0,n)?K1($,0,n,n?t("span",{className:"size-full rounded-full bg-current text-on-accent forced-colors:bg-[color:CanvasText]"}):null):$[1]',
+      evidence: ['"rounded-full p-1 forced-colors:data-[checked]:border-[color:Highlight]"', '"size-full rounded-full bg-current text-on-accent forced-colors:bg-[color:CanvasText]"', 'R(ze(t),'],
+      why: 'radio mark is the CDS check (ze = shared-frame u$) with a size-full on-accent dot',
+    },
+    {
+      item: 'ask-ui-06',
+      official: 'c2f6611a3-CIFkk0UG.js#Pr',
+      binding: `${ANSWER}#hr`,
+      from: 'oe=`relative flex min-w-0 flex-1 flex-col select-text ${c}`',
+      to: 'oe=`relative flex min-w-0 flex-1 flex-col break-words select-text ${c}`',
+      evidence: ['`relative flex min-w-0 flex-1 flex-col break-words select-text ${a}`'],
+      why: 'answer text column breaks long words',
+    },
+    {
+      item: 'ask-ui-07',
+      official: 'c2f6611a3-CIFkk0UG.js#Ar',
+      binding: `${ANSWER}#ur`,
+      from: '"focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"',
+      to: '"focus-visible:outline-hidden focus-visible:shadow-focus"',
+      why: 'answer button focus classes without hide-focus-ring',
+    },
+  ]);
   const cfg = {
     ...questionCardV4Config(specs),
-    rewrites,
+    rewrites: mergeRewrites(rewrites, livePorts),
     async artifacts(m) {
       const used = new Set(m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => i.name)));
       const unused = Object.values(HOST_ADAPTERS).map(a => a.name).filter(n => !used.has(n));

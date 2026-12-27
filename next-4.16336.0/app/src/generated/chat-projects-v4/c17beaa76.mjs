@@ -90,7 +90,7 @@ function tr(r) {
             t(D, {
               name: h ? "PinFilled" : "StarFilled",
               size: "sm",
-              className: "ms-2 shrink-0 text-muted-as-secondary",
+              className: "ms-2 shrink-0 text-secondary",
             }),
         )
       : $[12],

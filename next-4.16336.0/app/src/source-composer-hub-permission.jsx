@@ -38,7 +38,7 @@ export function hubPermissionMode(permission, modes = chatHubPermissionModes) {
   return modes.includes(mode) ? mode : modes.find(value => value !== chatHubPermission.fallback.skip) ?? modes[0];
 }
 
-/** shared-8 iq for the two hub modes: the "hub" arm (Chat's session picker, the sizers) or the "cowork" arm (new-task). */
+/** shared-8 iq / web-live-482626c0a9 shared-38-DiI-8RJs.js#kI: both hub and cowork arms use "Manual" / "Auto" labels. */
 export function hubPermissionConfig(mode, sessionType = chatHubPermission.session.sessionType) {
   const m = chatHubPermissionMessages;
   const auto = mode === 'auto';
@@ -80,7 +80,7 @@ function HubPermissionRow({ mode, config, checked, onPick }) {
  * shared-8 AJ (dl) on the hub chin: variant "session" (Chat) or "new-task" (Cowork). `permission` is the host value,
  * `onChange(hostValue)` applies a pick (main.jsx: bypassMode.select).
  */
-export function HubPermissionPicker({ variant = 'session', permission, disabled = false, onChange }) {
+export function HubPermissionPicker({ variant = 'session', permission, disabled = false, align, onChange }) {
   const arm = variant === 'session' ? chatHubPermission.session : chatHubPermission.newTask;
   const { trigger, popup, item } = chatHubPermission;
   const [open, setOpen] = useState(false);
@@ -116,7 +116,7 @@ export function HubPermissionPicker({ variant = 'session', permission, disabled 
       </CdsTooltip>
       <span hidden={six.labelSpan.hidden} id={labelId}>{t(six.label.defaultMessage, { mode: triggerText(config) })}</span>
     </span>
-    <CdsDropdown.Popup side={arm.side} align={arm.align} sideOffset={popup.sideOffset}
+    <CdsDropdown.Popup side={arm.side} align={align ?? arm.align} sideOffset={popup.sideOffset}
       className={cdsClassNames(six.popup.minWidthClass, arm.inlineDescriptions ? six.popup.inlineWidthClass : six.popup.widthClass)} data-hub-permission-menu={variant}>
       <CdsTooltipProvider>
         <CdsDropdown.Group>

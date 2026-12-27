@@ -26,12 +26,13 @@ test('menu bar follows ANr: App, File, Edit, View, Go, Window, Help',()=>{
  assert.equal(template.some(item=>item.role==='editMenu'||item.role==='windowMenu'),false,'explicit Edit and Window submenus');
 });
 
-test('App submenu follows Gtr: About, Settings…, Services, Hide / Hide Others / Show All, Quit',()=>{
+test('App submenu follows Gtr: About, Check for Updates…, Settings…, Services, Hide / Hide Others / Show All, Quit',()=>{
  const events=[];const items=menu(appMenuTemplate({sidebarOpen:true,emit:e=>events.push(e)}),'OpenClaude Desktop');
- assert.deepEqual(shape(items),['about','---','Settings…','---','services','---','hide','hideOthers','unhide','---','quit']);
+ assert.deepEqual(shape(items),['about','Check for Updates…','---','Settings…','---','services','---','hide','hideOthers','unhide','---','quit']);
+ const checkUpdates=items.find(item=>item.label==='Check for Updates…');checkUpdates.click();
  const settings=items.find(item=>item.label==='Settings…');assert.equal(settings.accelerator,'CommandOrControl+,');
  settings.click();settings.click({},null,viaAccelerator);
- assert.deepEqual(events,[{kind:'open-settings'},{kind:'open-settings'}],'Settings… always navigates (KK, not RZ)');
+ assert.deepEqual(events,[{kind:'check-for-updates'},{kind:'open-settings'},{kind:'open-settings'}],'Check for Updates… and Settings… always dispatch');
 });
 
 test('File follows lwr/nwr and 3.6556.2 oSi: New Session, New Window, New Side Chat, Open File…, Open Folder…, then ⌘W Close Pane or Close Window (Home: no session view)',()=>{
@@ -271,7 +272,7 @@ test('main.cjs wires the lifecycle: before-quit before the shutdown handler, a n
  // so a quit the guard holds or the user cancels keeps the window's close-hides behavior.
  const shutdown=main.indexOf('installShutdownHandler(app, {');
  assert.ok(shutdown>0);
- assert.match(main.slice(shutdown),/^installShutdownHandler\(app, \{\s*guard: \(event\) => \{\s*if \(fileAutosaveQuitGate\.handle\(event\)\) return true;[\s\S]*?return quitGuard\.handle\(event\);\s*\},\s*onStart: \(\) => \{ quitting = true; try \{ savePopoutsForRelaunch\(\); \}/);
+ assert.match(main.slice(shutdown),/^installShutdownHandler\(app, \{\s*guard: \(event\) => \{\s*if \(fileAutosaveQuitGate\.handle\(event\)\) return true;[\s\S]*?return quitGuard\.handle\(event\);\s*\},\s*onStart: \(\) => \{ quitting = true; try \{ quitResume\?\.freezeForQuit\(\); \}[^\n]*streamCoalescer\.dispose\(\); flushScheduledSave\(\); try \{ savePopoutsForRelaunch\(\); \}/);
  assert.doesNotMatch(main,/app\.on\("before-quit"/,'no listener marks a held quit as quitting');
  assert.match(main,/app\.on\("window-all-closed", \(\) => \{\}\);/);
  assert.doesNotMatch(main,/app\.quit\(\);\s*\}\);\s*menuBar = createMenuBar/,'closing the main window no longer quits');

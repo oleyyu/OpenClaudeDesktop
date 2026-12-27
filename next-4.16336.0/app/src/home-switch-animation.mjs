@@ -20,10 +20,11 @@ const COMPOSER_ACTIONS_CONTAINER = '[data-cds="ChatComposerActions"]';
 const COMPOSER_ACTION_BUTTONS = '[data-cds="ChatComposerActions"] button';
 const GREETING_TEXT_SELECTOR = '[data-new-page-greeting-text]';
 const GREETING_SPARK_SELECTOR = '[data-new-page-greeting-spark] svg';
-const QUIET_CLAWD_SELECTOR = '[data-quiet-clawd] > *';
+const QUIET_CLAWD_SELECTOR = '[data-quiet-clawd] > *, .sc-pet-slot';
 const MODEL_SELECTOR_MATCH = '[data-cds="ModelSelector"], [data-action="model"], [data-testid="model-selector-dropdown"], .sc-model-trigger';
 const WORDMARK_SELECTOR = '[data-app-wordmark]';
-const SIDEBAR_ROWS_SELECTOR = 'nav [data-drag-scroller] :is([data-row-key], [data-pin-row], [data-rail-row]:not([data-row-key] *, [data-pin-row] *)), .dframe-nav-scroll :is([data-row-key], [data-kind]:not([data-row-key] *))';
+const SIDEBAR_ROWS_SELECTOR = 'nav [data-drag-scroller] :is([data-row-key], [data-pin-row], [data-rail-row]:not([data-row-key] *, [data-pin-row] *)), .dframe-nav-scroll :is([data-row-key], [data-kind]:not([data-row-key] *)), .dframe-sidebar :is([data-row-key], [data-sidebar-group-label], [data-row]:not([data-row-key] *))';
+const SIDEBAR_HOST_SELECTOR = '.dframe-sidebar, .kf-side, nav';
 const LINE_ACROSS_SELECTOR = '[data-line-across]';
 
 const HOME_SELECTORS = {
@@ -31,13 +32,32 @@ const HOME_SELECTORS = {
     p: '[data-new-page-scroll-column]',
     r: '[data-new-page-scroll-column] [data-cds="ChatComposerChin"] button',
     rows: ':is(.surface-cowork-home, [data-home-artifacts], [data-list-under-box]) :is(h2, h3, li)',
-    e: '#dframe-header-actions-slot, .dframe-header .st-trailing > *, main[data-page] > header > *',
+    e: '#dframe-header-actions-slot, .dframe-header .st-trailing > *, .st-toolbar .st-trailing button, [data-incognito-ghost], main[data-page] > header > *',
   },
   code: {
     p: '[data-epitaxy-behind-title-bar="body"]:has([data-quiet-greeting]), .source-chat-tile-content[data-surface="code"]:has([data-quiet-greeting])',
     r: '[data-quiet-bar] :is(button:not([data-testid="composer-mode-chip"] *), [data-testid="composer-mode-chip"])',
     rows: '[data-quiet-rows] li',
-    e: '[data-static-title], .dframe-header .st-trailing > *',
+    e: '[data-static-title], [data-perf-region="header"] [data-cds="Toolbar"] > *, .dframe-header .st-trailing > *, .st-toolbar .st-trailing > *',
+  },
+};
+
+const SESSION_SELECTORS = {
+  code: {
+    panel: '.source-chat-tile-content[data-surface="code"]:not([data-quiet-start])',
+    transcript: '.source-transcript-frame, .acv-transcript-wrap',
+    bands: '.composer-error, .sqm-band, [data-pending-steers], .acv-dock-bands, .acv-prompt-dock, [data-spawn-notice], [data-git-required], .sc-warning-row',
+    rail: '[data-epitaxy-rail-column]',
+    chin: '[data-cds="ChatComposerChin"] :is(button, [data-testid="composer-row-facts"]), [data-cds="ChatComposerBand"]',
+    headerExtra: '.dframe-header .st-trailing > *, .st-toolbar .st-trailing > *',
+  },
+  chat: {
+    panel: '.source-chat-tile-content[data-surface="chat"]:not([data-home]), .source-chat-tile-content[data-surface="cowork"]:not([data-home])',
+    transcript: '.source-transcript-frame',
+    bands: '.composer-error, .inline-error, .archive-notice, .session-operation-status, .sqm-band, [data-pending-steers], .sc-warning-row',
+    rail: '.source-cowork-progress, [data-cowork-progress]',
+    chin: '[data-cds="ChatComposerChin"] button',
+    headerExtra: '#dframe-header-actions-slot, .dframe-header .st-trailing > *, .st-toolbar .st-trailing button, [data-incognito-ghost], main[data-page] > header > *',
   },
 };
 
@@ -45,6 +65,14 @@ const SPRING_EASE = 'linear(0, 0.055 4%, 0.184 8%, 0.344 12%, 0.548 17%, 0.724 2
 const EASE_IN = 'ease-in';
 const MORPH_TIMING = { delay: 60, duration: 320 };
 const GLIDE_ALONE_TIMING = { delay: 0, duration: 505 };
+const SESSION_CARD_MORPH_TIMING = { delay: 0, duration: 360 };
+const SESSION_EXIT_OPACITY_MS = 160;
+const SESSION_EXIT_MOTION_MS = 195;
+const SESSION_EXIT_BLUR_MS = 175;
+const SCROLL_CANDIDATE_SELECTOR = '.transcript, [data-autoscroll-container], [data-rs-scroller], [data-testid="transcript-scroller"], .acv-transcript-wrap, .acv-transcript-scroll, .sfp-body, .sfp-scroll, .sd-scroll, .stp-body, [class*="overflow-y-auto"], [class*="overflow-x-auto"], [class*="overflow-auto"], [style*="overflow"]';
+const PRUNABLE_LIST_SELECTOR = '.source-transcript-content, [data-testid="transcript-rows"], .acv-transcript-scroll, .sfp-scroll, .sd-scroll';
+const PRUNE_MIN_CHILDREN = 14;
+const PRUNE_OVERSCAN_PX = 96;
 const CLAWD_IN_CLIP = 'inset(-80px -16px var(--cds-ring-outer, 1px) 0)';
 const MODIFIER_KEY_RE = /^(Meta|Control|Alt|Shift)$/;
 const SPLITTABLE_SCRIPTS_RE = /^[\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Common}\p{sc=Inherited}]*$/u;
@@ -241,15 +269,25 @@ function getPortalMount() {
   return document.body;
 }
 
+function ensureOverlayFreezeStyle() {
+  if (typeof document === 'undefined' || !document.head) return;
+  if (document.head.querySelector?.('style[data-home-switch-style]')) return;
+  const styleEl = document.createElement('style');
+  styleEl.setAttribute('data-home-switch-style', '');
+  styleEl.textContent = '[data-home-switch-overlay] [data-home-switch-frozen],[data-home-switch-overlay] [data-home-switch-frozen] *,[data-home-switch-overlay] [data-home-switch-frozen] *::before,[data-home-switch-overlay] [data-home-switch-frozen] *::after{animation:none!important;transition:none!important;}';
+  document.head.append(styleEl);
+}
+
 function getOverlay() {
   if (!overlayRoot) {
+    ensureOverlayFreezeStyle();
     overlayRoot = document.createElement('div');
     overlayRoot.ariaHidden = 'true';
     overlayRoot.inert = true;
     overlayRoot.setAttribute('data-dd-privacy', 'mask');
     overlayRoot.setAttribute('data-find-omitted', '');
     overlayRoot.setAttribute('data-home-switch-overlay', '');
-    overlayRoot.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;white-space:pre;z-index:20';
+    overlayRoot.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;contain:layout style;white-space:pre;z-index:20';
     getPortalMount()?.append(overlayRoot);
   }
   return overlayRoot;
@@ -598,10 +636,27 @@ function normalizeLabel(text) {
   return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
 }
 
+function normalizeModelLabel(text) {
+  return typeof text === 'string'
+    ? text.replace(/\s*·\s*Ultracode\b/gi, '').replace(/\s*·\s*/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function hasSvgNode(el) {
+  if (!el) return false;
+  if (el instanceof SVGSVGElement || el.tagName?.toLowerCase() === 'svg') return true;
+  return typeof el.querySelector === 'function' && !!el.querySelector('svg');
+}
+
 function findModelNameNode(btn) {
-  // Prefer the wrapper holding the full visible model label (e.g. "Gemini 4 Neon High" in both Code
-  // ComposerModelTrigger `<span class="truncate">` and Chat/Cowork ChatModelTrigger `<div class="truncate">`),
-  // falling back to official leaf-node discovery.
+  // Prefer the outermost painted text wrapper inside the trigger that carries no SVG icon/spinner, so
+  // multi-span model + effort labels (e.g. Code `<span class="truncate">Name <span>High</span></span>`,
+  // Code Quiet Start `EnvironmentTriggerLabel`, and Chat/Cowork `<span class="flex h-[1lh] ..."><span>Name</span><span> High</span></span>`)
+  // all resolve to the full visible model label instead of truncating off the effort word on one side.
+  const fullLabelEl = [...btn.querySelectorAll('*')].find(
+    (el) => !hasSvgNode(el) && normalizeLabel(el.textContent).length > 0 && isPainted(el),
+  );
+  if (fullLabelEl) return fullLabelEl;
   const directTextEl = [...btn.querySelectorAll('*')].find(
     (el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && isPainted(el),
   );
@@ -609,6 +664,12 @@ function findModelNameNode(btn) {
   return [...btn.querySelectorAll('*')].find(
     (el) => el.childElementCount === 0 && el.textContent.trim() && isPainted(el),
   );
+}
+
+function modelLeafUltracodeTails(leaf) {
+  return leaf && typeof leaf.querySelectorAll === 'function'
+    ? [...leaf.querySelectorAll('.sc-ultracode-tail')].filter(isPainted)
+    : [];
 }
 
 function morphComposerCard(panel, oldCardRect, actionsOverlay) {
@@ -717,7 +778,7 @@ function glideModelName(clone, target, { delay, duration }) {
   const track = (nextTarget = target) => {
     if (nextTarget !== target || !glideAnim) {
       target = nextTarget;
-      const hide = startAnim(nextTarget, { opacity: [0, 0] }, { duration: 10000 });
+      const hide = nextTarget.animate({ opacity: [0, 0] }, { duration: 10000, fill: 'both' });
       hideAnims.push(hide);
       activeAnimations.push(hide);
     }
@@ -817,8 +878,10 @@ function runHomeSwitch(fromKind, toKind) {
   const oldBarControls = queryPainted(HOME_SELECTORS[fromKind].r);
   const oldModelBtn = oldBarControls.find(isModelTrigger);
   const oldModelLeaf = keptModelClone ?? (oldModelBtn && findModelNameNode(oldModelBtn));
+  const oldUltracodeTails = keptModelClone ? [] : modelLeafUltracodeTails(oldModelLeaf);
   const oldLineAcross = queryVisible(LINE_ACROSS_SELECTOR);
   const hadGreetingInFlight = activeGreetingClones.length > 0;
+  const oldSidebarRows = queryPainted(SIDEBAR_ROWS_SELECTOR);
 
   const snap = {
     l: oldGreetingEl && !hadGreetingInFlight ? snapshotGreetingGraphemes(oldGreetingEl) : activeGreetingClones,
@@ -833,15 +896,19 @@ function runHomeSwitch(fromKind, toKind) {
       ...snapshotAll(oldActionButtons),
       ...snapshotAll(queryPainted(COMPOSER_ACTIONS_CONTAINER, sourceCard), ...oldActionButtons),
     ),
-    r: snapshotAll(oldBarControls, ...(oldModelLeaf ? [oldModelLeaf] : [])),
-    name: keptModelClone ?? (oldModelLeaf && buildSnapshot(oldModelLeaf)()),
-    Z: normalizeLabel(oldModelLeaf?.textContent),
+    r: [
+      ...snapshotAll(oldBarControls, ...(oldModelLeaf ? [oldModelLeaf] : [])),
+      ...snapshotAll(oldUltracodeTails),
+    ],
+    name: keptModelClone ?? (oldModelLeaf && buildSnapshot(oldModelLeaf, ...oldUltracodeTails)()),
+    Z: normalizeModelLabel(oldModelLeaf?.textContent),
     n: oldModelLeaf?.getBoundingClientRect(),
     rows: snapshotAll(queryPainted(HOME_SELECTORS[fromKind].rows)),
     e: snapshotAll(queryPainted(HOME_SELECTORS[fromKind].e)),
     eSet: new Set(queryPainted(HOME_SELECTORS[fromKind].e)),
     ei: queryVisible(WORDMARK_SELECTOR)?.dataset.appWordmark,
-    s: new Set(queryPainted(SIDEBAR_ROWS_SELECTOR)),
+    s: new Set(oldSidebarRows),
+    sLabels: new Map(oldSidebarRows.map((el) => [el, normalizeLabel(el.textContent)])),
     card: sourceCard.getBoundingClientRect(),
     i: sourceCard.offsetHeight - measureCardRestHeight(sourceCard) < 2,
     ...retained,
@@ -964,7 +1031,7 @@ function runHomeSwitch(fromKind, toKind) {
 
     forEachUnseen(queryPainted(HOME_SELECTORS[toKind].r), (el, idx, rect) => {
       const leaf = isModelTrigger(el) ? findModelNameNode(el) : undefined;
-      if ((snap.name || modelMatched) && leaf && snap.Z && normalizeLabel(leaf.textContent) === snap.Z) {
+      if ((snap.name || modelMatched) && leaf && snap.Z && normalizeModelLabel(leaf.textContent) === snap.Z) {
         if (snap.name) {
           glideModelName(snap.name, leaf, syncCardMorph ? MORPH_TIMING : GLIDE_ALONE_TIMING);
         } else {
@@ -1001,8 +1068,15 @@ function runHomeSwitch(fromKind, toKind) {
   const revealSidebar = () => {
     const wordmark = queryVisible(WORDMARK_SELECTOR);
     forEachUnseen([wordmark?.dataset.appWordmark === snap.ei ? null : wordmark], (el) => revealIn(el, undefined, 320, 3));
+    const nextRows = queryPainted(SIDEBAR_ROWS_SELECTOR).flatMap((el) => {
+      if (!snap.s.has(el)) return [el];
+      if (snap.sLabels.get(el) !== normalizeLabel(el.textContent)) {
+        return [queryVisible('[data-row-label]', el) ?? el];
+      }
+      return [];
+    });
     forEachUnseen(
-      queryPainted(SIDEBAR_ROWS_SELECTOR).filter((el) => !snap.s.has(el)),
+      nextRows,
       (el, idx) => revealIn(el, Math.min(idx, 10) * 20, 320, 3),
     );
     forEachUnseen([oldLineAcross ? null : queryVisible(LINE_ACROSS_SELECTOR)], (el) => {
@@ -1145,10 +1219,27 @@ function runHomeSwitch(fromKind, toKind) {
     if (card && event.composedPath().includes(card)) onUserEdit(event);
   };
 
+  const sidebarObserver = typeof MutationObserver === 'function'
+    ? new MutationObserver(() => {
+      if (pendingFrameBatch && !userInteracted && (landedAt === undefined || frameTime - landedAt < 400)) {
+        revealSidebar();
+      }
+    })
+    : null;
+  const sidebarHost = typeof document.querySelector === 'function' ? document.querySelector(SIDEBAR_HOST_SELECTOR) : null;
+  if (sidebarObserver && sidebarHost && typeof sidebarObserver.observe === 'function') {
+    try {
+      sidebarObserver.observe(sidebarHost, { childList: true, subtree: true });
+    } catch {
+      // Ignore synthetic test DOMs that cannot be observed.
+    }
+  }
+
   const abortController = new AbortController();
   const stopLoop = () => {
     cancelAnimationFrame(rafId);
     abortController.abort();
+    sidebarObserver?.disconnect?.();
     flushFrameBatch();
     retainedDockState = undefined;
     activeCancel = undefined;
@@ -1167,6 +1258,893 @@ function runHomeSwitch(fromKind, toKind) {
   ['keydown', 'beforeinput', 'paste'].forEach((type) => window.addEventListener(type, onUserEdit, listenerOpts));
   ['pointerdown', 'wheel'].forEach((type) => window.addEventListener(type, onPointerOrWheel, listenerOpts));
   rafId = requestAnimationFrame(onFrame);
+}
+
+function findSessionRoot(kind) {
+  const spec = SESSION_SELECTORS[kind];
+  if (!spec) return undefined;
+  return queryVisible(spec.panel);
+}
+
+function collectScrollElementSet(root) {
+  const candidates = new Set();
+  const addIfScrolled = (node) => {
+    if (!node) return;
+    if ((Number(node.scrollTop) || 0) > 0 || (Number(node.scrollLeft) || 0) > 0) {
+      candidates.add(node);
+    }
+  };
+  addIfScrolled(root);
+  if (typeof root.querySelectorAll === 'function') {
+    for (const candidate of root.querySelectorAll(SCROLL_CANDIDATE_SELECTOR)) {
+      addIfScrolled(candidate);
+    }
+  }
+  return candidates;
+}
+
+function buildPrunePlan(root, viewportRect) {
+  if (typeof root.querySelectorAll !== 'function') return null;
+  const clipTop = Math.max(0, viewportRect.top) - PRUNE_OVERSCAN_PX;
+  const clipBottom = Math.min(typeof window !== 'undefined' ? window.innerHeight : viewportRect.bottom, viewportRect.bottom) + PRUNE_OVERSCAN_PX;
+  const plans = new Map();
+  const ancestors = new Set();
+
+  for (const listEl of root.querySelectorAll(PRUNABLE_LIST_SELECTOR)) {
+    const allChildren = listEl.children;
+    if (!allChildren || allChildren.length <= PRUNE_MIN_CHILDREN) continue;
+    const flowChildren = [];
+    const outOfFlow = new Set();
+    for (const child of allChildren) {
+      const pos = getComputedStyle(child).position;
+      if (pos === 'absolute' || pos === 'fixed') {
+        outOfFlow.add(child);
+      } else {
+        flowChildren.push(child);
+      }
+    }
+    if (flowChildren.length <= PRUNE_MIN_CHILDREN) continue;
+
+    let firstIdx = -1;
+    let lastIdx = -1;
+    for (let i = 0; i < flowChildren.length; i += 1) {
+      const r = flowChildren[i].getBoundingClientRect();
+      if (r.height <= 0 && r.width <= 0) continue;
+      if (r.bottom >= clipTop && r.top <= clipBottom) {
+        if (firstIdx === -1) firstIdx = i;
+        lastIdx = i;
+      }
+    }
+    if (firstIdx === -1) {
+      // Nothing intersects clip: keep a lightweight spacer of total flow height.
+      const totalH = Math.max(0, flowChildren.at(-1).getBoundingClientRect().bottom - flowChildren[0].getBoundingClientRect().top);
+      plans.set(listEl, { keepSet: outOfFlow, topSpacerPx: totalH, bottomSpacerPx: 0 });
+    } else if (firstIdx > 1 || lastIdx < flowChildren.length - 2) {
+      const keepSet = new Set(outOfFlow);
+      for (let i = firstIdx; i <= lastIdx; i += 1) keepSet.add(flowChildren[i]);
+      const topSpacerPx = firstIdx > 0
+        ? Math.max(0, flowChildren[firstIdx].getBoundingClientRect().top - flowChildren[0].getBoundingClientRect().top)
+        : 0;
+      const bottomSpacerPx = lastIdx + 1 < flowChildren.length
+        ? Math.max(0, flowChildren.at(-1).getBoundingClientRect().bottom - flowChildren[lastIdx].getBoundingClientRect().bottom)
+        : 0;
+      plans.set(listEl, { keepSet, topSpacerPx, bottomSpacerPx });
+    }
+  }
+
+  if (plans.size === 0) return null;
+  for (const listEl of plans.keys()) {
+    for (let cur = listEl; cur; cur = cur.parentElement) {
+      ancestors.add(cur);
+      if (cur === root) break;
+    }
+  }
+  return { plans, ancestors };
+}
+
+function cloneSubtreeForOverlay(root, viewportRect) {
+  const scrolledOrig = collectScrollElementSet(root);
+  const prune = buildPrunePlan(root, viewportRect);
+  const scrollPairs = [];
+  const canvasPairs = [];
+
+  const recordNodeMaps = (orig, cloned) => {
+    if (scrolledOrig.has(orig)) {
+      scrollPairs.push({
+        target: cloned,
+        scrollTop: Number(orig.scrollTop) || 0,
+        scrollLeft: Number(orig.scrollLeft) || 0,
+      });
+    }
+    if (orig instanceof HTMLCanvasElement && orig.width > 0 && orig.height > 0) {
+      canvasPairs.push({ src: orig, dst: cloned });
+    }
+  };
+
+  const deepCloneWithMaps = (orig) => {
+    const cloned = orig.cloneNode(true);
+    recordNodeMaps(orig, cloned);
+    if (scrolledOrig.size > 0 && typeof orig.querySelectorAll === 'function' && typeof cloned.querySelectorAll === 'function') {
+      const origScrollers = orig.querySelectorAll(SCROLL_CANDIDATE_SELECTOR);
+      const cloneScrollers = cloned.querySelectorAll(SCROLL_CANDIDATE_SELECTOR);
+      const count = Math.min(origScrollers.length, cloneScrollers.length);
+      for (let i = 0; i < count; i += 1) {
+        if (scrolledOrig.has(origScrollers[i])) {
+          scrollPairs.push({
+            target: cloneScrollers[i],
+            scrollTop: Number(origScrollers[i].scrollTop) || 0,
+            scrollLeft: Number(origScrollers[i].scrollLeft) || 0,
+          });
+        }
+      }
+    }
+    if (typeof orig.querySelectorAll === 'function' && typeof cloned.querySelectorAll === 'function') {
+      const origCanvases = orig.querySelectorAll('canvas');
+      const cloneCanvases = cloned.querySelectorAll('canvas');
+      const count = Math.min(origCanvases.length, cloneCanvases.length);
+      for (let i = 0; i < count; i += 1) {
+        if (origCanvases[i].width > 0 && origCanvases[i].height > 0) {
+          canvasPairs.push({ src: origCanvases[i], dst: cloneCanvases[i] });
+        }
+      }
+    }
+    return cloned;
+  };
+
+  const walk = (node) => {
+    if (!prune || !prune.ancestors.has(node)) {
+      return deepCloneWithMaps(node);
+    }
+    const shallow = node.cloneNode(false);
+    recordNodeMaps(node, shallow);
+    const plan = prune.plans.get(node);
+    if (plan) {
+      if (plan.topSpacerPx > 0) {
+        const topSpacer = document.createElement('div');
+        topSpacer.style.cssText = `height:${plan.topSpacerPx}px;flex:0 0 auto;pointer-events:none;`;
+        shallow.append(topSpacer);
+      }
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.ELEMENT_NODE) {
+          if (plan.keepSet.has(child)) {
+            shallow.append(prune.ancestors.has(child) ? walk(child) : deepCloneWithMaps(child));
+          }
+        }
+      }
+      if (plan.bottomSpacerPx > 0) {
+        const bottomSpacer = document.createElement('div');
+        bottomSpacer.style.cssText = `height:${plan.bottomSpacerPx}px;flex:0 0 auto;pointer-events:none;`;
+        shallow.append(bottomSpacer);
+      }
+      return shallow;
+    }
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        shallow.append(prune.ancestors.has(child) ? walk(child) : deepCloneWithMaps(child));
+      } else {
+        shallow.append(child.cloneNode(true));
+      }
+    }
+    return shallow;
+  };
+
+  const clone = walk(root);
+  for (const { src, dst } of canvasPairs) {
+    try {
+      dst.width = src.width;
+      dst.height = src.height;
+      dst.getContext?.('2d')?.drawImage(src, 0, 0);
+    } catch {
+      // Ignore tainted or non-2d canvases.
+    }
+  }
+  return { clone, scrollPairs };
+}
+
+function replaceEmbeddedFrames(origRoot, cloneRoot) {
+  if (typeof origRoot.querySelectorAll !== 'function' || typeof cloneRoot.querySelectorAll !== 'function') return;
+  const origFrames = origRoot.querySelectorAll('iframe, webview');
+  const cloneFrames = cloneRoot.querySelectorAll('iframe, webview');
+  const count = Math.min(origFrames.length, cloneFrames.length);
+  for (let i = 0; i < count; i += 1) {
+    const src = origFrames[i];
+    const dst = cloneFrames[i];
+    const r = src.getBoundingClientRect();
+    const cs = getComputedStyle(src);
+    const placeholder = document.createElement('div');
+    placeholder.style.cssText = `width:${r.width}px;height:${r.height}px;background:${cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : 'var(--cds-surface-1, transparent)'};border-radius:${cs.borderRadius || '0px'};`;
+    dst.replaceWith(placeholder);
+  }
+}
+
+function copyInlineCustomProps(srcStyle, dstStyle) {
+  if (!srcStyle || !dstStyle) return;
+  const len = Number(srcStyle.length) || 0;
+  for (let i = 0; i < len; i += 1) {
+    const prop = srcStyle[i];
+    if (typeof prop === 'string' && prop.startsWith('--')) {
+      dstStyle.setProperty(prop, srcStyle.getPropertyValue(prop));
+    }
+  }
+}
+
+function wrapWithAncestorContext(origEl, cloneEl) {
+  let inner = cloneEl;
+  for (let anc = origEl.parentElement; anc && anc !== document.body && anc !== document.documentElement; anc = anc.parentElement) {
+    const wrap = document.createElement('div');
+    if (anc.className && typeof anc.className === 'string') {
+      wrap.className = anc.className;
+    }
+    if (anc.attributes) {
+      for (const attr of Array.from(anc.attributes)) {
+        if (attr.name.startsWith('data-')) {
+          wrap.setAttribute(attr.name, attr.value);
+        }
+      }
+    }
+    copyInlineCustomProps(anc.style, wrap.style);
+    const ancCs = getComputedStyle(anc);
+    const containerType = ancCs.containerType;
+    if (containerType && containerType !== 'normal') {
+      const ancRect = anc.getBoundingClientRect();
+      wrap.style.cssText += `display:block;position:static;margin:0;padding:0;border:0;background:none;box-shadow:none;min-width:0;min-height:0;max-width:none;max-height:none;overflow:visible;transform:none;filter:none;contain:none;pointer-events:none;width:${ancRect.width}px;height:${ancRect.height}px;container-type:${containerType};`;
+      if (ancCs.containerName && ancCs.containerName !== 'none') {
+        wrap.style.containerName = ancCs.containerName;
+      }
+    } else {
+      wrap.style.display = 'contents';
+    }
+    wrap.append(inner);
+    inner = wrap;
+  }
+  return inner;
+}
+
+function captureViewportOverlay(el, { transparentShell = false } = {}) {
+  if (!el || !isPainted(el)) return null;
+  const rect = el.getBoundingClientRect();
+  if (!(rect.width > 1 && rect.height > 1)) return null;
+
+  const { clone, scrollPairs } = cloneSubtreeForOverlay(el, rect);
+  clone.removeAttribute?.('id');
+  clone.querySelectorAll?.('[id]').forEach((node) => node.removeAttribute('id'));
+  replaceEmbeddedFrames(el, clone);
+
+  clone.style.position = 'absolute';
+  clone.style.inset = '0';
+  clone.style.width = `${rect.width}px`;
+  clone.style.height = `${rect.height}px`;
+  clone.style.margin = '0';
+  clone.style.boxSizing = 'border-box';
+  clone.style.pointerEvents = 'none';
+  if (transparentShell) {
+    clone.style.background = 'transparent';
+    clone.style.backgroundColor = 'transparent';
+    clone.style.backgroundImage = 'none';
+    clone.style.backdropFilter = 'none';
+    clone.style.webkitBackdropFilter = 'none';
+    clone.style.border = '0';
+    clone.style.boxShadow = 'none';
+  }
+
+  const cs = getComputedStyle(el);
+  const wrapped = wrapWithAncestorContext(el, clone);
+  const outer = box(
+    `${rectCss(rect)}overflow:clip;contain:layout style;pointer-events:none;white-space:${cs.whiteSpace || 'normal'};font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};color:${cs.color};transform-origin:50% 38%;will-change:transform,opacity,filter;`,
+    wrapped,
+  );
+  outer.setAttribute('data-home-switch-frozen', '');
+  return {
+    node: outer,
+    rect,
+    restoreScrolls: () => {
+      for (const { target, scrollTop, scrollLeft } of scrollPairs) {
+        if (target) {
+          target.scrollTop = scrollTop;
+          target.scrollLeft = scrollLeft;
+        }
+      }
+    },
+  };
+}
+
+function dissolveSessionOverlay(el, { dx = 0, dy = 0, scaleTo = 0.988, blurPx = 2.5 } = {}) {
+  startAnim(el, { translate: ['0px 0px', `${dx}px ${dy}px`] }, { duration: SESSION_EXIT_MOTION_MS, easing: ease.s, fill: 'forwards' });
+  if (scaleTo !== 1) {
+    startAnim(el, { scale: ['1', `${scaleTo}`] }, { duration: SESSION_EXIT_MOTION_MS, easing: ease.o, fill: 'forwards' });
+  }
+  if (blurPx > 0) {
+    startAnim(el, { filter: ['blur(0px)', `blur(${blurPx}px)`] }, { duration: SESSION_EXIT_BLUR_MS, easing: ease.o, fill: 'forwards' });
+  }
+  const fade = startAnim(el, { opacity: [1, 0] }, { duration: SESSION_EXIT_OPACITY_MS, easing: ease.o, fill: 'forwards' });
+  fade.onfinish = () => removeFromOverlay(el);
+  return fade;
+}
+
+function readCardPaint(card) {
+  const cs = getComputedStyle(card);
+  return {
+    background: cs.background,
+    backgroundColor: cs.backgroundColor,
+    border: cs.border,
+    borderRadius: cs.borderRadius,
+    boxShadow: cs.boxShadow,
+  };
+}
+
+function snapshotCardParts(card) {
+  const rect = card.getBoundingClientRect();
+  const midX = rect.left + rect.width / 2;
+  const actionBtns = queryPainted(COMPOSER_ACTION_BUTTONS, card);
+  const actionsContainers = queryPainted(COMPOSER_ACTIONS_CONTAINER, card);
+  const leadingBtns = [];
+  const trailingBtns = [];
+  for (const btn of actionBtns) {
+    const r = btn.getBoundingClientRect();
+    if (r.left + r.width / 2 < midX) leadingBtns.push(btn);
+    else trailingBtns.push(btn);
+  }
+  return {
+    content: snapshotComposerInner(card, ...actionsContainers, ...actionBtns),
+    leadingActions: leadingBtns.length > 0 ? box(rectCss(new DOMRect()), ...snapshotAll(leadingBtns)) : null,
+    trailingActions: trailingBtns.length > 0 ? box(rectCss(new DOMRect()), ...snapshotAll(trailingBtns)) : null,
+  };
+}
+
+function morphSessionComposerCard(panel, oldCardRect, oldCardPaint, outgoingParts) {
+  const nextCard = findCard(panel);
+  if (!nextCard || !oldCardRect) return undefined;
+  const nextRect = nextCard.getBoundingClientRect();
+  const dx = oldCardRect.left - nextRect.left;
+  const dy = oldCardRect.top - nextRect.top;
+  const dw = oldCardRect.width - nextRect.width;
+  const dh = oldCardRect.height - nextRect.height;
+  if (Math.abs(dx) + Math.abs(dy) + Math.abs(dw) + Math.abs(dh) < 2) {
+    return undefined;
+  }
+
+  const nextPaint = readCardPaint(nextCard);
+  const morphShell = box(
+    `${rectCss(nextRect)}box-sizing:border-box;overflow:hidden;contain:layout style;background:${nextPaint.background};border:${nextPaint.border};border-radius:${nextPaint.borderRadius};box-shadow:${nextPaint.boxShadow};will-change:transform,width,height;`,
+  );
+
+  const skinChanged = oldCardPaint
+    && (oldCardPaint.background !== nextPaint.background || oldCardPaint.border !== nextPaint.border);
+  const oldSkin = skinChanged
+    ? box(`position:absolute;inset:0;box-sizing:border-box;border-radius:inherit;background:${oldCardPaint.background};border:${oldCardPaint.border};pointer-events:none;`)
+    : null;
+
+  const outOriginCss = `position:absolute;left:${-oldCardRect.left}px;top:${-oldCardRect.top}px;width:0;height:0;pointer-events:none;`;
+  const inOriginCss = `position:absolute;left:${-nextRect.left}px;top:${-nextRect.top}px;width:0;height:0;pointer-events:none;`;
+
+  const outgoingContentLayer = box(outOriginCss, ...(outgoingParts?.content ? [outgoingParts.content] : []));
+  const incomingContentLayer = box(inOriginCss);
+  const outgoingLeadingLayer = outgoingParts?.leadingActions ? box(outOriginCss, outgoingParts.leadingActions) : null;
+  const outgoingTrailingLayer = outgoingParts?.trailingActions ? box(outOriginCss, outgoingParts.trailingActions) : null;
+  const incomingLeadingLayer = box(inOriginCss);
+  const incomingTrailingLayer = box(inOriginCss);
+
+  morphShell.append(
+    ...(oldSkin ? [oldSkin] : []),
+    outgoingContentLayer,
+    incomingContentLayer,
+    ...(outgoingLeadingLayer ? [outgoingLeadingLayer] : []),
+    ...(outgoingTrailingLayer ? [outgoingTrailingLayer] : []),
+    incomingLeadingLayer,
+    incomingTrailingLayer,
+  );
+  getOverlay().append(morphShell);
+
+  const morphOpts = { ...SESSION_CARD_MORPH_TIMING, easing: ease.s, fill: 'both' };
+  const mainAnim = startAnim(
+    morphShell,
+    {
+      translate: [`${dx}px ${dy}px`, '0px 0px'],
+      width: [`${oldCardRect.width}px`, `${nextRect.width}px`],
+      height: [`${oldCardRect.height}px`, `${nextRect.height}px`],
+      borderRadius: [oldCardPaint?.borderRadius || nextPaint.borderRadius, nextPaint.borderRadius],
+    },
+    morphOpts,
+  );
+
+  const extraAnims = [];
+  if (oldSkin) {
+    extraAnims.push(startAnim(oldSkin, { opacity: [1, 0] }, { duration: 165, easing: ease.o, fill: 'both' }));
+  }
+
+  const outFade = startAnim(outgoingContentLayer, { opacity: [1, 0] }, { duration: 115, easing: EASE_IN, fill: 'both' });
+  const outBlur = startAnim(outgoingContentLayer, { filter: ['blur(0px)', 'blur(3px)'] }, { duration: 115, easing: EASE_IN, fill: 'both' });
+  const outSlide = startAnim(outgoingContentLayer, { translate: ['0px 0px', '0px -2px'] }, { duration: 115, easing: EASE_IN, fill: 'both' });
+  const inContentAnims = revealIn(incomingContentLayer, 85, 265, 3, 3);
+
+  // Pin leading (+) and trailing (Mic / Send) action clusters to the bottom-left and bottom-right corners
+  // of morphShell so controls glide smoothly with the card's corners instead of clipping or popping in late.
+  if (outgoingLeadingLayer) {
+    if (Math.abs(dh) >= 1) {
+      extraAnims.push(startAnim(outgoingLeadingLayer, { translate: ['0px 0px', `0px ${-dh}px`] }, morphOpts));
+    }
+    extraAnims.push(startAnim(outgoingLeadingLayer, { opacity: [1, 0] }, { duration: 140, easing: ease.o, fill: 'both' }));
+  }
+  if (outgoingTrailingLayer) {
+    if (Math.abs(dw) + Math.abs(dh) >= 1) {
+      extraAnims.push(startAnim(outgoingTrailingLayer, { translate: ['0px 0px', `${-dw}px ${-dh}px`] }, morphOpts));
+    }
+    extraAnims.push(startAnim(outgoingTrailingLayer, { opacity: [1, 0] }, { duration: 140, easing: ease.o, fill: 'both' }));
+  }
+  if (Math.abs(dh) >= 1) {
+    extraAnims.push(startAnim(incomingLeadingLayer, { translate: [`0px ${dh}px`, '0px 0px'] }, morphOpts));
+  }
+  extraAnims.push(startAnim(incomingLeadingLayer, { opacity: [0, 1] }, { delay: 35, duration: 205, easing: ease.o, fill: 'both' }));
+  if (Math.abs(dw) + Math.abs(dh) >= 1) {
+    extraAnims.push(startAnim(incomingTrailingLayer, { translate: [`${dw}px ${dh}px`, '0px 0px'] }, morphOpts));
+  }
+  extraAnims.push(startAnim(incomingTrailingLayer, { opacity: [0, 1] }, { delay: 35, duration: 205, easing: ease.o, fill: 'both' }));
+
+  const hiddenCards = new Map();
+  let stopped = false;
+  const stopMorph = () => {
+    if (stopped) return morphShell.getBoundingClientRect();
+    stopped = true;
+    const rect = morphShell.getBoundingClientRect();
+    hiddenCards.forEach((a) => a.cancel());
+    hiddenCards.clear();
+    removeFromOverlay(morphShell);
+    if (activeCardMorph?.stop === stopMorph) activeCardMorph = undefined;
+    return rect;
+  };
+  mainAnim.onfinish = mainAnim.oncancel = stopMorph;
+  activeCardMorph = { contentClip: morphShell, stop: stopMorph };
+
+  let lastCardKey = '';
+  const syncLiveMirror = () => {
+    if (stopped || !morphShell.isConnected) return;
+    const liveCard = findCard(panel);
+    if (!liveCard) return;
+    const cur = liveCard.getBoundingClientRect();
+    if (
+      Math.abs(cur.left - nextRect.left) +
+      Math.abs(cur.top - nextRect.top) +
+      Math.abs(cur.width - nextRect.width) +
+      Math.abs(cur.height - nextRect.height) > 2
+    ) {
+      mainAnim.finish();
+      return;
+    }
+    const cardKey = `${liveCard.textContent}\0${hasEditorText(liveCard) ? '1' : '0'}`;
+    if (cardKey !== lastCardKey || !hiddenCards.has(liveCard) || !hasEditorText(liveCard)) {
+      lastCardKey = cardKey;
+      const liveParts = snapshotCardParts(liveCard);
+      incomingContentLayer.replaceChildren(liveParts.content);
+      incomingLeadingLayer.replaceChildren(...(liveParts.leadingActions ? [liveParts.leadingActions] : []));
+      incomingTrailingLayer.replaceChildren(...(liveParts.trailingActions ? [liveParts.trailingActions] : []));
+    }
+    if (!hiddenCards.has(liveCard)) {
+      // Apply immediately (unpaused, fill: 'both') so liveCard never flashes for 1 frame before flushFrameBatch().
+      hiddenCards.set(liveCard, liveCard.animate({ filter: ['opacity(0)', 'opacity(0)'] }, { duration: 10000, fill: 'both' }));
+    }
+  };
+
+  activeAnimations.push(mainAnim, outFade, outBlur, outSlide, ...extraAnims);
+  return {
+    anims: [mainAnim, outFade, outBlur, outSlide, ...extraAnims, ...inContentAnims],
+    sync: syncLiveMirror,
+  };
+}
+
+function sidePaneExitDelta(paneRect, chatRect) {
+  if (!paneRect || !chatRect) return { dx: 16, dy: 0 };
+  const paneCx = paneRect.left + paneRect.width / 2;
+  const paneCy = paneRect.top + paneRect.height / 2;
+  const chatCx = chatRect.left + chatRect.width / 2;
+  const chatCy = chatRect.top + chatRect.height / 2;
+  const deltaX = paneCx - chatCx;
+  const deltaY = paneCy - chatCy;
+  if (Math.abs(deltaX) >= Math.abs(deltaY)) {
+    return { dx: deltaX < 0 ? -16 : 16, dy: 0 };
+  }
+  return { dx: 0, dy: deltaY < 0 ? -14 : 14 };
+}
+
+function runSessionToHomeSwitch(fromKind, toKind) {
+  const sourcePanel = findSessionRoot(fromKind);
+  if (!sourcePanel) {
+    cancelHomeSwitch();
+    return;
+  }
+  const spec = SESSION_SELECTORS[fromKind];
+  const sourceSurface = sourcePanel.dataset?.surface;
+  const sourcePanelRect = sourcePanel.getBoundingClientRect();
+  const sourceCard = findCard(sourcePanel);
+  readEasings(sourceCard ?? sourcePanel);
+
+  // Capture outgoing transcript, dock bands, rail, sibling tiles (+ dividers), and titlebar before React commits.
+  const transcriptOverlays = [];
+  const capturedRoots = [];
+  const addOverlayTarget = (list, el, opts) => {
+    if (!el || capturedRoots.some((prev) => prev === el || prev.contains(el) || el.contains(prev))) return;
+    const overlay = captureViewportOverlay(el, opts);
+    if (overlay) {
+      capturedRoots.push(el);
+      list.push(overlay);
+    }
+  };
+
+  queryPainted(spec.transcript, sourcePanel).forEach((el) => addOverlayTarget(transcriptOverlays, el));
+  queryPainted(spec.bands, sourcePanel).forEach((el) => {
+    if (!sourceCard || !sourceCard.contains(el)) addOverlayTarget(transcriptOverlays, el);
+  });
+
+  const sidePaneOverlays = [];
+  queryPainted(spec.rail, sourcePanel).forEach((el) => addOverlayTarget(sidePaneOverlays, el));
+  queryPainted('[data-tile-id]:not([data-tile-id="chat"]), .tiles-handle').forEach((el) => addOverlayTarget(sidePaneOverlays, el));
+
+  const headerOverlays = [];
+  const sessionHeader = [...sourcePanel.children].find((el) => !el.classList?.contains('source-chat-body') && isPainted(el));
+  if (sessionHeader) addOverlayTarget(headerOverlays, sessionHeader, { transparentShell: true });
+
+  const headerExtraEls = queryPainted(spec.headerExtra).filter((el) => !sessionHeader || !sessionHeader.contains(el));
+  const oldBarControls = queryPainted(spec.chin, sourcePanel);
+  const oldModelBtn = oldBarControls.find(isModelTrigger);
+  const keptModelClone = activeModelGlide?.keep();
+  const oldModelLeaf = keptModelClone ?? (oldModelBtn && findModelNameNode(oldModelBtn));
+  const oldUltracodeTails = keptModelClone ? [] : modelLeafUltracodeTails(oldModelLeaf);
+  const oldLineAcross = queryVisible(LINE_ACROSS_SELECTOR);
+  const oldSidebarRows = queryPainted(SIDEBAR_ROWS_SELECTOR);
+  const oldClawd = findClawdMedia(sourcePanel);
+
+  const snap = {
+    transcriptOverlays,
+    sidePaneOverlays,
+    headerOverlays,
+    headerExtra: snapshotAll(headerExtraEls),
+    eSet: new Set(headerExtraEls),
+    c: oldClawd && snapshotClawd(oldClawd),
+    card: sourceCard?.getBoundingClientRect(),
+    cardPaint: sourceCard ? readCardPaint(sourceCard) : undefined,
+    cardParts: sourceCard ? snapshotCardParts(sourceCard) : undefined,
+    r: [
+      ...snapshotAll(oldBarControls, ...(oldModelLeaf ? [oldModelLeaf] : [])),
+      ...snapshotAll(oldUltracodeTails),
+    ],
+    name: keptModelClone ?? (oldModelLeaf && (oldModelLeaf.parentElement === overlayRoot ? oldModelLeaf : buildSnapshot(oldModelLeaf, ...oldUltracodeTails)())),
+    Z: normalizeModelLabel(oldModelLeaf?.textContent),
+    n: oldModelLeaf?.getBoundingClientRect(),
+    ei: queryVisible(WORDMARK_SELECTOR)?.dataset.appWordmark,
+    s: new Set(oldSidebarRows),
+    sLabels: new Map(oldSidebarRows.map((el) => [el, normalizeLabel(el.textContent)])),
+  };
+
+  const prevAnimSet = new Set(activeAnimations);
+  const startedAt = performance.now();
+  let frameTime = startedAt;
+  const seen = new Set();
+
+  const forEachUnseen = (nodes, fn) => {
+    nodes
+      .filter((el) => !!el && !seen.has(el))
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .forEach(({ el, box: rect }, idx) => {
+        seen.add(el);
+        fn(el, idx, rect);
+      });
+  };
+
+  const timelineMarks = [];
+  const alignedDelay = (el, rect, baseDelay) => {
+    const match = timelineMarks.findLast(
+      (entry) => (!isVisible(entry.el) || entry.el.contains(el)) && rectsOverlap(entry.b, rect),
+    );
+    const at = match?.at ?? frameTime + baseDelay;
+    timelineMarks.push({ el, b: rect, at });
+    return at - frameTime;
+  };
+
+  const dropModelClone = () => {
+    if (snap.name) blurOut(snap.name, undefined, 120, 0, 4);
+    snap.name = undefined;
+  };
+
+  let exitsStarted = false;
+  const startExits = () => {
+    if (exitsStarted) return;
+    exitsStarted = true;
+    snap.transcriptOverlays.forEach(({ node }) => dissolveSessionOverlay(node, { dy: -14, scaleTo: 0.988, blurPx: 2.5 }));
+    snap.sidePaneOverlays.forEach(({ node, rect }) => {
+      const { dx, dy } = sidePaneExitDelta(rect, sourcePanelRect);
+      dissolveSessionOverlay(node, { dx, dy, scaleTo: 0.992, blurPx: 2.5 });
+    });
+    snap.headerOverlays.forEach(({ node }) => blurOut(node, 0, 135, -3, 2.5));
+    snap.headerExtra.forEach((node) => blurOut(node, 0, 125, -2, 2.5));
+    if (snap.c) clawdOut(snap.c);
+    snap.r.forEach((node) => blurOut(node, 0, 120, 0, 3.5));
+  };
+
+  let finishGreeting = () => {};
+  let greetingMutated = () => false;
+  const composerAnims = [];
+  let userTyped = false;
+  let modelMatched = false;
+  let syncCardMorph;
+  let userInteracted = false;
+
+  const startIncomingGreetingAndCard = (nextRoot) => {
+    const nextGreeting = queryVisible(GREETING_TEXT_SELECTOR, nextRoot);
+    if (nextGreeting) {
+      const nextText = nextGreeting.textContent;
+      const { top } = nextGreeting.getBoundingClientRect();
+      const clones = snapshotGreetingGraphemes(nextGreeting);
+      const inStep = staggerStep(clones.length, 8);
+      const hideLive = nextGreeting.animate({ opacity: [0, 0] }, { duration: 10000, fill: 'both' });
+      activeAnimations.push(hideLive);
+      getOverlay().append(...clones);
+      activeGreetingClones = clones;
+
+      const baseDelay = 80;
+      const lastAnim = clones.map((node, idx) => revealIn(node, baseDelay + idx * inStep, 420, 2)).at(-1)?.[0];
+      finishGreeting = () => {
+        hideLive.cancel();
+        if (activeGreetingClones === clones) {
+          activeGreetingClones = [];
+          clones.forEach(removeFromOverlay);
+        }
+      };
+      if (lastAnim) lastAnim.onfinish = finishGreeting;
+      else finishGreeting();
+      greetingMutated = () => nextGreeting.textContent !== nextText || nextGreeting.getBoundingClientRect().top !== top;
+    }
+
+    if (!userTyped && snap.card) {
+      const cardMorph = morphSessionComposerCard(nextRoot, snap.card, snap.cardPaint, snap.cardParts);
+      composerAnims.push(...(cardMorph?.anims ?? []));
+      syncCardMorph = cardMorph?.sync;
+      if (!cardMorph) {
+        const nextCard = findCard(nextRoot);
+        if (nextCard) composerAnims.push(...revealIn(nextCard, 45, 340, 14, 4));
+      }
+    } else if (!userTyped) {
+      const nextCard = findCard(nextRoot);
+      if (nextCard) composerAnims.push(...revealIn(nextCard, 50, 340, 14, 4));
+    }
+  };
+
+  const revealIncoming = (nextRoot, elapsedMs) => {
+    const rem = (ms) => Math.max(0, ms - elapsedMs);
+
+    forEachUnseen([nextRoot?.querySelector(GREETING_SPARK_SELECTOR)?.parentElement], (el) => sparkIn(el, rem(65)));
+
+    const clawdHost = nextRoot && queryVisible(QUIET_CLAWD_SELECTOR, nextRoot);
+    forEachUnseen([clawdHost?.querySelector('svg, canvas') && clawdHost], (el) => clawdIn(el, rem(75)));
+
+    forEachUnseen(queryPainted(HOME_SELECTORS[toKind].r), (el, idx, rect) => {
+      const leaf = isModelTrigger(el) ? findModelNameNode(el) : undefined;
+      if ((snap.name || modelMatched) && leaf && snap.Z && normalizeModelLabel(leaf.textContent) === snap.Z) {
+        if (snap.name) {
+          glideModelName(snap.name, leaf, syncCardMorph ? SESSION_CARD_MORPH_TIMING : GLIDE_ALONE_TIMING);
+        } else {
+          activeModelGlide?.track(leaf);
+        }
+        snap.name = undefined;
+        modelMatched = true;
+        const iconDelay = alignedDelay(el, rect, rem(190));
+        [...el.querySelectorAll('*')]
+          .filter((child) => child !== leaf && !leaf.contains(child) && !child.firstElementChild && isPainted(child))
+          .forEach((child) => revealIn(child, iconDelay, undefined, undefined, 4));
+        return;
+      }
+      let delay = rem(165) + idx * 24;
+      if (snap.name && (isModelTrigger(el) || (rectsOverlap(rect, snap.n) && !el.matches('[data-testid="composer-mode-chip"]')))) {
+        dropModelClone();
+        delay = Math.max(delay, 115);
+      }
+      revealIn(el, alignedDelay(el, rect, delay), 360, 4, 4);
+    });
+
+    forEachUnseen(queryPainted(HOME_SELECTORS[toKind].rows), (el, idx, rect) => {
+      revealIn(el, alignedDelay(el, rect, rem(210) + Math.min(idx, 6) * 55), 440, 6, 5);
+    });
+
+    forEachUnseen(
+      queryPainted(HOME_SELECTORS[toKind].e).filter((el) => !snap.eSet.has(el)),
+      (el, _idx, rect) => {
+        revealIn(el, alignedDelay(el, rect, rem(90)), 340, 2, 3);
+      },
+    );
+  };
+
+  const revealSidebar = () => {
+    if (userInteracted || (landedAt !== undefined && frameTime - landedAt >= 400)) return;
+    const wordmark = queryVisible(WORDMARK_SELECTOR);
+    forEachUnseen([wordmark?.dataset.appWordmark === snap.ei ? null : wordmark], (el) => revealIn(el, undefined, 320, 3));
+    const nextRows = queryPainted(SIDEBAR_ROWS_SELECTOR).flatMap((el) => {
+      if (!snap.s.has(el)) return [el];
+      if (snap.sLabels.get(el) !== normalizeLabel(el.textContent)) {
+        return [queryVisible('[data-row-label]', el) ?? el];
+      }
+      return [];
+    });
+    forEachUnseen(
+      nextRows,
+      (el, idx) => revealIn(el, Math.min(idx, 10) * 20, 320, 3),
+    );
+    forEachUnseen([oldLineAcross ? null : queryVisible(LINE_ACROSS_SELECTOR)], (el) => {
+      activeAnimations.push(startAnim(el, { opacity: 0, offset: 0 }, { duration: 275, easing: ease.o, pseudoElement: '::before' }));
+    });
+  };
+
+  let detachedAt;
+  let landedAt;
+  let batchStartedAt = 0;
+  let rafId = 0;
+
+  const onFrame = (now) => {
+    try {
+      step(now);
+    } catch (err) {
+      cancelHomeSwitch();
+      throw err;
+    }
+  };
+
+  const step = (now) => {
+    frameTime = now;
+    if (pendingFrameBatch) {
+      const dt = frameTime - batchStartedAt;
+      timelineMarks.filter((m) => m.at >= batchStartedAt).forEach((m) => { m.at += dt; });
+      if (detachedAt === batchStartedAt) detachedAt = frameTime;
+      if (landedAt === batchStartedAt) landedAt = frameTime;
+      flushFrameBatch();
+    }
+    if (frameTime - startedAt > 10000) {
+      cancelHomeSwitch();
+      return;
+    }
+    rafId = requestAnimationFrame(onFrame);
+
+    const nextRoot = findHomeRoot(toKind);
+    const oldUnmounted = detachedAt !== undefined
+      || nextRoot !== undefined
+      || !isVisible(sourceCard ?? sourcePanel)
+      || (sourcePanel && sourcePanel.dataset?.surface !== sourceSurface);
+
+    if (oldUnmounted && (detachedAt === undefined || (nextRoot && landedAt === undefined))) {
+      pendingFrameBatch = [];
+      batchStartedAt = frameTime;
+    }
+
+    revealSidebar();
+
+    if (detachedAt === undefined) {
+      if (!oldUnmounted) return;
+      detachedAt = frameTime;
+      activeAnimations = activeAnimations.filter((anim) => {
+        const target = anim.effect?.target;
+        const keep = !prevAnimSet.has(anim) || overlayRoot?.contains(target);
+        if (!keep) anim.cancel();
+        return keep;
+      });
+      prevAnimSet.clear();
+      const overlay = getOverlay();
+      overlay.append(
+        ...snap.transcriptOverlays.map((o) => o.node),
+        ...snap.sidePaneOverlays.map((o) => o.node),
+        ...snap.headerOverlays.map((o) => o.node),
+        ...snap.headerExtra,
+        ...(snap.c ? [snap.c] : []),
+        ...snap.r,
+        ...(snap.name ? [snap.name] : []),
+      );
+      snap.transcriptOverlays.forEach((o) => o.restoreScrolls());
+      snap.sidePaneOverlays.forEach((o) => o.restoreScrolls());
+      snap.headerOverlays.forEach((o) => o.restoreScrolls());
+    }
+
+    if (!nextRoot) {
+      startExits();
+      if (frameTime - detachedAt > 400) dropModelClone();
+      if (frameTime - detachedAt > 3000) abortSwitch();
+      else if (!userInteracted) revealIncoming(undefined, frameTime - detachedAt);
+      return;
+    }
+
+    if (landedAt === undefined) {
+      landedAt = frameTime;
+      startExits();
+      startIncomingGreetingAndCard(nextRoot);
+    }
+
+    if (greetingMutated()) finishGreeting();
+    if (!userInteracted || pendingFrameBatch) revealIncoming(nextRoot, frameTime - landedAt);
+    syncCardMorph?.();
+    activeModelGlide?.track();
+    if (frameTime - landedAt > 200) dropModelClone();
+    if (frameTime - landedAt > (userInteracted ? 1000 : 3000)) stopLoop();
+  };
+
+  const onUserEdit = (event) => {
+    if (event instanceof KeyboardEvent) {
+      const { key, metaKey, ctrlKey, repeat } = event;
+      if (!userInteracted) userInteracted = !repeat && !MODIFIER_KEY_RE.test(key);
+      if (metaKey || ctrlKey ? !/^([vxyz]|Backspace|Delete)$/i.test(key) : MODIFIER_KEY_RE.test(key)) return;
+    }
+    userTyped = true;
+    userInteracted = true;
+    composerAnims.forEach((a) => a.finish());
+  };
+
+  const onPointerOrWheel = (event) => {
+    userInteracted = true;
+    const card = findCard();
+    if (card && event.composedPath().includes(card)) onUserEdit(event);
+  };
+
+  const sidebarObserver = typeof MutationObserver === 'function'
+    ? new MutationObserver(() => { if (pendingFrameBatch) revealSidebar(); })
+    : null;
+  const sidebarHost = typeof document.querySelector === 'function' ? document.querySelector(SIDEBAR_HOST_SELECTOR) : null;
+  if (sidebarObserver && sidebarHost && typeof sidebarObserver.observe === 'function') {
+    try {
+      sidebarObserver.observe(sidebarHost, { childList: true, subtree: true });
+    } catch {
+      // Ignore synthetic test DOMs that cannot be observed.
+    }
+  }
+
+  const abortController = new AbortController();
+  const stopLoop = () => {
+    cancelAnimationFrame(rafId);
+    abortController.abort();
+    sidebarObserver?.disconnect?.();
+    flushFrameBatch();
+    retainedDockState = undefined;
+    activeCancel = undefined;
+  };
+  const abortSwitch = () => {
+    stopLoop();
+    if (snap.name) removeFromOverlay(snap.name);
+    if (detachedAt === undefined) {
+      [...snap.transcriptOverlays, ...snap.sidePaneOverlays, ...snap.headerOverlays].forEach(({ node }) => removeFromOverlay(node));
+    } else {
+      startExits();
+    }
+  };
+
+  activeCancel?.();
+  activeCancel = abortSwitch;
+
+  const listenerOpts = { capture: true, passive: true, signal: abortController.signal };
+  ['keydown', 'beforeinput', 'paste'].forEach((type) => window.addEventListener(type, onUserEdit, listenerOpts));
+  ['pointerdown', 'wheel'].forEach((type) => window.addEventListener(type, onPointerOrWheel, listenerOpts));
+  rafId = requestAnimationFrame(onFrame);
+}
+
+/**
+ * Start a smooth Session -> Home surface switch animation (e.g. Code conversation -> Chat/Cowork home,
+ * or Chat/Cowork conversation -> Code Quiet Start).
+ * Must be called synchronously right before React commits the surface switch so the outgoing session DOM
+ * is still mounted and measurable.
+ */
+export function startSessionToHomeSwitch(fromKind, toKind) {
+  if (!fromKind || !toKind || fromKind === toKind) return;
+  if (!supportsHomeSwitch()) return;
+  ensureResizeCleanup();
+  try {
+    if (window.matchMedia?.('(width < 40rem)')?.matches) {
+      clearHomeSwitchAnchor();
+      return;
+    }
+    if (hasHomeRoot(toKind)) {
+      cancelHomeSwitch();
+      return;
+    }
+    anchorRect = null;
+    if (isReducedMotion()) {
+      cancelHomeSwitch();
+      return;
+    }
+    runSessionToHomeSwitch(fromKind, toKind);
+  } catch {
+    cancelHomeSwitch();
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.162.1",
+  "version": "0.177.3",
   "description": "OpenAI Codex for OpenClaude Desktop: the official open-source Codex CLI, whose app-server speaks OpenClaude Desktop's protocol itself.",
   "core": {
     "id": "codex",
@@ -44,11 +44,11 @@
       "systemPaths": ["~/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"],
       "release": {
         "type": "tar.gz",
-        "version": "0.162.1",
-        "tag": "rust-v0.162.1",
+        "version": "0.177.3",
+        "tag": "rust-v0.177.3",
         "assets": {
-          "arm64": { "name": "codex-aarch64-apple-darwin.tar.gz", "size": 98104184, "sha256": "b293a0fcdd871900a44c0a4f40a1aa401b31e02854f790ebdb8bd5d1177fd1fe" },
-          "x64": { "name": "codex-x86_64-apple-darwin.tar.gz", "size": 107055460, "sha256": "d68e39d8f62639f33f7d00656554cb9c3ef7809e664a3827e62ab3ace3c21b21" }
+          "arm64": { "name": "codex-aarch64-apple-darwin.tar.gz", "size": 115004227, "sha256": "f6b0aa9a547a3e51c160103e7bc75d5070842e8986d9b134b52d25ee4b70ba34" },
+          "x64": { "name": "codex-x86_64-apple-darwin.tar.gz", "size": 124798406, "sha256": "01a5ec94887b2ae908799de10a68f9f7e5555e725a970e7b255f3eb74adcbef4" }
         },
         "url": "https://github.com/openai/codex/releases/download/{tag}/{name}"
       }

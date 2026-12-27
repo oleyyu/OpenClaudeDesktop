@@ -444,7 +444,7 @@
         "shared-33-DtdykY0y.js",
         "shared-212-BHMAi0oa.js"
       ],
-      "sha256": "b12d6eb01a0048b31e909875581e56d9eda8cdef36314b84b80b26f2f3676c1f",
+      "sha256": "3dddcde333aa1e978d64e8aa6d569b5b03f56121cd2fcde3db6de148d7b5d11f",
       "exports": [
         "chatAddMenuMessages",
         "chatAddMenu"
@@ -823,6 +823,40 @@
       "fromSha256": "4152b4308fc4676d386d8f860b05f8fa2cddd1bc1bbce67be308603325b2e199",
       "toSha256": "b61d7f4dd7cfe707681e7ef0155b0c14f0b0a6590ca3fd8261f102f32c4e027f",
       "to": "icon:\"Research\",checked:n,disabled:r,tooltip:g,onAction:m,closeOnClick:!0,saysNewState:!0,focusesNothing:!0,...v}"
+    }
+  ],
+  "portsLive": [
+    {
+      "binding": "shared-8-BqfCbkJd.js#wP",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-984-DsbUuEVo.js#rg (CMP-07-popup-class): live rg popup max-height orders 24rem before var(--available-height)",
+      "fromSha256": "96d041017ec3f2aeda682f5d803d47c07e22fe0a231488cc3e5d1637b63c027a",
+      "toSha256": "5583f6423250f23ba2d1f50664a3c694bf342e3f72b69916e755ecdfa0b40b6e",
+      "to": "max-h-[min(24rem,var(--available-height))]"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#wP",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-984-DsbUuEVo.js#rg (CMP-07-counted-menu): live rg popup marks data-counted-menu=\"plus\"",
+      "fromSha256": "d499cffb1e846a01aebebc340f90586781fe98c2b49544cf94a38c0d6fea5e72",
+      "toSha256": "a2bcf3fba1c53b04a39b5c11549c9e0e9a15ef094ad66481338f23b98edcc90a",
+      "to": "\"data-counted-menu\":\"plus\""
+    },
+    {
+      "binding": "c752b32f8-NSBu06gO.js#ka",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#O0 (CMP-07-subtitle-class): live O0 row subtitle uses block text-footnote text-secondary (text-muted-as-secondary removed)",
+      "fromSha256": "8f76bcbd175929baa7068b4690b130ff3f5504447cee8619292126542c961023",
+      "toSha256": "6f86b029ea9d450e65bf41ca89949c008f129678877d6184746b4d8cf5f08afe",
+      "to": "block text-footnote text-secondary"
+    },
+    {
+      "binding": "c752b32f8-NSBu06gO.js#_a",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#lq (CMP-07-cursor-default): live lq toggleDisabled cursor class is unprefixed cursor-default",
+      "fromSha256": "69cad11a8242da5363453ff2c1120c35e3b3c9ed417981c9e4fef04b4872dbb0",
+      "toSha256": "d343f41ba73eae155d07643705adf25adc3029ad18defc0545b8e78ed478434e",
+      "to": "cursor-default"
     }
   ]
 }

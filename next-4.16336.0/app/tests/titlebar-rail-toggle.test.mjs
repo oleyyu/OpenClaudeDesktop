@@ -248,7 +248,7 @@ test('SSR: no rail model, no toggle (no session rail: another surface, the landi
   }
   // Even with a model, only a session's cluster has it (wW `y && …` comes from jre, which has a session).
   assert.doesNotMatch(renderTitlebar({ session: null, railToggle: model() }), /session rail/i);
-  assert.doesNotMatch(renderTitlebar({ section: 'routines', sectionLabel: 'Routines', railToggle: model() }), /session rail/i);
+  assert.doesNotMatch(renderTitlebar({ section: 'routines', railToggle: model() }), /session rail/i);
 });
 
 test('SSR: TH heads the cluster, then the pane toggles (no rule: the host titlebar is not lifted); "Session rail", pressed, flat style, overlay-only aria-expanded', () => {

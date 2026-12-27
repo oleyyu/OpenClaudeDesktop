@@ -135,7 +135,7 @@ function composeFor(prefs, cwd, { home, fs: fsys = fs } = {}) {
  * Mutates params for the core request. engine is serverInfo.engine;
  * read(cwd) returns the composition for cwd.
  */
-function decorateCoreParams(method, params, { engine, cwd, read }) {
+function decorateCoreParams(method, params, { engine, cwd, read, resumeSurface }) {
   if (!params || typeof params !== "object") return params;
   if (coreSupports(engine, "customization")) {
     if (!DEEPSEEK_METHODS.has(method)) return params;
@@ -155,6 +155,18 @@ function decorateCoreParams(method, params, { engine, cwd, read }) {
       params.config = { ...(params.config && typeof params.config === "object" ? params.config : {}), ...CUSTOM_PROMPT_CODEX_CONFIG };
     } else params.developerInstructions = text;
     return params;
+  }
+  // Native Codex initialize omits engine. The registry maps that report to
+  // Codex, while non-Codex packs have already been named by reportedServerInfo.
+  const nativeCodex = engine === "codex" || (engine && typeof engine === "object" && coreForEngine(engine.engine).id === "codex");
+  if (nativeCodex && !params.baseInstructions) {
+    // The common Code start line is shared by the composer, task suggestions,
+    // routines and imported threads. Keep custom prompts and other surfaces intact.
+    const next = require("./codex-workflow.cjs").codeInstructions(params.developerInstructions, {
+      resume: method === "thread/resume" && resumeSurface === "code",
+      surface: params.codeDesktop?.surface ?? resumeSurface ?? "code",
+    });
+    if (next !== undefined) params.developerInstructions = next;
   }
   if (!text) return params;
   params.developerInstructions = [typeof params.developerInstructions === "string" ? params.developerInstructions : "", text].filter(Boolean).join("\n\n");
@@ -335,7 +347,9 @@ function createInstructionsService({ getConfig, getClient, shell, knownCwd, home
   }
   function decorate(method, params) {
     try {
-      return decorateCoreParams(method, params, { engine: getClient()?.serverInfo, cwd: sessionCwd(params),
+      const config = method === "thread/resume" ? getConfig() : null;
+      const resumeSurface = config?.threadIds?.includes(params?.threadId) ? config.sessionMetadata?.[params.threadId]?.surface ?? "code" : undefined;
+      return decorateCoreParams(method, params, { engine: getClient()?.serverInfo, cwd: sessionCwd(params), resumeSurface,
         read: (cwd) => composeFor(prefs(), cwd, { home, fs: fsys }) });
     } catch (error) {
       // Instructions never block a message; the session runs without them.

@@ -165,7 +165,8 @@ const BLOCK = 'group/artifact-block relative flex text-start font-sans rounded-l
 
 test('SSR: a created markdown artifact: the c1 wrapper, the qa block, the open button, title and type line', () => {
   const html = block([create()], 0);
-  assert.ok(html.startsWith('<div class="pt-2 pb-2" data-transcript-stays-put="">'), html);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: unconditional msg-block-inset padding (was: '<div class="pt-2 pb-2" data-transcript-stays-put="">')
+  assert.ok(html.startsWith('<div class="pt-2 pb-2 ps-[var(--msg-block-inset,0.5rem)]" data-transcript-stays-put="">'), html);
   assert.ok(html.includes(`<div class="${BLOCK} border-border-300 hover:border-border-200">`), html);
   assert.match(html, /data-testid="artifact-card-open"[^>]*aria-label="View Quarterly report"/);
   assert.ok(html.includes('artifact-block-cell flex flex-1 justify-between w-full'));
@@ -178,10 +179,12 @@ test('SSR: versions, edits, streaming, stopped and the open panel', () => {
   const html = block([create(), answer, update], 2);
   assert.match(html, /Version 2/);
   assert.ok(html.includes('aria-label="View Quarterly report"'), 'the title comes from the store record');
-  assert.ok(html.startsWith('<div class="pt-3 pb-2"'), html);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: universal pt-4/pb-4 + msg-block-inset (was: '<div class="pt-3 pb-2"')
+  assert.ok(html.startsWith('<div class="pt-4 pb-2 ps-[var(--msg-block-inset,0.5rem)]"'), html);
   const again = call('c3', { command: 'update', id: 'report', old_str: 'Text', new_str: 'More' }, { version: 3 });
   const hidden = block([create(), answer, update, again], 2);
-  assert.ok(hidden.startsWith('<div class="invisible h-0" data-transcript-stays-put="">'), hidden); // claude-6.28899.6-1to1 chat-11: cc1aae219-BbSf__8R c1
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: unconditional msg-block-inset (was: '<div class="invisible h-0" data-transcript-stays-put="">')
+  assert.ok(hidden.startsWith('<div class="invisible h-0 ps-[var(--msg-block-inset,0.5rem)]" data-transcript-stays-put="">'), hidden);
   const drafting = block([call('c4', { command: 'create', id: 'draft' }, { status: 'inProgress', result: null })], 0, { isStreaming: true });
   assert.match(drafting, /Drafting artifact\.\.\./);
   const stopped = block([create({ status: 'interrupted' })], 0);
@@ -193,10 +196,12 @@ test('SSR: versions, edits, streaming, stopped and the open panel', () => {
 test('SSR: 4.16336.0 behaviour: invalid input draws nothing, grouped summary, sheet layout', () => {
   assert.equal(block([create()], 0, { input: { id: 5, command: 'create' } }), '', 'safeParse failure: null');
   const grouped = block([create()], 0, { grouped: true });
-  assert.ok(grouped.startsWith('<div class="" data-transcript-stays-put="">'), grouped);
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: unconditional msg-block-inset (was: '<div class="" data-transcript-stays-put="">')
+  assert.ok(grouped.startsWith('<div class="ps-[var(--msg-block-inset,0.5rem)]" data-transcript-stays-put="">'), grouped);
   const update = call('c2', { command: 'update', id: 'report', old_str: 'Body', new_str: 'Text' }, { version: 2 });
   const again = call('c3', { command: 'update', id: 'report', old_str: 'Text', new_str: 'More' }, { version: 3 });
-  assert.ok(block([create(), answer, update, again], 2, { grouped: true }).startsWith('<div class="hidden"'), 'grouped: a not-last edit is hidden');
+  // web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf: unconditional msg-block-inset (was: '<div class="hidden"')
+  assert.ok(block([create(), answer, update, again], 2, { grouped: true }).startsWith('<div class="hidden ps-[var(--msg-block-inset,0.5rem)]"'), 'grouped: a not-last edit is hidden');
   const sheet = block([create(), answer, update], 2, { sheet: true });
   assert.ok(sheet.startsWith('<div class="pt-4 pb-2 ps-[var(--msg-block-inset,0.5rem)]"'), sheet);
 });

@@ -110,3 +110,64 @@ test('recover keeps the marker when the reset fails, and never runs while the bl
   lid.stop({ sync: true });
   assert.equal(createDarwinLidBlocker({ markerPath: null, exec: recorder }).recover(), false, 'no userData: nothing to recover');
 });
+
+test('async start -> stop -> start serializes pmset disablesleep, guards caffeinate exit, and ensure() respawns exited caffeinate', (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const markerPath = path.join(dir, 'lid-sleep-disabled');
+  const pmsetQueue = [];
+  const children = [];
+  const asyncExec = {
+    execFile: (cmd, args, cb) => {
+      pmsetQueue.push({ cmd: [cmd, ...args].join(' '), value: args.at(-1), cb });
+    },
+    execFileSync: (cmd, args) => {
+      pmsetQueue.push({ cmd: 'SYNC ' + [cmd, ...args].join(' '), value: args.at(-1), cb: null });
+      return '';
+    },
+    spawn: () => {
+      const child = new EventEmitter();
+      child.killed = false;
+      child.kill = () => { child.killed = true; };
+      child.unref = () => {};
+      children.push(child);
+      return child;
+    },
+  };
+  const lid = createDarwinLidBlocker({ markerPath, exec: asyncExec });
+  lid.start();
+  assert.equal(pmsetQueue.length, 1);
+  assert.equal(pmsetQueue[0].cmd, SET);
+  assert.equal(children.length, 1);
+
+  // Rapid stop -> start while first `pmset 1` is still in flight must not enqueue a competing `pmset 0`.
+  lid.stop();
+  lid.start();
+  assert.equal(pmsetQueue.length, 1, 'no racing pmset call spawned while first call is in flight');
+  assert.equal(children.length, 2);
+  assert.equal(children[0].killed, true);
+
+  // Delayed exit from old caffeinate must not clear the handle to the active child.
+  children[0].emit('exit', 0);
+  // First `pmset 1` finishes while desired state is still active: no spurious `pmset 0`, marker stays present.
+  pmsetQueue[0].cb(null, '', '');
+  assert.equal(pmsetQueue.length, 1);
+  assert.equal(fs.existsSync(markerPath), true);
+  assert.equal(lid.isActive(), true);
+
+  // Calling ensure() while child 2 is alive is a no-op; if child 2 exits unexpectedly, ensure() respawns it.
+  lid.ensure();
+  assert.equal(children.length, 2);
+  children[1].emit('exit', 1);
+  lid.ensure();
+  assert.equal(children.length, 3);
+  assert.equal(children[2].killed, false);
+
+  // Clean async stop kills the live child (child 3) and restores disablesleep 0.
+  lid.stop();
+  assert.equal(children[2].killed, true);
+  assert.equal(pmsetQueue.length, 2);
+  assert.equal(pmsetQueue[1].cmd, RESET);
+  pmsetQueue[1].cb(null, '', '');
+  assert.equal(fs.existsSync(markerPath), false);
+});

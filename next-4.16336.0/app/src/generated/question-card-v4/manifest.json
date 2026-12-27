@@ -1461,7 +1461,7 @@
       "target": "c2f6611a3.mjs",
       "source": "c2f6611a3-Dcq4MBgv.js",
       "sourceSha256": "6c9b809dd0c2ce8b6497c3a532522ed30e583801fc502e2a5c46228d9829ef6d",
-      "sha256": "119d21f4e337effc647dd2b1091555c94869586ddb2d751cc4c840d8e1cbdf51",
+      "sha256": "be9ec6e043ea4198c9f437d5729799dcf11102dd5e3cbf1a3f0f2acd4cd2dbb4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1823,7 +1823,7 @@
       "target": "c9ed5627b.mjs",
       "source": "c9ed5627b-DLvwQtiq.js",
       "sourceSha256": "859b3467cf909a07823153410d3daa6d011314db6e2d8979d90ce88d3d178f3d",
-      "sha256": "f1e436f33b74823ffc8427ee32397fe19d7a68e677f766f5fd58676e1ccb28a0",
+      "sha256": "8c856e3bb7e1a69fc61d9683266205308728425e127e6b0561b4edc740f8ec8e",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2117,12 +2117,36 @@
   "callSites": [],
   "rewrites": [
     {
+      "binding": "c2f6611a3-Dcq4MBgv.js#ur",
+      "why": "web-live-482626c0a9 c2f6611a3-CIFkk0UG.js#Ar (ask-ui-07): answer button focus classes without hide-focus-ring",
+      "fromSha256": "d1770d803025a2125d940c87bd1d3c06ab22a57c748c38264896ea208aa1dc01",
+      "toSha256": "5ef5f42acf25e17d664efcd7ad66c503961e77c6a12be45ef5cde9317807f4ef",
+      "from": "\"focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus\"",
+      "to": "\"focus-visible:outline-hidden focus-visible:shadow-focus\""
+    },
+    {
+      "binding": "c2f6611a3-Dcq4MBgv.js#hr",
+      "why": "web-live-482626c0a9 c2f6611a3-CIFkk0UG.js#Pr (ask-ui-06): answer text column breaks long words",
+      "fromSha256": "5bba8e06dd6a774fe26acfe4a2819404a635509ac735bee26721f01a5c3d62d4",
+      "toSha256": "74b73320078dfa25649bec58a06df7baeabf9ad4abfd3132ba1e90d76a235d88",
+      "from": "oe=`relative flex min-w-0 flex-1 flex-col select-text ${c}`",
+      "to": "oe=`relative flex min-w-0 flex-1 flex-col break-words select-text ${c}`"
+    },
+    {
       "binding": "c2f6611a3-Dcq4MBgv.js#Dr",
       "why": "6.28899.6 cac57de41-C_2Dz0RV.js#_Ee (code-21): radio mark forced-colors highlight border and CanvasText dot",
       "fromSha256": "3a067fbc1864b314e30a9c7e85a2f0586ec69347e155e3905573b849645b5138",
       "toSha256": "f890ab3d7b3dd9b86fbb8d979f8747f0ff7bc51e08b542d04976095fbbaa7b75",
       "from": "o=`epitaxy-radio-mark ${r??\"\"}`,s=J1($,0,n)?K1($,0,n,n?t(\"span\",{className:\"epitaxy-radio-mark-dot\"}):null):$[1]",
       "to": "o=`epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r??\"\"}`,s=J1($,0,n)?K1($,0,n,n?t(\"span\",{className:\"epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]\"}):null):$[1]"
+    },
+    {
+      "binding": "c2f6611a3-Dcq4MBgv.js#Dr",
+      "why": "web-live-482626c0a9 c2f6611a3-CIFkk0UG.js#Hr (ask-ui-05): radio mark is the CDS check (ze = shared-frame u$) with a size-full on-accent dot",
+      "fromSha256": "f890ab3d7b3dd9b86fbb8d979f8747f0ff7bc51e08b542d04976095fbbaa7b75",
+      "toSha256": "d22ca1aff466333505dd4d985f69b1d1b210c91889f50707b79512156bb43457",
+      "from": "o=`epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r??\"\"}`,s=J1($,0,n)?K1($,0,n,n?t(\"span\",{className:\"epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]\"}):null):$[1]",
+      "to": "o=`cds-check ${n?\"bg-fill-accent border-transparent\":\"\"} rounded-full p-1 forced-colors:data-[checked]:border-[color:Highlight] ${r??\"\"}`,s=J1($,0,n)?K1($,0,n,n?t(\"span\",{className:\"size-full rounded-full bg-current text-on-accent forced-colors:bg-[color:CanvasText]\"}):null):$[1]"
     },
     {
       "binding": "c2f6611a3-Dcq4MBgv.js#Wr",
@@ -2133,12 +2157,44 @@
       "to": "let $=J9(17),{option:n,index:r,isSelected:i,isMultiSelect:_m,disabled:o,look:_k,onSelect:s}=e,c=J2($,0,r,s)?K2($,0,r,s,e=>{Vr(e)||s(r)}):$[2],l=J2($,3,_m,i)?K2($,3,_m,i,t(_m?ne:Dr,{checked:i,className:f})):$[5],_s=J1($,6,_k)?K1($,6,_k,_k!==void 0&&((c)=>{let[n,r,i,a]=c??[];return t(\"svg\",{\"aria-hidden\":!0,\"data-testid\":\"look-thumbnail\",viewBox:\"0 0 60 40\",className:\"block h-10 w-15 shrink-0 rounded bg-surface-1 text-muted-as-secondary shadow-card-ring forced-color-adjust-none\",style:{backgroundColor:n},children:[t(\"rect\",{x:\"6.5\",y:\"9.5\",width:\"22\",height:\"3.5\",rx:\"1.75\",fill:i??\"currentColor\"}),t(\"rect\",{x:\"6.5\",y:\"17.5\",width:\"16\",height:\"1.5\",fill:i??\"currentColor\",opacity:\"0.45\"}),t(\"rect\",{x:\"6.5\",y:\"25.5\",width:\"12\",height:\"5\",rx:\"2.5\",fill:a??\"currentColor\"}),t(\"rect\",{x:\"33\",y:\"8\",width:\"21\",height:\"24\",rx:\"3\",fill:r??\"currentColor\",opacity:r?void 0:\"0.3\"}),t(\"circle\",{cx:\"43.5\",cy:\"20\",r:\"4.85\",fill:a??\"currentColor\"})]})})(_k)):$[7],_l=J2($,8,l,_s)?K2($,8,l,_s,_s?t(a,{children:[l,_s]}):l):$[10];return J5($,11,o,i,n,c,_l)?K5($,11,o,i,n,c,_l,t(hr,{option:n,disabled:o,onClick:c,pressed:i,className:Ur,textClassName:\"gap-xs\",descriptionClassName:\"text-body text-secondary\",lead:_l})):$[16]"
     },
     {
+      "binding": "c9ed5627b-DLvwQtiq.js#mt",
+      "why": "web-live-482626c0a9 shared-904-B4uPEGQA.js#oo (ask-ui-04): picked row ring light-dark(var(--cds-border),transparent)",
+      "fromSha256": "ae757f9794448132271834291ab510453bde27a41ad1658f00bab88a2559aaf9",
+      "toSha256": "5d65f7401e10f1065ea2667fa9d2f8c8c70ccc952a27d431d4dafcc662da3642",
+      "from": "\"bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_var(--cds-fill-secondary-ring)]\"",
+      "to": "\"bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_light-dark(var(--cds-border),transparent)]\""
+    },
+    {
       "binding": "c9ed5627b-DLvwQtiq.js#_t",
       "why": "6.28899.6 cc32965c2-BtwUANAc.js#xO (code-21): use single pointer check !ye(e.nativeEvent) and optional look swatch lead (shared-33-BnmCH4hK.js#hC)",
       "fromSha256": "2fc048df03bef106c013c8e8589ced216c3de21c96059f39a50fa280122fe46a",
       "toSha256": "8c94562c958c8c80e16b2614172806126b590bb2a35fe5b6f695101345b19ee5",
       "from": "let $=J9(16),{option:n,index:r,isSelected:i,isHighlighted:a,isMultiSelect:o,showDigitHint:s,onRowMouseDown:c,endsDragSelect:l,onOptionClick:d}=t,f=J3($,0,l,r,d)?K3($,0,l,r,d,e=>{l(e)||d(r,!ye(e.nativeEvent)&&!ie(e.nativeEvent))}):$[3],ee=o?i:void 0,p=`flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i?mt:a?\"bg-alpha-2\":\"bg-alpha-1 hover:bg-alpha-2\"}`,ne=J4($,4,r,o,i,s)?K4($,4,r,o,i,s,o?e(\"span\",{\"data-size\":\"sm\",className:\"flex shrink-0\",children:e(u,{checked:i})}):s?e(\"span\",{className:\"pointer-events-none flex pointer-coarse:hidden\",children:e(te,{keys:String(r+1)})}):null):$[8];return J5($,9,c,n,f,ee,p,ne)?K5($,9,c,n,f,ee,p,ne,e(Qe,{option:n,onMouseDown:c,onClick:f,pressed:ee,className:p,textClassName:\"gap-0.5\",descriptionClassName:\"text-footnote text-muted-as-secondary\",children:ne})):$[15]",
       "to": "let $=J9(19),{option:n,index:r,isSelected:i,isHighlighted:a,isMultiSelect:o,showDigitHint:s,look:_k,onRowMouseDown:c,endsDragSelect:l,onOptionClick:d}=t,f=J3($,0,l,r,d)?K3($,0,l,r,d,e=>{l(e)||d(r,!ye(e.nativeEvent))}):$[3],ee=o?i:void 0,p=`flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i?mt:a?\"bg-alpha-2\":\"bg-alpha-1 hover:bg-alpha-2\"}`,_m=J1($,4,_k)?K1($,4,_k,_k!==void 0&&((c)=>{let[n,r,i,a]=c??[];return e(\"svg\",{\"aria-hidden\":!0,\"data-testid\":\"look-thumbnail\",viewBox:\"0 0 60 40\",className:\"block h-10 w-15 shrink-0 rounded bg-surface-1 text-muted-as-secondary shadow-card-ring forced-color-adjust-none\",style:{backgroundColor:n},children:[e(\"rect\",{x:\"6.5\",y:\"9.5\",width:\"22\",height:\"3.5\",rx:\"1.75\",fill:i??\"currentColor\"}),e(\"rect\",{x:\"6.5\",y:\"17.5\",width:\"16\",height:\"1.5\",fill:i??\"currentColor\",opacity:\"0.45\"}),e(\"rect\",{x:\"6.5\",y:\"25.5\",width:\"12\",height:\"5\",rx:\"2.5\",fill:a??\"currentColor\"}),e(\"rect\",{x:\"33\",y:\"8\",width:\"21\",height:\"24\",rx:\"3\",fill:r??\"currentColor\",opacity:r?void 0:\"0.3\"}),e(\"circle\",{cx:\"43.5\",cy:\"20\",r:\"4.85\",fill:a??\"currentColor\"})]})})(_k)):$[5],ne=J4($,6,r,o,i,s)?K4($,6,r,o,i,s,o?e(\"span\",{\"data-size\":\"sm\",className:\"flex shrink-0\",children:e(u,{checked:i})}):s?e(\"span\",{className:\"pointer-events-none flex pointer-coarse:hidden\",children:e(te,{keys:String(r+1)})}):null):$[10];return J5($,11,c,n,f,ee,p,_m,ne)?K5($,11,c,n,f,ee,p,_m,ne,e(Qe,{option:n,onMouseDown:c,onClick:f,pressed:ee,className:p,textClassName:\"gap-0.5\",descriptionClassName:\"text-footnote text-muted-as-secondary\",lead:_m,children:ne})):$[18]"
+    },
+    {
+      "binding": "c9ed5627b-DLvwQtiq.js#_t",
+      "why": "web-live-482626c0a9 shared-904-B4uPEGQA.js#_u (ask-ui-01): rounded-md option rows; a single-select pick also carries YM (current-nav-row forced-colors:relative)",
+      "fromSha256": "b597d2649ea327edadc40c575b5cf80e3c1ce4d82128b015ff56795ba0a209d9",
+      "toSha256": "83c2be119d172eec097ce6d99630dd35edd12a4c6cce6282b5c72ceb2b588a9f",
+      "from": "p=`flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i?mt:a?\"bg-alpha-2\":\"bg-alpha-1 hover:bg-alpha-2\"}`",
+      "to": "p=`flex items-center gap-sm rounded-md px-md py-md text-start ${i?`${mt} ${o?\"\":\"current-nav-row forced-colors:relative\"}`:a?\"bg-alpha-2\":\"bg-alpha-1 hover:bg-alpha-2\"}`"
+    },
+    {
+      "binding": "c9ed5627b-DLvwQtiq.js#_t",
+      "why": "web-live-482626c0a9 shared-904-B4uPEGQA.js#_u (ask-ui-02): option description colour text-secondary",
+      "fromSha256": "426257fd3fd7bd358e943d8a034338edba17cd6c9e5ab689b486707412f05ee0",
+      "toSha256": "7ab73bdcf6586eac3f2678a364f9c4735410bb68e8f69c80161dd150362caef9",
+      "from": "descriptionClassName:\"text-footnote text-muted-as-secondary\"",
+      "to": "descriptionClassName:\"text-footnote text-secondary\""
+    },
+    {
+      "binding": "c9ed5627b-DLvwQtiq.js#_t",
+      "why": "web-live-482626c0a9 shared-904-B4uPEGQA.js#F1 (ask-ui-03): digit hint (F1) is invisible while the card that asks for focus (data-digits-need-focus) does not hold it",
+      "fromSha256": "d770d8b96e29714f091dbed68358ce820f69f6e0554bda168800c939a8686f49",
+      "toSha256": "d5129867dba5aa5e9e8692e3c60e8d0c9e3ba4531da6f0d8414097cd404f32ba",
+      "from": "e(\"span\",{className:\"pointer-events-none flex pointer-coarse:hidden\",children:e(te,{keys:String(r+1)})})",
+      "to": "e(\"span\",{className:\"pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&]:invisible\",children:e(te,{keys:String(r+1)})})"
     },
     {
       "binding": "c9ed5627b-DLvwQtiq.js#Tt",

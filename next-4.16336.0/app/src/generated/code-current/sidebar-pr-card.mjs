@@ -145,27 +145,40 @@ function LE(e) {
     : $[30];
 }
 var RE = {
-  bold: { added: "font-medium text-git-opened", removed: "text-git-closed" },
+  bold: {
+    added: "font-medium text-success dark:text-git-added",
+    removed: "text-danger",
+  },
   subtle: {
-    added: "text-git-added opacity-70",
-    removed: "text-git-removed opacity-70",
+    added: "text-success dark:text-git-added",
+    removed: "text-danger",
   },
 };
 function zE(e) {
   let $ = J9(11),
     { additions: t, deletions: n, tone: r } = e,
     a = RE[r === void 0 ? "bold" : r],
-    o = `+${t}`,
+    o = `+${t.toLocaleString()}`,
     s = J2($, 0, a.added, o)
       ? I2($, 0, i("span", { className: a.added, children: o }), a.added, o)
       : $[2],
     l = J1($, 3, a.removed) ? I1($, 3, O("ms-1", a.removed), a.removed) : $[4],
-    u = `\u2212${n}`,
+    u = `\u2212${n.toLocaleString()}`,
     d = J2($, 5, l, u)
       ? K2($, 5, l, u, i("span", { className: l, children: u }))
       : $[7];
   return J2($, 8, s, d)
-    ? K2($, 8, s, d, c("span", { dir: "ltr", children: [s, d] }))
+    ? K2(
+        $,
+        8,
+        s,
+        d,
+        c("span", {
+          dir: "ltr",
+          className: "[font-feature-settings:'case']",
+          children: [s, d],
+        }),
+      )
     : $[10];
 }
 var BE = "\u00B7";

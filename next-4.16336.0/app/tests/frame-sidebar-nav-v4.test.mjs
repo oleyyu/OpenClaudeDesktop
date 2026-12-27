@@ -395,7 +395,7 @@ test('session status: running, awaiting and unread reach the official record and
   NavHost.syncUnread({});
   assert.deepEqual(unread.getState().unreadIds, []);
   const main = read('src/main.jsx');
-  assert.match(main, /sessionMetadata, updateSessionMetadata,\n/);
+  assert.match(main, /sessionMetadata: navSessionMetadata, cloudUnread: cloudUnreadIds, updateSessionMetadata,\n/);
 });
 
 // round-4 wave 8c sidebar lane: a Code session row (shared-57 Ok) pushes `/epitaxy/${id}` through the reused router boundary;

@@ -39,6 +39,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -285,11 +286,70 @@ export async function extractChatSideChatV4({ check = false, dryRun = false } = 
   await assertAdapterModule();
   const linked = {};
   for (const area of LINKED_AREAS) linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
-  // claude-6.28899.6-1to1-20261130 chat-10 (scripts/official-6-ports.mjs, runSlicer rewrites): 6.28899.6 c04a1223c fR (the
-  // side chat panel) gives its close button data-testid="side-chat-close"; cds-core stays 4.16336.0, so the 4.16 cut carries it.
-  const ports = await ports6([{ item: 'chat-10', official: 'c04a1223c-DVf1fCeh.js#fR', binding: `${PANEL}#b0`,
-    from: 'icon:"X","aria-label":re,onClick:d', to: 'icon:"X","aria-label":re,"data-testid":"side-chat-close",onClick:d',
-    evidence: ['icon:"X","aria-label":ce,"data-testid":"side-chat-close",onClick:d'], why: 'the close button carries its test id' }]);
+  // claude-6.28899.6-1to1-20261130 chat-10 + chat-cowork-live-482626-20261219 tr-14 (scripts/official-6-ports.mjs,
+  // scripts/official-live-ports.mjs): live 482626c0a9 shared-531 P / to / tt / th updates merged with chat-10.
+  const ports = mergeRewrites(
+    await ports6([{ item: 'chat-10', official: 'c04a1223c-DVf1fCeh.js#fR', binding: `${PANEL}#b0`,
+      from: 'icon:"X","aria-label":re,onClick:d', to: 'icon:"X","aria-label":re,"data-testid":"side-chat-close",onClick:d',
+      evidence: ['icon:"X","aria-label":ce,"data-testid":"side-chat-close",onClick:d'], why: 'the close button carries its test id' }]),
+    await portsLive([
+      { item: 'tr-14a', official: 'shared-531-CMXHUGct.js#P', binding: `${PANEL}#b0`,
+        from: 'u("aside",{"data-surface":"popover",ref:D,"aria-label":H,inert:U,"aria-hidden":W,"data-open":ee,onKeyDownCapture:V,className:"fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border-0.5 border-strong bg-surface-popover shadow-[0_24px_60px_color-mix(in_srgb,var(--cds-black)_18%,transparent),0_4px_16px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] transition-[opacity,transform] duration-200 ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left opacity-0 scale-95 pointer-events-none data-[open]:opacity-100 data-[open]:scale-100 data-[open]:pointer-events-auto"',
+        to: 'u("aside",{ref:D,"aria-label":H,inert:U,"aria-hidden":W,"data-open":ee,onKeyDownCapture:V,className:`fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)] max-h-[min(560px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border bg-surface-popover shadow-popover transition-opacity duration-base ease-out origin-bottom-right [&:where(:root[dir=rtl]_:dir(rtl))]:origin-bottom-left ${l?"pointer-events-auto scale-100":"pointer-events-none scale-95 opacity-0"}`',
+        evidence: ['fixed bottom-4 end-4 flex flex-col overflow-hidden rounded-2xl border bg-surface-popover shadow-popover transition-opacity duration-base ease-out', 'pointer-events-auto scale-100":"pointer-events-none scale-95 opacity-0'],
+        why: 'drawer drops data-surface, uses 1px border, shadow-popover, transition-opacity duration-base, and explicit open/closed classes' },
+      { item: 'tr-14a', official: 'shared-531-CMXHUGct.js#P', binding: `${PANEL}#b0`,
+        from: '"flex shrink-0 items-center gap-1 border-b-0.5 px-3 py-2"',
+        to: '"flex shrink-0 items-center gap-1 border-b px-3 py-2"',
+        evidence: ['"flex shrink-0 items-center gap-1 border-b px-3 py-2"'],
+        why: 'header uses 1px border-b' },
+      { item: 'tr-14a', official: 'shared-531-CMXHUGct.js#P', binding: `${PANEL}#b0`,
+        from: 'return n.addEventListener("mousedown",r),n.addEventListener("touchstart",r),()=>{n.removeEventListener("mousedown",r),n.removeEventListener("touchstart",r)}',
+        to: 'return n.addEventListener("pointerdown",r),()=>{n.removeEventListener("pointerdown",r)}',
+        evidence: ['e.addEventListener("pointerdown",s),()=>e.removeEventListener("pointerdown",s)'],
+        why: 'outside-dismiss listens on pointerdown' },
+      { item: 'tr-14b', official: 'shared-531-CMXHUGct.js#to', binding: `${PANEL}#g0`,
+        from: '{name:"Eye",size:"xs",className:"text-muted-as-secondary"}',
+        to: '{name:"Eye",size:"xs",className:"text-secondary"}',
+        evidence: ['{name:"Eye",size:"xs",className:"text-secondary"}'],
+        why: 'inherited-context bar Eye icon uses text-secondary' },
+      { item: 'tr-14b', official: 'shared-531-CMXHUGct.js#to', binding: `${PANEL}#g0`,
+        from: '"ms-auto text-caption-regular font-sans text-muted-as-secondary"',
+        to: '"ms-auto text-caption-regular font-sans text-secondary"',
+        evidence: ['"ms-auto text-caption-regular font-sans text-secondary"'],
+        why: 'inherited-context bar read-only label uses text-secondary' },
+      { item: 'tr-14b', official: 'shared-531-CMXHUGct.js#to', binding: `${PANEL}#g0`,
+        from: '"flex w-full items-center gap-1.5 px-3 py-2 border-b-0.5 bg-bg-100/60"',
+        to: '"flex w-full items-center gap-1.5 px-3 py-2 border-b"',
+        evidence: ['"flex w-full items-center gap-1.5 px-3 py-2 border-b"'],
+        why: 'inherited-context bar drops bg-bg-100/60 and uses 1px border-b' },
+      { item: 'tr-14c', official: 'shared-531-CMXHUGct.js#tt', binding: `${PANEL}#m0`,
+        from: '"shrink-0 px-3 pb-3 pt-2 border-t-0.5"',
+        to: '"shrink-0 px-3 pb-3 pt-2 border-t"',
+        evidence: ['"shrink-0 px-3 pb-3 pt-2 border-t"'],
+        why: 'side-chat composer wrapper uses 1px border-t' },
+      { item: 'tr-14c', official: 'shared-531-CMXHUGct.js#tt', binding: `${PANEL}#m0`,
+        from: '"flex items-end gap-2 rounded-2xl border-0.5 border-strong bg-surface-3 px-3 py-1.5 shadow-[0_2px_10px_color-mix(in_srgb,var(--cds-black)_4%,transparent)] transition-colors focus-within:border-border-400"',
+        to: '"flex items-end gap-2 rounded-2xl border border-strong bg-ground px-3 py-1.5 shadow-wash transition-colors focus-within:border-stronger contrast-more:!border-alpha-5 contrast-more:focus-within:!border-alpha-8"',
+        evidence: ['"flex items-end gap-2 rounded-2xl border border-strong bg-ground px-3 py-1.5 shadow-wash transition-colors focus-within:border-stronger contrast-more:!border-alpha-5 contrast-more:focus-within:!border-alpha-8"'],
+        why: 'side-chat composer box uses 1px border, bg-ground, shadow-wash, focus-within:border-stronger and high-contrast borders' },
+      { item: 'tr-14c', official: 'shared-531-CMXHUGct.js#tt', binding: `${PANEL}#m0`,
+        from: '"flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-muted min-h-[20px] max-h-[120px]"',
+        to: '"flex-1 resize-none bg-transparent outline-none text-body-regular font-sans py-1.5 placeholder:text-placeholder min-h-[20px] max-h-[120px]"',
+        evidence: ['placeholder:text-placeholder min-h-[20px] max-h-[120px]'],
+        why: 'side-chat textarea uses placeholder:text-placeholder' },
+      { item: 'tr-14d', official: 'shared-531-CMXHUGct.js#th', binding: `${PANEL}#h0`,
+        from: '"px-1 text-caption-regular font-sans text-muted-as-secondary"',
+        to: '"px-1 text-caption-regular font-sans text-secondary"',
+        evidence: ['"px-1 text-caption-regular font-sans text-secondary"'],
+        why: 'Thinking status label uses text-secondary' },
+      { item: 'tr-14d', official: 'shared-531-CMXHUGct.js#th', binding: `${PANEL}#h0`,
+        from: 'u("div",{className:"flex-1 min-h-0 px-4 py-6 flex items-center justify-center",children:u("p",{className:"max-w-[280px] text-center text-caption-regular font-sans text-muted-as-secondary",children:u(Q,{defaultMessage:"Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.",id:"ctWkktQM0M"})})})',
+        to: 'f("div",{className:"flex flex-col gap-md wrap-anywhere whitespace-normal text-primary items-center justify-center px-md text-center min-h-0 flex-1 py-lg",children:[u(Oe,{name:"Chats",size:"xl",className:"text-secondary"}),u("div",{className:"flex max-w-xs flex-col gap-xs text-balance",children:u("p",{className:"m-0 text-body font-medium outline-none",children:u(Q,{defaultMessage:"Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it.",id:"ctWkktQM0M"})})})]})',
+        evidence: ['icon:"Chats"', 'className:"min-h-0 flex-1 py-lg"', '"Ask on the side without touching the main chat. Claude sees the full context, and nothing here is added to it."'],
+        why: 'empty state renders Chats xl icon and EmptyState layout (CdsEmptyState component itself blocked by cds-core 4.16)' },
+    ]),
+  );
   const cfg = {
     rewrites: ports,
     ...chatSideChatV4Config(),

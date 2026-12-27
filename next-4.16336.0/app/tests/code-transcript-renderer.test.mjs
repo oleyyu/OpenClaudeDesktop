@@ -206,7 +206,7 @@ test('main.jsx: Code mode mounts the renderer (gated, with the legacy rows as th
   assert.match(main, /import \{ CodeTranscriptBoundary, SourceCodeTranscript, codeTranscriptRendererOn \} from "\.\/source-code-transcript\.jsx";/);
   assert.match(main, /const codeRendererOn = mode === "code" && !!current && codeTranscriptRendererOn\(current\);/);
   assert.match(main, /<CodeTranscriptBoundary sessionId=\{current\} fallback=\{\(\) => rows\.map\(render\)\}>/);
-  assert.match(main, /\{codeTranscriptRows\(shownRows, \(item, index, displayedItems\) => \{/);
+  assert.match(main, /\{!emptyPane && codeTranscriptRows\(shownRows, \(item, index, displayedItems\) => \{/);
   // W14-code r2 R2T-06: after the renderer's answer row, only the host's own Codex additions (Used memory, async questions).
   assert.match(main, /: codeRendererDraws\(item\) \? \(item\.type === "agentMessage" \|\| item\.type === "plan" \? <SourceAgentMessageExtras item=\{item\} isStreaming=\{isItemStreaming\(state, current, item\)\} \/> : null\) \/\* W14-code E86: the renderer's row; r2 R2T-06: the host's Used memory \/ async questions after it \*\/ : <Message item=\{item\}/);
   // The background task rows (RUNLOG 插单 10-29) and the turn's error card stay the host's, after the turn's last row.

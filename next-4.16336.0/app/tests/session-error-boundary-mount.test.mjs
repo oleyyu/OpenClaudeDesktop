@@ -399,8 +399,14 @@ test('main.jsx: one boundary, at a fixed place inside the section "new" pane con
   const inside = name => findAll(boundary, n => jsxName(n) === name).length;
   // W14-code r4 shell: SourceGoalStrip is gone (the rail's Goal card); the notice stack is renderSessionNotices' (one JSX
   // element, called inside the boundary for Chat / Cowork and through renderMainComposer / the archived zone for Code).
-  for (const name of ['SourceFindBar', 'SourceTranscript', 'ProposalFeedEnd', 'SourceAutoResumeStatus'])
+  // Mandatory Design Correction #10 / F086: SourceFindBar is lifted above the Local <-> Cloud branch inside its own
+  // FindBarErrorBoundary so switching between Local and Cloud sessions keeps the find bar open while isolating errors.
+  for (const name of ['SourceTranscript', 'ProposalFeedEnd', 'SourceAutoResumeStatus'])
     assert.equal(inside(name), 1, name);
+  assert.equal(inside('SourceFindBar'), 0, 'SourceFindBar is lifted into FindBarErrorBoundary above the Local/Cloud split');
+  const findBoundaries = findAll(mainAst, n => jsxName(n) === 'FindBarErrorBoundary');
+  assert.equal(findBoundaries.length, 1, 'FindBarErrorBoundary mounted once');
+  assert.equal(findAll(findBoundaries[0], n => jsxName(n) === 'SourceFindBar').length, 1, 'SourceFindBar wrapped by FindBarErrorBoundary');
   assert.equal(inside('SourceGoalStrip'), 0);
   // W14-code r8 r8c-05 (gen-final-8 sync): cc43287c9's archived branch `$n && Hn ? … p(Mu, {sessionRef: Hn}, …)` draws
   // only the archived banner (no vie notices), so the archived zone no longer calls renderSessionNotices; only Chat /

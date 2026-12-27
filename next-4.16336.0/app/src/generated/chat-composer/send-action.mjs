@@ -22,7 +22,7 @@ export const chatSendAction = Object.freeze({
     replyVariant: "ghost",
     agentDisabledVariant: "secondary",
     icon: "ArrowUp",
-    replyIcon: "ArrowReturn",
+    replyIcon: "ArrowUp",
   },
   tooltip: { side: "bottom" },
   stop: {
@@ -59,4 +59,5 @@ export const chatSendAction = Object.freeze({
 export const chatSendMessages = Object.freeze({
   sendMessage: { defaultMessage: "Send message", id: "Xx0WZVz8QS" },
   stopResponse: { defaultMessage: "Stop response", id: "9PawskFnw4" },
+  startTask: { defaultMessage: "Start task", id: "0OCIE3" },
 });

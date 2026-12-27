@@ -150,7 +150,7 @@ test("main.cjs serves the home stats from codeDesktop/stats/read, keeps the last
   assert.match(main, /core\?\.capabilities\?\.codeStats === true\) \{\n\s+const connection = owner\.connection;\n\s+if \(owner !== client \|\| !connection \|\| connection\.closed\) throw coreError\(owner, "The \{core\} connection changed\. Try again\."\);\n\s+const stats = await owner\.request\("codeDesktop\/stats\/read", \{\}, 120000, connection\);/);
   assert.match(main, /config\.codeStats = stats; config\.codeStatsCore = coreKey; save\(\);/);
   assert.match(main, /const coreKey = statsCoreKey\(resolveCore\(\)\);/);
-  assert.match(main, /return ledgerStats\(config\.activity\);/);
+  assert.match(main, /return ledgerStats\(config\.activity, core\?\.id \?\? null\);/);
   assert.match(main, /e\.method === "turn\/completed"\) pushCodeStats\(\);/);
   assert.match(main, /emit\(\{ kind: "stats", stats \}\)/);
   assert.doesNotMatch(main, /emit\(\{ kind: "stats", stats: config\.stats, activity: config\.activity \}\)/);
@@ -182,4 +182,31 @@ test("keptCodeStats: only the producing core's kept result paints first", () => 
   assert.equal(keptCodeStats({ codeStats: { dailyActivity: "x" }, codeStatsCore: "deepseek" }, bridge, undefined), null);
   assert.equal(keptCodeStats(undefined, bridge, undefined), null);
   assert.equal(keptCodeStats({ codeStats: stats }, null, undefined), null);
+});
+
+test("ledgerStats: a core sees only its own models; unattributed history gives Codex bare OpenAI ids only", () => {
+  const { recordActivity, ledgerStats } = createRequire(import.meta.url)("../electron/activity.cjs");
+  const now = new Date(2026, 11, 26, 9);
+  const config = { threadIds: ["c", "a"], stats: {
+    c: { ids: [], model: "gpt-6.3-astra", tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0 } },
+    a: { ids: [], model: "gemini-4-neon", tokens: 0, observedTokens: 0, observedUsage: { input: 0, output: 0, cached: 0 } },
+  }, activity: { days: {
+    "2026-12-25": { v: 2, messages: 1, tokens: 60, hours: {}, models: { "gpt-6.3-astra": 10, "openai/gpt-6.1-sol": 20, "gemini-4-neon": 30 },
+      modelUsage: { "gpt-6.3-astra": { input: 8, output: 2, cached: 5 }, "gemini-4-neon": { input: 20, output: 10, cached: 0 } } },
+    // Recorded partly before attribution: the rest is still counted once.
+    "2026-12-26": { v: 2, messages: 1, tokens: 7, hours: {}, models: { "gpt-6.3-astra": 7 } },
+  } } };
+  const usage = (threadId) => ({ method: "thread/tokenUsage/updated", params: { threadId, tokenUsage: { total: { totalTokens: 150, inputTokens: 100, cachedInputTokens: 40, outputTokens: 50 } } } });
+  recordActivity(config, usage("c"), now, "codex");
+  recordActivity(config, usage("a"), now, "antigravity");
+  const codex = ledgerStats(config.activity, "codex");
+  assert.deepEqual(codex.dailyModelTokens, [
+    { date: "2026-12-25", tokensByModel: { "gpt-6.3-astra": 10 } },
+    { date: "2026-12-26", tokensByModel: { "gpt-6.3-astra": 117 } },
+  ]);
+  assert.deepEqual(codex.modelUsage, { "gpt-6.3-astra": { inputTokens: 68, outputTokens: 52, cacheReadInputTokens: 45, cacheCreationInputTokens: 0 } });
+  // A custom endpoint's model that Codex itself ran stays Codex's.
+  config.stats.c.model = "my-model";
+  recordActivity(config, { ...usage("c"), params: { threadId: "c", tokenUsage: { total: { totalTokens: 160, inputTokens: 105, cachedInputTokens: 40, outputTokens: 55 } } } }, now, "codex");
+  assert.equal(ledgerStats(config.activity, "codex").dailyModelTokens[1].tokensByModel["my-model"], 10);
 });

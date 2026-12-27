@@ -198,6 +198,10 @@ html[data-reduce-motion="true"] .src-cmd-copy { transition: none; }
 .src-cmd-live{flex-shrink:0;margin:0;font-family:var(--cds-font-sans, anthropic-sans),sans-serif;font-weight:400;font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-primary);background:none;border:0;padding:0;border-radius:3px;text-underline-offset:3px;cursor:var(--cds-cursor-interactive, default)}
 .src-cmd-live:hover{text-decoration:underline}
 .src-cmd-live:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
+/* Run in background in the running footer: the official Button ghost xs text-secondary (turn-mark Xo). */
+.src-cmd-background{display:inline-flex;align-items:center;height:24px;margin:0;padding:0 6px;font-family:var(--cds-font-sans, anthropic-sans),sans-serif;font-weight:400;font-size:var(--cds-font-size-footnote, 12px);line-height:1;color:var(--cds-text-secondary, var(--cds-text-muted));background:none;border:0;border-radius:6px;white-space:nowrap;cursor:var(--cds-cursor-interactive, default)}
+.src-cmd-background:hover{background:var(--cds-bg-hover, rgba(0,0,0,.05));color:var(--cds-text-primary)}
+.src-cmd-background:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
 
 /* What Codex typed into the running process (terminalInteraction stdin): muted 'Sent input' lines under the output. */
 .src-cmd-inputs {

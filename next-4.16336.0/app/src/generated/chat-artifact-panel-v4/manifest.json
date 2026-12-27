@@ -75,7 +75,7 @@
       "target": "shared-2.mjs",
       "source": "shared-2-CsjIBQD8.js",
       "sourceSha256": "afd4bee5585cd387fdb8dc97eac37ef14c3a5cf5edc473f52739ca7c7cc9165f",
-      "sha256": "5f4fc8a1034ee9795b3ebb621123fd8e1f9911ef1b622bbdb195cc16275e100c",
+      "sha256": "059d56c7ddd54830a9850b7c403ed8e3ab2954e426558788fe7530bbbd7bf18b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5402,7 +5402,7 @@
       "target": "cbaae0d6d.mjs",
       "source": "cbaae0d6d-BUmgN0PM.js",
       "sourceSha256": "e728e4bb9e0a615fd30a48174e39a1d26bb9226f83a67c63ab404af627493c4a",
-      "sha256": "c5f6e57cebc9e6244dba80739d1f3b3d54105720eeef42b4b142c1f7d14a4dce",
+      "sha256": "84a5fcce3a5762420038bb07479b757e4ae7e706a8ecd689cc94f5b72a164221",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6267,7 +6267,7 @@
       "target": "c20cdd8b7-D2YdPENr.js",
       "source": "c20cdd8b7-D2YdPENr.js",
       "sourceSha256": "5d9f92e2c8a6ad8f246b92481c003bed22f73d13a708d79000218b32c07bebdf",
-      "sha256": "de32376430bb9956507c1f44d885f7fb80dc3cbd94bbb5f051ce972df70f5aff",
+      "sha256": "b458c1e912641ee2a1c632667ea291fc7e0134eb54589405da41739aa8d99943",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6398,11 +6398,59 @@
   "rewrites": [
     {
       "binding": "shared-2-CsjIBQD8.js#B_",
-      "why": "6.28899.6 cbaae0d6d-DDAoi368.js#Nr (chat-21): the region focus ring is parked invisible and shown through visibility on the escape landing / keep-idle overlays / coarse pointers",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci (lib-panel-07): escape-landing focus ring uses data-escape-landing=around:focus-within instead of in-data-keep-idle-overlays",
       "fromSha256": "7e023aa9614eb9599491488661808bf4b21a7f5c58c824b56ff7bc8f2b21e090",
-      "toSha256": "b4d0e7e7e6df8b07762f39bb857f191e708a388133fe57b106fcd0a2f2c4639d",
+      "toSha256": "01b3cb8d61750caa5d2ba9fe938cd6b79d282dc6cf65514b9a2feef0aa5edb80",
       "from": "\"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-opacity after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:opacity-100\"",
-      "to": "\"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 in-data-keep-idle-overlays:after:[visibility:inherit] pointer-coarse:after:[visibility:inherit]\""
+      "to": "\"relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:invisible after:opacity-0 after:inset-ring-2 after:inset-ring-fill-accent after:outline-2 after:-outline-offset-2 after:outline-transparent after:transition-[opacity,visibility] after:duration-fast motion-reduce:after:transition-none [&[data-escape-landing]:focus]:after:[visibility:inherit] [&[data-escape-landing]:focus]:after:opacity-100 [&[data-escape-landing=around]:focus-within]:after:[visibility:inherit] [&[data-escape-landing=around]:focus-within]:after:opacity-100 pointer-coarse:after:[visibility:inherit]\""
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#hn",
+      "why": "web-live-482626c0a9 shared-37-C-jfYABJ.js#nY (lib-panel-12a): panel header row uses cds-toolbar-row cds-toolbar-line (45px lined toolbar) instead of legacy shadow/52px Mac row",
+      "fromSha256": "ac2e748a43011129db7e6d5e876e14e4a3806c12d25303b865e4becd5ee3efea",
+      "toSha256": "b9c17c1a5d9df0bd366d184676d3f271915658bb5e0f3bd0fb3ca3c617e80ffc",
+      "from": "function hn(e){let t=e?[A,\"draggable\"]:null;return{className:n(\"pe-2 ps-3 flex items-center justify-between gap-2 select-none\",t??\"py-2\"),boxClassName:n(\"select-none\",t),inPanel:t?\"artifact in the Mac app\":\"artifact\",leadClassName:\"flex min-w-0 flex-1 items-center gap-2\"}}",
+      "to": "function hn(e){let t=e?[\"draggable\"]:null;return{className:n(\"cds-toolbar-row cds-toolbar-line flex items-center justify-between select-none\",t),boxClassName:n(\"select-none\",t),inPanel:t?\"artifact in the Mac app\":\"artifact\",leadClassName:\"flex min-w-0 flex-1 items-center gap-1\"}}"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Dn",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Hr (lib-panel-08a): Artifact switcher rebuilt on standard CdsDropdown with radio items, labelDir=auto, description, and sheetTitle",
+      "fromSha256": "2731eaa3c202c42510998e9dd0348a9831baaf0be7eeb53087da337a676a7334",
+      "toSha256": "2e353b2fa5c81affa0a12abefeea8104b18ce2a890bb04eea4de36216b2acdd8",
+      "from": "function Dn(e){let $=J9(61),{conversationUuid:l,currentArtifact:u,hasMenuOpen:f,setHasMenuOpen:p,popupHostOutsideToolbar:v,triggerKeepsItsBox:ee}=e,b=ee!==void 0&&ee,x=_(),S=Be(),te=g(null),w=J1($,0,p)?K1($,0,p,()=>{p(!1)}):$[1],T=V(l),E=Ze(),D=J1($,2,T)?K1($,2,T,Object.values(T).reverse().sort(On)):$[3],[O,ne]=o(u),k=J1($,4,E)?K1($,4,E,e=>{queueMicrotask(()=>{let t=e.versions[e.versions.length-1];E({type:\"SELECT_ARTIFACT\",id:e.id,versionUuid:t.uuid,toolUseId:t.toolUseId})})}):$[5],A=J3($,6,D,w,k)?K3($,6,D,w,k,e=>{w();let t=D[e];ne(t),k(t)}):$[9],j=Ft(),M=ot();if(D.length<2)return null;let N=J1($,10,p)?K1($,10,p,e=>p(e)):$[11],P=J1($,12,x)?K1($,12,x,Pt(\"inline-end\",x)):$[13],F=J2($,14,f,M)?K2($,14,f,M,f?\"\":M.formatMessage({defaultMessage:\"Switch between artifacts\",id:\"mYiLqlDMdl\"})):$[16],re=!b&&\"both\",I=J1($,17,M)?K1($,17,M,M.formatMessage({defaultMessage:\"Switch between artifacts\",id:\"mYiLqlDMdl\"})):$[18],ie=J2($,19,I,re)?K2($,19,I,re,r(c,{render:r(y,{variant:\"ghost\",iconOnly:!0,icon:\"ListBullet\",tooltip:!1,flush:re,\"aria-label\":I})})):$[21],ae=J3($,22,ie,P,F)?K3($,22,ie,P,F,r(C,{side:P,content:F,delay:800,children:ie})):$[25],oe=J0($,26)?K0($,26,r(\"span\",{ref:te,className:\"absolute\"})):$[26],se=v??te,ce=J1($,27,S)?K1($,27,S,{zIndex:S}):$[28],le=J2($,29,O,k)?K2($,29,O,k,r(\"ul\",{className:`\n                relative\n                w-max max-w-[var(--available-width)]\n                overflow-y-auto\n                max-h-[min(var(--available-height),var(--dropdown-max-height))]\n                flex flex-col gap-1\n                py-2 pe-3\n              `,onMouseLeave:()=>k(O)})):$[31],ue;if(J5($,32,j,D,O,x,M,k,A)){let e=J5($,40,j,O,x,M,k,A)?K5($,40,j,O,x,M,k,A,(e,t)=>{let a=e.type?j[e.type]:null,o=O.id===e.id,c=M.formatMessage({defaultMessage:\"versions\",id:\"bhuRmwJBaN\"}),l=e.versions.length>1?`${e.versions.length}`:\"\",u=e.versions.length>1&&a?\" \\u00B7 \":\"\";return r(\"li\",{className:\"animate-artifact-list-row motion-reduce:animate-none\",style:{animationDelay:`${t*35}ms`},role:\"none\",children:i(m,{className:n(\"bg-surface-popover border-0.5 can-focus\",\"flex flex-col py-2 ps-3 pe-4 w-full max-w-72 mb-px rounded-lg overflow-hidden\",\"text-sm text-start transition duration-300 drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] dark:drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_16%,transparent)]\",o?\"border-accent-100 shadow-[0_0_0_1px_var(--cds-fill-accent)]\":\"text-secondary-control hover:text-primary border-strong hover:border-accent-100 focus-within:border-accent-100 focus-within:text-primary\"),onClick:()=>A(t),onMouseEnter:()=>{k(e)},\"aria-label\":`${e.title}${a?`, ${a}`:\"\"}${l?`, ${l} ${c}`:\"\"}`,children:[r(\"div\",{dir:x===\"rtl\"?\"auto\":void 0,className:\"line-clamp-2\",children:e.title}),i(\"span\",{className:\"text-secondary\",children:[e.versions.length>1?i(s,{children:[l,\" \",c]}):null,u?r(s,{children:u}):null,a]})]},e.id)},e.id)}):$[46];ue=D.map(e),K5($,32,j,D,O,x,M,k,A,ue)}else ue=$[39];let L=J2($,47,le,ue)?K2($,47,le,ue,r(h,{render:le,children:ue})):$[49],de=J2($,50,ce,L)?K2($,50,ce,L,r(t,{align:\"start\",style:ce,children:L})):$[52],fe=J2($,53,se,de)?K2($,53,se,de,r(d,{container:se,children:de})):$[55];return J4($,56,f,ae,fe,N)?K4($,56,f,ae,fe,N,i(a,{open:f,onOpenChange:N,children:[ae,oe,fe]})):$[60]}",
+      "to": "function Dn(e){let{conversationUuid:l,currentArtifact:u,hasMenuOpen:f,setHasMenuOpen:p,triggerKeepsItsBox:ee}=e,T=V(l),E=Ze(),D=Object.values(T).reverse().sort(On),j=Ft(),M=ot();if(D.length<2)return null;let I=M.formatMessage({defaultMessage:\"Switch between artifacts\",id:\"mYiLqlDMdl\"}),o=M.formatMessage({defaultMessage:\"versions\",id:\"bhuRmwJBaN\"}),n=u?.id;return i(b.Root,{open:f,onOpenChange:p,sheetTitle:I,children:[r(b.Trigger,{render:r(y,{variant:\"ghost\",iconOnly:!0,icon:\"ListBullet\",className:ee?\"ms-1\":void 0,\"aria-label\":I})}),r(b.Popup,{children:r(b.Group,{children:D.map(e=>{let{id:t,title:a,type:s,versions:c}=e,{uuid:l,toolUseId:u}=c[c.length-1],d=c.length>1&&`${c.length} ${o}`;return r(b.Item,{checked:t===n,checkedRole:\"radio\",labelDir:\"auto\",description:[d,j[s]].filter(Boolean).join(\" \\u00B7 \"),\"aria-label\":[a,j[s],d].filter(Boolean).join(\", \"),onClick:()=>E({type:\"SELECT_ARTIFACT\",id:t,versionUuid:l,toolUseId:u}),children:a},t)})})})]})} "
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#kn",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Hr (lib-panel-08b): switcher memo compares currentArtifact.id so radio checked state updates on switch",
+      "fromSha256": "b158801b7e3b5f4f57d0e4498bf424c0e761b8c7fe4ca92d8c25cceea2fb93aa",
+      "toSha256": "50b9a8cfef2672b786d81426c84cff912a483caa53a76a81d320307a0fa6b81e",
+      "from": "e.conversationUuid===t.conversationUuid&&e.hasMenuOpen===t.hasMenuOpen",
+      "to": "e.conversationUuid===t.conversationUuid&&e.currentArtifact?.id===t.currentArtifact?.id&&e.hasMenuOpen===t.hasMenuOpen"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#gr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Rr (lib-panel-09a): Copy to project reads addSuccess and keeps menu item enabled instead of locking for 12s",
+      "fromSha256": "4d5c2d9d4d3d51e4b68d2f28a9aa13b87d213934c804b94eb033f322529066c4",
+      "toSha256": "81983fdcbbdb6053daa875702c431c30113f81caf4a6d423caa31e327c54b03e",
+      "from": "{mutateAsync:o,data:s,reset:c}=pt(t??\"\"),l=s!==void 0,{addError:u}=Le()",
+      "to": "{mutateAsync:o,data:s,reset:c}=pt(t??\"\"),l=!1,{addError:u,addSuccess:__addSuccess}=Le(),__intl=ot()"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#gr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Rr (lib-panel-09b): Copy to project announces success toast (\"Copied to project\")",
+      "fromSha256": "1dcfbb348d048476bf7f43070b5e399b702f9ecdd8983a68b2c39cb946504da9",
+      "toSha256": "450fdf936b7db44d203217034e6f86c1ea7f88760aeacad079ed149dea2072a7",
+      "from": "await o({file_name:`${n.title}.${W[n.type].extension()}`,content:n.versions[i].resultState??\"\"})",
+      "to": "await o({file_name:`${n.title}.${W[n.type].extension()}`,content:n.versions[i].resultState??\"\"}),__addSuccess(__intl.formatMessage({defaultMessage:\"Copied to project\",id:\"KYVs6Ta+VU\"}))"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#yr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Zr (lib-panel-01): narrow header breakpoint raised from 480 to 504",
+      "fromSha256": "804f7c38572f51bfec89c31a98fdc5b8855914846c3219377ce036aacd2f0a74",
+      "toSha256": "d18a95605e403eb5b5282190b084b4df3a2cf002875718d6f4543d27eed7b41d",
+      "from": "yr=480",
+      "to": "yr=504"
     },
     {
       "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
@@ -6414,27 +6462,99 @@
     },
     {
       "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
-      "why": "6.28899.6 cbaae0d6d-DDAoi368.js#Hr (chat-12): the close X carries its test id",
-      "fromSha256": "5068ad56b84de96baa6c5a9e14c2641e250b4d9058a2694801567202bcf8d63f",
-      "toSha256": "98a1bb8aaca00b381a83ddb9130b7614136d21823022d8d1e2d09d0ce4c590a0",
-      "from": "icon:\"X\",onClick:Ee,\"aria-label\":ut",
-      "to": "icon:\"X\",onClick:Ee,\"data-testid\":\"artifact-detail-close\",\"aria-label\":ut"
-    },
-    {
-      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
-      "why": "6.28899.6 cbaae0d6d-DDAoi368.js#Hr (chat-12): Refresh: disabled with \"Loading…\" while the sandbox loads (previewHasLoaded not provided)",
-      "fromSha256": "0b4854dc68992335de837c4240f8ba24b3ea614fa7c99d1d67038364e21ba421",
-      "toSha256": "5b719f409c4fe56e1f9817a5877cb4e4525bc76b94fbd976b22fb526ef0164c2",
-      "from": "icon:\"ArrowClockwise\",busy:_,onClick:v,",
-      "to": "icon:\"ArrowClockwise\",disabled:_,disabledReason:B.formatMessage({defaultMessage:\"Loading\\u2026\",id:\"T4VxQNSBvZ\"}),busy:!1,onClick:v,"
-    },
-    {
-      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
       "why": "6.28899.6 cbaae0d6d-DDAoi368.js#Hr (chat-12): \"Shared\" message id",
       "fromSha256": "cea75cda0cba40525b19abdd3491256178b83342e1fcab9501a5ad0b2e417493",
       "toSha256": "9a65785f3feaf2e1ad49541017f7aaa9ad18954db1be867e150d44e7becec1ce",
       "from": "r(J,{defaultMessage:\"Shared\",id:\"kWI6zXRaHY\"})",
       "to": "r(J,{defaultMessage:\"Shared\",id:\"2P6QfR3+3Q\"})"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Xr (lib-panel-02): version separator dot uses text-secondary",
+      "fromSha256": "4eec2dbf1e4988b948e59973d2047ea938dce37b137222c40549c5503e5375e4",
+      "toSha256": "ba1b5683300ccb92271df2269a8430df06b7395b76f5086b43c8243c9ddb6a6f",
+      "from": "className:\"text-muted-as-secondary\",children:\"\\u00B7\"",
+      "to": "className:\"text-secondary\",children:\"\\u00B7\""
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Zr (lib-panel-03): Copy split button receives busyLabel (\"Preparing…\")",
+      "fromSha256": "c9250ac1f9c16c4af74e449a3c981d8feb2184ad7ca59fe40f3697e67e912060",
+      "toSha256": "c071b15f0ae12155e99a727ec3b674864a7ecd26a19de7907c4d263c21812f0c",
+      "from": "menuLabel:l,label:g,onPrimaryClick:Pe",
+      "to": "menuLabel:l,busyLabel:nt,label:g,onPrimaryClick:Pe"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Zr (lib-panel-04): narrow More options menu includes Copy to project via shared export items",
+      "fromSha256": "77c0280265ab9e30a13ecaa7ca945f25966b834f51a9b88edd47035ff15a1de8",
+      "toSha256": "ccfe52c31c921ceeb4411f6d475d858817bfba059a19b3deffd6b83be103d6e6",
+      "from": "p=J5($,208,Ke,q,Ze,Xe,a,o,s,c,u,d,f)?K5($,208,Ke,q,Ze,Xe,a,o,s,c,u,d,f,i(b.Popup,{align:\"end\",children:[a,o,s,c,u,q,Ke,d,f,Ze,Xe]})):$[219]",
+      "to": "p=i(b.Popup,{align:\"end\",children:[a,o,s,c,u,q,Ke,ue?.show?r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:\"Copy to project\",id:\"Xmf/Sp7n9T\"})},\"add-to-project\"):null,d,f,Ze,Xe]})"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#$r (lib-panel-05a): Refresh button drops busy/Loading… disabled state",
+      "fromSha256": "0b4854dc68992335de837c4240f8ba24b3ea614fa7c99d1d67038364e21ba421",
+      "toSha256": "75a366a1e34f3aaee64d7a38cbfc031026bec0d6c9b03cd32d7f514d33736717",
+      "from": "icon:\"ArrowClockwise\",busy:_,onClick:v,",
+      "to": "icon:\"ArrowClockwise\",onClick:v,"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Qr (lib-panel-05b): narrow Refresh menu item is not disabled by sandbox loading",
+      "fromSha256": "0a0bdad41eeebbc0636dd9749bc7188c2188d38034279c31670283023f828568",
+      "toSha256": "a24aa4349ed45d9ad88e56f809e48d85a3df535078394a59cdf902bdc640a798",
+      "from": "Ye&&r(b.Item,{disabled:_,onClick:v,children:r(J,{defaultMessage:\"Refresh\",id:\"rELDbByu8U\"})},\"refresh\")",
+      "to": "Ye&&r(b.Item,{onClick:v,children:r(J,{defaultMessage:\"Refresh\",id:\"rELDbByu8U\"})},\"refresh\")"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Rr (lib-panel-09c): Copy to project menu item stays enabled and always displays \"Copy to project\"",
+      "fromSha256": "3cfe91e1ac36e9d76ace83713456a786638a5350ffffe579464265c41c6c474d",
+      "toSha256": "3006e322ba689b89f6bb1442b81b61f6362e69ffee272b9231524d22c5bf714e",
+      "from": "ue?.show?je?r(b.Item,{disabled:!0,children:r(J,{defaultMessage:\"Copied to project\",id:\"KYVs6Ta+VU\"})},\"added-to-project\"):r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:\"Copy to project\",id:\"Xmf/Sp7n9T\"})},\"add-to-project\"):null",
+      "to": "ue?.show?r(b.Item,{onClick:Ae,children:r(J,{defaultMessage:\"Copy to project\",id:\"Xmf/Sp7n9T\"})},\"add-to-project\"):null"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Xr (lib-panel-11): version trigger aria-label composes Switch artifact version, v{n}[, Latest] via {name}, {detail}",
+      "fromSha256": "5445c77041e900bae93040e8bf4a1742a67404406a75a2f636ab5b2d58d43785",
+      "toSha256": "fb35b183602873b5640cd4f1721f72a385954f3e3e93ea00175e53f373749f45",
+      "from": "let t=e===void 0?B.formatMessage({defaultMessage:\"Switch artifact version\",id:\"QRpL6J6Txn\"}):B.formatMessage({defaultMessage:\"Switch artifact version, currently version {versionNum}\",id:\"ig8B3bgm/r\"},{versionNum:e})",
+      "to": "let __f=B.formatMessage({defaultMessage:\"Switch artifact version\",id:\"QRpL6J6Txn\"}),__l=!Je&&o===a-1?B.formatMessage({defaultMessage:\"Latest\",id:\"adThp5MDl0\"}):void 0,t=e===void 0?__f:[`v${e}`,__l].reduce((t,s)=>s?.trim()?B.formatMessage({defaultMessage:\"{name}, {detail}\",id:\"0w62mf\"},{name:t,detail:s}):t,__f)"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Sr",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Zr (lib-panel-12b): drop legacy inline height: 52px (mI) so ArtifactHeader aligns to the 45px --toolbar-lined-h Chat titlebar",
+      "fromSha256": "861790f8499809c5ba2d92367cfd95a34e36b3410297e149aafe507136bfa844",
+      "toSha256": "58a30fdb34727df02a4f610cab2c47506dad9fceb8cd2feb9198c1ea6b8845c2",
+      "from": "ft=V?oe:void 0,",
+      "to": "ft=void 0,"
+    },
+    {
+      "binding": "cbaae0d6d-BUmgN0PM.js#Er",
+      "why": "web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Br (lib-panel-06): Code download label uppercases the file extension",
+      "fromSha256": "c4e6cf5dec0741607d1772612d962eb630d700fd97cc365488bd721dd10bbaed",
+      "toSha256": "21a26df875f68d7f6bfe66de7d66471b1dede01651bc7067045151cc15da055c",
+      "from": "case K.Code:return W[e.type].extension(e)??null",
+      "to": "case K.Code:return W[e.type].extension(e)?.toUpperCase()??null"
+    },
+    {
+      "binding": "c20cdd8b7-D2YdPENr.js#d",
+      "why": "web-live-482626c0a9 c20cdd8b7-BOhmieZF.js#i (lib-panel-10): reject SVGs containing <foreignObject> before rasterization",
+      "fromSha256": "7c4e53ff32c9da716b3dd1a15cf8a4092f2275c1083d35d34b5729ba7c2e2c6f",
+      "toSha256": "46b96a09637a3b5ab3607613e6d38a6a89b827080a5cbba3da54da508f60c4f8",
+      "from": "if(l===null||t(l)||n(l))return null;",
+      "to": "if(l===null||t(l)||n(l)||/<foreignObject/i.test(e))return null;"
+    },
+    {
+      "binding": "c20cdd8b7-D2YdPENr.js#d",
+      "why": "web-live-482626c0a9 c20cdd8b7-BOhmieZF.js#i (lib-panel-10b): freeze finite CSS and SMIL animations before serializing SVG to PNG",
+      "fromSha256": "e4450eef6970f1b4ab3a8f8d156fcfae882237c913b092ad011df7a6dadab05b",
+      "toSha256": "ea1823ba9e868433d53fcf73ed8fa3878f183cf66a96e7d157757db5d5bfb58b",
+      "from": "return l.setAttribute(\"width\",String(p)),l.setAttribute(\"height\",String(m)),{source:new XMLSerializer().serializeToString(l),width:p,height:m}",
+      "to": "l.setAttribute(\"width\",String(p)),l.setAttribute(\"height\",String(m));let __inf=e=>Array.from(e).flatMap(e=>{let t=\"cssRules\"in e&&typeof globalThis.CSSRuleList==\"function\"&&e.cssRules instanceof globalThis.CSSRuleList?__inf(e.cssRules):[];return e instanceof CSSStyleRule&&(e.style.animationIterationCount||e.style.animation.replace(/\\([^()]*\\)/g,\"\")).split(\",\").every(e=>e.includes(\"infinite\"))?[e.selectorText,...t]:t}),__sel=`:not(:is(${['[style*=\"infinite\"]',...Array.from(l.ownerDocument?.styleSheets??[]).flatMap(e=>{try{return __inf(e.cssRules)}catch{return[]}})].join()}))`;for(let e of l.querySelectorAll(\"style\"))e.append(`${__sel} { animation-delay: -1000000s !important; transition: none !important }`);for(let e of l.querySelectorAll(\"animate, animateTransform, animateMotion, set\")){let t=/^[+-]?[\\d.]+(?:m?s)?$/.test(e.getAttribute(\"dur\")??\"\");!/^[+-]?[\\d.]+(?:m?s)?$/.test(e.getAttribute(\"begin\")??\"0\")||[\"end\",\"repeatCount\",\"repeatDur\"].some(t=>e.hasAttribute(t))||!t&&e.localName!==\"set\"||(!t||e.getAttribute(\"fill\")===\"freeze\"?(e.setAttribute(\"dur\",\"1000s\"),e.setAttribute(\"begin\",\"-999.999s\"),e.setAttribute(\"fill\",\"freeze\")):e.remove())}return{source:new XMLSerializer().serializeToString(l),width:p,height:m}"
     }
   ],
   "publicAssets": []

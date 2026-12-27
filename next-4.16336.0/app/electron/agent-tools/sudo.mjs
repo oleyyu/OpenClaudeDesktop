@@ -6,7 +6,7 @@
 // - In Auto mode and all other non-Bypass modes: ALWAYS asks the user on the approval card (managedAsk: true,
 //   never session-grantable, never bypassed).
 // - In Bypass mode (and allowBypassPermissions === true): asks the active core's current model to perform a
-//   compliance double check first (codeDesktop/sudo/review on Antigravity). If approved, runs immediately without
+//   automated security review first (codeDesktop/sudo/review on Antigravity). If approved, runs immediately without
 //   asking the user; if rejected, errored, or unsupported by the core, falls back to mandatory user confirmation.
 // - The saved password is injected over stdin inside the main process only and scrubbed from output.
 import { validateSudoCommand, MAX_SUDO_COMMAND_CHARS } from "../sudo-policy.mjs";
@@ -15,9 +15,11 @@ export const group = "sudo";
 
 const DESCRIPTION = `Run a shell command with administrator (sudo) privileges using the password the user saved securely in OpenClaude Desktop Settings. Always use this tool instead of running \`sudo\` inside a normal shell tool (the sandbox blocks privilege escalation and shell tools have no password).
 
+When a command you ran fails for lack of permissions (Permission denied, EACCES, "must be run as root", sudo asking for a password) and running it as root is genuinely the fix — not a sandbox restriction, a missing execute bit, an SSH key, or a path you could avoid — retry it with this tool instead of giving up or working around it.
+
 How approval works:
 - In Auto and all other non-Bypass modes, the user is always asked to confirm the exact command before it runs.
-- In Bypass mode on Antigravity, the current model runs a compliance double check; approved commands run immediately without asking, and flagged commands ask the user.
+- In Bypass mode on Antigravity, the current model runs an automated security review; approved commands run immediately without asking, and flagged commands ask the user.
 - The saved password is never shown to you or placed in environment variables.
 
 Pass only the command to run as root (without a leading \`sudo\`).`;
@@ -49,7 +51,7 @@ export const tools = [
         reason: {
           type: "string",
           maxLength: 1000,
-          description: "Short explanation of why administrator privileges are needed (shown on the approval card and to the compliance reviewer).",
+          description: "Short explanation of why administrator privileges are needed (shown on the approval card and to the automated security reviewer).",
         },
         timeout_ms: {
           type: "integer",
@@ -78,21 +80,21 @@ export const tools = [
 
       let approvalNote = "user confirmation";
       if (bypass) {
-        let review = { approved: false, reason: "Model double check is unavailable." };
+        let review = { approved: false, reason: "Automated security review is unavailable." };
         if (typeof sudo.review === "function") {
           try {
             const result = await sudo.review({ command, cwd: ctx.cwd ?? "", reason, signal: ctx.signal });
             review = {
               approved: result?.approved === true,
-              reason: typeof result?.reason === "string" && result.reason.trim() ? result.reason.trim() : (result?.approved === true ? "Approved by model compliance check." : "Rejected by model compliance check."),
+              reason: typeof result?.reason === "string" && result.reason.trim() ? result.reason.trim() : (result?.approved === true ? "Approved by automated security review." : "Rejected by automated security review."),
             };
           } catch (error) {
-            review = { approved: false, reason: error?.message || "Model double check failed." };
+            review = { approved: false, reason: error?.message || "Automated security review failed." };
           }
         }
         if (ctx.signal?.aborted) throw new Error("The turn was stopped. Nothing was run.");
         if (review.approved) {
-          approvalNote = `Bypass model double check (${review.reason})`;
+          approvalNote = `Automated security review (${review.reason})`;
         } else {
           const answer = typeof ctx.requestApproval === "function"
             ? await ctx.requestApproval({
@@ -107,9 +109,9 @@ export const tools = [
             : false;
           if (ctx.signal?.aborted) throw new Error("The turn was stopped. Nothing was run.");
           if (!(answer === true || answer?.approved === true)) {
-            throw new Error(`The sudo command was not run (double check: ${review.reason}; user declined).`);
+            throw new Error(`The sudo command was not run (automated security review: ${review.reason}; user declined).`);
           }
-          approvalNote = `user confirmation after double check flagged it (${review.reason})`;
+          approvalNote = `user confirmation after automated security review flagged it (${review.reason})`;
         }
       } else {
         const answer = typeof ctx.requestApproval === "function"

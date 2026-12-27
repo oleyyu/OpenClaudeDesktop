@@ -543,7 +543,7 @@ var Wl = g(function (e) {
             c(H, {
               name: o ? "PinFilled" : "StarFilled",
               size: "xs",
-              className: "flex-shrink-0 text-muted-as-secondary",
+              className: "flex-shrink-0 text-secondary",
             }),
           t.is_starred,
           o,
@@ -557,7 +557,7 @@ var Wl = g(function (e) {
           n &&
             c(P, {
               variant: "neutral",
-              size: "xxs",
+              size: "xs",
               children: c(Z, { defaultMessage: "Shared", id: "BK2rqNdtQX" }),
             }),
         )
@@ -657,10 +657,7 @@ function iu(e) {
           $,
           0,
           t,
-          c("h2", {
-            className: "text-body text-muted-as-secondary",
-            children: t,
-          }),
+          c("h2", { className: "text-body text-secondary", children: t }),
         )
       : $[1];
   let s = !o,
@@ -669,10 +666,7 @@ function iu(e) {
           $,
           2,
           t,
-          c("h2", {
-            className: "text-body text-muted-as-secondary",
-            children: t,
-          }),
+          c("h2", { className: "text-body text-secondary", children: t }),
         )
       : $[3],
     d = J1($, 4, o)
@@ -682,7 +676,7 @@ function iu(e) {
           o,
           c("span", {
             className:
-              "text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity",
+              "text-caption text-secondary opacity-0 group-hover/header:opacity-75 transition-opacity",
             children: o
               ? c(Z, { defaultMessage: "Show", id: "K7AkdLoAj6" })
               : c(Z, { defaultMessage: "Hide", id: "VA/Z1SW3vH" }),
@@ -991,7 +985,7 @@ function Mu(e) {
           re,
           l("div", {
             className:
-              "flex flex-row justify-between gap-4 text-muted-as-secondary mt-2 text-caption-regular",
+              "flex flex-row justify-between gap-4 text-secondary mt-2 text-caption-regular",
             children: [D, re],
           }),
         )
@@ -1331,7 +1325,7 @@ var Ad = g(function (e) {
           ee &&
             !v &&
             c("div", {
-              className: "text-caption-regular text-muted-as-secondary",
+              className: "text-caption-regular text-secondary",
               children: ee,
             }),
         )

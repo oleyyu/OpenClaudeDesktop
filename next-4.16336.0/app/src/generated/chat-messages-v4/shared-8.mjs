@@ -7,10 +7,8 @@ function zQ(e) {
   return t ?? e === "bottom";
 }
 var BQ = {
-  cowork:
-    "text-muted-as-secondary text-end [&_a]:text-inherit [&_:is(button,a):last-child:not(:first-child)]:ms-4",
-  besideControls:
-    "text-muted-as-secondary [&_a]:text-inherit text-start @[24rem]:ps-md",
-  centred: "text-muted-as-secondary [&_a]:text-inherit text-center",
+  cowork: "text-secondary text-end [&_a]:text-inherit",
+  besideControls: "text-secondary [&_a]:text-inherit text-start @[24rem]:ps-md",
+  centred: "text-secondary [&_a]:text-inherit text-center",
 };
 export { BQ, zQ };

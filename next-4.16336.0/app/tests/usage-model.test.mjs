@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {USAGE_DAILY_DAYS,usageEmptyText,usagePresentation,usageVariant,usageResetLabel,creditDisplay,creditCount,resetCreditsPresentation,usageLimitNotice,planUsageSummary,planWindowSummary,usageResetCountdown,mergeRateLimits,composerUsageNotice,planLabel,usageHeadsUp} from '../src/usage-model.mjs';
+import {USAGE_DAILY_DAYS,usageEmptyText,usagePresentation,usageVariant,usageResetLabel,creditDisplay,creditCount,resetCreditsPresentation,usageLimitNotice,planUsageSummary,planWindowSummary,usageResetCountdown,usageWeekLine,usageTimePassed,mergeRateLimits,composerUsageNotice,planLabel,usageHeadsUp} from '../src/usage-model.mjs';
 import {accountTokenUsage} from '../../harness/packages/codex-app-server/src/usage.js';
 const window=(usedPercent,windowDurationMins=300)=>({usedPercent,windowDurationMins,resetsAt:1790035200});
 test('usage prefers named buckets and displays used amounts, actual plan and extra model names',()=>{
@@ -150,8 +150,9 @@ test('Usage page source: formatted dates and counts, Last updated beside Refresh
  assert.match(page,/const dayCell=key=>\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(key\)\?formatDayKey\(key,getLocale\(\)\):key;/);
  assert.match(page,/formatTokenCount\(value,getLocale\(\)\).*aria-label=\{exact\}.*compactTokens\(value\)/);
  assert.match(page,/const todayKey=localDayKey\(new Date\(\)\);/);assert.match(page,/usagePresentation\(data,\{todayKey,core:coreName\(engine\),locale:getLocale\(\)\}\)/);
- // DeepSeek core: the estimated-cost layout replaces the limits copy and the token table only when the bridge sent `deepseek`.
- assert.match(page,/const cost=usageCostPresentation\(data,\{todayKey,locale:getLocale\(\),days:range\}\),spend=cost\?null:usageSpendPresentation\(data\);/);assert.match(page,/\{!cost&&daily\.length>0&&<section/);
+ // DeepSeek core: the estimated-cost layout replaces the limits copy and the token table when the bridge sent `deepseek`
+ // or any core synthesizes the unified CostUsage view from dailyUsageBuckets / localStats.
+ assert.match(page,/const cost=usageCostPresentation\(data,\{todayKey,locale:getLocale\(\),days:range\}\),spend=cost\?null:usageSpendPresentation\(data\);/);assert.match(page,/\{!viewCost&&daily\.length>0&&<section/);
  // Every string the page shows goes through t(): the empty-limits copy comes translated from usageEmptyText.
  assert.match(page,/<p className="su-empty">\{usageEmptyText\(engine\)\}<\/p>/);
  // The daily table heading is translated too (usagePresentation returns the English source).
@@ -192,12 +193,57 @@ test('usage copy is core-neutral and translated',async()=>{
   assert.equal(resetCreditsPresentation({availableCount:1,credits:null}).options[0].title,'完全重置');
  }finally{setLocale('en-US');setAssistantName('DeepSeek');}
 });
+test('week line: one sentence for every state of the weekly window',async()=>{
+ const D=86400,now=Date.UTC(2026,10,26,4,0)/1000,line=(used,resetIn,extra={})=>usageWeekLine({rateLimitsByLimitId:{codex:{primary:{usedPercent:58,windowDurationMins:300,resetsAt:now+3600},secondary:{usedPercent:used,windowDurationMins:10080,resetsAt:resetIn===null?null:now+resetIn}}}},{now:now*1000,locale:'en-US',...extra});
+ assert.deepEqual(line(0,3*D),{state:'zero',text:'No usage yet. 100% of your weekly limit is available.'});
+ assert.deepEqual(line(8,3.7*D),{state:'fresh',text:'Fresh week. 8% of your weekly limit used.'});
+ assert.equal(line(30,6.5*D).state,'early','first day: nothing to project');
+ assert.equal(line(30,null).state,'early','no reset: nothing to project');
+ assert.equal(line(54,3*D).state,'early','lands at 94.5%: no room to spare to promise');
+ assert.equal(line(40,3*D).state,'on_track');assert.match(line(40,3*D).text,/^On track\. You should reach \w+day’s reset with room to spare\.$/);
+ assert.equal(line(10,6*D).state,'on_track');assert.match(line(10,6*D).text,/^On track\. You should reach the [A-Z][a-z]{2} \d+ reset with room to spare\.$/,'6+ days out formats as a date (c54f6d7ff DF)');
+ assert.equal(line(83,1.25*D).state,'heads_up');
+ assert.equal(line(100,D).state,'limit_hit');assert.match(line(100,D).text,/^Limit hit\. Your week resets \w+day\b.+\.$/);assert.equal(line(100,null).text,'Limit hit.');
+ assert.equal(line(100,null,{creditsActive:true}).text,'Limit hit. You’re now using usage credits until your week resets.');
+ assert.equal(line(100,null,{creditsActive:false}).text,'Limit hit. You can send new messages when your week resets.');
+ assert.match(line(100,D,{creditsActive:true}).text,/^Limit hit\. You’re now using usage credits until your week resets \w+day\b.+\.$/);
+ assert.match(line(100,D,{creditsActive:false}).text,/^Limit hit\. You can send new messages when your week resets \w+day\b.+\.$/);
+ assert.equal(usageWeekLine({rateLimits:{primary:{usedPercent:5,windowDurationMins:300,resetsAt:now+60}}},{now:now*1000}),null,'no weekly window');assert.equal(usageWeekLine(null),null);
+ const {setLocale}=await import('../electron/i18n/index.mjs');
+ try{
+  setLocale('zh-CN');
+  assert.match(line(10,6*D,{locale:'zh-CN'}).text,/^用量正常，足够用到 \d+月\d+日 重置。$/);
+  assert.equal(line(100,null,{locale:'zh-CN',creditsActive:true}).text,'额度已用完，本周额度重置前将使用用量额度。');
+  assert.equal(line(100,null,{locale:'zh-CN',creditsActive:false}).text,'额度已用完，本周额度重置后可继续发送新消息。');
+ }finally{setLocale('en-US');}
+});
+test('time passed: the now mark of the 5-hour and weekly windows only',()=>{
+ const now=Date.UTC(2026,10,26,4,0),at=(minutes,left)=>usageTimePassed({minutes,resetsAt:now/1000+left*60},now);
+ assert.equal(at(300,262).text,'Now: 38 min of 5 hr');assert.ok(Math.abs(at(300,262).percent-38/3)<1e-9);
+ assert.equal(at(300,172).text,'Now: 2 hr 8 min of 5 hr');
+ assert.equal(at(10080,5400).text,'Now: day 4 of 7');assert.equal(at(10080,1).text,'Now: day 7 of 7');
+ assert.equal(at(300,299),null,'under 1%');assert.equal(at(43200,600),null);assert.equal(at(300,-5),null);assert.equal(usageTimePassed({minutes:300,resetsAt:null},now),null);
+});
 test('heads-up: linear pace over the weekly window, only when it runs out before the reset',()=>{
  const H=3600,D=86400,now=Date.UTC(2026,10,26,4,0)/1000,week=(used,resetIn)=>({rateLimitsByLimitId:{codex:{primary:{usedPercent:10,windowDurationMins:300,resetsAt:now+H},secondary:{usedPercent:used,windowDurationMins:10080,resetsAt:now+resetIn}}}});
  const hit=usageHeadsUp(week(83,1.25*D),{now:now*1000,locale:'en-US'});
  // 5.75 days elapsed at 83%: (17/83)*5.75 d ≈ 1.18 d left, before the reset 1.25 d out.
  assert.ok(hit&&hit.runsOutAt<hit.resetsAt&&Math.abs(hit.runsOutAt-(now+5.75*D*17/83)*1000)<1);
  assert.match(hit.text,/^Heads up\. At this pace you’ll run out .+, before .+ reset\.$/);
+ // 19.39161.7 c54f6d7ff Y6: evening ends at 21:00 (not 22:00).
+ const eveNow=new Date(2026,10,26,10,0).getTime(),eveReset=new Date(2026,10,27,10,0).getTime()/1000;
+ // elapsed = 6d, resetIn = 1d. To hit runsOutAt at 21:30 tonight (11.5h from 10:00):
+ // 6d * (100 - used) / used = 11.5h => used = 100 * 144 / (144 + 11.5).
+ const usedAt2130=100*144/(144+11.5),usedAt2030=100*144/(144+10.5);
+ assert.match(usageHeadsUp({rateLimits:{secondary:{usedPercent:usedAt2030,windowDurationMins:10080,resetsAt:eveReset}}},{now:eveNow,locale:'en-US'}).text,/this evening,/);
+ assert.match(usageHeadsUp({rateLimits:{secondary:{usedPercent:usedAt2130,windowDurationMins:10080,resetsAt:eveReset}}},{now:eveNow,locale:'en-US'}).text,/tonight,/);
+ // 19.39161.7 c54f6d7ff a9 + DF: runs out at 02:00 tomorrow, reset at 04:00 tomorrow -> 'tonight, before tomorrow’s reset.' (not 'before the 4:00 AM reset.').
+ const nightNow=new Date(2026,10,26,10,0).getTime(),nightReset=new Date(2026,10,27,4,0).getTime()/1000;
+ const nightElapsedH=168-18,usedAt0200=100*nightElapsedH/(nightElapsedH+16);
+ assert.equal(usageHeadsUp({rateLimits:{secondary:{usedPercent:usedAt0200,windowDurationMins:10080,resetsAt:nightReset}}},{now:nightNow,locale:'en-US'}).text,'Heads up. At this pace you’ll run out tonight, before tomorrow’s reset.');
+ // 19.39161.7 c54f6d7ff DF: reset >= 6 days out formats as a date in heads_up too.
+ const farNow=new Date(2026,10,26,10,0).getTime(),farReset=new Date(2026,11,2,10,0).getTime()/1000;
+ assert.match(usageHeadsUp({rateLimits:{secondary:{usedPercent:20,windowDurationMins:10080,resetsAt:farReset}}},{now:farNow,locale:'en-US'}).text,/, before the Dec 2 reset\.$/);
  assert.equal(usageHeadsUp(week(40,3*D),{now:now*1000}),null,'on pace: no heads-up');
  assert.equal(usageHeadsUp(week(90,6.5*D),{now:now*1000}),null,'first day of the window: too early to project');
  assert.equal(usageHeadsUp(week(100,D),{now:now*1000}),null,'already out: the reached notice speaks instead');

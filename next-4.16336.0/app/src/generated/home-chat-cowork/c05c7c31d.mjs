@@ -7,7 +7,7 @@ function t() {
     accentFill: "light-dark(var(--cds-neutral-50), var(--cds-neutral-250))",
     stroke: "var(--cds-neutral-350)",
     borderStroke: "var(--cds-neutral-350)",
-    textStroke: `light-dark(${e}, var(--cds-text-secondary))`,
+    textStroke: "var(--cds-text-secondary)",
     docTextStroke:
       "light-dark(var(--cds-neutral-350), var(--cds-text-secondary))",
     panelFill: "light-dark(var(--cds-surface-2), transparent)",

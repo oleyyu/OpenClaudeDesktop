@@ -6311,7 +6311,7 @@ function ET(e) {
                       children: o("p", {
                         "data-empty-group-hint": "",
                         className:
-                          "df-label-inset flex min-h-[var(--df-row-h)] select-none items-center py-1 pe-[var(--df-row-px)] text-caption text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                          "df-label-inset flex min-h-[var(--df-row-h)] select-none items-center py-1 pe-[var(--df-row-px)] text-caption text-secondary",
                         children:
                           re ??
                           o(Nf, {
@@ -8416,7 +8416,10 @@ var CD = Mf({
       "This will delete {count, plural, one {# session} other {# sessions}} older than a week. Pinned sessions aren\u2019t affected. This can\u2019t be undone, but SSH and WSL conversations aren\u2019t deleted from where they ran.{truncated, select, true { Not all sessions could be loaded, so some older sessions will remain.} other {}}",
     id: "fCN4i72cY1",
   },
-  olderDeleteConfirmButton: { defaultMessage: "Delete all", id: "1L8nF4zVoa" },
+  olderDeleteConfirmButton: {
+    defaultMessage: "Delete all sessions",
+    id: "fs9XMz",
+  },
   olderBulkDeletedPartial: {
     defaultMessage:
       "Deleted {count, plural, one {# older session} other {# older sessions}}. Sessions that haven\u2019t loaded weren\u2019t deleted.",
@@ -8776,8 +8779,8 @@ function wD(e) {
               children: n
                 ? o(Nf, { ...CD.olderDeleteConfirmButton })
                 : o(Nf, {
-                    defaultMessage: "Delete all ({count})",
-                    id: "9v9gP5PFw/",
+                    defaultMessage: "Delete all sessions ({count})",
+                    id: "kD8v3h",
                     values: { count: ue.length },
                   }),
             }),
@@ -9762,7 +9765,11 @@ function xO(e) {
     : { kind: "unsaved", unsaved: hO(e) };
 }
 function SO(e) {
-  return e.target.kind === "local" || e.target.kind === "ssh";
+  return (
+    e.target.kind === "local" ||
+    e.target.kind === "ssh" ||
+    e.target.kind === "cloud"
+  );
 }
 function CO(e, t, n) {
   let r = new Map(e.environments.map((e) => [e.id, e]));
@@ -13805,7 +13812,7 @@ function $M(e) {
         )
       : $[3],
     l = J1($, 4, c)
-      ? K1($, 4, c, o("span", { className: "text-muted", children: c }))
+      ? K1($, 4, c, o("span", { className: "text-secondary", children: c }))
       : $[5];
   return J5($, 6, n, r, a, s, l)
     ? K5(

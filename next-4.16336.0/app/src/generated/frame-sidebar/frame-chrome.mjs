@@ -333,6 +333,7 @@ function v_(e) {
             value: o,
             onChange: a,
             size: s,
+            fullWidth: !0,
             tooltipSide: "bottom",
             "aria-label": y,
           }),
@@ -525,7 +526,6 @@ var x_ = _(function () {
           ie,
           l(v_, {
             "data-compact-mode-switcher": !0,
-            "data-chorus-callout": "pills",
             className: "flex",
             ...z,
             homeMode: u,

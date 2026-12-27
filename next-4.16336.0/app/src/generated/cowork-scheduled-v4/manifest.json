@@ -1386,7 +1386,7 @@
       "target": "c1dd841c3-1sytfYmN.mjs",
       "source": "c1dd841c3-1sytfYmN.js",
       "sourceSha256": "0e292ddbee7cd9fcf0db9251f59187f499ea6d9f2553b9213eefe80f0bcb616d",
-      "sha256": "bdddba6c1cc1ee3265fd1a640aa5f7350e639e4628a1201bdd3a9eda1d78ed1e",
+      "sha256": "d8a17bd3c733f347231387dea221efca86abec34095de859982e863ab1c12ff4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2524,7 +2524,7 @@
       "target": "c6ad19bb9-BHM84I90.mjs",
       "source": "c6ad19bb9-BHM84I90.js",
       "sourceSha256": "998a8d190545c46938d3e07e9a88e0eab74ceab5d18b578285c7caa7e98ddb43",
-      "sha256": "d93fd03effadc7c74da3d608ee9d2d859f178e6e831121be94fd2857f5dcaee8",
+      "sha256": "5501f1d7cbac1fccae46a5aad6a8b2dc37df507b549100576899075f9d968334",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3275,7 +3275,7 @@
       "target": "c97b955f1-7qm6xzAi.mjs",
       "source": "c97b955f1-7qm6xzAi.js",
       "sourceSha256": "0c7e17edb4512662272c6aae71f68e9d5029de912902518c36cb96db8eeed96b",
-      "sha256": "ec819b825021b2148b5e262b3e5dd39948608bea7dcb1a58564b3732d698b914",
+      "sha256": "8dc8602ac22231a7f2c7b28e22b60565607abe8e9ecd3643995ff634405e538d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5755,7 +5755,7 @@
       "target": "c9e1458cd-huITyQpS.mjs",
       "source": "c9e1458cd-huITyQpS.js",
       "sourceSha256": "c1b397b0dd91caf1e19434e6be8cfa6846729c4166e79cbd1d281fddebec76ab",
-      "sha256": "deeb35b10545c121d12962110437d97435b64f52e189c04c34419fb5c6e673cd",
+      "sha256": "ab4d12987ad15dd90f98ab7a0b73ddae2461044307ba0937e9655a6f881f6dfa",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6547,7 +6547,7 @@
       "target": "ccd3f68fe-D3_oyEUp.mjs",
       "source": "ccd3f68fe-D3_oyEUp.js",
       "sourceSha256": "d96d2c34f4f8ac0d54ee6c5e5f731b759d69728c3973c82cf4cfa8b7b7cc19a0",
-      "sha256": "b9d687201fb65e00352ef68d72bb057e3f5bfab5947ee29866a3dfed99edac31",
+      "sha256": "d8fda041cb278f531ede7f5b66ed186ac2dca84d3d2e3f6917660d4ee7ecdfdf",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -16929,7 +16929,7 @@
       "target": "shared-26-B-POtn5S.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sourceSha256": "c908911d08e9fa275c39f71e0f1f35c1ac65961c285bdd1a233b9745f3b6f5ed",
-      "sha256": "6720bc1d8c701ead27be25dc02714a272cfd8ad6b53c0c9d9bb19efcae8bd876",
+      "sha256": "6c9300d746bf3c1aa4b9f983eab66a2cae0332fb68e183b0eedbd22a6fd53328",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -21606,6 +21606,24 @@
   ],
   "rewrites": [
     {
+      "binding": "c1dd841c3-1sytfYmN.js#o",
+      "why": "web-live-482626c0a9 c95789da1-CYextnjQ.js#nn (cw-sch-02): web-live-482626c0a9 c95789da1#nn uses text-secondary",
+      "fromSha256": "eec804cdd6e02861a4a31cdda38a628cfef345505cd8c0c74e31ca165edcbf42",
+      "toSha256": "659f6ebcd9051bd6ea29c9b61d643ae571d3d0eb1ccc2bb4ca0905405f7068da"
+    },
+    {
+      "binding": "c6ad19bb9-BHM84I90.js#m",
+      "why": "web-live-482626c0a9 ce3d817cd-CaSpDYle.js#ia (cw-sch-01): web-live-482626c0a9 ce3d817cd#ia accepts controlClassName",
+      "fromSha256": "33fa37447915f0152ca0b697b8faeae22b51a3b75f5991e7bb568cf15bb8a20b",
+      "toSha256": "a48db5d45feed31496d87a4cd833a82a5bf65e078eed2a4d2138f149105c2800"
+    },
+    {
+      "binding": "c6ad19bb9-BHM84I90.js#m",
+      "why": "web-live-482626c0a9 ce3d817cd-CaSpDYle.js#ia (cw-sch-01): web-live-482626c0a9 ce3d817cd#ia removes Sun icon, uses text-footnote label and sm switch with controlClassName",
+      "fromSha256": "495971eeff1b2bd4a44ae7b49cb484b994089d0cab3cf5287bde402eaf40cb71",
+      "toSha256": "77fb92458a2a0b4f2e4baa37206712dab86ce1c91d712b7f6189594b7ce8ef89"
+    },
+    {
       "binding": "c97b955f1-7qm6xzAi.js#Xa",
       "why": "6.28899.6 c97b955f1-BSXVofn3.js#Ms (library-34): 6.28899.6 c97b955f1#Ms removes \"Project or folder\" and \"Work in a project\" from Hu",
       "fromSha256": "0d490de6d645b6279b9089bc5b6bb7987cc2371c463231422bd50a573cedf9e8",
@@ -21618,16 +21636,154 @@
       "toSha256": "3609817469781a19c05fd301d7ba2307c641eb6d820f2e2808ce9c4fd22530f0"
     },
     {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#Sf (cw-sch-16): web-live-482626c0a9 c97b955f1#Sf renames modal Save button to Save changes",
+      "fromSha256": "3da04f47a3df6af952e1a3e9774476e5766f5dd3f84b130a32dee4975627ec1e",
+      "toSha256": "661ac89fca6874c977538da53bd8d88b2dcb2e9b552ed27cd4efeb3c4ee286af"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#_g (cw-sch-16): web-live-482626c0a9 c97b955f1#_g + #vg renames Folder row to Local folder with None placeholder",
+      "fromSha256": "a06c119e1daa22c2b3028b513126c501946e1a9e374e2e5af7611fb5618feab5",
+      "toSha256": "8cb48be397635562550cd9a4969a23fe86746dcdcdb183a3b6128998400d5fac"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#vg (cw-sch-16): citation of live c97b955f1#vg None placeholder",
+      "fromSha256": "f2ca7bc9a82e159b3e5809019d8b9c2f14610940f9444875b38bc3a7f9992f4d",
+      "toSha256": "f2ca7bc9a82e159b3e5809019d8b9c2f14610940f9444875b38bc3a7f9992f4d"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#pg (cw-sch-16): web-live-482626c0a9 c97b955f1#pg uses border-t instead of border-t-0.5",
+      "fromSha256": "f025b17145e9d8d8b35cd91e42a4d93aceea60fa4051b42299437af27ecaea67",
+      "toSha256": "a9bdacb792bb3b657c9bc0432cfc66c128169ff3918b584ae34f5c5f5381cb63"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#pg (cw-sch-16): web-live-482626c0a9 c97b955f1#pg uses border-t instead of border-t-0.5",
+      "fromSha256": "57054a252306fb5bb835db3969746e507db3a5aeabd861ac84e3d8738f4cf64f",
+      "toSha256": "12710df7d8e3fd1831e9c987f038673ae1bcfd559c962084cffaf1a620144e5d"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#pg (cw-sch-16): web-live-482626c0a9 c97b955f1#pg uses border-t instead of border-t-0.5",
+      "fromSha256": "97ea68dc27db9b3c6bdda721a8ad46251c1ca1d6ad9b60b7ea985450d36f2c98",
+      "toSha256": "48ffb398c5d71977bec9455dee64452a6346b53b101bcb3450927bd135129c28"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#pg (cw-sch-16): web-live-482626c0a9 c97b955f1#pg uses border-t instead of border-t-0.5",
+      "fromSha256": "5adccd69ca4e0cae4ef9d5189a1ab8c76664f58a62617a01bc6b42f1c13b1c28",
+      "toSha256": "532c0a362eaab193b1e7cc92777753fe230654d243ffe2f03f9a91f62333468d"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#fg (cw-sch-16): web-live-482626c0a9 c97b955f1#fg uses text-secondary",
+      "fromSha256": "4ea315ade38bd8be069c56b36221f9bd496da7f3e5b773c92b0a52d45a12d786",
+      "toSha256": "0cc72764ba2c177404ccd6af7dd82a3c87dddf9b4a46e25bec5e72a08f631f3c"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#fg (cw-sch-16): web-live-482626c0a9 c97b955f1#fg uses text-caption text-secondary",
+      "fromSha256": "beeffb8cb9cad29295328018c41680892fefb2d46a33440bc213c94e9c0bc219",
+      "toSha256": "ab8b841cfdf1f92160bfb54948c5d3448e5154cf4c1fd3807d0a6d35dc770e00"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#sy (cw-sch-16): web-live-482626c0a9 c97b955f1#sy uses text-secondary on chip icons",
+      "fromSha256": "c713a59be850f3fe5fac4354f74bbcb688b9a19783bf2c61c1b44b8f7cde0e9b",
+      "toSha256": "8923e7afc71f36989d48d43531b4a1c6a082373ee53e87da26d7c7f1fcc37688"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#sy (cw-sch-16): web-live-482626c0a9 c97b955f1#sy uses text-secondary on File chip icon",
+      "fromSha256": "7eadc9708a7946750e90ececefab3cf5151d1d4debc2bfdb8cbf4e9bbad13b02",
+      "toSha256": "184389fe3c842385ac2d2d74ee0506198e98ef449da4340449c374f6d3d0d118"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#es (cw-sch-16): web-live-482626c0a9 c97b955f1#es uses text-secondary",
+      "fromSha256": "213ca8bf72cf52ea1b12d6b31ed74bdcd4c056e82a61e42a224821edefec8cd9",
+      "toSha256": "016bf2c06b80d183da10e2266d2229d72acae853707721ada4f28530f8d4107e"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#es (cw-sch-16): web-live-482626c0a9 c97b955f1#es uses text-secondary",
+      "fromSha256": "da4b88b9f5c8f495919b279af14f646edc0c282c5cef3a4662332d7765a20421",
+      "toSha256": "def2ca67a555b7fef994b86ec3d8c21fb984f0d7bc0217a2bd8006d83234b080"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#E_ (cw-sch-16): web-live-482626c0a9 c97b955f1#E_ uses text-secondary on requiresAuto hint",
+      "fromSha256": "68f5a23cd8023f0882f19cfd6ea1a18409a4ed36736dfd248b055c16f4892098",
+      "toSha256": "9b8db99a6d32bb5ac63084a6d5c0332452c91389416e07bfc345a579cdfe2d62"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#es (cw-sch-16): web-live-482626c0a9 c97b955f1#es uses text-secondary",
+      "fromSha256": "03161d18450712815ad8b94db5593ccf608f8c7ee9516bb2f2a7175f94a10697",
+      "toSha256": "a92b8bb1c27d2d67bbd58ea84ec2fbd0db8ef26aaf1a661f44f07bd9aa3cb55c"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#qo (cw-sch-16): web-live-482626c0a9 c97b955f1#qo uses text-secondary",
+      "fromSha256": "96f940f1718e3ed85e38b76c905c7e25308fd12c25bb65d4eebfb29aa51a032e",
+      "toSha256": "01e08bd8815dd465a7c6f5e29a94fb439aaa5168296bb463ccff5bd2150b12a6"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#qo (cw-sch-16): web-live-482626c0a9 c97b955f1#qo uses text-secondary",
+      "fromSha256": "adc90625d9e0b5617ae1f6976b24e52d07ee919f28de1d058fe11b6fa7173d43",
+      "toSha256": "c78c2b1afc41c03e7c073e8927f9228a01662335be9f9f308c4ada0824bc79c2"
+    },
+    {
+      "binding": "c97b955f1-7qm6xzAi.js#Xa",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#qo (cw-sch-16): web-live-482626c0a9 c97b955f1#qo uses text-secondary",
+      "fromSha256": "33890d271fbf2829004fc71b0c53daa70c4247248f44070053b90eb6a96d1012",
+      "toSha256": "93748431f03dc28b0a6fae68c90ec59adc104a9f08de88937dc9958fea81140e"
+    },
+    {
       "binding": "c97b955f1-7qm6xzAi.js#R",
       "why": "6.28899.6 c97b955f1-BSXVofn3.js#xc (library-34): 6.28899.6 c97b955f1#xc updates remote desktop edit notice wording",
       "fromSha256": "0090b95c197bab0b7a4a5c12a428c809082b601640e5d226b0311f28b85f539b",
       "toSha256": "2e19566b36d9616ba96cda7eaf1661f93e5919611663100794c856c3f2536732"
     },
     {
+      "binding": "c97b955f1-7qm6xzAi.js#qo",
+      "why": "web-live-482626c0a9 c97b955f1-CGQiGl-L.js#qo (cw-sch-16): web-live-482626c0a9 c97b955f1#qo uses text-secondary",
+      "fromSha256": "1e3eb2952c58de742d4db28c39d7e48c7fdef4074cca970cf68ec7d005c24280",
+      "toSha256": "a55b5c5784b1b40ef33e9961058433d7b27293ce6a50c46a03c2d652194670c3"
+    },
+    {
+      "binding": "c9e1458cd-huITyQpS.js#Ne",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "cb74c713df4a500486235bbf2b6d6df518f006c63c17aed5f5c2823b07ff8c2a",
+      "toSha256": "cdb365f2b25d868206a9ac63c03f68b7b41bb3774984f37f5f5096092db731f2"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ts",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#bd (cw-sch-09): web-live-482626c0a9 cd04e5e07#bd constrains description width on lg",
+      "fromSha256": "8452133bcc8ee3a96de5ea85ca6fad6dde69dd7034cc179e80c804d92f43077a",
+      "toSha256": "147431248ac5e1d61072fa0cbb7c47a5bd89be91c789550c136560afeae4115d"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ts",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#bd (cw-sch-09): web-live-482626c0a9 cd04e5e07#bd uses text-secondary on Show more/less toggle",
+      "fromSha256": "6646ad9d8bb8de69ec79ffd2eb71ff6d44fff1337754c34f946d11e36be03fd6",
+      "toSha256": "31195a34d4d054423710bce81240dd2d04fe8e899f6bad7814f243c4f30530ce"
+    },
+    {
       "binding": "ccd3f68fe-D3_oyEUp.js#ns",
       "why": "6.28899.6 ccd3f68fe-hXQACfNu.js#nl (library-36): 6.28899.6 ccd3f68fe removed \"Queued to run\" (x6ve4qFf7B); use \"Queued\" (Cnm0QAkWnp)",
       "fromSha256": "34573697985cda39bb1101df917b4a1816a363ded36b0444a813ce8a4b9f8aa0",
       "toSha256": "e4b6a801c7fb7cdd1c135edbd8220c648ba2541b9bdec19ef40943050f6576ee"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ns",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#xd (cw-sch-10): web-live-482626c0a9 cd04e5e07#xd drops -mb-px and uses text-secondary",
+      "fromSha256": "94d1f745ad87d31f027adca9c4a29f6cdc8aba322de1a8211ff61ac95a664a14",
+      "toSha256": "a0360dc525be2df8f31d085426375d049cab824a38e72ecedfe2163da5e17ff5"
     },
     {
       "binding": "ccd3f68fe-D3_oyEUp.js#is",
@@ -21660,10 +21816,160 @@
       "toSha256": "e47ffe78ac2d84872dfc0c9378d962db67d38b06caff10d9c96a5b7f831d5717"
     },
     {
+      "binding": "ccd3f68fe-D3_oyEUp.js#is",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 uses text-secondary instead of text-muted-as-secondary",
+      "fromSha256": "fa807113d514140707c9dbc0b348f2819c18df07b0215355937f971b9a496f0c",
+      "toSha256": "cd7b1abe25d259d5a40ade06818925f3924fde5c5b43caf297fd7f428e3ca772"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#is",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 renames Auto-disabled to Turned off",
+      "fromSha256": "5a68633298fa6b0b481e07270d6414421ac871e09af6341f9e358d5087371065",
+      "toSha256": "5c15df9a4add53a1296fe1bbbec2c5ae047c4385ec7dc45f0e4f547baf6562f7"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#is",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 uses text-secondary on paused/completed chip",
+      "fromSha256": "4dd038cbc07b3a64eb25931de634356f605146250688b0ad7a62740c01686f14",
+      "toSha256": "a467407c16c1c7d2cd659fffc8992eed18c670f4c47880c2ef08d71c548143e0"
+    },
+    {
       "binding": "ccd3f68fe-D3_oyEUp.js#os",
       "why": "6.28899.6 ccd3f68fe-hXQACfNu.js#cl (library-33): 6.28899.6 ccd3f68fe#cl drops status chip (Auto-disabled/Completed/Paused/Active) next to detail switch",
       "fromSha256": "881f016956c7463305d98a6f8e52a72d2d2b68b93bfff3a5916658c7dc6a6b4b",
       "toSha256": "8212bafe77f193bdac96dc7f95a747771bf48e01217877305f385b9489a9d61d"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-07): web-live-482626c0a9 cd04e5e07#Od uses ghost flush CdsButton for back link",
+      "fromSha256": "f5583471e42dfd83912ce246c63b01764e3d971c783c8a5cc2bf1ffdcc3715a1",
+      "toSha256": "167e6a95ae2626d22b2425c5ea443cdca42ff5d58a24b0cc1e73164be7e2f18e"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses font-voice text-page-title and focus-visible ring on detail h1",
+      "fromSha256": "122c943677bebf3f44c6b4d1f4f99b138ba7b9145fbaa6f0a48f63c54ec0e8ed",
+      "toSha256": "435280fe606d7c35524577500b7ac0b3966a81332e1703695c55a05d4b5ec013"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses border-b instead of border-b-0.5 on detail divider",
+      "fromSha256": "f3c52e3ae8485f3861b85680cdf3484e75f3773c5ab994a4f783bc4225d5856d",
+      "toSha256": "cf77565fb7cf6ac32bb4bcec8a82bad8553da639bff586abfa25d9f160feedf6"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses divide-y instead of border-b-0.5 on right metadata column",
+      "fromSha256": "00768bb2fdd1927dfbb4c16e659d70f51b80ff83b842e17b2f876848460b7055",
+      "toSha256": "e665ec9afb2a69679dfd3d02e379663882d72b39a4a23dcdcf15e5271bf9420f"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od renames Auto-disabled status word to Turned off",
+      "fromSha256": "5a68633298fa6b0b481e07270d6414421ac871e09af6341f9e358d5087371065",
+      "toSha256": "5c15df9a4add53a1296fe1bbbec2c5ae047c4385ec7dc45f0e4f547baf6562f7"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od drops divide-border-300",
+      "fromSha256": "b41796ebde0f6966649d2d24659afca2584b0c6b4cdc3f37f070c67f0fd21a18",
+      "toSha256": "ef38dfc7d45bfa55ef74d6236ab6972ff4be5dfefdc2a4e028b07b2a905dc77a"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses border-b and text-secondary on script updated divider",
+      "fromSha256": "d014fe742a49d7d662d0aba85a8d68a36bf3ce92e5d80aaf3bfcf34fc90c8709",
+      "toSha256": "ef29743a9e7f2974970288ef8d86686908b9b0fd0f0a6a7bc59bd084eeb1ba88"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "d24a8777ca407ba1fb80958f2c773506457ac46b8a3570704c49bcb075adb323",
+      "toSha256": "7c815b703b9de41461b0f94f0156da23de85ec49d037bdbe2ed275d1a399dd36"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "87e99b6984a0e460cc854957204e6c6cb8e58c2a5e4eeb0d7dc90b719d785b90",
+      "toSha256": "2e240ca7b8020ec5e711ff34cdb2c8a15398f06de5cf4c7489b1c763328f2295"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "325bf45f7de59ceaa86d684c6aeddc5e33057addf69b261ce0485a2c22473d90",
+      "toSha256": "1a6356fa6ce05a77aceb2c5053d4c4674c8169e593f370f8c71f133b2e105bf6"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "0b29c6d79e330fd29642c2c04ab344cfe9ca5d1ece0fe791fffcf579b11a03dd",
+      "toSha256": "cef87f5e5750c334fc3da70e36d66f69a4c9d76eec63fe8f476a84194acded33"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "22a076daf8e3edd7240f3fac4ac4c57236c3f5c9df47acd56bf7a82d706c1347",
+      "toSha256": "423f68444bc462a047ec4643e575c7bde779095d0775f884d997f62cc091fd34"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "51620dfba2c974a34f0a5bb32898d1c49f6b8cf581520d3405c6a3977d11f195",
+      "toSha256": "20f654af2693b516d62c6da7ec9469f3c3b8cf786f37981d8bbf1669a3f04ca5"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "e3aec9355aad9ca035e39d47634221b07d2e50ee2b11052d2382725d61d976b1",
+      "toSha256": "66c658cf24ff633f8c65168a6285292b413899b69043f5d557d41909b0dafb9d"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "45ca2b91ded77d57addb1539bc70b7218d4918fc15c69a7d176f5a14dade6208",
+      "toSha256": "5837cb44fdc44f196b5f59e13a67b493c414de8e5f5d107170725462a8621432"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "28a95ee2094f370ef6085f96a9087ab6af7bf110fc6348bc7c56f77423407ea3",
+      "toSha256": "27554db9fd1e160db94d7d26891f43d76e0d63f2b0476dda8e8361032bafccce"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "d94272de399e6093a230d5f62a729ea89d3205f321e8dc50a8627537daeec147",
+      "toSha256": "170784e7aa23becb72192fd26c61309c08fe230e27d25d05c7c02109f14979d8"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "c2498e36b540b7677080720f6008f2c9d387e88a02c16f4f8eddf7d47b820ca9",
+      "toSha256": "b41d754e8637ea11360c19c4b3b7f4539c4975aaa8b9f46b715f2cdfdfdaa524"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-08): web-live-482626c0a9 cd04e5e07#Od uses text-secondary on cwd folder icon",
+      "fromSha256": "0dc22f78f9905162d273ed92a0c35c419197a517d43e5a3b63fbe8364619080c",
+      "toSha256": "ff1b7eaeff835635843748ae1467711889a2486df24e2cb94a03664bb0ea9c88"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Ud (cw-sch-08): web-live-482626c0a9 cd04e5e07#Ud uses text-secondary on permission description",
+      "fromSha256": "5c789685092a0168481239d4fb57b292a90032c8ad93252409e5b17a6e1c5610",
+      "toSha256": "d434b89f9bc7db20d7dac02074f97bfff1c9bab268315b15b81c8aa391d00a80"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-14): web-live-482626c0a9 cd04e5e07#Od adds list/listitem roles, divide-y, text-primary Browser title, text-secondary subtitle",
+      "fromSha256": "69b1807b4b99514a8ea45917d8133239833944d058b910eedb287a207fdf1410",
+      "toSha256": "1ea6bfdee6e91174df4e2b89669849280d71cef3cf3ca67aa2bf1dfa01109321"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#os",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-14): web-live-482626c0a9 cd04e5e07#Od uses text-secondary on empty approvals hint",
+      "fromSha256": "0080fe96fc14f38f3c522c7b1c00559701c8403aaa2a3c1888ee33c44aaf54ed",
+      "toSha256": "19d5b5fd78e3bcf420c6d5ed726b3e85d9872c036dfb1ea8d89a983a218a6807"
     },
     {
       "binding": "ccd3f68fe-D3_oyEUp.js#Ss",
@@ -21684,6 +21990,24 @@
       "toSha256": "f14c6a99f0d69fa899bdc46fcbecc6698a613f19d5111016b6085a427c152523"
     },
     {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Ss",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#fd (cw-sch-11): web-live-482626c0a9 cd04e5e07#fd uses Laptop size=\"xs\" and text-secondary",
+      "fromSha256": "0c66e892fc7447aa0598e3c10454211b265aa4759453d103a07b64705b5328bb",
+      "toSha256": "c6296e04079587aca43840ab9f296c3922765a671ce251f1b312374706b579cd"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Ss",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-11): web-live-482626c0a9 cd04e5e07#Od uses text-secondary",
+      "fromSha256": "9c5e086442d9b089fab500be4fff1035ef18ab693dd66e4d9625ec59c8e283fb",
+      "toSha256": "7956f2a58eef71e582163144a3eae4f0144b0e53a2a8e2f0690e443fe1924730"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Ss",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#dd (cw-sch-11): web-live-482626c0a9 cd04e5e07#dd uses border-t divider on history run rows",
+      "fromSha256": "9448d1f93db88c30b15745b4b079e7df0cb750d584fcabfed2739b4aa8682c7c",
+      "toSha256": "7c06a95c40d98c82f29f9364556a1e4fab25399e71dc31e2f6a7d8f05d525f2b"
+    },
+    {
       "binding": "ccd3f68fe-D3_oyEUp.js#Cs",
       "why": "6.28899.6 ccd3f68fe-hXQACfNu.js#El (library-33): 6.28899.6 ccd3f68fe#El uses py-3 px-2 -mx-2 padding on skipped history row",
       "fromSha256": "30dfa3fb6c4dc98ae9a52f48bebc06f800815a44abc44ba05948c940e6f96ef5",
@@ -21696,10 +22020,166 @@
       "toSha256": "45466fb516a07710f7525a9eecb8bbea8b65090a900ce9dba4e9929f5008f4a3"
     },
     {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Cs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#pd (cw-sch-12): web-live-482626c0a9 cd04e5e07#pd uses border-t first:border-t-0 on skipped row",
+      "fromSha256": "45466fb516a07710f7525a9eecb8bbea8b65090a900ce9dba4e9929f5008f4a3",
+      "toSha256": "a8ae33b10c32a36e7447312c079d71d66f0ebdb9a30d82efe43f2b6d4fc2ab78"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Cs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#pd (cw-sch-12): web-live-482626c0a9 cd04e5e07#pd uses CdsIcon Prohibit sm instead of CalendarSlashIcon",
+      "fromSha256": "61403f633ed96adb786cf5de0c3b060bbcccea966e580b13b5a9d8ea1c33b48e",
+      "toSha256": "d55a36782d8f5958d262499c34b61a718cddaf6045e90dbefbad68175b43292e"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Cs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#pd (cw-sch-12): web-live-482626c0a9 cd04e5e07#pd uses text-secondary",
+      "fromSha256": "375c8826b8781b51beee4174565ffc3104c93158ccc7b9bb2c26ccc4a3f5e4a4",
+      "toSha256": "a966531de7e18fd3fd6c31ef6af67ec42f7aab57d3b63285465703f1ae4ab0cd"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Cs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#fd (cw-sch-12): web-live-482626c0a9 cd04e5e07#fd uses Laptop size=\"xs\"",
+      "fromSha256": "bcaae9d23d538c0fea109fbbc65cfed6c9c6d6e46f3779eba8c5c3fc15b4dcdf",
+      "toSha256": "81767ec1f14abcf68478346751322cf61369d78459d0e7e605b2b40546eadd84"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ws",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 uses text-secondary",
+      "fromSha256": "ba4388b1a1cc6ecdfc0e363964c2f0ad41602417e7d10bad68d41595380a12ea",
+      "toSha256": "9f948d05c5b9cb329af5e8cc340578143d2e7ec9fee10102fe00dd30b47a2199"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ws",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 uses text-secondary",
+      "fromSha256": "ab3e49ff4a3f0449fbe03a593fea517ef450a0372fe6a00ff208d88b02a38221",
+      "toSha256": "4c0b4f09955d8d5380fbe6d45647b4ea83280a5f06c8b54f637143754c66d9eb"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ws",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od (cw-sch-15): web-live-482626c0a9 uses text-secondary",
+      "fromSha256": "1b355d31449350d987001d1b96424c0481f8492d633fe5c00e20817e2e7bc0ad",
+      "toSha256": "c53ddbaf26b9dffdf6bf0cdb62fbf6ed6f455a11e095cd3803fc8937454ccd7a"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ks",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#zd (cw-sch-14): web-live-482626c0a9 cd04e5e07#zd renames Publish artifacts and formats file delete rule",
+      "fromSha256": "b815ba39aaa19ae9d4dc3607d2f47d90dd376f155b3e7fe5e21fa243dc0efc10",
+      "toSha256": "623c9ed65dc06c884096b487d0f1520cb25dc9e09a50c3b3985e6a59c4e4f70c"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ks",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#zd (cw-sch-14): web-live-482626c0a9 cd04e5e07#zd uses text-primary wrap-anywhere on approval source name",
+      "fromSha256": "7e51171cfa3e3818b4ef06f4c5fa85bec8595a35f93dc9e36ebc61eb7b46a313",
+      "toSha256": "503d34ca1747c8e037895f43319e1f580cb3df7a679309321bc5a097d2165012"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ks",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#zd (cw-sch-14): web-live-482626c0a9 cd04e5e07#zd uses text-secondary wrap-anywhere on approval label",
+      "fromSha256": "e3cdf9c64b9f1d73e4d7c3e1b84ffa11a60dea1ff6306ae1b2b407b097f2ee91",
+      "toSha256": "5bdb2973d45446cf80659fd895e50eb570fc51de1313266504cd63bb31226bd4"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ks",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#zd (cw-sch-14): web-live-482626c0a9 cd04e5e07#zd wraps approval label row cleanly",
+      "fromSha256": "b8cb2c933610c4d3420c8f3ae4c64f8b729ebc05ce39cbcb583d4ad96dd6f44c",
+      "toSha256": "6881b3189ab75a3c968c6ca99842ef98f1eba50d0e24475de4a54eb19a781b34"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#ks",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#zd (cw-sch-14): web-live-482626c0a9 cd04e5e07#zd adds role=\"listitem\" to approval row",
+      "fromSha256": "8e14bd28d6ee4635d99afc6e34c9d1bc79018a76d078084b1fe35a92350a27b7",
+      "toSha256": "0ba1816d944df8679903429789469412b3c39e7e906060c4bdd1a1db9fec69a7"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses neutral xs CdsBadge with Laptop icon for On {name}",
+      "fromSha256": "159dbbdf76098b51cf997152652faf15ca39d9eaef0ca229924186857fa55208",
+      "toSha256": "1073d085b64eb8bbe6097b4748655eb48e5adb8b6bb57ec9023cd559e9971da7"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses text-secondary",
+      "fromSha256": "c331b3e3d4b1f93641eaa6f4226e3143ef2d1b3a279f4122a3f48b7435d7cb92",
+      "toSha256": "f85c0ced54542af5609bad32f570b98f1327fce630a477a0ddeee0b6d7f129d6"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses text-secondary on Folder icon",
+      "fromSha256": "d2d9b019fdc55a86aba679d90b793ff287d1527155acd7c8574b2c33587da3fc",
+      "toSha256": "ff48a334fd42e8ab5fe450c485157f9dfbef0ad2e7ca18479be79ced795e3820"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses text-secondary hover:text-primary max-w-2/3 wrap-anywhere on project link",
+      "fromSha256": "9457933c0615705d743e49c70063664d13ea2f6b5610cc5728719ac0ba2ad607",
+      "toSha256": "61780b1c2ab1a19af8f47143a81cb0f56baf0e7741691c0691810aa6fe5e28d5"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses text-secondary on nested File icon",
+      "fromSha256": "e70577d34817b192165da0810d081a60d96fb3c441b08598e08ceeeaf6e53653",
+      "toSha256": "6e3c0c9b07da476eb68d500b7275d13ff73a05e84afd97593b761404f93f760f"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#zs",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#id (cw-sch-13): web-live-482626c0a9 cd04e5e07#id uses text-secondary on loose File icon",
+      "fromSha256": "280eecb5821e550c941f5ea2f405ed17f41cac30d4fa57504de8341a990adeaa",
+      "toSha256": "a9fd86dcc4f50194e6fa341dfd32c35dd4aa6699679bcc86b752e3c1d213aef4"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Us",
+      "why": "web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#cd (cw-sch-13): web-live-482626c0a9 cd04e5e07#cd uses text-secondary",
+      "fromSha256": "e186c1a49d382347a612dc134c57d3a516ea76d29053075e4a8f85e93f3bcd77",
+      "toSha256": "636613e374c3d6084d0112adc55c4398e15a2697774a078fd97b1f2797a11b06"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Dl",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#W (cw-sch-03): web-live-482626c0a9 ca58012f9#W adds dir=\"ltr\" to template thumbnail frame",
+      "fromSha256": "c674147ca3b6ef967596502260143fa5960384def4d21d1592f3e8eadb228275",
+      "toSha256": "6af85d4af2c9fb3bc63ccaa864465701efca1a8f657c55624ede9436f9df81de"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Ol",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#G (cw-sch-03): web-live-482626c0a9 ca58012f9#G adds not-last:-me-0.5 to avatar dot",
+      "fromSha256": "037fb7588197266214668546dd9b92638aee3f87cca48f1477cb60a57523e5c5",
+      "toSha256": "12c55850fa803061f180a08718588ada607b3cca701d9021ea5e0510cb4e2bc8"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#jl",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#J (cw-sch-03): web-live-482626c0a9 ca58012f9#J uses text-secondary",
+      "fromSha256": "7046d64e0c358c4257b67b3873141f46e1038bf1d9849cbc9a489b64ed2dbdfe",
+      "toSha256": "2fe0d0a3f00cd921117d44085c05e2a074592ddbbf8e2ab1d0ab20f0dd8ba3e8"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Pl",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#ie (cw-sch-03): web-live-482626c0a9 ca58012f9#ie uses text-secondary",
+      "fromSha256": "7046d64e0c358c4257b67b3873141f46e1038bf1d9849cbc9a489b64ed2dbdfe",
+      "toSha256": "2fe0d0a3f00cd921117d44085c05e2a074592ddbbf8e2ab1d0ab20f0dd8ba3e8"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Pl",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#ie (cw-sch-03): web-live-482626c0a9 ca58012f9#ie replaces -space-x-0.5 with not-last:-me-0.5 on children",
+      "fromSha256": "a689e27a0f0affd0dfb776afaa49c332dbbbfd39aa8986537f56c4a615621b8d",
+      "toSha256": "7bd02306723f8c0f8ab8b56dd800359dd764c2869804491511e5a0f70498ea42"
+    },
+    {
+      "binding": "ccd3f68fe-D3_oyEUp.js#Il",
+      "why": "web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#oe (cw-sch-03): web-live-482626c0a9 ca58012f9#oe uses text-secondary",
+      "fromSha256": "59619f995c88227696d2cbcb28dc1933a039a1aa7293959197cb25961a311ad1",
+      "toSha256": "bac908b5dcb08deede2ad13a4f6970ec6e4b02b94698b460ed8711adaf5ac3cc"
+    },
+    {
       "binding": "ccd3f68fe-D3_oyEUp.js#Rl",
       "why": "6.28899.6 ccd3f68fe-hXQACfNu.js#Ad (library-35): 6.28899.6 ccd3f68fe#Ad adds couldntStart template start failure message",
       "fromSha256": "c7b9be05bb94c7e59a1cfc84a923c4c5360e32a1e94fe0a45d44036afdeaee3b",
       "toSha256": "0c234d3bf082edd63fd2de4c83e86b0c71969fee0cfcd2b5e449828792162668"
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#pm",
+      "why": "web-live-482626c0a9 shared-54-DiSzekAp.js#gl (cw-sch-00): web-live-482626c0a9 shared-54#gl uses in-data-cds-dock-masked:bg-ground instead of dropped bg-page",
+      "fromSha256": "11e0f20cfeafc9e31624a13ba5bc4b326197160b3e54b23bdcb7029d81337b9c",
+      "toSha256": "331006028cff6e3ff482ab768a25142d84e0b5f8d68e2888867cdef5c9d83a2c"
     }
   ],
   "adapters": [

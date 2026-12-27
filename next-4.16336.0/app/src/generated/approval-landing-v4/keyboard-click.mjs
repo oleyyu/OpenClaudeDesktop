@@ -4,13 +4,15 @@ import { hostGrowthBookFeature as jt } from "../../cds-core-adapter.mjs";
 var oI = "__gb__1951358650";
 function sI(e) {
   return (
-    e.type === "click" &&
-    e.button === 0 &&
-    e.buttons === 1 &&
-    "pointerType" in e &&
-    e.pointerType === "mouse" &&
-    !("sourceCapabilities" in e && e.sourceCapabilities) &&
-    jt(oI) === !0
+    e.detail === 0 ||
+    (e.type === "click" &&
+      e.button === 0 &&
+      e.buttons === 1 &&
+      "pointerType" in e &&
+      e.pointerType === "mouse" &&
+      "sourceCapabilities" in e &&
+      e.sourceCapabilities === null)
   );
 }
+
 export { sI as isKeyboardActivatedClick };

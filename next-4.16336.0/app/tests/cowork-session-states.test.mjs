@@ -35,7 +35,8 @@ before(async () => {
 });
 after(() => { i18n?.setLocale('en-US'); return server?.close(); });
 
-const NOTICE_CLASS = 'flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between';
+// web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck: border (was: border-0.5).
+const NOTICE_CLASS = 'flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between';
 const renderHost = (session, props = {}) => renderToStaticMarkup(h(host.SourceCoworkSessionStates, { session, onUnarchive: async () => {}, onNewTask() {}, ...props }));
 
 test('the official notice and its call sites are the 3.6556.2 text the generator pins', () => {
@@ -62,7 +63,8 @@ test('archived: "This task is archived", the archived body, Unarchive task (prim
   assert.match(html, /^<div class="px-2 md:px-0 in-data-cds-dock-masked:bg-ground"><div data-testid="cowork-session-ended-notice" data-composer-stand-in=""/);
   assert.ok(html.includes(`class="${NOTICE_CLASS}"`));
   assert.ok(html.includes('<div class="text-heading font-medium text-primary" data-question-stop-name="">This task is archived</div>'));
-  assert.ok(html.includes('<div class="text-pretty" data-question-stop-name="">It can’t take new messages while archived. Unarchive it to keep working here, or start a new task.</div>'));
+  // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#Ck: text-pretty break-words (was: text-pretty).
+  assert.ok(html.includes('<div class="text-pretty break-words" data-question-stop-name="">It can’t take new messages while archived. Unarchive it to keep working here, or start a new task.</div>'));
   assert.equal(text(html), 'This task is archived It can’t take new messages while archived. Unarchive it to keep working here, or start a new task. Unarchive task New task');
   // cowork-r2-04 (6.28899.6 c21f11e6d#fy): data-box-at-rest="replaced" when !askOpen, omitted when askOpen=true.
   assert.ok(html.includes('data-box-at-rest="replaced"'));
@@ -134,9 +136,9 @@ test('main.jsx: the Cowork composer slot is wrapped; Code and Chat pass no sessi
   assert.equal(main.split(open).length - 1, 1);
   const start = main.indexOf(open), end = main.indexOf('</SourceCoworkSessionStates>', start);
   assert.ok(end > start && main.indexOf('</SourceCoworkSessionStates>', end + 1) === -1);
-  // The slot: the auto-resume status, the turn box region, the composer and the Cowork home; the boundary closes after it.
+  // The slot: the auto-resume status, the turn box region, the composer (was: and the Cowork home); the boundary closes after it.
   const slot = main.slice(start, end);
-  for (const piece of ['<SourceAutoResumeStatus ', '{turnBoxSession && <SourceTurnBoxRegion ', ': renderMainComposer({ notices: true })}' /* r4 shell */, "{!current && mode === 'cowork' && <SourceCoworkHome "])
+  for (const piece of ['<SourceAutoResumeStatus ', '{turnBoxSession && <SourceTurnBoxRegion ', ': renderMainComposer({ notices: true })}' /* r4 shell */])
     assert.equal(slot.split(piece).length - 1, 1, piece);
   // W14-code r5 复核 r5-composer-02: the slot sits in the dock column wrapper (cc43287c9 `v("div",{ref:at,…})`, Code's
   // near-bottom toast safe region, display:contents off Code), which closes just before the boundary.

@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -424,8 +425,58 @@ export async function extractArtifactLibraryV4({ check = false, dryRun = false }
     const area = typeof entry === 'string' ? entry : entry.area;
     linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json')));
   }
+  const liveRewrites = await portsLive([
+    // chat-cowork-live-482626-20261219 (library lane): text-muted-as-secondary -> text-secondary, hero flex col gap-6,
+    // viewer header/body bg-ground + border-divider + print:after:hidden, ArtifactTitle first:ms-[...] inset.
+    { item: 'lib-art-01', official: 'cfcabf2fa-CbQfxvs7.js#O', binding: `${THUMB}#P`,
+      from: 'l?"text-muted-as-secondary":b(void 0)', to: 'l?"text-secondary":b(void 0)',
+      evidence: ['c?"text-secondary":f(void 0)'], why: 'ArtifactGlyph bare tone uses text-secondary' },
+    { item: 'lib-art-02', official: 'cabf52553-DHAPVAay.js#En', binding: `${PAGE}#vc`,
+      from: 'className:"mb-10 empty:hidden"', to: 'className:"mb-10 flex flex-col gap-6 empty:hidden"',
+      evidence: ['"mb-10 flex flex-col gap-6 empty:hidden"'], why: 'hero container adds flex flex-col gap-6' },
+    { item: 'lib-art-03a', official: 'cabf52553-DHAPVAay.js#rn', binding: `${PAGE}#Ms`,
+      from: '"mt-auto text-start text-muted-as-secondary"', to: '"mt-auto text-start text-secondary"',
+      evidence: ['"mt-1 text-caption text-secondary"'], why: 'card status line uses text-secondary' },
+    { item: 'lib-art-03b', official: 'c6497e986-D0eJOY8l.js#Ae', binding: `${PAGE}#Ls`,
+      from: 'h?"text-muted-as-secondary hover:text-primary":"text-accent":"text-muted-as-secondary opacity-0 hover:text-primary',
+      to: 'h?"text-secondary hover:text-primary":"text-accent":"text-secondary opacity-0 hover:text-primary',
+      evidence: ['text-secondary'], why: 'card pin button tone uses text-secondary' },
+    { item: 'lib-art-03c', official: 'c6497e986-D0eJOY8l.js#Ae', binding: `${PAGE}#Ls`,
+      from: '"flex items-center gap-1 text-caption text-muted-as-secondary"', to: '"flex items-center gap-1 text-caption text-secondary"',
+      evidence: ['"mt-1 flex min-w-0 items-center gap-xs text-body text-secondary"'], why: 'card footer metadata uses text-secondary' },
+    { item: 'lib-art-03d', official: 'cabf52553-DHAPVAay.js#hn', binding: `${PAGE}#rc`,
+      from: '"flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-muted-as-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2"',
+      to: '"flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2"',
+      evidence: ['"flex min-w-0 items-center gap-1 overflow-x-clip text-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2"'],
+      why: 'list row subtitle meta uses text-secondary' },
+    { item: 'lib-art-03e', official: 'cabf52553-DHAPVAay.js#hn', binding: `${PAGE}#rc`,
+      from: '"min-w-0 truncate text-caption text-muted-as-secondary"', to: '"min-w-0 truncate text-caption text-secondary"',
+      evidence: ['text-secondary'], why: 'list row plain subtitle uses text-secondary' },
+    { item: 'lib-art-03f', official: 'cabf52553-DHAPVAay.js#hn', binding: `${PAGE}#rc`,
+      from: '"pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-muted-as-secondary"',
+      to: '"pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-secondary"',
+      evidence: ['relative flex w-8 shrink-0 items-center justify-center text-secondary'], why: 'list row menu slot uses text-secondary' },
+    { item: 'lib-art-03g', official: 'shared-frame-CnPzUlNh.js#og', binding: `${PAGE}#Sc`,
+      from: 'e=cc()?"text-body text-muted-as-secondary":"mt-10 text-center text-body text-muted-as-secondary"',
+      to: 'e=cc()?"text-body text-secondary":"mt-10 text-center text-body text-secondary"',
+      evidence: ['text-secondary'], why: 'empty library copy uses text-secondary' },
+    { item: 'lib-art-04', official: 'cca654f75-CDEx0FEB.js#xf', binding: `${FRAME}#Ca`,
+      from: 'Ca="relative min-h-0 flex-1 bg-surface-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-[color:var(--cds-border-line,var(--cds-alpha-1))] after:content-[\'\']"',
+      to: 'Ca="relative min-h-0 flex-1 bg-ground after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-divider after:content-[\'\'] print:after:hidden"',
+      evidence: ['relative min-h-0 flex-1 bg-ground after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-divider after:content-[\'\'] print:after:hidden'],
+      why: 'artifactBodyClass uses bg-ground, after:border-divider, and print:after:hidden' },
+    { item: 'lib-art-05', official: 'cca654f75-CDEx0FEB.js#mu', binding: `${FRAME}#Sa`,
+      from: 'bg-surface-3', to: 'bg-ground',
+      evidence: ['"dframe-header shrink-0 bg-ground print:hidden"'], why: 'artifactHeaderClass uses bg-ground' },
+    { item: 'lib-art-06', official: 'cb3103871-CQkLUCmz.js#fe', binding: `${VIEWER}#pt`,
+      from: '"px-1 first:ps-3"',
+      to: 'n?"px-1 first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]":"first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]"',
+      evidence: ['"first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]"'],
+      why: 'ArtifactTitle drops non-pending px-1 and switches first:ps-3 to live calc first:ms-[...]' },
+  ]);
   const cfg = {
     ...artifactLibraryV4Config(),
+    rewrites: mergeRewrites(REWRITES_6, liveRewrites),
     async artifacts(m) {
       for (const key of Object.keys(INNER)) {
         const [file, local] = key.split('#');

@@ -1,18 +1,21 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { SourceMenu, useMenuPopup } from './source-menu.jsx';
-import { EnvironmentStarAction } from './generated/code-current/environment-menu-controls.mjs';
+import {
+  EnvironmentActionHint, EnvironmentSettingsAction, EnvironmentStarAction, environmentOpenKey, environmentSelectedProps,
+} from './generated/code-current/environment-menu-controls.mjs';
 import {
   EnvironmentPickerRow, EnvironmentPickerRows, EnvironmentPickerNew, EnvironmentPickerComputer, EnvironmentPickerNoMatches, environmentPresetKey,
 } from './generated/code-current/environment-menu-rows.mjs';
-import { environmentStarKeys, starredIncludes, thisComputerLabel, thisComputerStarKey } from './generated/code-current/environment-picker-keys.mjs';
+import { environmentStarKey, environmentStarKeys, starredIncludes, thisComputerLabel, thisComputerStarKey } from './generated/code-current/environment-picker-keys.mjs';
 // 4.16336.0 cc43287c9 s3 (3.6556.2 s8), sliced by the code-start surface (extract-code-start-v4.mjs).
 import { useStableEnvironmentOrder } from './generated/code-start-v4/start.mjs';
 import { EnvironmentSearchablePopup } from './source-environment-folder-adapters.jsx';
-import { bindEnvironmentStars, localEnvironmentAvailable, toggleEnvironmentStar } from './source-environment-menu-adapters.jsx';
+import { EnvironmentPickerMenu, bindEnvironmentStars, localEnvironmentAvailable, toggleEnvironmentStar } from './source-environment-menu-adapters.jsx';
 import { StartMessage, useStartIntl } from './source-code-start-adapters.jsx';
 import { isMacPlatform, presetChordTarget, presetShortcut } from './shortcuts-dialog-model.mjs';
 import { OPEN_LAYER_SELECTOR } from './pane-keys-model.mjs';
 import { ANTIGRAVITY_CLOUD_DEFAULT_LABEL, ANTIGRAVITY_CLOUD_STAR_KEY, cloudEnvironmentSubtitle } from '../electron/antigravity-cloud-model.mjs';
+import { t } from '../electron/i18n/index.mjs';
 import './source-environment-menu.css';
 
 // (W14-code r8 css8-classic-context-row-dead, E95: SourceLocalEnvironmentMenu, the classic context row's Local pill menu,
@@ -65,9 +68,75 @@ export function environmentChordPlaces({
   for (const item of items.filter(entry => !starredKeys.has(environmentPresetKey(entry))).slice(0, 1)) add(environment(item));
   if (cloudEnabled) {
     add(cloudDefault);
-    for (const item of cloudItems) add(environment(item));
+    for (const item of cloudItems.filter(entry => !starredKeys.has(environmentPresetKey(entry))).slice(0, 1)) add(environment(item));
   }
   return places;
+}
+
+/** Pure ordered query matcher for Enter-to-select in the environment picker search field. */
+export function matchEnvironmentPickerQuery({ query = '', items = [], cloudItems = [], cloudEnabled = false, intl } = {}) {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  const matches = value => (value ?? '').toLowerCase().includes(q);
+  const results = [];
+  const computerName = intl ? thisComputerLabel(intl) : t('This computer');
+  if (matches(computerName)) results.push({ kind: 'computer' });
+  for (const item of items) {
+    if ((item.target?.kind ?? 'local') === 'local' && matches(item.name)) {
+      results.push({ kind: 'local', item });
+    }
+  }
+  if (cloudEnabled) {
+    const cloudDefaultLabel = intl ? intl.formatMessage({ defaultMessage: ANTIGRAVITY_CLOUD_DEFAULT_LABEL }) : t(ANTIGRAVITY_CLOUD_DEFAULT_LABEL);
+    const cloudGroupLabel = intl ? intl.formatMessage({ defaultMessage: 'Cloud' }) : t('Cloud');
+    const cloudWordMatch = matches('cloud') || matches(cloudGroupLabel);
+    if (matches(cloudDefaultLabel) || cloudWordMatch) results.push({ kind: 'cloud-default' });
+    for (const item of cloudItems) {
+      if (matches(item.name) || matches(cloudEnvironmentSubtitle(item)) || cloudWordMatch) {
+        results.push({ kind: 'cloud', item });
+      }
+    }
+  }
+  return results;
+}
+
+function cloudDefaultStatusDescription(cloudStatus) {
+  if (!cloudStatus || typeof cloudStatus !== 'object') return undefined;
+  if (cloudStatus.available === false) return t('agy not installed');
+  if (cloudStatus.error) return t('Couldn’t check sign-in status');
+  if (cloudStatus.available === true && cloudStatus.signedIn === false) return t('Not signed in');
+  if (cloudStatus.signedIn && cloudStatus.isPersonalGoogle === false) return t('Personal Google account required');
+  if (cloudStatus.signedIn && typeof cloudStatus.account === 'string' && cloudStatus.account.trim()) return cloudStatus.account.trim();
+  return undefined;
+}
+
+function CloudEnvironmentPickerRow({ item, environments, closeMenu, starred, shortcut }) {
+  const { selectedId, onSelect, onEdit } = environments;
+  const openKey = environmentOpenKey();
+  const openEdit = onEdit ? () => { closeMenu(); onEdit(item.id); } : undefined;
+  const selectedProps = openEdit
+    ? environmentSelectedProps(item.id === selectedId)
+    : { checked: item.id === selectedId, checkedRole: 'radio' };
+  const subtitle = cloudEnvironmentSubtitle(item);
+  return (
+    <EnvironmentPickerMenu.Item
+      labelDir="auto"
+      icon={item.icon || 'Cloud'}
+      description={subtitle || undefined}
+      {...selectedProps}
+      shortcut={shortcut ?? item.shortcut}
+      data-testid="env-picker-environment"
+      onClick={() => onSelect(item.id)}
+      onKeyDown={openEdit ? event => { if (event.key === openKey) { event.preventDefault(); event.stopPropagation(); openEdit(); } } : undefined}
+      trailing={<>
+        {openEdit && <EnvironmentSettingsAction onOpen={openEdit} />}
+        {starred !== undefined && <EnvironmentStarAction starred={starred} onToggle={() => toggleEnvironmentStar(environmentStarKey(item), environmentStarKeys(item))} />}
+      </>}
+    >
+      {item.name}
+      {openEdit && <EnvironmentActionHint edit />}
+    </EnvironmentPickerMenu.Item>
+  );
 }
 
 // c8's `nm(u.document, null, { skipIdleToasts: !0, ownPopup: i })` (pane-keys-model.mjs openLayer's sz): another open
@@ -182,7 +251,7 @@ const PICKER_POPUP_CLASS = 'environment-picker-popup min-w-[260px]';
  * environment.
  * `popup` are the SourceMenu.Popup props the opener supplies (anchor, side, align, label, onClose).
  */
-export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], starred = [], selectedId, onSelect, onStar, onEdit, onCreate, onLocal, onCloud = noop, cloudEnabled = false, cloudSelected = false, onVariables, folders, error, chords }) {
+export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], starred = [], selectedId, onSelect, onStar, onEdit, onCreate, onLocal, onCloud = noop, cloudEnabled = false, cloudSelected = false, cloudStatus = null, onVariables, folders, error, chords }) {
   // XB: the starred store is the saved-environments file; the open picker binds its star op for Zr (k0 / This computer).
   bindEnvironmentStars(onStar);
   const intl = useStartIntl();
@@ -194,19 +263,36 @@ export function SourceSavedEnvironmentMenu({ popup = {}, environments = [], star
     const rows = new Map(sorted.map(row => [row.id, row]));
     return order.flatMap(id => { const row = rows.get(id); return row ? [{ id: row.id, icon: 'Laptop', name: row.name, target: row.target }] : []; });
   }, [order, sorted]);
-  const cloudItems = useMemo(() => (cloudEnabled
-    ? sortedCloudPlaces(environments).map(row => ({ id: row.id, icon: 'Cloud', name: row.name, target: row.target }))
-    : []), [cloudEnabled, environments]);
+  const sortedCloud = useMemo(() => (cloudEnabled ? sortedCloudPlaces(environments) : []), [cloudEnabled, environments]);
+  const cloudUsedAt = useMemo(() => new Map(sortedCloud.map(row => [row.id, row.lastUsedAt ?? 0])), [sortedCloud]);
+  const cloudOrder = useStableEnvironmentOrder(cloudUsedAt, cloudEnabled);
+  const cloudItems = useMemo(() => {
+    if (!cloudEnabled) return [];
+    const rows = new Map(sortedCloud.map(row => [row.id, row]));
+    return cloudOrder.flatMap(id => { const row = rows.get(id); return row ? [{ id: row.id, icon: 'Cloud', name: row.name, target: row.target }] : []; });
+  }, [cloudEnabled, cloudOrder, sortedCloud]);
+  const handleSubmitQuery = text => {
+    const firstMatch = matchEnvironmentPickerQuery({ query: text, items, cloudItems, cloudEnabled, intl })[0];
+    if (!firstMatch) return;
+    const run = firstMatch.kind === 'computer'
+      ? ((!selectedId && !cloudSelected) ? noop : onLocal)
+      : firstMatch.kind === 'cloud-default'
+        ? ((!selectedId && cloudSelected) ? noop : onCloud)
+        : () => onSelect?.(firstMatch.item.id);
+    if (chords?.pickFromMenu) chords.pickFromMenu(run);
+    else run();
+  };
   return <EnvironmentSearchablePopup {...popup} className={PICKER_POPUP_CLASS}
+    onSubmitQuery={handleSubmitQuery}
     searchLabel={intl.formatMessage({ defaultMessage: 'Search environments…', id: 'FNP5kSfpMQ' })}>
     {query => <EnvironmentPickerBody query={query} items={items} cloudItems={cloudItems} cloudEnabled={cloudEnabled} cloudSelected={cloudSelected}
-      starred={starred} selectedId={selectedId} onSelect={onSelect} onEdit={onEdit} onCreate={onCreate} onLocal={onLocal} onCloud={onCloud}
+      cloudStatus={cloudStatus} starred={starred} selectedId={selectedId} onSelect={onSelect} onEdit={onEdit} onCreate={onCreate} onLocal={onLocal} onCloud={onCloud}
       onVariables={onVariables} folders={folders} error={error} chords={chords} />}
   </EnvironmentSearchablePopup>;
 }
 
 /** h2's body inside the open SearchablePopup for one query (exported for the source tests). */
-export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnabled = false, cloudSelected = false, starred, selectedId, onSelect, onEdit, onCreate, onLocal, onCloud = noop, onVariables, folders, error, chords }) {
+export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnabled = false, cloudSelected = false, cloudStatus = null, starred, selectedId, onSelect, onEdit, onCreate, onLocal, onCloud = noop, onVariables, folders, error, chords }) {
   const popup = useMenuPopup();
   const intl = useStartIntl();
   // Un: close the picker (a row's edit and New environment close it before opening their dialog).
@@ -216,27 +302,35 @@ export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnab
   // Kn: e2 for the start page (grouped; Mt: the local environment is available and not locked). The settings action
   // shows once this machine has variables of its own (LR inside e2).
   const computerSelected = !selectedId && !cloudSelected;
-  const thisComputer = <EnvironmentPickerComputer grouped inStartPage checked={computerSelected} shortcut={chords?.shortcutFor(thisComputerStarKey)} available desktopOnlyHint={false}
+  const renderThisComputer = (hideShortcut = false) => <EnvironmentPickerComputer grouped inStartPage checked={computerSelected}
+    shortcut={hideShortcut ? undefined : chords?.shortcutFor(thisComputerStarKey)} available desktopOnlyHint={false}
     locked={false} downloadCta={false} onDownload={noop} onPick={computerSelected ? noop : onLocal}
     settingsOffered={localEnvironmentAvailable()} machineVarsQueried onOpenSettings={onVariables}
     star={<EnvironmentStarAction starred={starred.includes(thisComputerStarKey)} onToggle={() => toggleEnvironmentStar(thisComputerStarKey)} />} />;
+  const thisComputer = renderThisComputer(false);
   const cloudDefaultLabel = intl.formatMessage({ defaultMessage: ANTIGRAVITY_CLOUD_DEFAULT_LABEL });
   const cloudGroupLabel = intl.formatMessage({ defaultMessage: 'Cloud' });
-  const antigravityCloud = cloudEnabled ? (
+  const cloudDefaultDescription = cloudEnabled ? cloudDefaultStatusDescription(cloudStatus) : undefined;
+  const renderAntigravityCloud = ({ inStarred = false, hideShortcut = false } = {}) => cloudEnabled ? (
     <SourceMenu.Item
       icon="Cloud"
-      data-testid="env-picker-antigravity-cloud"
-      checked={cloudSelected}
-      checkedRole="radio"
-      shortcut={chords?.shortcutFor(ANTIGRAVITY_CLOUD_STAR_KEY)}
+      data-testid={inStarred ? undefined : 'env-picker-antigravity-cloud'}
+      description={cloudDefaultDescription}
+      {...environmentSelectedProps(cloudSelected)}
+      shortcut={inStarred || hideShortcut ? undefined : chords?.shortcutFor(ANTIGRAVITY_CLOUD_STAR_KEY)}
       onClick={cloudSelected ? noop : onCloud}
-      trailing={<EnvironmentStarAction starred={starred.includes(ANTIGRAVITY_CLOUD_STAR_KEY)} onToggle={() => toggleEnvironmentStar(ANTIGRAVITY_CLOUD_STAR_KEY)} />}
+      trailing={<>
+        <span aria-hidden="true" className="size-icon shrink-0" />
+        <EnvironmentStarAction starred={starred.includes(ANTIGRAVITY_CLOUD_STAR_KEY)} onToggle={() => toggleEnvironmentStar(ANTIGRAVITY_CLOUD_STAR_KEY)} />
+      </>}
     >
       {cloudDefaultLabel}
     </SourceMenu.Item>
   ) : null;
   // Kr(e, t): an environment row, with its chord (Ar(w8(e))) unless it sits in More (`t = !1`).
   const row = (item, chord = true) => <EnvironmentPickerRow key={item.id} item={item} environments={environments} closeMenu={closeMenu}
+    starred={starredIncludes(starred, environmentStarKeys(item))} shortcut={chord ? chords?.shortcutFor(environmentPresetKey(item)) : undefined} />;
+  const cloudRow = (item, chord = true) => <CloudEnvironmentPickerRow key={item.id} item={item} environments={environments} closeMenu={closeMenu}
     starred={starredIncludes(starred, environmentStarKeys(item))} shortcut={chord ? chords?.shortcutFor(environmentPresetKey(item)) : undefined} />;
   if (query) {
     // dr: the matching places, else p2.
@@ -250,10 +344,10 @@ export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnab
     const localMatch = items.some(item => matches(item.name));
     if (!localMatch && !computer && !cloudDefaultMatch && matchingCloud.length === 0) return <EnvironmentPickerNoMatches />;
     return <>
-      {computer && thisComputer}
+      {computer && renderThisComputer(true)}
       <EnvironmentPickerRows kind="local" environments={environments} closeMenu={closeMenu} starred={starred} query={query} placesFollow={false} />
-      {cloudDefaultMatch && antigravityCloud}
-      {matchingCloud.map(item => row(item, false))}
+      {cloudDefaultMatch && renderAntigravityCloud({ hideShortcut: true })}
+      {matchingCloud.map(item => cloudRow(item, false))}
     </>;
   }
   // Xt: the starred places, deduplicated by their listed key (a2 for an environment).
@@ -273,12 +367,20 @@ export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnab
   // tn / nn: the first environment not starred stays in the group; More holds the rest (starred ones included).
   const first = items.filter(item => !keys.has(environmentPresetKey(item))).slice(0, 1);
   const rest = items.filter(item => !first.includes(item));
+  const cloudFirst = cloudEnabled ? cloudItems.filter(item => !keys.has(environmentPresetKey(item))).slice(0, 1) : [];
+  const cloudRest = cloudEnabled ? cloudItems.filter(item => !cloudFirst.includes(item)) : [];
   return <>
     {listed.length > 0 && <>
       <SourceMenu.Group>
         <SourceMenu.GroupLabel><StartMessage defaultMessage="Starred" id="V7cUPvWFo3" /></SourceMenu.GroupLabel>
         {listed.map(entry => <Fragment key={entry.key}>
-          {entry.kind === 'computer' ? thisComputer : entry.kind === 'cloud-default' ? antigravityCloud : row(entry.item, true)}
+          {entry.kind === 'computer'
+            ? thisComputer
+            : entry.kind === 'cloud-default'
+              ? renderAntigravityCloud()
+              : entry.item.target?.kind === 'cloud'
+                ? cloudRow(entry.item, true)
+                : row(entry.item, true)}
         </Fragment>)}
       </SourceMenu.Group>
       <SourceMenu.Separator />
@@ -301,11 +403,19 @@ export function EnvironmentPickerBody({ query, items, cloudItems = [], cloudEnab
       <SourceMenu.Separator />
       <SourceMenu.Group>
         <SourceMenu.GroupLabel>{cloudGroupLabel}</SourceMenu.GroupLabel>
-        {antigravityCloud}
-        {cloudItems.map(item => row(item, true))}
+        {renderAntigravityCloud({ inStarred: keys.has(ANTIGRAVITY_CLOUD_STAR_KEY) })}
+        {cloudFirst.map(item => cloudRow(item, true))}
+        {cloudRest.length > 0 && <SourceMenu.Submenu>
+          <SourceMenu.SubmenuTrigger icon="Cloud" hint={intl.formatNumber(cloudRest.length)} data-testid="env-picker-cloud-more">
+            <StartMessage defaultMessage="More" id="Lm50vatbmX" />
+          </SourceMenu.SubmenuTrigger>
+          <SourceMenu.Popup className={MORE_POPUP_CLASS}>
+            {cloudRest.map(item => cloudRow(item, false))}
+          </SourceMenu.Popup>
+        </SourceMenu.Submenu>}
       </SourceMenu.Group>
     </>}
-    {error && <div className="text-footnote text-danger" role="alert">{error}</div>}
+    {error && <div className="text-footnote text-danger" role="alert">{t(error)}</div>}
     <EnvironmentPickerNew environments={environments} closeMenu={closeMenu} shortcut={chords?.newShortcut} />
   </>;
 }

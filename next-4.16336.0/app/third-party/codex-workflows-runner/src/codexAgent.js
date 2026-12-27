@@ -379,6 +379,33 @@ codexAgent.preflight = async function preflight(opts = {}) {
 };
 
 const INTERRUPT_GRACE_MS = 5_000;
+export const DEFAULT_TOOL_STALL_MS = 900_000; // 15 min cap while a tool item is silent (prevents infinite hangs)
+export const DEFAULT_WAKE_GRACE_MS = 90_000;  // 90s post-wake grace window to detect dead half-open sockets
+
+export function antiStallEnabled(env = process.env) {
+  const v = String(env?.CODE_DESKTOP_WORKFLOW_ANTI_STALL ?? "").trim().toLowerCase();
+  return !["0", "false", "no", "off"].includes(v);
+}
+
+export function toolStallTimeoutMs(env = process.env) {
+  if (!antiStallEnabled(env)) return 0;
+  const text = String(env?.CODE_DESKTOP_WORKFLOW_TOOL_STALL_MS ?? "").trim(), n = Number(text);
+  if (text && Number.isSafeInteger(n) && n >= 0) return n;
+  return DEFAULT_TOOL_STALL_MS;
+}
+
+export function wakeGraceTimeoutMs(env = process.env) {
+  if (!antiStallEnabled(env)) return 0;
+  const text = String(env?.CODE_DESKTOP_WORKFLOW_WAKE_GRACE_MS ?? "").trim(), n = Number(text);
+  if (text && Number.isSafeInteger(n) && n >= 0) return n;
+  return DEFAULT_WAKE_GRACE_MS;
+}
+
+export function agentIdleTimeoutMs(env = process.env) {
+  const text = String(env?.CODE_DESKTOP_WORKFLOW_STALL_MS ?? "").trim(), n = Number(text);
+  if (text && Number.isSafeInteger(n) && n >= 0) return n;
+  return 600_000;
+}
 
 async function runOneTurn(prompt, opts) {
   const { log } = opts;
@@ -432,23 +459,40 @@ async function runOneTurn(prompt, opts) {
   return result;
 }
 
-// Local: one turn, waited on with an INACTIVITY timeout instead of a fixed 600s
-// cap. Any notification for the thread (deltas, items, token usage) is progress
-// and re-arms it; it is paused while a tool item runs. So a progressing agent has
-// no wall-clock limit (as in Claude Code). Before any error leaves this function —
-// inactivity, abort, transport failure — a started turn is interrupted (and its
-// interrupted completion awaited briefly), so a retry never runs beside an orphan.
+// Local: one turn, waited on with an INACTIVITY timeout + bounded tool-stall cap +
+// post-wake grace timer. Any notification for the thread (deltas, items, token usage)
+// is progress and re-arms the idle/tool timer and clears any pending post-wake grace.
+// Previously, active tools disarmed the timer forever, so a hung tool or lid-close
+// socket drop wedged the entire workflow permanently. Before any error leaves this
+// function — inactivity, tool stall, wake stall, abort, transport failure — a started
+// turn is interrupted (and its interrupted completion awaited briefly), so a retry
+// never runs beside an orphan.
 async function runTurn(client, threadId, turnParams, opts, state) {
   state.activeTools.clear();
-  const idleMs = opts.timeoutMs ?? 600_000;
+  const idleMs = opts.timeoutMs ?? agentIdleTimeoutMs();
+  const toolMs = opts.toolTimeoutMs ?? toolStallTimeoutMs();
+  const wakeMs = opts.wakeGraceMs ?? wakeGraceTimeoutMs();
   const stop = new AbortController();
-  let turnId, timer, graceTimer, settled = false;
+  let turnId, timer, wakeTimer, graceTimer, settled = false;
   const arm = () => {
     clearTimeout(timer);
-    if (!state.activeTools.size && idleMs > 0) timer = setTimeout(() => stop.abort(new Error(`Agent turn timed out after ${idleMs}ms without progress`)), idleMs);
+    if (state.activeTools.size > 0) {
+      if (toolMs > 0) timer = setTimeout(() => stop.abort(new Error(`Agent tool execution stalled after ${toolMs}ms without progress`)), toolMs);
+    } else if (idleMs > 0) {
+      timer = setTimeout(() => stop.abort(new Error(`Agent turn timed out after ${idleMs}ms without progress`)), idleMs);
+    }
+  };
+  const onWake = () => {
+    if (settled || wakeMs <= 0) return;
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => {
+      stop.abort(new Error(`Agent turn stalled after system wake (no progress within ${wakeMs}ms)`));
+    }, wakeMs);
   };
   const activity = n => {
     const p=n.params??{};if(p.threadId!==threadId)return;
+    clearTimeout(wakeTimer);
+    wakeTimer = undefined;
     const tool=['commandExecution','fileChange','mcpToolCall','dynamicToolCall','webSearch','imageView','imageGeneration','collabAgentToolCall'].includes(p.item?.type);
     // Keep only display descriptions. Parallel tools can finish out of order.
     let changed = false;
@@ -470,6 +514,7 @@ async function runTurn(client, threadId, turnParams, opts, state) {
   // If the server never confirms, give up after a grace period.
   const abort=()=>{if(turnId)void client.interruptTurn(threadId,turnId).catch(()=>{});clearTimeout(graceTimer);graceTimer=setTimeout(()=>stop.abort(new Error("Agent turn interrupted")),INTERRUPT_GRACE_MS);};
   opts.signal?.addEventListener('abort',abort,{once:true});
+  client.on?.("wake", onWake);
   try {
     opts.signal?.throwIfAborted();
     const startTurnRes = await client.startTurn(turnParams);
@@ -491,7 +536,8 @@ async function runTurn(client, threadId, turnParams, opts, state) {
     if (turnId && !settled) await interruptAndConfirm(client, threadId, turnId);
     throw e;
   } finally {
-    clearTimeout(timer); clearTimeout(graceTimer);
+    clearTimeout(timer); clearTimeout(wakeTimer); clearTimeout(graceTimer);
+    client.off?.("wake", onWake);
     opts.signal?.removeEventListener('abort',abort);
     collector.detach();
   }
@@ -517,7 +563,7 @@ const RETRYABLE_CODES = new Set([
 // Local: "app-server disconnected" (the server died mid-turn) is retried on a fresh
 // client; "client shut down" (an intentional shutdown) is not.
 const RETRYABLE_MSG =
-  /(Transport is not connected|app-server exited|app-server disconnected|timed out|ECONNRESET|EPIPE|socket hang up|stream (disconnected|connection))/i;
+  /(Transport is not connected|app-server exited|app-server disconnected|timed out|stalled after system wake|tool execution stalled|ECONNRESET|EPIPE|socket hang up|stream (disconnected|connection))/i;
 const NONRETRYABLE_MSG = /(BadRequest|Unauthorized|ContextWindowExceeded|invalid request|outputSchema|did not return)/i;
 
 function errorCode(e) {

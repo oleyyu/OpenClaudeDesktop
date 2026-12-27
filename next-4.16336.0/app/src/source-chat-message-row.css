@@ -4,23 +4,40 @@
 .source-message.source-user-message + [data-chat-reply-row] > .source-message:first-child { margin-top: var(--chat-turn-gap); }
 [data-chat-reply-row=""] > .source-message:last-of-type { margin-bottom: 0; }
 /* chat-conversation r2-02 / r2-03: the host's row spacing (source-session.css `.source-message…` adjacency / last-of-type
-   margins, unlayered) would override the official utilities the Chat rows now carry. A Chat prompt's row is cc1aae219's
-   `mb-1 mt-[var(--msg-gap,1.5rem)]`; a Chat answer (c7dd2633f re with `pb-[var(--msg-assistant-pb,0.75rem)]`) ends with
-   its own padding, no extra margin. These restate exactly those utilities over the host rules. */
+   margins, unlayered) would override the official utilities the Chat/Cowork rows carry. A prompt's row is
+   `mb-1 mt-[var(--msg-gap,1.5rem)]` (24px between turns, 4px below); the Hub AssistantMessage owns `gap-xs` (8px)
+   between its content stack and actions bar with no trailing pb-3, so assistant actions bottom to next bubble top = 24px. */
 .source-transcript-content .source-message.source-user-message[data-chat-user-row] { margin-bottom: .25rem; }
-/* chat-conversation r4-05 (fix2): cc1aae219's prompt row (sr) is a plain block holding the sr-only h3 and the
-   `flex flex-col items-end gap-1` column; the host's flex-column user row (source-session.css) stays off it. */
 .source-transcript-content .source-message.source-user-message[data-chat-user-row] { display: block; }
-/* U-ALL-FIX-1126 Q12 (option a): cc1aae219's prompt row keeps `mt-[var(--msg-gap,1.5rem)]` on the first prompt too, and the
-   Chat rows' container starts at ca2ef848d's `pt-1` (the messages branch: `l("pt-1", y.rowsProps.className, …)` on $9),
-   not the Code transcript's 48px top reserve (V9, source-transcript.css). The bottom reserve stays. */
+/* T07 / T15 / Cowork C03 / C09:
+   - With a 45px titlebar in flow above the scroller: padding-top 0.75rem (12px) + first user row mt 1.5rem (24px) => y = 81px.
+   - With Wave B frosted titlebar behind-header scrolling ([data-scroll-behind-header], scroller pt = 45px + 8px = 53px):
+     override --chat-transcript-pt to 0.25rem (4px) so 53 + 4 + 24 = 81px as well.
+   - Bottom padding 4.5rem (72px = 48px + 24px dock pt-6) aligns bottom scroll slack (T15); Wave B sticky dock can set
+     --chat-transcript-pb: 3rem when dock owns pt-6. */
 .source-transcript-content[data-chat-transcript] .source-message.source-user-message[data-chat-user-row] { margin-top: var(--msg-gap, 1.5rem); }
-.source-transcript-content[data-chat-transcript][data-transcript-spacing="regular"] { padding-top: .25rem; }
+.source-transcript-content[data-chat-transcript][data-transcript-spacing="regular"] {
+  padding-top: var(--chat-transcript-pt, 0.75rem);
+  padding-bottom: var(--chat-transcript-pb, 4.5rem);
+}
+[data-scroll-behind-header] .source-transcript-content[data-chat-transcript][data-transcript-spacing="regular"] {
+  --chat-transcript-pt: 0.25rem;
+}
 .source-transcript-content .source-message.source-user-message[data-chat-user-row] + [data-chat-reply-row] > .source-message:first-child { margin-top: 0; }
-.source-transcript-content [data-chat-reply-row] > .source-message[data-testid="assistant-message"] { margin-bottom: 0; }
-/* chat-conversation r3-03: the reply's rows are the content blocks of its one kw / jw (cc1aae219 JY's Qt), not transcript
-   rows: the host's row spacing (source-session.css `.source-message + .source-message`, `[data-turn-start]`,
-   `:last-of-type`) stays off them; each block brings its own spacing (the artifact card's pt / pb, the step's row,
-   the markdown's blocks), as in jw. */
-.source-transcript-content [data-chat-reply-row] > [data-testid="assistant-message"] > div > .source-message { margin: 0; }
-.source-transcript-content [data-chat-reply-row] > [data-testid="assistant-message"] { margin-top: 0; }
+.source-transcript-content [data-chat-reply-row] { margin-top: 0; margin-bottom: 0; }
+.source-transcript-content [data-chat-reply-row] > .source-message[data-testid="assistant-message"] { margin-top: 0; margin-bottom: 0; }
+/* Hub AssistantMessage (web-live-482626c0a9 shared-970#a3; T11/T12/T13/T14, C12-C16, C30):
+   Content blocks live in the `flex flex-col gap-5` (20px) stack; neutralize host `.source-message` adjacency margins
+   while preserving `-my-pad-xs` (-6px) on TurnStatus thinking/tool rows so row-box-to-prose = 14px (text-to-prose = 17.5px). */
+.source-transcript-content[data-chat-transcript] [data-cds="AssistantMessage"] {
+  --cds-assistant-message-text-inset: 4px;
+  --cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * 0.175, 56px);
+}
+.source-transcript-content [data-chat-reply-row] > [data-testid="assistant-message"] > div > .source-message:not(.-my-pad-xs) { margin: 0; }
+.source-transcript-content [data-chat-reply-row] > [data-testid="assistant-message"] > div > .source-message.-my-pad-xs {
+  margin-inline: 0;
+  margin-block: calc(var(--cds-pad-xs, 6px) * -1);
+}
+.source-transcript-content[data-chat-transcript] .cds-message-actions-outset {
+  margin-inline-start: calc(var(--cds-assistant-message-text-inset, 4px) - 6px);
+}

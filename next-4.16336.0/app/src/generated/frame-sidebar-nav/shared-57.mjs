@@ -16619,7 +16619,7 @@ function mk(e) {
           0,
           t,
           r(
-            "shrink-0 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 touch:opacity-100",
+            "shrink-0 text-secondary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 touch:opacity-100",
             t,
           ),
         )
@@ -18983,7 +18983,7 @@ function VA() {
         i("p", {
           "data-testid": "sidebar-recents-empty-line",
           className:
-            "df-label-inset pe-[var(--df-row-px)] py-1.5 text-footnote text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+            "df-label-inset pe-[var(--df-row-px)] py-1.5 text-footnote text-secondary",
           children: i(el, {
             defaultMessage: "Sessions you start will show up here.",
             id: "56tkBC2SRR",
@@ -21517,6 +21517,7 @@ export {
   Qm,
   Qx,
   RA,
+  RC,
   Rb,
   SC,
   SE,

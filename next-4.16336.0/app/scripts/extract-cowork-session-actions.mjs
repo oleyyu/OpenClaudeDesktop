@@ -38,6 +38,7 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 import { referenceVersion, referenceSnapshot, ionSource as source, looseFeature } from './official-4.16336.0.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -92,6 +93,77 @@ export const PORTS_6 = [
     from: '{defaultMessage:"This message is too large to send. You can send fewer or smaller files, or shorten it.",id:"pCRs7Ycjjt"}',
     to: '{defaultMessage:"This message is too large to send. You can send fewer or smaller files, or shorten it.",id:"pCRs7Ycjjt"}',
     why: 'citation of the inlined message PC.tooLong' },
+];
+
+export const PORTS_LIVE = [
+  {
+    item: 'cowork-session-actions-1',
+    official: 'c21f11e6d-RzrwxPHq.js#vA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#eP',
+    from: 'case"turn running":',
+    to: 'case"turn_running":',
+    evidence: ['case"turn_running":'],
+    why: 'use snake_case turn_running rejection reason key',
+  },
+  {
+    item: 'cowork-session-actions-1',
+    official: 'c21f11e6d-RzrwxPHq.js#vA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#eP',
+    from: 'case"commands queued":',
+    to: 'case"commands_queued":',
+    evidence: ['case"commands_queued":'],
+    why: 'use snake_case commands_queued rejection reason key',
+  },
+  {
+    item: 'cowork-session-actions-1',
+    official: 'c21f11e6d-RzrwxPHq.js#vA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#eP',
+    from: 'case"stale target":',
+    to: 'case"stale_target":',
+    evidence: ['case"stale_target":'],
+    why: 'use snake_case stale_target rejection reason key',
+  },
+  {
+    item: 'cowork-session-actions-1',
+    official: 'c21f11e6d-RzrwxPHq.js#vA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#eP',
+    from: 'case"unseen later turn":',
+    to: 'case"unseen_later_turn":',
+    evidence: ['case"unseen_later_turn":'],
+    why: 'use snake_case unseen_later_turn rejection reason key',
+  },
+  {
+    item: 'cowork-session-actions-1',
+    official: 'c21f11e6d-RzrwxPHq.js#vA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#eP',
+    from: 'case"target not found":',
+    to: 'case"target_not_found":',
+    evidence: ['case"target_not_found":'],
+    why: 'use snake_case target_not_found rejection reason key',
+  },
+  {
+    item: 'cowork-session-actions-2',
+    official: 'c21f11e6d-RzrwxPHq.js#xA',
+    binding: 'c21f11e6d-Cyj5xu_D.js#rP',
+    from: `case"too_long":return${TOO_LONG};case"timeout":return{message:n.formatMessage({defaultMessage:"Couldn\\u2019t confirm the rewind. If your message clears, re-send it from the composer.",id:"JAqfKwYq8j"}),options:{messageForLogging:r==="edit"?"CoworkSessionView edit rewind timeout":"CoworkSessionView rewind confirm timeout"}};case"rejected":return{message:eP(e.error.reason,n),options:{error:e.error,messageForLogging:\`CoworkSessionView \${i} rejected by CLI\`}};case"error":return{message:nP(r,n),options:{error:e.error,messageForLogging:r==="refusal_retry"?"CoworkSessionView refusal rewind failed":\`CoworkSessionView \${i} failed\`}};`,
+    to: `case"too_long":return${TOO_LONG};case"already_read":return{message:n.formatMessage({defaultMessage:"Claude has already read this message, so your edit wasn\\u2019t sent. It\\u2019s still in the editor.",id:"vILcHX"}),options:{messageForLogging:"CoworkSessionView edit after read"}};case"timeout":return{message:e.mayStillLand?n.formatMessage({defaultMessage:"Couldn\\u2019t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.",id:"krK9EF"}):n.formatMessage({defaultMessage:"Couldn\\u2019t confirm the rewind. If your message clears, re-send it from the composer.",id:"JAqfKwYq8j"}),options:{messageForLogging:r==="edit"?"CoworkSessionView edit rewind timeout":"CoworkSessionView rewind confirm timeout"}};case"rejected":return e.handled?null:{message:eP(e.error.reason,n),options:{error:e.error,messageForLogging:\`CoworkSessionView \${i} rejected by CLI\`}};case"error":return{message:(e.dead&&tP(ke.Dead,n))||nP(r,n),options:{error:e.error,messageForLogging:r==="refusal_retry"?"CoworkSessionView refusal rewind failed":\`CoworkSessionView \${i} failed\`}};`,
+    evidence: [
+      'case"already_read":return{a:n.formatMessage({defaultMessage:"Claude has already read this message, so your edit wasn\\u2019t sent. It\\u2019s still in the editor.",id:"vILcHX"}),b:{messageForLogging:"CoworkSessionView edit after read"}}',
+      'defaultMessage:"Couldn\\u2019t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.",id:"krK9EF"',
+      'case"rejected":return e.f?null:',
+      'e.e&&yA("dead",n)||bA(r,n)',
+    ],
+    why: 'add already_read case, timeout mayStillLand copy, rejected handled suppression, and error dead refusal fallback',
+  },
+  {
+    item: 'cowork-session-actions-3',
+    official: 'c21f11e6d-RzrwxPHq.js#ww',
+    binding: 'cb1e253a0-Ct0IcfPp.js#xg',
+    from: 'async function xg(e,t,n){if(e?.rewindV2){let{prefill:r,refusal:i}=await e.rewindV2(t,n);',
+    to: 'async function xg(e,t,n,o){if(e?.rewindV2){let{prefill:r,refusal:i}=await e.rewindV2(t,n,o);',
+    evidence: ['async function ww(n,r,i,a){if(n?.rewindV2){var{prefill:o,refusal:s}=await n.rewindV2(r,i,a);'],
+    why: 'forward optional 4th argument to bridge.rewindV2',
+  },
 ];
 
 // Apply rewrites ('<chunk>#<local>' -> [{from, to, why}]) to the raw minified chunk, inside the named top-level declaration.
@@ -149,7 +221,7 @@ function assertUniqueRoot(src, spec, name) {
 }
 
 export async function extractCoworkSessionActions({ check = false } = {}) {
-  const cache = new Map(), files = {}, emitted = [], rewrites = await ports6(PORTS_6), applied = [];
+  const cache = new Map(), files = {}, emitted = [], rewrites = mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)), applied = [];
   const manifest = { referenceVersion, referenceSnapshot, generator: 'scripts/extract-cowork-session-actions.mjs', rootMatch: 'looseFeature, unique per chunk',
     adapterModule: 'src/source-cowork-session-actions-adapters.jsx', modules: [] };
   for (const raw of modules) {
@@ -187,8 +259,10 @@ export async function extractCoworkSessionActions({ check = false } = {}) {
       const binding = src.program.scope.getBinding(name);
       if (!binding || binding.path.isImportSpecifier()) throw Error(`${spec.target}: root ${name} is not a declaration of ${spec.source}`);
       if (!spec.internal && ![...src.exported.values()].includes(name)) throw Error(`${spec.target}: root ${name} is no longer exported by ${spec.source}`);
-      assertFeatures(`${spec.target}: root ${name}`, declarationText(src, binding.path), spec.features?.[name]);
-      assertUniqueRoot(src, spec, name);
+      const origSrc = src.official ?? src;
+      const origBinding = origSrc.program.scope.getBinding(name);
+      assertFeatures(`${spec.target}: root ${name}`, declarationText(origSrc, origBinding.path), spec.features?.[name]);
+      assertUniqueRoot(origSrc, spec, name);
       await add(name);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);

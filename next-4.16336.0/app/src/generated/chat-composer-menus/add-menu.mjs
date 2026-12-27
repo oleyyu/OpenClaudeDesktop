@@ -86,8 +86,9 @@ const chatAddMenu = Object.freeze({
     side: "bottom",
     sideOffset: 4,
     collisionPadding: 10,
-    className: "max-h-[min(var(--available-height),24rem)]",
+    className: "max-h-[min(24rem,var(--available-height))]",
     perfAttribute: { name: "data-perf-overlay", value: "composer_add_menu" },
+    countedMenu: "plus",
   },
   rows: {
     loading: {
@@ -100,7 +101,7 @@ const chatAddMenu = Object.freeze({
     groupClass: "group",
     subtitleStackClass: "flex min-w-0 flex-col",
     labelClass: "block truncate",
-    subtitleClass: "truncate text-footnote text-muted-as-secondary",
+    subtitleClass: "block text-footnote text-secondary",
     labelTooltip: {
       multiline: true,
       className: "[overflow-wrap:anywhere]",
@@ -120,7 +121,7 @@ const chatAddMenu = Object.freeze({
       itemComponent: "BaseMenuCheckboxItem",
       variant: "default",
       groupClass: "group",
-      cursorDefaultClass: "!cursor-default",
+      cursorDefaultClass: "cursor-default",
       closeOnClickDefault: false,
       iconClass: "flex size-icon shrink-0 items-center justify-center",
       iconSize: "auto",

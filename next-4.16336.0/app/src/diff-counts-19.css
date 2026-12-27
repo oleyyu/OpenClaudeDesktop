@@ -1,0 +1,44 @@
+/* "+N −M" counts of Claude Desktop 19.39161.7 (reference/snapshots/claude-19.39161.7-20261227, c6a992d55-a-QVQcK8.css): the
+   classes and utilities scripts/code-19-ports.mjs and source-git-counts.jsx name that the 4.16336.0 sheets in index.html
+   lack. Rule bodies are the official text; the selectors differ only where a note says so. */
+
+/* The token's two values (official: on every CDS theme root). */
+:where(html, .cds-root) { --cds-text-diff-added: var(--cds-text-success); }
+:where(html[data-mode="dark"], [data-mode="dark"] .cds-root) { --cds-text-diff-added: var(--cds-text-git-added); }
+
+.cds-diff-counts {
+  align-items: center;
+  gap: var(--cds-gap-xs);
+  border-radius: calc(var(--cds-h-control-nested) / 4);
+  font-family: var(--cds-font-sans);
+  font-size: var(--cds-font-size-caption);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "case";
+  border-width: 0;
+  flex-shrink: 0;
+  padding: 0;
+  line-height: round(1.25em, 1px);
+  display: inline-flex;
+  /* 19.39161.7 sets this on the root, so .font-medium is 435 there; the 4.16336.0 sheets leave it unset (500). */
+  --cds-font-weight-control: 435;
+}
+[data-cds="AssistantMessage"] .cds-diff-counts { font-size: inherit; line-height: inherit; }
+.cds-diff-sign { line-height: 0; }
+.text-\[color\:var\(--cds-text-diff-added\)\] { color: var(--cds-text-diff-added); }
+.dark\:text-git-added:where([data-mode="dark"], [data-mode="dark"] *) { color: var(--cds-text-git-added); }
+:where([data-highlighted]) .in-data-highlighted\:text-primary { color: var(--cds-text-primary); }
+/* The dark text-danger is role-danger-250 there (4.16336.0: #fa8080); the high contrast value is the same in both. Only the
+   counts take it here: the DiffIndicator, and the removed half next to an added one (GitCounts, DiffPairCounts, the PR card). */
+@media not (prefers-contrast: more) {
+  :where([data-mode="dark"]) .cds-diff-counts:not([data-cds-contrast="more"] *) { --cds-text-danger: var(--cds-role-danger-250); }
+  :where([data-mode="dark"]) .text-success + .text-danger:not([data-cds-contrast="more"] *) { color: var(--cds-role-danger-250); }
+}
+
+/* A status row that stands in the reply itself takes the reply's text size; one inside a card keeps text-body. Official selector:
+   `[data-cds=AssistantMessage] .cds-row-line:not([data-cds=AssistantMessage] [data-cds]:not([data-cds=AssistantMessage],
+   [data-unframed]) *>:where(.cds-row-line))`. The 3.6556.2 cut's rows have no .cds-row-line: they are .group/status-line
+   (TurnStatus) and .group/step (TurnStatus.Step). Code only. */
+[data-surface="code"] [data-cds="AssistantMessage"] :is(.group\/status-line, .group\/step):not([data-cds="AssistantMessage"] [data-cds]:not([data-cds="AssistantMessage"], [data-unframed]) * > :where(*)) {
+  font-size: var(--cds-font-size-prose);
+  line-height: var(--cds-leading-prose);
+}

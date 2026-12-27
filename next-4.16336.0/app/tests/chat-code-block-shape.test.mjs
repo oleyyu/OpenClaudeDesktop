@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import * as official6 from '../scripts/official-6.28899.6.mjs';
-import { OFFICIAL_PATTERNS, codeReadsAsTable, codeLinesInOwnDirection, ownDirectionLines, OWN_DIRECTION_LINE }
+import { OFFICIAL_PATTERNS, codeReadsAsTable, codeLinesInOwnDirection, isColumnLayoutLanguage, announceSidewaysScroll, ownDirectionLines, OWN_DIRECTION_LINE }
   from '../src/source-chat-code-block-shape.mjs';
 
 const cooked = (node) => (node.type === 'StringLiteral' ? node.value : node.quasis.map((q) => q.value.cooked).join(''));
@@ -55,4 +55,40 @@ test('xp: plain-text RTL prose keeps each line in its own direction', () => {
 test('Ov: one span per line, newline kept, dir=auto', () => {
   assert.deepEqual(ownDirectionLines('a\nb\n'), ['a\n', 'b\n']);
   assert.deepEqual(OWN_DIRECTION_LINE, { dir: 'auto', className: 'block text-start', 'data-code-line-group': '' });
+});
+
+test('web-live-482626c0a9: wideBox table relaxation (shared-970#ba), plaintext/plain + inline # guard (shared-31#vw/#eE/#Rb), sideways scroll a11y (shared-55#hp)', () => {
+  // wideBox: a >=75-char box-drawn diagram relaxes non-table prose line limit from 80 to 100 chars.
+  const wideRow = '┌──────────────────────────┬──────────────────────────┬────────────────────────┐';
+  const midRow = '│ Service A                │ Service B                │ Storage                │';
+  const note85 = 'Note: this diagram caption has eighty-eight characters in total to test wideBox width.';
+  assert.ok(note85.length > 80 && note85.length <= 100);
+  assert.equal(codeReadsAsTable(`${wideRow}\n${midRow}\n${note85}\n${wideRow}`), true);
+
+  // plaintext / plain languages now accepted for RTL own-direction prose; inline # comment rejected.
+  assert.equal(codeLinesInOwnDirection('שלום עולם\nזו שורה שנייה', 'plaintext'), true);
+  assert.equal(codeLinesInOwnDirection('مرحبا بالعالم', 'plain'), true);
+  assert.equal(codeLinesInOwnDirection('שלום עולם # הערה', 'plaintext'), false);
+
+  // COLUMN_LAYOUT_LANGUAGES (shared-31#Rb)
+  for (const lang of ['text', 'txt', 'plaintext', 'plain', 'ascii', 'diagram', 'tree', 'output'])
+    assert.equal(isColumnLayoutLanguage(lang), true, lang);
+  for (const lang of ['', 'python', 'javascript', 'json'])
+    assert.equal(isColumnLayoutLanguage(lang), false, lang);
+
+  // announceSidewaysScroll (shared-55#hp): sets role="group" + aria-label on focus and clears on blur.
+  const attrs = new Map();
+  let blurHandler = null;
+  const el = {
+    hasAttribute: (k) => attrs.has(k),
+    setAttribute: (k, v) => attrs.set(k, v),
+    removeAttribute: (k) => attrs.delete(k),
+    addEventListener: (ev, fn) => { if (ev === 'blur') blurHandler = fn; },
+  };
+  announceSidewaysScroll(el, 'Code, scrolls sideways');
+  assert.equal(attrs.get('role'), 'group');
+  assert.equal(attrs.get('aria-label'), 'Code, scrolls sideways');
+  blurHandler();
+  assert.equal(attrs.has('role'), false);
+  assert.equal(attrs.has('aria-label'), false);
 });

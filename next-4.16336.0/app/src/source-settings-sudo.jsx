@@ -127,7 +127,7 @@ export function sudoSettingsRows({ config, shownValue, booleanRow, row, desktopC
     booleanRow(
       'allowModelSudo',
       t('Allow models to run sudo commands'),
-      t('Uses a saved keychain password. Always asks outside Bypass; double-checks in Bypass.'),
+      t('Uses a saved keychain password. Always asks outside Bypass; runs an automated security review in Bypass.'),
       { checked: enabled },
     ),
   ];

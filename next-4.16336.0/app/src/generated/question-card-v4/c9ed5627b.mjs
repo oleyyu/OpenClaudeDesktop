@@ -26,7 +26,7 @@ function ft(e) {
 }
 var pt = 4;
 var mt =
-  "bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_var(--cds-fill-secondary-ring)]";
+  "bg-[light-dark(var(--cds-surface-popover),var(--cds-alpha-2))] [box-shadow:inset_0_0_0_1px_light-dark(var(--cds-border),transparent)]";
 var _t = i(function (t) {
   let $ = J9(19),
     {
@@ -47,7 +47,7 @@ var _t = i(function (t) {
         })
       : $[3],
     ee = o ? i : void 0,
-    p = `flex items-center gap-sm rounded-[5px] px-md py-md text-start ${i ? mt : a ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`,
+    p = `flex items-center gap-sm rounded-md px-md py-md text-start ${i ? `${mt} ${o ? "" : "current-nav-row forced-colors:relative"}` : a ? "bg-alpha-2" : "bg-alpha-1 hover:bg-alpha-2"}`,
     _m = J1($, 4, _k)
       ? K1(
           $,
@@ -124,7 +124,8 @@ var _t = i(function (t) {
               })
             : s
               ? e("span", {
-                  className: "pointer-events-none flex pointer-coarse:hidden",
+                  className:
+                    "pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&]:invisible",
                   children: e(te, { keys: String(r + 1) }),
                 })
               : null,
@@ -148,7 +149,7 @@ var _t = i(function (t) {
           pressed: ee,
           className: p,
           textClassName: "gap-0.5",
-          descriptionClassName: "text-footnote text-muted-as-secondary",
+          descriptionClassName: "text-footnote text-secondary",
           lead: _m,
           children: ne,
         }),

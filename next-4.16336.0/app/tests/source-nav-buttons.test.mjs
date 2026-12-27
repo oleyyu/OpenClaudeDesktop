@@ -68,7 +68,9 @@ test('the slice is the official text: uv CaretLeft / CaretRight, ov, the wrapper
 
 test('SSR: two ghost icon-only cds-core Buttons with df-chrome-btn + ov, aria-disabled until the store answers; wrappers by placement', () => {
   const html = render(N.SourceNavButtons, { placement: 'sidebar' });
-  assert.match(html, /^<div class="flex items-center draggable-none"><button/);
+  // was: assert.match(html, /^<div class="flex items-center draggable-none"><button/);
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#Bg (SH-13): HistoryNavButtons wrapper carries data-history-buttons="".
+  assert.match(html, /^<div data-history-buttons="" class="flex items-center draggable-none"><button/);
   const [back, forward] = buttons(html);
   for (const button of [back, forward]) {
     assert.match(button, /data-cds="Button" data-cds-icon-only="" data-cds-ghost=""/);
@@ -81,7 +83,9 @@ test('SSR: two ghost icon-only cds-core Buttons with df-chrome-btn + ov, aria-di
   // uv's va() is shared-62 Qa (ni($a, !1)): the server snapshot is false, so SSR names the non-mac keys.
   assert.match(back, /aria-label="Back" aria-keyshortcuts="Alt\+ArrowLeft"/);
   assert.match(forward, /aria-label="Forward" aria-keyshortcuts="Alt\+ArrowRight"/);
-  assert.match(render(N.SourceNavButtons, { placement: 'project_window' }), /^<div class="flex items-center gap-0\.5 draggable-none">/);
+  // was: assert.match(render(N.SourceNavButtons, { placement: 'project_window' }), /^<div class="flex items-center gap-0\.5 draggable-none">/);
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#Bg (SH-13): HistoryNavButtons wrapper carries data-history-buttons="".
+  assert.match(render(N.SourceNavButtons, { placement: 'project_window' }), /^<div data-history-buttons="" class="flex items-center gap-0\.5 draggable-none">/);
   assert.match(render(N.SourceNavButtons, { placement: 'sidebar', buttonClassName: '' }), /draggable-none"><button[^>]* aria-disabled:pointer-events-none aria-disabled:\*:opacity-50"/);
 });
 
@@ -149,7 +153,9 @@ test('yO: SourceCollapsedChrome renders the compact trigger then df-collapsed-na
   assert.match(trigger, /aria-label="Show sidebar" aria-keyshortcuts="(?:Meta|Control)\+b"/);
   assert.match(trigger, /aria-expanded="false" aria-controls="frame-peek-popover"/);
   assert.match(buttons(render(T.SourceCollapsedChrome, { peekOpen: true }))[0], /aria-expanded="true"/);
-  assert.ok(chrome.indexOf('<div class="df-collapsed-nav draggable-none relative flex items-center"><div class="flex items-center draggable-none">') > chrome.indexOf('aria-label="Show sidebar"'));
+  // was: assert.ok(chrome.indexOf('<div class="df-collapsed-nav draggable-none relative flex items-center"><div class="flex items-center draggable-none">') > chrome.indexOf('aria-label="Show sidebar"'));
+  // web-live-482626c0a9 shared-950-Cj1Cn6mz.js#Bg (SH-13): HistoryNavButtons wrapper carries data-history-buttons="".
+  assert.ok(chrome.indexOf('<div class="df-collapsed-nav draggable-none relative flex items-center"><div data-history-buttons="" class="flex items-center draggable-none">') > chrome.indexOf('aria-label="Show sidebar"'));
   const [back, forward] = buttons(chrome.slice(chrome.indexOf('df-collapsed-nav')));
   for (const button of [back, forward]) assert.match(button, / df-chrome-btn aria-disabled:pointer-events-none aria-disabled:\*:opacity-50"/);
   assert.doesNotMatch(render(T.SourceCollapsedChrome, { withNavButtons: false }), /df-collapsed-nav|aria-label="Back"/);

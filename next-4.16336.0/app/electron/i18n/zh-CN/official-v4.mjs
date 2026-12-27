@@ -836,4 +836,31 @@ export default {
   'These work alongside your <link>instructions for Claude</link>.': '这些指令会与你的<link>给 Claude 的指令</link>一起生效。',
   'Saved instructions': '已保存指令',
   'Couldn’t load files': '无法加载文件',
+  // chat-cowork-live-482626-20261219 (web-live-482626c0a9; reference s__zh-Hans.259dda13a258.json)
+  // composer lane (shared-902-Dojf1FGq.js#utU)
+  '{folder} + {count}': '{folder} + {count}',
+  // transcript lane (shared-80-Bq3s5JuP.js#yg, shared-26-HtpI0ov4.js#wg)
+  'To run code, turn on “Create and edit files” in Settings > Capabilities.': '如需运行代码，请在“设置 > 功能”中开启“创建和编辑文件”。',
+  'Code, scrolls sideways': '代码，可横向滚动',
+  // library lane (cfe1b8ada#Jn, cbaae0d6d#Xr/shared-170#pev, shared-946#cb, shared-27)
+  'Uploading...': '正在上传…',
+  '{name}, {detail}': '{name}，{detail}',
+  'Loading more…': '正在加载更多…',
+  'Couldn’t rename project. Try again.': '无法重命名项目。请重试。',
+  // cowork-session lane (c21f11e6d#xA, c9e77b76c#Z)
+  'Claude has already read this message, so your edit wasn’t sent. It’s still in the editor.': 'Claude 已读过这条消息，因此您的修改未发送。修改内容仍在编辑器中。',
+  'Couldn’t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.': '暂时无法确认回退。如果几分钟后仍无变化，请再试一次。如果您的消息显示为失败，请选择“重试”。',
+  'Leave out the thousands separator.': '请勿输入千位分隔符。',
+  'Will be sent as {sent} (not {notSent}).': '将按 {sent} 发送（而非 {notSent}）。',
+  // cowork-home lane (cd04e5e07#Od/#zd, c97b955f1#_g/#E_, cdc95db1a#g)
+  'Turned off': '已停用',
+  'Create and update artifacts': '创建并更新 Artifacts',
+  'Delete anything in {path}': '删除 {path} 中的任何内容',
+  'Claude can work in this folder while this computer is on and awake.': '在此电脑开机且未休眠时，Claude 可以在此文件夹中工作。',
+  'Claude can work in these folders while this computer is on and awake.': '当这台计算机处于开机且未休眠状态时，Claude 可以在这些文件夹中工作。',
+  'Warning about manual mode': '关于手动模式的警告',
+  'Sites where Claude can use its built-in browser tools without a permission prompt.': 'Claude 无需经过权限提示即可使用内置浏览器工具的网站。',
+  // shell lane optional (s__zh-Hans HseWyi, WZ2wd4)
+  'Collapse others': '折叠其他',
+  '“{name}” now keeps your order': '“{name}”现在会保留您设定的顺序',
 };

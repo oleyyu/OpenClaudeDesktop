@@ -324,12 +324,13 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
         </div>
       </div>
       {files === null && !loadFailed ? <div className="h-[10rem] w-full bg-surface-0 rounded-2xl" />
-        : !list.length && loadFailed ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-muted-as-secondary text-caption-regular">
+        /* web-live-482626c0a9 c52b32660-DHfyHCHU.js#Yt: failed & empty cards use text-secondary; empty card offers sm Add files button */
+        : !list.length && loadFailed ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-secondary text-caption-regular">
           <KnowledgeLoadAlert pressed={pressed}>{t(KNOWLEDGE_COPY.loadFailed)}</KnowledgeLoadAlert>
           <KnowledgeRetryButton pressed={pressed} focusAfter={addFilesButtonRef} />
           {removeDialog}
         </div>
-        : !list.length ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-muted-as-secondary text-caption-regular">
+        : !list.length ? <div className="text-center h-[10rem] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-secondary text-caption-regular">
           {/* library-fix2 Q9: c52b32660's two illustrations, as official renders them (105x56, dark:hidden / hidden
               dark:block). Neither the 4.16336.0 nor the 4.23118.1 bundle ships these SVGs, so they load nothing here
               (alt "", the boxes keep official's layout; a failed load hides the box's broken-image frame); the missing art is
@@ -337,6 +338,7 @@ export function SourceProjectKnowledge({ project, call, initial = null }) {
           <img loading="lazy" src="/images/illustrations/project-knowledge-light-mode.svg" alt="" width={105} height={56} className="dark:hidden" onError={hideBrokenImage} />
           <img loading="lazy" src="/images/illustrations/project-knowledge-dark-mode.svg" alt="" width={105} height={56} className="hidden dark:block" onError={hideBrokenImage} />
           <div className="max-w-[14.5rem]">{t(KNOWLEDGE_COPY.empty)}</div>
+          <CdsButton size="sm" aria-haspopup="menu" onClick={() => addFilesButtonRef.current?.click()}>{t(KNOWLEDGE_COPY.addFiles)}</CdsButton>
           {removeDialog}
         </div>
         : <div className="flex flex-col mb-1">
@@ -444,10 +446,11 @@ export function SourceChatProjectMenuItems({ projects = [], currentProjectId = n
           const searching = !!query;
           const newRow = create && !searching ? <><ProjectCreateRow onClick={() => onCreateProject('')} /><SourceMenu.Separator /></> : null;
           const typedRow = create && typed ? <ProjectCreateRow key="create" name={typed} onClick={() => onCreateProject(typed)} /> : null;
+          /* web-live-482626c0a9 shared-27-DL5ZeG7Y.js#CD: picker empty hint uses text-secondary */
           const list = rows.length ? <SourceMenu.Group>
             {rows.map(project => <SourceMenu.Item key={project.id} checked={project.id === current} checkedRole="radio" labelDir="auto"
               onClick={() => { if (project.id !== current) onMove?.(project.id); }}>{project.name}</SourceMenu.Item>)}
-          </SourceMenu.Group> : typedRow ? null : <div className="px-md py-sm text-footnote text-muted-as-secondary">{t(searching ? 'No matches' : 'No projects yet')}</div>;
+          </SourceMenu.Group> : typedRow ? null : <div className="px-md py-sm text-footnote text-secondary">{t(searching ? 'No matches' : 'No projects yet')}</div>;
           return <>{newRow}{list}{typedRow}</>;
         }}
       </EnvironmentSearchablePopup>

@@ -1,0 +1,76 @@
+/* Live claude.ai build 482626c0a9 (chat-cowork-live-482626-20261219) verbatim CSS utilities & tokens missing from the
+   pinned 6.28899.6 entry sheets (c6a992d55-8S23x7Br.css / shared-styles-DyIGYKNa.css).
+   Every rule below is copied verbatim from:
+     - reference/snapshots/claude-web-live-20261219/v2/assets/v1/c6a992d55-4tbbpOsf.css
+     - reference/snapshots/claude-web-live-20261219/v2/assets/v1/shared-styles-8cmPhhHq.css
+   and verified statically via liveText() in app/scripts/official-live-ports.mjs.
+   (Transcript's 17 live rules live in app/src/source-transcript.css.) */
+
+/* === 1. Live CDS tokens (c6a992d55-4tbbpOsf.css) === */
+.cds-root {
+  --cds-text-placeholder: var(--cds-text-muted);
+  --cds-font-size-page-title: calc(1.5rem * var(--cds-rem-scale, 1));
+  --cds-leading-page-title: calc(2rem * var(--cds-rem-scale, 1));
+  --drop-shadow-xs: 0 1px 1px #0000000d;
+  --toolbar-h: calc(var(--cds-h-control) + 2 * var(--cds-toolbar-pad-block));
+  --toolbar-lined-h: calc(var(--toolbar-h) + var(--cds-toolbar-strip));
+}
+
+@layer utilities {
+  /* === Home (c6a992d55-4tbbpOsf.css; shared-160-Dzkxqkyf.js#xn) === */
+  .max-w-\[41rem\]{max-width:41rem}
+
+  /* === 2. Composer lane (c6a992d55-4tbbpOsf.css) === */
+  :where([data-box-over]) .in-data-box-over\:hidden{display:none}
+  .cds-dock-fade:before{background-image:linear-gradient(to top, var(--cds-ground,var(--cds-page-bg)), color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 84%, transparent) 25%, color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 50%, transparent) 50%, color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 16%, transparent) 75%, transparent);pointer-events:none;content:"";z-index:-1;height:calc(var(--spacing,.25rem) * 10);position:absolute;inset:auto 0 100%}
+  :where([data-cds-dock-masked]) .in-data-cds-dock-masked\:cds-dock-fade:before{background-image:linear-gradient(to top, var(--cds-ground,var(--cds-page-bg)), color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 84%, transparent) 25%, color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 50%, transparent) 50%, color-mix(in srgb, var(--cds-ground,var(--cds-page-bg)) 16%, transparent) 75%, transparent);pointer-events:none;content:"";z-index:-1;height:calc(var(--spacing,.25rem) * 10);position:absolute;inset:auto 0 100%}
+  :focus-visible>.\[\:focus-visible\>\&\]\:cds-dock-ring{position:relative}
+  :focus-visible>.\[\:focus-visible\>\&\]\:cds-dock-ring:after{pointer-events:none;z-index:1;border-radius:var(--cds-radius-composer);--tw-outline-style:none;outline-style:none;position:absolute}
+  @media (forced-colors:active){:focus-visible>.\[\:focus-visible\>\&\]\:cds-dock-ring:after{outline-offset:2px;outline:2px solid #0000}}
+  :focus-visible>.\[\:focus-visible\>\&\]\:cds-dock-ring:after{content:"";inset:0 0 var(--cds-gap-xs);box-shadow:var(--cds-focus-shadow)}
+  .empty\:not-sr-only:empty{clip-path:none;white-space:normal;width:auto;height:auto;margin:0;padding:0;position:static;overflow:visible}
+  .text-placeholder{color:var(--cds-text-placeholder)}
+  @container menu-sheet not (width>=18rem){.\@max-\[18rem\]\/menu-sheet\:flex-wrap{flex-wrap:wrap}.\@max-\[18rem\]\/menu-sheet\:justify-end{justify-content:flex-end}}
+
+  /* === 3. Library lane (c6a992d55-4tbbpOsf.css) === */
+  .\[\&\[data-escape-landing\=around\]\:focus-within\]\:after\:\[visibility\:inherit\][data-escape-landing=around]:focus-within:after{content:var(--tw-content);visibility:inherit}
+  .\[\&\[data-escape-landing\=around\]\:focus-within\]\:after\:opacity-100[data-escape-landing=around]:focus-within:after{content:var(--tw-content);opacity:1}
+  .first\:ms-\[calc\(min\(var\(--cds-pad-md\)\,var\(--cds-button-pad-max\,var\(--cds-pad-md\)\)\)-var\(--spacing\)\)\]:first-child{margin-inline-start:calc(min(var(--cds-pad-md), var(--cds-button-pad-max,var(--cds-pad-md))) - var(--spacing))}
+  .max-h-\[50dvh\]{max-height:50dvh}
+
+  /* === 4. Cowork-session lane (c6a992d55-4tbbpOsf.css) === */
+  .\[\&\>\:not\(\:first-child\)\]\:before\:inset-hairline>:not(:first-child):before{content:var(--tw-content);inset-inline:calc(var(--spacing) * 4);background-color:var(--cds-alpha-1);height:1px;position:absolute;top:0}
+  @media (hover:hover){:where(.group\/leaf):hover .group-hover\/leaf\:opacity-100{opacity:1}}
+  :where(.group\/leaf):has([data-section-toggle]:focus-visible) .group-has-\[\[data-section-toggle\]\:focus-visible\]\/leaf\:opacity-100{opacity:1}
+  :where([data-scrolls-under-page-header]) .in-data-scrolls-under-page-header\:\[app-region\:initial\]{app-region:initial}
+  aside[data-motion-rest] .\[aside\[data-motion-rest\]_\&\]\:transition-none{transition-property:none}
+  .transition-motion{transition-property:opacity,translate,scale,rotate;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}
+  @media not all and (forced-colors:active){:where([data-cds-contrast=more]) .contrast-more\:not-forced-colors\:bg-alpha-5{background-color:var(--cds-alpha-5)}}
+  :where(.group\/report):has([data-report-corner]) .group-has-\[\[data-report-corner\]\]\/report\:me-8{margin-inline-end:calc(var(--spacing) * 8)}
+  :where(.group\/report):has([data-report-corner]) .group-has-\[\[data-report-corner\]\]\/report\:min-h-6{min-height:calc(var(--spacing) * 6)}
+
+  /* === 5. Cowork-home & Shell lanes (c6a992d55-4tbbpOsf.css) === */
+  .text-page-title{font-size:var(--cds-font-size-page-title);line-height:var(--tw-leading,var(--cds-leading-page-title))}
+  .not-last\:-me-0\.5:not(:last-child){margin-inline-end:calc(var(--spacing) * -.5)}
+  .last\:mb-6:last-child{margin-bottom:calc(var(--spacing) * 6)}
+  .before\:text-secondary:before{content:var(--tw-content);color:var(--cds-text-secondary)}
+  .after\:border-divider:after{content:var(--tw-content);border-block-color:var(--cds-border-line,var(--cds-border));border-inline-color:var(--cds-border-line-muted,var(--cds-border))}
+  .has-\[\.epitaxy-approval-card\]\:max-h-none:has(.epitaxy-approval-card){max-height:none}
+  [data-make-room]:not(:first-child)>.\[\[data-make-room\]\:not\(\:first-child\)\>\&\]\:mt-4{margin-top:calc(var(--spacing) * 4)}
+  .drop-shadow-xs{--tw-drop-shadow-size:drop-shadow(0 1px 1px var(--tw-drop-shadow-color,#0000000d));--tw-drop-shadow:drop-shadow(var(--drop-shadow-xs));filter:var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,)}
+  @media (width < 40rem){.max-sm\:pe-2{padding-inline-end:calc(var(--spacing) * 2)}}
+  .w-0\.75{width:calc(var(--spacing) * .75)}
+  :where([data-title-gives-way]) .in-data-title-gives-way\:text-secondary{color:var(--cds-text-secondary)}
+  li .\[li_\&\]\:leading-normal{--tw-leading:var(--leading-normal);line-height:var(--leading-normal)}
+
+  /* === 6. ResourceCard active tint utilities (c6a992d55-4tbbpOsf.css) === */
+  .bg-tint-yellow-opaque{background-color:var(--cds-bg-tint-yellow-opaque)}
+  .bg-tint-blue-opaque{background-color:var(--cds-bg-tint-blue-opaque)}
+  .bg-tint-red-opaque{background-color:var(--cds-bg-tint-red-opaque)}
+  .bg-tint-aqua-opaque{background-color:var(--cds-bg-tint-aqua-opaque)}
+  .bg-tint-magenta-opaque{background-color:var(--cds-bg-tint-magenta-opaque)}
+}
+
+/* === 6. Shell frame rules (shared-styles-8cmPhhHq.css) === */
+:root[data-sidebar-at-end]:not(#sidebar-at-end) [data-history-buttons]{direction:ltr}
+.dframe-root[data-variant=web][data-collapsed]:not([data-phone-sheet]:not([data-wco])) .dframe-sidebar-body .df-sidebar-ground,.dframe-root[data-variant=web][data-collapsed]:not([data-phone-sheet]:not([data-wco])) .dframe-sidebar-body .df-section-lifted:before{--df-web-sidebar-bg:var(--cds-surface-popover);--df-web-sidebar-bg-image:none}

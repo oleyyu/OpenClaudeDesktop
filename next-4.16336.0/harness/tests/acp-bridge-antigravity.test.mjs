@@ -444,7 +444,7 @@ rl.on('line', (line) => {
   try {
     const init = await call('initialize', { clientInfo: { name: 'test', version: '0.1.0' } })
     assert.equal(init.engine, 'antigravity')
-    assert.equal(init.capabilities.deleteHistory, false)
+    assert.equal(init.capabilities.deleteHistory, true)
 
     const models = await call('model/list', {})
     assert.deepEqual(models.data.map((m) => m.id), ['gemini-4-neon', 'claude-sonnet-5-5'])
@@ -4110,14 +4110,29 @@ test('live workflow child waiting > SUBAGENT_QUIET_MS on CHECKPOINT, slow thinki
     setMtime(auditorFile, quiet5mAgo)
     assert.equal(antigravityAgentFacts(env, auditorId, { now, workflow: true })?.state, 'running', 'live workflow child after intermediate PLANNER_RESPONSE stays running past SUBAGENT_QUIET_MS')
 
-    // Step 98 (`finish` tool call) completes the auditor.
+    // Step 98 (`finish` tool call) completes the auditor in its own DB. While the parent workflow step still lists it as
+    // "Running · research", the runner has not collected its result yet, so it stays in progress (activeTools=0) until
+    // agy drops the "Running · " prefix in the parent workflow step.
     cdb = new DatabaseSync(auditorFile)
     cdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (98, 132, 3, ?)').run(callPayload('c98', 'finish'))
     cdb.prepare('INSERT INTO executor_metadata VALUES (1, ?)').run(pb([[1, 8], [2, 1], [3, 98]]))
     cdb.close()
     tasks = await antigravity.workflowTasks(ctx, null, parentId)
     run = antigravity.workflowFromTask(run, tasks, { time: now + 2000 })
-    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'done', 'transitions cleanly from progress -> done on finish')
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'progress', 'stays in progress while parent workflow step still marks agent Running · research')
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).activeTools, 0, 'clears activeTools once child DB finishes so UI can flag Stalled if runner hangs')
+
+    // Once agy collects the finish result and drops "Running · " from the agent entry, it transitions cleanly to done.
+    pdb = new DatabaseSync(parentDbFile)
+    pdb.prepare('UPDATE steps SET step_payload = ? WHERE idx = 340').run(wfPayload('call_wf_live', 'Running', [
+      { id: auditorId, label: 'Tool Output & Preview Payload Auditor', type: 'research' },
+      { id: siblingCancelledId, label: 'Cancelled Sibling', type: 'self' },
+    ]))
+    pdb.close()
+    setMtime(parentDbFile, now + 2500)
+    tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now + 2500 })
+    assert.equal(run.workflowProgress.find((e) => e.id === auditorId).state, 'done', 'transitions cleanly from progress -> done once runner drops Running prefix')
 
     // Late background-task notification after `finish` wakes the finished conversation for a stray normal reply (code=4):
     // must STAY 'completed' / 'done' and never regress to 'running' -> 'Stalled Xm'.
@@ -4567,6 +4582,238 @@ rl.on('line', (line) => {
     assert.equal(stopAllCount, 1, 'explicit turn/start with stricter permission mode still stops background work')
   } finally {
     await server.shutdown()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('workflow runner Running prefix prevents premature done/16-of-16 and nonFinalizingTasks respects masked RUNNING status', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { default: antigravity, antigravityWorkflowRun, readAntigravityWorkflows } = await import('../packages/acp-bridge/src/agents/antigravity.js')
+  const { workflowPhases } = await import('../../app/src/workflow-progress-model.mjs')
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-wf-runner-state-')))
+  const dir = path.join(tmp, '.gemini', 'antigravity-cli', 'conversations')
+  fs.mkdirSync(dir, { recursive: true })
+  const env = { HOME: tmp }
+  const ctx = { env }
+
+  const varint = (n) => {
+    const out = []
+    let v = BigInt(n)
+    do { let b = Number(v & 0x7fn); v >>= 7n; if (v > 0n) b |= 0x80; out.push(b) } while (v > 0n)
+    return Buffer.from(out)
+  }
+  const pb = (fields) => Buffer.concat(fields.map(([num, val]) => {
+    if (typeof val === 'number') return Buffer.concat([varint((num << 3) | 0), varint(val)])
+    const bytes = Array.isArray(val) ? pb(val) : Buffer.isBuffer(val) ? val : Buffer.from(String(val))
+    return Buffer.concat([varint((num << 3) | 2), varint(bytes.length), bytes])
+  }))
+  const callPayload = (callId, name) => pb([[5, [[4, [[1, callId], [2, name]]]]]])
+  const wfPayload = (callId, phaseTitle, agents) => pb([
+    [5, [[4, [[1, callId], [2, 'run_workflow']]]]],
+    [140, [[2, [[3, [
+      [10, [[1, `### ${phaseTitle}`]]],
+      ...agents.map((a) => [10, [[4, [[1, a.id], [2, a.label], [3, a.type]]]]]),
+    ]]]]]],
+  ])
+  const setMtime = (f, ms) => { const s = ms / 1000; fs.utimesSync(f, s, s) }
+
+  try {
+    const now = Date.now()
+    const finishedAt = now - 11 * 60_000
+    const parentId = 'aaaaaaaa-1111-4222-8333-444444444441'
+    const doneAgentId = 'bbbbbbbb-1111-4222-8333-444444444441'
+    const hungAgentId = 'cccccccc-1111-4222-8333-444444444441'
+    const maskedAgentId = 'dddddddd-1111-4222-8333-444444444441'
+
+    const parentDbFile = path.join(dir, `${parentId}.db`)
+    let pdb = new DatabaseSync(parentDbFile)
+    pdb.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, error_details BLOB, step_payload BLOB)')
+    // Workflow 1: RUNNING (status=2), doneAgent has plain "research", hungAgent still has "Running · research" even after child finish.
+    pdb.prepare('INSERT INTO steps VALUES (10, 132, 2, NULL, ?)').run(wfPayload('call_wf_hung', '5.1C Re-Verify', [
+      { id: doneAgentId, label: 'VerifyFix CAND-001', type: 'research' },
+      { id: hungAgentId, label: 'VerifyFix CAND-006', type: 'Running · research' },
+    ]))
+    // Workflow 2: DB step status=3 (STEP_STATUS_DONE) to exercise nonFinalizingTasks masking to RUNNING (2).
+    pdb.prepare('INSERT INTO steps VALUES (20, 132, 3, NULL, ?)').run(wfPayload('call_wf_masked', 'Masked Phase', [
+      { id: maskedAgentId, label: 'Masked Worker', type: 'Running · research' },
+    ]))
+    pdb.close()
+
+    const writeFinishedChild = (id) => {
+      const f = path.join(dir, `${id}.db`)
+      const db = new DatabaseSync(f)
+      db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB); CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+      db.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (0, 14, 3, NULL), (1, 132, 3, ?)').run(callPayload('c1', 'finish'))
+      db.prepare('INSERT INTO executor_metadata VALUES (0, ?)').run(pb([[1, 8], [2, 1], [3, 1]]))
+      db.close()
+      setMtime(f, finishedAt)
+    }
+    writeFinishedChild(doneAgentId)
+    writeFinishedChild(hungAgentId)
+
+    // Masked child: quiet past SUBAGENT_QUIET_MS between steps (no finish) — live should be 'running', settled would be 'interrupted'.
+    const maskedFile = path.join(dir, `${maskedAgentId}.db`)
+    const mdb = new DatabaseSync(maskedFile)
+    mdb.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB); CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+    mdb.prepare('INSERT INTO steps (idx, step_type, status, step_payload) VALUES (0, 14, 3, NULL), (1, 132, 3, ?)').run(callPayload('c1', 'read_file'))
+    mdb.close()
+    setMtime(maskedFile, finishedAt)
+
+    const parsed = readAntigravityWorkflows(env, parentId)
+    const hungAgents = parsed.get('call_wf_hung').groups[0].agents
+    assert.equal(hungAgents.find((a) => a.id === doneAgentId)?.runnerState, undefined)
+    assert.equal(hungAgents.find((a) => a.id === hungAgentId)?.runnerState, 'running')
+
+    // 1. Live poll: doneAgent is done, hungAgent stays in progress (not falsely done!) and shows stalled in workflowPhases.
+    const baseRun = antigravityWorkflowRun({ toolCallId: 'call_wf_hung', _meta: { toolName: 'run_workflow' }, rawInput: { Description: 'Test hung workflow' } }, null, { time: finishedAt - 300_000 })
+    let tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    let run = antigravity.workflowFromTask(baseRun, tasks, { time: now })
+    const doneEntry = run.workflowProgress.find((e) => e.id === doneAgentId)
+    const hungEntry = run.workflowProgress.find((e) => e.id === hungAgentId)
+    assert.equal(doneEntry.state, 'done')
+    assert.equal(hungEntry.state, 'progress', 'hung agent with Running · research must not falsely report done')
+    assert.equal(hungEntry.activeTools, 0)
+    assert.equal(hungEntry.lastProgressAt, finishedAt)
+    const phases = workflowPhases(run, now)
+    assert.equal(phases[0].done, 1, 'phase done count is 1/2, not 2/2')
+    assert.equal(phases[0].agents.find((a) => a.id === hungAgentId)?.displayState, 'stalled', 'hung agent surfaces as stalled after 90s')
+
+    // 2. Reopening a persisted run where hungAgent was previously saved as done switches it back to progress.
+    const stalePersistedRun = {
+      ...run,
+      workflowProgress: run.workflowProgress.map((e) => (e.id === hungAgentId ? { ...e, state: 'done', durationMs: 326_000 } : e)),
+    }
+    const reopened = antigravity.workflowFromTask(stalePersistedRun, tasks, { time: now + 1000 })
+    assert.equal(reopened.workflowProgress.find((e) => e.id === hungAgentId).state, 'progress')
+    assert.equal('durationMs' in reopened.workflowProgress.find((e) => e.id === hungAgentId), false)
+
+    // 3. Once agy drops "Running · " in parent DB, hungAgent transitions to done.
+    pdb = new DatabaseSync(parentDbFile)
+    pdb.prepare('UPDATE steps SET step_payload = ? WHERE idx = 10').run(wfPayload('call_wf_hung', '5.1C Re-Verify', [
+      { id: doneAgentId, label: 'VerifyFix CAND-001', type: 'research' },
+      { id: hungAgentId, label: 'VerifyFix CAND-006', type: 'research' },
+    ]))
+    pdb.close()
+    setMtime(parentDbFile, now + 2000)
+    tasks = await antigravity.workflowTasks(ctx, null, parentId)
+    run = antigravity.workflowFromTask(run, tasks, { time: now + 2000 })
+    assert.equal(run.workflowProgress.find((e) => e.id === hungAgentId).state, 'done')
+
+    // 4. nonFinalizingTasks masking (STEP_STATUS_DONE -> STEP_STATUS_RUNNING) keeps workflowFromTask in live (settled: false) mode.
+    const maskedRun = antigravityWorkflowRun({ toolCallId: 'call_wf_masked', _meta: { toolName: 'run_workflow' }, rawInput: { Description: 'Masked' } }, null, { time: finishedAt - 60_000 })
+    const patchedFound = new Map(tasks.found)
+    patchedFound.set('call_wf_masked', { ...patchedFound.get('call_wf_masked'), status: 2 })
+    const maskedNext = antigravity.workflowFromTask(maskedRun, { ...tasks, found: patchedFound }, { time: now })
+    assert.equal(maskedNext.workflowProgress.find((e) => e.id === maskedAgentId).state, 'progress', 'masked STEP_STATUS_RUNNING entry reads live facts instead of stale settledIds')
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('antigravity deleteSession cascades run_workflow, invoke_subagent, nested children, and conversation_summaries links without touching siblings', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const {
+    default: antigravity,
+    collectAntigravityDescendantIds,
+    removeAntigravitySessionFiles,
+  } = await import('../packages/acp-bridge/src/agents/antigravity.js')
+
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-delete-cascade-')))
+  const home = path.join(tmp, '.gemini', 'antigravity-cli')
+  const convDir = path.join(home, 'conversations')
+  const annDir = path.join(home, 'annotations')
+  const brainDir = path.join(home, 'brain')
+  fs.mkdirSync(convDir, { recursive: true })
+  fs.mkdirSync(annDir, { recursive: true })
+  fs.mkdirSync(brainDir, { recursive: true })
+  const env = { HOME: tmp }
+  const ctx = { env }
+
+  const varint = (n) => {
+    const out = []
+    let v = BigInt(n)
+    do { let b = Number(v & 0x7fn); v >>= 7n; if (v > 0n) b |= 0x80; out.push(b) } while (v > 0n)
+    return Buffer.from(out)
+  }
+  const pb = (fields) => Buffer.concat(fields.map(([num, val]) => {
+    if (typeof val === 'number') return Buffer.concat([varint((num << 3) | 0), varint(val)])
+    const bytes = Array.isArray(val) ? pb(val) : Buffer.isBuffer(val) ? val : Buffer.from(String(val))
+    return Buffer.concat([varint((num << 3) | 2), varint(bytes.length), bytes])
+  }))
+  const wfPayload = (callId, phaseTitle, agents) => pb([
+    [5, [[4, [[1, callId], [2, 'run_workflow']]]]],
+    [140, [[2, [[3, [
+      [10, [[1, `### ${phaseTitle}`]]],
+      ...agents.map((a) => [10, [[4, [[1, a.id], [2, a.label], [3, a.type]]]]]),
+    ]]]]]],
+  ])
+  const seedArtifacts = (id, steps = []) => {
+    const dbFile = path.join(convDir, `${id}.db`)
+    const db = new DatabaseSync(dbFile)
+    db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, error_details BLOB, step_payload BLOB)')
+    for (const [idx, type, status, payload] of steps) {
+      db.prepare('INSERT INTO steps VALUES (?, ?, ?, NULL, ?)').run(idx, type, status, payload)
+    }
+    db.close()
+    fs.writeFileSync(path.join(convDir, `${id}.db-wal`), 'wal')
+    fs.writeFileSync(path.join(convDir, `${id}.db-shm`), 'shm')
+    fs.writeFileSync(path.join(annDir, `${id}.pbtxt`), `title: "${id}"\n`)
+    fs.mkdirSync(path.join(brainDir, id, 'scratch'), { recursive: true })
+    fs.writeFileSync(path.join(brainDir, id, 'scratch', 'out.txt'), 'data')
+  }
+
+  try {
+    const rootId = '11111111-1111-4111-8111-111111111111'
+    const wfChildId = '22222222-2222-4222-8222-222222222222'
+    const subChildId = '33333333-3333-4333-8333-333333333333'
+    const grandChildId = '44444444-4444-4444-8444-444444444444'
+    const summaryChildId = '55555555-5555-4555-8555-555555555555'
+    const extraChildId = '66666666-6666-4666-8666-666666666666'
+    const siblingId = '99999999-9999-4999-8999-999999999999'
+
+    seedArtifacts(rootId, [
+      [1, 132, 3, wfPayload('call_wf', 'Audit', [{ id: wfChildId, label: 'Auditor', type: 'research' }])],
+      [2, 132, 3, Buffer.from(`call_sub invoke_subagent "conversationId": "${subChildId}"`)],
+    ])
+    seedArtifacts(wfChildId)
+    seedArtifacts(subChildId, [
+      [1, 132, 3, Buffer.from(`call_nested invoke_subagent "conversationId": "${grandChildId}"`)],
+    ])
+    seedArtifacts(grandChildId)
+    seedArtifacts(summaryChildId)
+    seedArtifacts(extraChildId)
+    seedArtifacts(siblingId, [
+      [1, 132, 3, Buffer.from(`read_file mentioning ${rootId}`)],
+    ])
+
+    // Summary DB link from root -> summaryChildId (and unrelated sibling -> null).
+    const sdb = new DatabaseSync(path.join(home, 'conversation_summaries.db'))
+    sdb.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT)')
+    sdb.prepare('INSERT INTO conversation_summaries VALUES (?, ?)').run(rootId, '')
+    sdb.prepare('INSERT INTO conversation_summaries VALUES (?, ?)').run(summaryChildId, rootId)
+    sdb.prepare('INSERT INTO conversation_summaries VALUES (?, ?)').run(siblingId, '')
+    sdb.close()
+
+    // Non-UUID / traversal safety guard.
+    assert.equal(removeAntigravitySessionFiles(env, '../outside'), false)
+    assert.equal(removeAntigravitySessionFiles(env, 'not-a-uuid'), false)
+
+    const descendants = collectAntigravityDescendantIds(env, rootId, [extraChildId]).sort()
+    assert.deepEqual(descendants, [wfChildId, subChildId, grandChildId, summaryChildId, extraChildId].sort())
+
+    // Deleting root removes root + all descendants, leaving sibling untouched.
+    assert.equal(antigravity.deleteSession(ctx, rootId, tmp, { childIds: [extraChildId] }), true)
+    for (const id of [rootId, wfChildId, subChildId, grandChildId, summaryChildId, extraChildId]) {
+      assert.equal(fs.existsSync(path.join(convDir, `${id}.db`)), false, `${id}.db deleted`)
+      assert.equal(fs.existsSync(path.join(convDir, `${id}.db-wal`)), false, `${id}.db-wal deleted`)
+      assert.equal(fs.existsSync(path.join(convDir, `${id}.db-shm`)), false, `${id}.db-shm deleted`)
+      assert.equal(fs.existsSync(path.join(annDir, `${id}.pbtxt`)), false, `${id}.pbtxt deleted`)
+      assert.equal(fs.existsSync(path.join(brainDir, id)), false, `brain/${id} deleted`)
+    }
+    assert.equal(fs.existsSync(path.join(convDir, `${siblingId}.db`)), true, 'unrelated sibling kept')
+    assert.equal(fs.existsSync(path.join(annDir, `${siblingId}.pbtxt`)), true, 'unrelated sibling annotation kept')
+    assert.equal(fs.existsSync(path.join(brainDir, siblingId)), true, 'unrelated sibling brain kept')
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })

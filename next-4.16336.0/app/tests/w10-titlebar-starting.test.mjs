@@ -161,7 +161,7 @@ test('SSR notdone 20: a session the core has no history for draws an empty lead,
 
 test('main.jsx hands the titlebar its not-found and starting state', () => {
   const main = read('src/main.jsx');
-  assert.equal(count(main, 'sessionNotFound={!!current && historyUnavailable === current} starting={!current && !!spawnPhase}'), 1);
+  assert.equal(count(main, 'sessionNotFound={!!current && historyUnavailable === current} starting={!current && (!!spawnPhase || cloudStarting)}'), 1);
   // The same not-found the rail gets.
   assert.equal(count(main, 'sessionNotFound: !!current && historyUnavailable === current, besidePane'), 1);
   const titlebar = read('src/source-titlebar.jsx');

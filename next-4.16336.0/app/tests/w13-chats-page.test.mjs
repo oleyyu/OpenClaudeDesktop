@@ -1,6 +1,7 @@
-// w13-chatui-chats-page (chatui-S3 / S5 / S6): the Chat mode Chats page. Each check pins the official 3.6556.2 raw
-// text (c623cddd3 H = ChatsPageClient, cbd6c85c8 Hf's chat strings, shared-11 OE / EE, shared-78 gv) and the model or
-// markup the host produces.
+// w13-chatui-chats-page (chatui-S3 / S5 / S6): the Chat / Cowork list page. The page follows web-live-482626c0a9
+// c03be4f3b#q (cf2a44518 ChatsPageClient), "Chats and tasks"; each check pins the live text and the model or markup the
+// host produces. was: 3.6556.2 c623cddd3 H, the "Chats" / "Tasks" page with an Active / Archived / All filter and a Fuse
+// search. The chat delete dialog (shared-11 OE / EE, shared-78 gv) and the sidebar's View all still pin 3.6556.2.
 import './support/official-dom-at-load.mjs'; // U-ALL-FIX-1126 integration: cds-core (wave cc3) reads document at load
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,14 +12,18 @@ import { renderToStaticMarkup as renderServerMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { ionSource } from '../scripts/official-3.6556.2.mjs';
+import { ionSource as liveSource } from '../scripts/official-live-482626c0a9.mjs';
 import { chatsPageRows, filterChatsPageRows, chatsSelectionTargets, chatDeleteDialogCopy, deleteChats,
-  chatDeleteOutcomeToasts, selectionAfterRemoval, chatsPageHref, chatIdFromPageHref, CHATS_PAGE_DEFAULT_FILTER,
-  CHATS_SEARCH_OPTIONS, CHATS_SEARCH_KEYS } from '../src/chats-page-model.mjs';
+  chatDeleteOutcomeToasts, chatsPageHref, chatIdFromPageHref, chatsPageKind, chatsPageSurfaces, chatSearchSnippet, searchChatsPageRows,
+  searchRanges, sortChatsPageRows, selectChatsRange, chatsRowNeedsAttention, runChatsBulk, chatsBulkToasts, chatsMoveToast, CHATS_PAGE_DEFAULT_FILTER,
+  CHATS_PAGE_MESSAGES, CHATS_SEARCH_DEBOUNCE_MS, CHATS_ANNOUNCE_DELAY_MS, CHATS_ANNOUNCE_CLEAR_MS } from '../src/chats-page-model.mjs';
+import zh from '../electron/i18n/zh-CN/index.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const read = name => fs.readFileSync(path.join(ionSource, name), 'utf8');
-const page = read('c623cddd3-C9tp6cLn.js'), hf = read('cbd6c85c8-D1xuycDy.js'), shared11 = read('shared-11-_AVGLHEz.js'),
-  shared78 = read('shared-78-D5Fw2h0a.js'), fuzzy = read('c2b74c150-BZSQ8_Os.js'), palette = read('c2771e1f6-C1UCZLNP.js'), shared21 = read('shared-21-R7LldJ05.js');
+const live = name => fs.readFileSync(path.join(liveSource, name), 'utf8');
+const page = live('c03be4f3b-DWNcbQcL.js'), actions = live('c157492f9-MrRHbyoN.js'), range = live('ca3da9891-AONXoNe6.js'), split = live('cb5a8eb56-CPotmgBh.js'),
+  shared11 = read('shared-11-_AVGLHEz.js'), shared78 = read('shared-78-D5Fw2h0a.js'), palette = read('c2771e1f6-C1UCZLNP.js'), shared21 = read('shared-21-R7LldJ05.js');
 const enUS = JSON.parse(fs.readFileSync(path.join(ionSource, '../../i18n/en-US.json'), 'utf8'));
 const count = (text, needle) => text.split(needle).length - 1;
 const src = name => fs.readFileSync(path.join(root, name), 'utf8');
@@ -55,8 +60,8 @@ const render = (Component, props) => {
   try { return renderServerMarkup(React.createElement(Component, props)); } finally { Object.defineProperty(internals, 'H', { ...descriptor, value: raw }); }
 };
 
-test('official: the chats route renders c623cddd3 H (ChatsPageClient) and the chat copy lives in shared-78 gv', () => {
-  assert.equal(count(page, 'export{De as ChatsPageClient,Oe as RecentsRoute}'), 1);
+test('official: the chats route renders c03be4f3b q (ChatsPageClient); the chat delete copy lives in 3.6556.2 shared-78 gv', () => {
+  assert.equal(count(page, 'function q(e){var $=G(J9),{reportsRecentsLoad:e=!1,codeScoped:t=!1'), 1);
   for (const needle of ['deleteTitle:{defaultMessage:"Delete chat?",id:"M16o5rLckO"}',
     'deleteTitleCount:{defaultMessage:"Delete {count, plural, one {# chat} other {# chats}}?",id:"u4UvexeGcg"}',
     'deleteBody:{defaultMessage:"Are you sure you want to delete this chat?",id:"eoF+zSJr4t"}',
@@ -69,51 +74,113 @@ test('official: the chats route renders c623cddd3 H (ChatsPageClient) and the ch
   assert.equal(messages.deleteTitleCount.id, 'u4UvexeGcg');
 });
 
-test('rows: Chat sessions only, once each, newest first; the Active / Archived / All filter (H xe, `_ !== "all"`)', () => {
-  assert.equal(count(page, 'var xe="active"'), 1);
-  assert.equal(count(page, 'if(B=ie.filter(Te),_!=="all"){let e=_==="archived"'), 1);
-  assert.equal(CHATS_PAGE_DEFAULT_FILTER, 'active');
-  const rows = chatsPageRows(sessions, { metadata });
-  assert.deepEqual(rows.map(row => row.ref.id), ['a', 'b']);
-  assert.deepEqual(rows[0].ref, { kind: 'chat', id: 'a' });
-  assert.equal(rows[0].summary, 'hotels in Kyoto');
-  assert.deepEqual(filterChatsPageRows(rows, 'active').map(row => row.ref.id), ['a']);
-  assert.deepEqual(filterChatsPageRows(rows, 'archived').map(row => row.ref.id), ['b']);
-  assert.deepEqual(filterChatsPageRows(rows, 'all').map(row => row.ref.id), ['a', 'b']);
+test('rows: once each, newest first; Cowork tasks join while Cowork is offered, Code sessions and scheduled runs never do', () => {
+  const ids = rows => rows.map(row => `${row.ref.kind}:${row.ref.id}`);
+  assert.deepEqual(ids(chatsPageRows(sessions, { metadata })), ['chat:a', 'chat:b']);
+  assert.deepEqual(ids(chatsPageRows(sessions, { metadata, merged: true })), ['cowork:c', 'chat:a', 'chat:b']);
+  // q `!(It(e)&&!vt(e.source.data))`: a scheduled run is on Scheduled, not here.
+  assert.equal(count(page, '&&!(It(e)&&!vt(e.source.data))'), 1);
+  assert.deepEqual(ids(chatsPageRows(sessions, { metadata: { ...metadata, c: { surface: 'cowork', scheduledTaskId: 't1' } }, merged: true })), ['chat:a', 'chat:b']);
+  const [row] = chatsPageRows(sessions, { metadata: { a: { surface: 'chat', pinned: true, unread: true, projectId: 'p' } } });
+  assert.deepEqual([row.title, row.summary, row.isPinned, row.isUnread, row.isBusy, row.isArchived, row.projectId], ['Trip planning', 'hotels in Kyoto', true, true, false, false, 'p']);
 });
 
-test('search: H be over title 0.7 / summary 0.3 with c2b74c150 {threshold:.35}; an empty query lists every row', () => {
-  assert.equal(count(page, '[{name:"title",weight:.7},{name:"summary",weight:.3}],L'), 1);
-  assert.equal(count(fuzzy, 'var i={threshold:.35}'), 1);
-  assert.equal(count(fuzzy, 'threshold:i?.threshold??.2,ignoreLocation:!0,includeScore:!0,includeMatches:!0,minMatchCharLength:1,shouldSort:!0'), 1);
-  assert.deepEqual(CHATS_SEARCH_OPTIONS, { threshold: 0.35 });
-  assert.deepEqual(CHATS_SEARCH_KEYS, [{ name: 'title', weight: 0.7 }, { name: 'summary', weight: 0.3 }]);
-  // R4DC-N7: the host's test-only searchChatsPageRows is gone; the page searches with these options and keys.
+test('filter: All / Chat / Cowork / Archived with both kinds, All / Archived with chats only (q `j`, si)', () => {
+  assert.equal(count(page, 'T=t?"code":"all"'), 1);
+  assert.equal(count(page, 'N=S?["all","shared","archived"]:["all","chat","shared","cowork","code","archived"],j={all:!0,chat:!Ye&&!O&&!_,shared:_?_.sharesTasks:!Ye,cowork:!O&&!_,code:ve,archived:j}'), 1);
+  assert.equal(count(page, 'si=O(b("all","All","qSMN00","chat","Chat","WTrOy3","shared","Shared","BK2rqN","cowork","Cowork","+MH0Vd","code","Code","9SUDux","archived","Archived","OHBd9p"))'.replace('9SUDux', '9SUDUx')), 1);
+  // was: 3.6556.2 `var xe="active"`, Active / Archived / All.
+  assert.equal(CHATS_PAGE_DEFAULT_FILTER, 'all');
+  assert.deepEqual(chatsPageSurfaces(chatsPageKind(true)), ['all', 'chat', 'cowork', 'archived']);
+  assert.deepEqual(chatsPageSurfaces(chatsPageKind(false)), ['all', 'archived']);
+  const rows = chatsPageRows([...sessions, { id: 'z', name: 'Old task', updatedAt: 5, archived: true }], { metadata: { ...metadata, z: { surface: 'cowork' } }, merged: true });
+  const ids = (filter, options) => filterChatsPageRows(rows, filter, options).map(row => row.ref.id);
+  assert.deepEqual(ids('all'), ['c', 'a']);
+  assert.deepEqual(ids('chat'), ['a']);
+  assert.deepEqual(ids('cowork'), ['c']);
+  assert.deepEqual(ids('archived'), ['b', 'z']);
+  // q `Vt=P&&M==="all"&&!S`, Ti: a search over All also finds the archived tasks.
+  assert.equal(count(page, 'Vt=P&&M==="all"&&!S'), 1);
+  assert.equal(count(page, 'function Ti(e){return e.source.kind!=="cowork"||!e.source.data.isArchived||M(e.source.data)===void 0}'), 1);
+  assert.deepEqual(ids('all', { searching: true }), ['c', 'a', 'z']);
 });
 
-test('search: the generated c2b74c150 `a` runs, since code-routines keeps c145fa5ca\'s Fuse statics (Q.config=D)', async () => {
-  const fuse = read('c145fa5ca-_OVos244.js');
-  assert.equal(count(fuse, ';Q.version="7.4.0",Q.createIndex=A,Q.parseIndex=j,Q.config=D,'), 1);
-  const generated = src('src/generated/code-routines/c145fa5ca-_OVos244.mjs');
-  assert.match(generated, /\(Q\.config = D\),/);
-  assert.match(generated, /\(Q\.version = "7\.4\.0"\),/);
-  const model = src('src/chats-page-model.mjs');
-  assert.match(model, /import \{ a as createFuzzySearch \} from '\.\/generated\/code-routines\/c2b74c150-BZSQ8_Os\.mjs';/);
-  assert.doesNotMatch(model, /fuseDefaults|c145fa5ca-_OVos244\.mjs'/);
-  const { a } = await import('../src/generated/code-routines/c2b74c150-BZSQ8_Os.mjs');
-  const hits = a([{ title: 'Trip planning' }, { title: 'Recipe' }], ['title'], { threshold: 0.35 }).search('trip');
-  assert.deepEqual(hits.map(hit => hit.item.title), ['Trip planning']);
+test('search: every word must match; a chat also matches in its messages and shows where; 300 ms debounce', () => {
+  // was: 3.6556.2 c2b74c150 (Fuse, threshold .35) over title .7 / summary .3.
+  assert.equal(count(page, 'Pt=Ht(jt,300)'), 1);
+  assert.equal(CHATS_SEARCH_DEBOUNCE_MS, 300);
+  assert.equal(count(page, 'e.ref.kind==="chat"||fn(e.title,$i)'), 1);
+  assert.doesNotMatch(src('src/chats-page-model.mjs'), /createFuzzySearch|code-routines/);
+  const rows = chatsPageRows([{ id: 'a', name: 'Trip planning', preview: 'hotels', updatedAt: 3 }, { id: 'c', name: 'Trip cowork task', preview: 'pasta', updatedAt: 5 },
+    { id: 'b', name: 'Recipe ideas', preview: 'a pasta for a trip', updatedAt: 9 }], { metadata, merged: true });
+  const hits = query => searchChatsPageRows(rows, query);
+  assert.deepEqual(hits('TRIP').map(row => row.ref.id), ['b', 'c', 'a']);
+  assert.deepEqual(hits('task trip').map(row => row.ref.id), ['c']);
+  assert.deepEqual(hits('pasta').map(row => row.ref.id), ['b'], 'a task matches by its title only');
+  assert.deepEqual(hits('zzz'), []);
+  // gi: chats by title, then the tasks, then the chats that only match in their messages; by date: newest first.
+  assert.equal(count(page, 'return n===-1||r===-1?e:[...e.slice(0,r),...e.slice(n),...e.slice(r,n)]'), 1);
+  assert.deepEqual(sortChatsPageRows(hits('trip'), { byType: true, query: 'trip' }).map(row => row.ref.id), ['a', 'c', 'b']);
+  assert.deepEqual(sortChatsPageRows(hits('trip'), { query: 'trip' }).map(row => row.ref.id), ['b', 'c', 'a']);
+  assert.equal(chatSearchSnippet(rows.find(row => row.ref.id === 'a'), 'trip'), null, 'the title already shows the match');
+  assert.deepEqual(chatSearchSnippet(rows.find(row => row.ref.id === 'b'), 'trip'), { text: 'a pasta for a trip', matches: [{ start: 14, end: 18 }] });
+  const long = chatSearchSnippet({ ref: { kind: 'chat', id: 'l' }, title: 'x', summary: `${'word '.repeat(60)}needle ${'tail '.repeat(60)}` }, 'needle');
+  assert.match(long.text, /^…word .*needle.*…$/);
+  assert.deepEqual(long.matches.map(({ start, end }) => long.text.slice(start, end)), ['needle']);
 });
 
-test('selection: chat rows are neither archivable nor movable (H `Y`: cowork, not archived, sessionType !== "chat")', () => {
-  assert.equal(count(page, 'return t?.source.kind==="cowork"&&!M(t)&&t.source.data.sessionType!=="chat"'), 1);
-  assert.equal(count(page, 'defaultMessage:"({count} not movable)",id:"GbAex7XW7M"'), 1);
-  const rows = chatsPageRows(sessions, { metadata });
-  const byId = new Map(rows.map(row => [row.ref.id, row]));
-  assert.deepEqual(chatsSelectionTargets(['a', 'b'], byId), { archivable: [], movable: [] });
-  // Ot: all selected gone → exit (null), else keep the rest.
-  assert.equal(selectionAfterRemoval(['a', 'b'], ['a', 'b']), null);
-  assert.deepEqual(selectionAfterRemoval(['a', 'b'], ['a']), ['b']);
+test('search: the bold ranges are the whole query, else its words, in order and without overlaps (Ii)', () => {
+  assert.equal(count(page, 'l.titleMatches??Pt(u,n)??n.split(/\\s+/).flatMap(e=>Pt(u,e)??[])'), 1);
+  assert.deepEqual(searchRanges('Trip planning', 'trip pl'), [{ start: 0, end: 7 }]);
+  assert.deepEqual(searchRanges('Trip planning', 'plan trip'), [{ start: 0, end: 4 }, { start: 5, end: 9 }]);
+  assert.deepEqual(searchRanges('planning', 'plan lann'), [{ start: 0, end: 5 }]);
+  assert.deepEqual(searchRanges('Trip', ''), []);
+});
+
+test('selection: archive takes tasks, unarchive archived rows, pin and move what is not archived, mark what is not running', () => {
+  // cb5a8eb56 on: chats (a), tasks (b), deletable tasks (c), archivable (d) and archived tasks (e).
+  assert.equal(count(split, 'if(e?.ref.kind==="chat")a.push(e);else if(e?.ref.kind==="cowork"){o.push(e)'), 1);
+  assert.equal(count(split, 'if(!e.source.data.isArchived)c.push(e)'), 1);
+  const list = [{ id: 'a', name: 'chat', updatedAt: 4 }, { id: 'c', name: 'task', updatedAt: 3 }, { id: 'b', name: 'old chat', updatedAt: 2, archived: true }];
+  const targets = (meta, keys = ['a', 'c', 'b']) => {
+    const got = chatsSelectionTargets(keys, new Map(chatsPageRows(list, { metadata: { ...metadata, ...meta }, merged: true }).map(row => [row.ref.id, row])));
+    return Object.fromEntries(Object.entries(got).map(([key, value]) => [key, Array.isArray(value) ? value.map(row => row.ref.id).join() : value]));
+  };
+  assert.deepEqual(targets({}), { rows: 'a,c,b', archive: 'c', unarchive: 'b', pin: 'a,c', unpin: '', markRead: '', markUnread: 'a,c,b', move: 'a,c', moveSkips: 1, sharedProjectId: null });
+  const some = targets({ a: { surface: 'chat', pinned: true, unread: true, projectId: 'p' }, c: { surface: 'cowork', projectId: 'p' } }, ['a', 'c', 'gone']);
+  assert.deepEqual([some.rows, some.pin, some.unpin, some.markRead, some.markUnread, some.sharedProjectId], ['a,c', '', 'a', 'a', '', 'p'], 'one pinned / unread row: the buttons undo');
+});
+
+test('selection: a shift-click takes, or drops, the range from the last row clicked (ca3da9891 de)', () => {
+  assert.equal(count(range, 'if(r===-1||r===i)return v(e,n);t=t.slice(Math.min(r,i),Math.max(r,i)+1);return e.has(n)?ue(e,new Set(t)):L(e,t)'), 1);
+  const keys = ['a', 'b', 'c', 'd', 'e'];
+  const pick = (selected, clicked, anchor) => [...selectChatsRange(new Set(selected), keys, clicked, anchor)].sort().join('');
+  assert.equal(pick(['b'], 'd', 'b'), 'bcd');
+  assert.equal(pick(['d'], 'b', null), 'bcd', 'the only selected row stands in for a missing anchor');
+  assert.equal(pick(['a', 'b', 'c', 'd'], 'c', 'a'), 'd');
+  assert.equal(pick([], 'c', null), 'c');
+});
+
+test('bulk run: "{count} items archived", what failed apart, a cancelled row neither; the selection closes when all went', async () => {
+  const rows = ['b', 'e', 'x'].map(id => ({ ref: { kind: 'cowork', id }, hostSession: { id } }));
+  const outcome = await runChatsBulk(rows, session => (session.id === 'e' ? false : session.id === 'x' ? Promise.reject(new Error('busy')) : true));
+  assert.deepEqual([outcome.done, outcome.explained, outcome.failed].map(list => list.map(row => row.ref.id).join()), ['b', 'e', 'x']);
+  assert.equal(outcome.exit, false);
+  assert.equal((await runChatsBulk(rows, () => true)).exit, true);
+  assert.deepEqual(chatsBulkToasts(outcome, 'archive', intl), [{ message: '1 item archived', variant: 'neutral' }, { message: '1 item could not be archived.', variant: 'danger' }]);
+  assert.equal(chatsBulkToasts({ done: [], failed: [1, 2] }, 'delete', intl, { canRetry: true })[0].message, '2 items could not be deleted. Try again.');
+  assert.equal(chatsBulkToasts({ done: [1, 2], failed: [] }, 'unarchive', intl)[0].message, '2 items unarchived');
+  assert.deepEqual(chatsMoveToast({ moved: 2, skipped: 0, targetName: 'Lab' }, intl), { message: 'Moved 2 to Lab', variant: 'neutral' });
+  assert.equal(chatsMoveToast({ moved: 0, skipped: 1, targetName: 'Lab' }, intl).variant, 'danger');
+  assert.equal(chatsMoveToast({ moved: 0, skipped: 0, targetName: 'Lab' }, intl), null);
+});
+
+test('row dot: running, waiting or unread; an archived row only when unread (Ii "Needs attention")', () => {
+  assert.equal(count(page, '(t.isArchived?!!(t.hasCompleted&&t.isUnread):'), 1);
+  assert.equal(count(page, 'fe("span","sr-only",x(k,"Needs attention","J8cAGG"))'), 1);
+  const row = facts => ({ isArchived: false, isUnread: false, isBusy: false, ...facts });
+  assert.deepEqual([{}, { isUnread: true }, { isBusy: true }, { isArchived: true, isBusy: true }, { isArchived: true, isUnread: true }].map(facts => chatsRowNeedsAttention(row(facts))),
+    [false, true, true, false, true]);
 });
 
 test('delete copy: shared-11 OE picks deleteTitle / deleteBody for one chat and the Count forms for a bulk delete', () => {
@@ -129,7 +196,7 @@ test('delete copy: shared-11 OE picks deleteTitle / deleteBody for one chat and 
   assert.equal(chatDeleteDialogCopy(intl, messages, { count: 1, bulk: true }).title, 'Delete 1 chat?');
   // The dialog (CdsConfirmationDialog, shared-frame Xc, OE's D) renders through a portal, so SSR shows nothing: pin
   // that the host hands it OE's copy and its Delete / danger confirm.
-  assert.equal(count(src('src/source-chats-page.jsx'), 'title={copy.title} description={copy.description} confirmLabel={copy.confirmLabel} confirmVariant={copy.confirmVariant}'), 1);
+  assert.equal(count(src('src/source-chats-page.jsx'), 'title={words.title} description={words.description} confirmLabel={words.confirmLabel} confirmVariant={words.confirmVariant}'), 1);
 });
 
 test('delete run: each chat goes through the host delete (sessionAction "delete" → thread/delete); EE toasts', async () => {
@@ -160,68 +227,81 @@ test('hrefs: a chat row links to its local chat', () => {
   assert.equal(chatIdFromPageHref('#code-session/a'), null);
 });
 
-test('page: H frame (title, Filter by, search, Select, New chat link card) with the chat copy', () => {
-  // H: the frame, the filter icon action and the selection / primary actions it renders.
-  assert.equal(count(page, 'n(I,{contentGap:"none",title:yt,iconActions:bt,search:xt,actions:St,primaryAction:Ct,status:wt,children:[Et,kt,It]})'), 1);
-  assert.equal(count(page, '{key:"filter",icon:"Filter",label:ot,pressed:st,items:at}'), 1);
-  assert.equal(count(page, 'variant:"primary",href:"/task/new",className:"df-link-card"'), 1);
-  // Hf: the chats search placeholder and label, the Select button and the empty states.
-  assert.equal(count(hf, 'defaultMessage:"{kind, select, tasks {Search tasks...} chats {Search chats...} other {Search chats and tasks...}}",id:"eIP+ccvUsq"'), 1);
-  assert.equal(count(hf, 'defaultMessage:"Search your activity",id:"CVFvNQtJ29"'), 1);
-  assert.ok(count(hf, 'defaultMessage:"Select",id:"kQAf2d9u+x"') >= 1);
-  for (const needle of ['defaultMessage:"Nothing matches \\u201C{query}\\u201D",id:"wPm6BlASlF"', 'defaultMessage:"Nothing archived yet.",id:"srh54ZPZzU"', 'defaultMessage:"No activity yet.",id:"NSk1hl3pEB"'])
-    assert.equal(count(hf, needle), 1, needle);
-  const html = render(Host.SourceChatsPage, { sessions, metadata, onDelete: () => true, onSessionMenu: () => {}, onOpen: () => {}, onNew: () => {} });
+const props = { sessions, metadata, onDelete: () => true, onSessionMenu: () => {}, onOpen: () => {}, onNew: () => {} };
+test('page: q\'s frame (title, Filter by, search, Select, New) over the chat rows', () => {
+  assert.equal(count(page, 'contentGap:T,banner:e,title:_e,tabs:D,search:ht,status:o,iconActions:Ae,actions:j,titleActions:re,primaryActionCompactIcon:"Add",primaryAction:he'), 1);
+  assert.equal(count(page, '{key:"filter",icon:"Filter",label:co,pressed:uo,items:lo}'), 1);
+  assert.equal(count(page, 'variant:"primary",href:t?we:"/new",className:"df-link-card"'), 1);
+  const html = render(Host.SourceChatsPage, props);
   assert.match(html, />Chats</);
-  // The search starts collapsed (cd75b47e6 → CDS PageHeader): its toggle carries the label; the placeholder is the
-  // open field's, formatted from Hf's select with kind "chats".
   assert.match(html, /<button[^>]*aria-label="Search your activity"/);
-  assert.equal(intl.formatMessage({ defaultMessage: '{kind, select, tasks {Search tasks...} chats {Search chats...} other {Search chats and tasks...}}', id: 'eIP+ccvUsq' }, { kind: 'chats' }), 'Search chats...');
-  assert.equal(count(src('src/source-chats-page.jsx'), "id: 'eIP+ccvUsq' }, { kind: 'chats' })"), 1);
   assert.match(html, /aria-label="Filter by"/);
   assert.match(html, /<button[^>]*data-cds="Button"[^>]*>(?:(?!<\/button>).)*>Select<\/span><\/button>/);
-  assert.match(html, /class="[^"]*df-link-card[^"]*"[^>]*>(?:(?!<\/button>).)*New chat/);
-  // Only the active chat row (the archived one waits for its filter; Cowork and Code sessions are not listed).
-  // The row's link label, its title, the checkbox's "Select …" label and the More options trigger.
-  assert.equal(count(html, 'Trip planning'), 4);
+  // was: "New chat"; q says "New" for every kind.
+  assert.match(html, /class="[^"]*df-link-card[^"]*"[^>]*>(?:(?!<\/button>).)*New</);
+  assert.doesNotMatch(html, /New chat|New task/);
+  // The archived chat waits for its filter; Cowork and Code sessions are not listed.
   assert.match(html, /aria-label="Select Trip planning"/);
-  assert.equal(count(html, 'Recipe ideas'), 0);
-  assert.equal(count(html, 'Trip cowork task'), 0);
-  assert.equal(count(html, 'Trip code session'), 0);
+  for (const name of ['Recipe ideas', 'Trip cowork task', 'Trip code session']) assert.equal(count(html, name), 0, name);
   assert.match(html, /href="#chat-session\/a"/);
-  // c623cddd3 Ee row content and cc18d27d7 L's "More options for {chatName}" trigger.
-  assert.equal(count(page, 'className:"flex min-h-8 items-center justify-between gap-md"'), 1);
-  assert.equal(count(page, 'className:"min-w-0 truncate text-body text-primary"'), 1);
-  assert.match(html, /<div class="flex min-h-8 items-center justify-between gap-md"><span class="min-w-0 truncate text-body text-primary">Trip planning<\/span>/);
   assert.match(html, /aria-label="More options for Trip planning"/);
+  // Ii: the kind is only read out. was: 3.6556.2 Ee `flex min-h-8 items-center justify-between gap-md`.
+  assert.match(html, /<div class="[^"]*flex min-h-9 items-center gap-3[^"]*">/);
+  assert.match(html, /<span class="sr-only">Chat<\/span>/);
+  assert.equal(count(html, 'text-muted'), 0, 'the live row and date take text-secondary');
 });
 
-test('page: the empty states follow Hf (no activity / archived) and the archived filter lists archived chats', () => {
+test('page: with Cowork offered it is "Chats and tasks" over both kinds', () => {
+  const html = render(Host.SourceChatsPage, { ...props, merged: true });
+  assert.match(html, />Chats and tasks</);
+  assert.match(html, /data-surface="cowork"/);
+  assert.match(html, /Trip cowork task/);
+  assert.match(html, /<span class="sr-only">Task<\/span>/);
+  assert.doesNotMatch(html, /Trip code session/);
+  const tasks = render(Host.SourceChatsPage, { ...props, merged: true, initialFilter: 'cowork' });
+  assert.match(tasks, /Trip cowork task/);
+  assert.doesNotMatch(tasks, /Trip planning/);
+});
+
+test('page: the empty states follow Fi; the Archived badge shows on what a search over All turns up', () => {
+  assert.equal(count(page, 'x(k,"No activity yet.","NSk1hl")'), 1);
   const empty = render(Host.SourceChatsPage, { sessions: [], metadata });
   assert.match(empty, /No activity yet\./);
   assert.doesNotMatch(empty, />Select<\/span>/);
   const archived = render(Host.SourceChatsPage, { sessions, metadata, initialFilter: 'archived' });
   assert.match(archived, /Recipe ideas/);
   assert.doesNotMatch(archived, /Trip planning/);
-  const archivedEmpty = render(Host.SourceChatsPage, { sessions: [], metadata, initialFilter: 'archived' });
-  assert.match(archivedEmpty, /Nothing archived yet\./);
-  // The All filter shows the Archived badge on archived rows (H Ee `i&&M(r)`).
-  const all = render(Host.SourceChatsPage, { sessions, metadata, initialFilter: 'all' });
-  assert.match(all, /Recipe ideas<\/span>.*?>Archived</);
+  assert.match(render(Host.SourceChatsPage, { sessions: [], metadata, initialFilter: 'archived' }), /Nothing archived yet\./);
+  assert.match(render(Host.SourceChatsPage, { sessions, metadata, initialQuery: 'zzz' }), /Nothing matches “zzz”/);
+  const old = [{ id: 'c', name: 'Trip cowork task', updatedAt: 1, archived: true }];
+  const found = render(Host.SourceChatsPage, { sessions: old, metadata, merged: true, initialQuery: 'trip' });
+  assert.match(found, /<span class="font-semibold text-primary">Trip<\/span><span> cowork task<\/span>/);
+  assert.match(found, />Archived</);
 });
 
-test('page source: the selection bar is H\'s ({count} selected, Select all, Move to project, Archive, Delete, Cancel)', () => {
-  for (const needle of ['defaultMessage:"{count} selected",id:"NKPfmmHQdx"', 'defaultMessage:"Select all",id:"94Fg25VD0N"',
-    'defaultMessage:"Move to project",id:"+9Y66VlT9i"', 'defaultMessage:"Cancel",id:"47FYwba+bI"'])
-    assert.ok(count(page, needle) >= 1, needle);
-  const host = src('src/source-chats-page.jsx');
-  for (const needle of ["defaultMessage: '{count} selected', id: 'NKPfmmHQdx'", "defaultMessage: 'Select all', id: '94Fg25VD0N'",
-    "defaultMessage: 'Move to project', id: '+9Y66VlT9i'", "defaultMessage: 'Archive', id: 'NOMnBofwOT'", "defaultMessage: 'Delete', id: 'K3r6DQW7h+'",
-    "defaultMessage: 'Cancel', id: '47FYwba+bI'", "defaultMessage: '({count} not movable)', id: 'GbAex7XW7M'"])
-    assert.equal(count(host, needle), 1, needle);
-  // Every English string the page formats is an official catalog entry with the same id.
-  for (const [, message, id] of host.matchAll(/defaultMessage: '((?:[^'\\]|\\.)*)', id: '([^']+)'/g))
-    assert.equal(enUS[id], message, `${id} ${message}`);
+test('page source: the selection bar is q\'s, and the project picker hands its popup a render function', () => {
+  for (const needle of ['g(v,"Exit selection","6Gx7Qz")', 'm(k,"{count} selected","NKPfmmHQdx",{count:Pa})', 'x(k,"Select all","94Fg25VD0N")', 'x(k,"Deselect all","Spd88H")'])
+    assert.equal(count(page, needle), 1, needle);
+  for (const id of ['recents-bulk-pin', 'recents-bulk-unpin', 'recents-bulk-mark-read', 'recents-bulk-mark-unread', 'recents-bulk-add-to-project', 'recents-bulk-archive', 'recents-bulk-delete']) {
+    assert.equal(count(actions, `"${id}"`), 1, id);
+    assert.ok(count(src('src/source-chats-page.jsx'), id) >= 1, id);
+  }
+  // 4.16336.0 shared-frame PD calls its children with the query even while the popup is closed: an element there took the
+  // whole window down on Select.
+  assert.match(src('src/source-chats-page.jsx'), /<CdsDropdown\.SearchablePopup [^\n]*>\n\s*\{query => \{/);
+});
+
+test('copy: each string is the live one under its id, and zh-CN has it', () => {
+  const chunks = [page, actions, live('c06cf45c0-DCXaXfuR.js'), live('c64b53422-D_yxVRbs.js'), ...fs.readdirSync(liveSource).filter(name => /^shared-\d+-/.test(name)).map(live)];
+  const spelled = text => JSON.stringify(text).replace(/[\u0080-\uffff]/g, char => `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  for (const [key, { defaultMessage, id }] of Object.entries(CHATS_PAGE_MESSAGES)) {
+    assert.ok(zh[defaultMessage], `zh-CN ${key}`);
+    if (id && !chunks.some(text => text.includes(`${spelled(defaultMessage)},"${id}`))) assert.equal(enUS[Object.keys(enUS).find(full => full.startsWith(id))], defaultMessage, key);
+  }
+  assert.equal(CHATS_ANNOUNCE_DELAY_MS, 500);
+  assert.equal(CHATS_ANNOUNCE_CLEAR_MS, 4000);
+  assert.equal(count(page, 'setTimeout(()=>r({search:e,words:i}),500)'), 1);
+  assert.equal(count(page, 'setTimeout(()=>r({search:n.search,words:""}),4e3)'), 1);
 });
 
 test('S5: the Chat palette searches "Search chats and projects" (c2771e1f6), the sidebar field reads "Search" (shared-21 Hz)', async () => {

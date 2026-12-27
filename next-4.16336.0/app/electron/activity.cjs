@@ -29,7 +29,8 @@ function readableLedger(ledger) {
   return !!ledger && typeof ledger === "object" && !Array.isArray(ledger)
     && !!ledger.days && typeof ledger.days === "object" && !Array.isArray(ledger.days);
 }
-function recordActivity(config, event, now = new Date()) {
+// core: the id of the core the event came from; its share of each model is kept apart (coreModels).
+function recordActivity(config, event, now = new Date(), core = null) {
   const p = event.params || {};
   if (!p.threadId || !config.threadIds.includes(p.threadId)) return false;
   const stats = (config.stats[p.threadId] ??= { messages: 0, ids: [] });
@@ -82,6 +83,11 @@ function recordActivity(config, event, now = new Date()) {
       if (usage) {
         const record = ((entry.modelUsage ??= {})[stats.model] ??= { input: 0, output: 0, cached: 0 });
         for (const [key, value] of Object.entries(usage)) record[key] = (record[key] || 0) + value;
+      }
+      if (typeof core === "string" && core) {
+        const own = (((entry.coreModels ??= {})[core] ??= {})[stats.model] ??= { tokens: 0, input: 0, output: 0, cached: 0 });
+        own.tokens += tokens;
+        for (const [key, value] of Object.entries(usage ?? {})) own[key] = (own[key] || 0) + value;
       }
     };
     // Input/output/cached/cache-write follow the same baseline rule per field; the first
@@ -138,14 +144,40 @@ function dayModelUsage(day) {
   }
   return { tokens, usage };
 }
+// Tokens recorded before coreModels carry no core. Codex names OpenAI's models bare ("gpt-6.3-astra"); the other
+// cores' models are other vendors' or carry a provider prefix ("openai/gpt-6.1-sol"), so only bare ids are Codex's.
+const OPENAI_MODEL = /^(?:gpt-|chatgpt-|codex-|o\d)[^/]*$/i;
+// dayModelUsage narrowed to one core: what that core recorded, plus the unattributed rest where it can be its own.
+function coreDayModelUsage(day, core) {
+  const all = dayModelUsage(day);
+  if (!core) return all;
+  const cores = Object.entries(record(day?.coreModels) ? day.coreModels : {}).filter(([, models]) => record(models));
+  const share = (model, field, total) => {
+    let own = 0, attributed = 0;
+    for (const [id, models] of cores) {
+      const value = tally(models[model]?.[field]);
+      attributed += value;
+      if (id === core) own += value;
+    }
+    return own + (core !== "codex" || OPENAI_MODEL.test(model) ? Math.max(0, total - attributed) : 0);
+  };
+  const tokens = {}, usage = {};
+  for (const [model, total] of Object.entries(all.tokens)) tokens[model] = share(model, "tokens", total);
+  for (const [model, total] of Object.entries(all.usage)) {
+    const own = { input: share(model, "input", total.input), output: share(model, "output", total.output), cached: share(model, "cached", total.cached) };
+    if (own.input || own.output || own.cached) usage[model] = own;
+  }
+  return { tokens, usage };
+}
 /**
  * The Codex core's home stats (it has no codeDesktop/stats/read): this ledger in the
  * original getCodeStats shape (cc43287c9-BMbiZYzF.js:3987-4004 $O; code-home.js:13711-13751
  * Iw reads it). Every ledger day is an activity day (the ledger records no tool calls),
  * modelUsage and the busiest hour (earliest on a tie) are all-time, and a model's usage is
- * its recorded input / output / cached sums. An unreadable ledger is the caller's error.
+ * its recorded input / output / cached sums. The ledger holds every core's sessions: with a core id, models and
+ * tokens are that core's only (messages, sessions and hours are not kept per core). An unreadable ledger is the caller's error.
  */
-function ledgerStats(ledger) {
+function ledgerStats(ledger, core = null) {
   const dailyActivity = [], dailyModelTokens = [], modelUsage = {};
   const hours = Array.from({ length: 24 }, () => 0);
   const days = Object.entries(readableLedger(ledger) ? ledger.days : {})
@@ -157,7 +189,7 @@ function ledgerStats(ledger) {
       const index = Number(hour);
       if (Number.isInteger(index) && index >= 0 && index < 24) hours[index] += tally(value);
     }
-    const perModel = dayModelUsage(day);
+    const perModel = coreDayModelUsage(day, core);
     const tokensByModel = {};
     for (const [model, value] of Object.entries(perModel.tokens)) if (value > 0) tokensByModel[model] = value;
     if (Object.keys(tokensByModel).length) dailyModelTokens.push({ date, tokensByModel });

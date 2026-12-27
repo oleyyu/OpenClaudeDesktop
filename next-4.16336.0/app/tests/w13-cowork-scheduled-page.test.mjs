@@ -96,46 +96,64 @@ test('official branches: not unified (no tabs, no filter, subtitle, Sort by drop
   assert.match(text(box), /Also delete the folder that holds this task’s instructions Other files saved in that folder are deleted too\. Folders the task works in aren’t affected\./);
 });
 
-test('loading: banner, Sort by dropdown, New task menu trigger, the loading grid; no filter, no Sort icon, no tabs', () => {
+test('loading: live Po header (Yours/Templates tabs, Sort iconAction, New task menu, no subtitle, no top keep-awake banner), routine loading grid', () => {
   const html = list({ tasks: null });
   assert.match(html, /<h1[^>]*>Scheduled tasks<\/h1>/);
-  assert.match(html, />Run tasks on a schedule or whenever you need them\.</);
-  assert.match(html, /<div class="w-full mb-6"><div[^>]*data-cds="Banner"[^>]*class="[^"]*\bw-full \[--cds-ring-inner:1px\] \[--cds-ring-outer:0px\]/); // library-29: 6.28899.6 ccd3f68fe w-full
-  assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po: no page subtitle and no top keep-awake Banner.
+  // was: assert.match(html, />Run tasks on a schedule or whenever you need them\.</);
+  assert.doesNotMatch(html, />Run tasks on a schedule or whenever you need them\.</);
+  // was: assert.match(html, /<div class="w-full mb-6"><div[^>]*data-cds="Banner"[^>]*class="[^"]*\bw-full \[--cds-ring-inner:1px\] \[--cds-ring-outer:0px\]/);
+  assert.doesNotMatch(html, /data-cds="Banner"/);
+  // was: assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
   assert.doesNotMatch(html, /Tasks set to run on your computer|OpenClaude Desktop is open/);
-  assert.match(html, /<span class="text-muted-as-secondary">Sort by <\/span>Next run/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po + c6aaaabfd-M1BipA_G.js#H/#R: Sort is iconAction, Yours/Templates CdsTabs present.
+  // was: assert.match(html, /<span class="text-muted-as-secondary">Sort by <\/span>Next run/);
+  assert.match(html, /aria-label="Sort tasks"/);
+  assert.match(html, /data-cds="Tabs"/);
+  assert.match(html, /aria-label="Scheduled tasks view"/);
+  assert.match(text(html), /Yours\s+Templates/);
   assert.match(html, />New task</);
   assert.match(html, /aria-label="Search scheduled tasks"/);
-  assert.doesNotMatch(html, /aria-label="Sort tasks"|Filter scheduled tasks|data-cds="Tabs"/);
+  // was: assert.doesNotMatch(html, /aria-label="Sort tasks"|Filter scheduled tasks|data-cds="Tabs"/);
+  assert.doesNotMatch(html, /Filter scheduled tasks/);
   assert.match(html, /<span class="sr-only">Loading<\/span>/);
   // library-29 (claude-6.28899.6-1to1-20261130): the skeleton takes 6.28899.6 shared-160 af as its gridClassName.
   assert.ok(html.includes('grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]'));
-  assert.match(list({ tasks: null, sort: 'name' }), /<span class="text-muted-as-secondary">Sort by <\/span>Name/);
+  // was: assert.match(list({ tasks: null, sort: 'name' }), /<span class="text-muted-as-secondary">Sort by <\/span>Name/);
+  assert.match(list({ tasks: null, sort: 'name' }), /aria-label="Sort tasks"/);
 });
 
-test('empty: pictogram, "No scheduled tasks yet.", the divider and the template grid', () => {
+test('empty: pictogram, "No scheduled tasks yet.", Set up manually button, divider and responsive template grid', () => {
   const html = list();
-  assert.match(html, /<div class="flex flex-col items-center gap-lg py-8"><div class="flex flex-col items-center gap-md text-body text-muted-as-secondary">/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#So + #Po (Nt): text-secondary + secondary "Set up manually" CTA.
+  // was: assert.match(html, /<div class="flex flex-col items-center gap-lg py-8"><div class="flex flex-col items-center gap-md text-body text-muted-as-secondary">/);
+  assert.match(html, /<div class="flex flex-col items-center gap-lg py-8"><div class="flex flex-col items-center gap-md text-body text-secondary">/);
   assert.match(html, /<p>No scheduled tasks yet\.<\/p>/);
-  assert.match(html, /<div aria-busy="false" class="w-full"><div class="w-full grid grid-cols-1 hit-grid-gap-y-md md:grid-cols-2 md:hit-grid-gap-x-6">/);
+  assert.match(html, />Set up manually<\/span><\/button>/);
+  // web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#R: responsive auto-fill template grid replaces md:grid-cols-2.
+  // was: assert.match(html, /<div aria-busy="false" class="w-full"><div class="w-full grid grid-cols-1 hit-grid-gap-y-md md:grid-cols-2 md:hit-grid-gap-x-6">/);
+  assert.ok(html.includes('<div aria-busy="false" class="w-full"><div class="w-full grid hit-grid-gap-y-md md:hit-grid-gap-x-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]">'));
   assert.match(text(html), /Daily briefing/);
   assert.doesNotMatch(html, /role="list"/);
 });
 
-test('tasks: the official list (aria-label t.plural), cards, and the starter templates under five tasks', () => {
+test('tasks: the official list (aria-label t.plural), cards, and no below-list starter templates (templates moved to Templates tab)', () => {
   const html = list({ tasks: [row(), row({ id: 't2', name: 'Weekly review', nextRunAt: Date.now() + 72e5 })] });
   // library-29: 6.28899.6 ccd3f68fe#Hf `mb-3 md:mb-6` + shared-160 af (auto-fill columns).
   assert.match(html, /<ul role="list" id="[^"]+" aria-label="scheduled tasks" aria-busy="false" class="mb-3 md:mb-6 grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-\[repeat\(auto-fill,/);
   assert.match(text(html), /Daily digest.*Weekly review/);
-  assert.match(html, /<div class="mt-8 flex flex-col gap-lg">/);
-  assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po: templates moved to the Templates tab (no mt-8 block under list).
+  // was: assert.match(html, /<div class="mt-8 flex flex-col gap-lg">/);
+  assert.doesNotMatch(html, /mt-8 flex flex-col gap-lg/);
   const many = list({ tasks: Array.from({ length: 6 }, (_, index) => row({ id: `t${index}`, name: `Task ${index}` })) });
   assert.doesNotMatch(many, /mt-8 flex flex-col gap-lg/);
 });
 
-test('search without results, and a failed load', () => {
+test('search without results (with Clear search CTA), and a failed load', () => {
   const html = list({ tasks: [row()], query: 'zzz' });
-  assert.match(html, /<div class="mt-4 text-body text-muted-as-secondary">No scheduled tasks match your search\.<\/div>/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po (Ct): text-secondary + Clear search button.
+  // was: assert.match(html, /<div class="mt-4 text-body text-muted-as-secondary">No scheduled tasks match your search\.<\/div>/);
+  assert.match(html, /<div class="mt-4 flex flex-col items-start gap-md text-body text-secondary"><p id="[^"]+">No scheduled tasks match your search\.<\/p><button[^>]*>.*Clear search.*<\/button><\/div>/);
   assert.match(html, /<input[^>]*placeholder="Search scheduled tasks…"/);
   assert.match(html, /<p role="status" class="sr-only">No scheduled tasks match “zzz”<\/p>/);
   assert.doesNotMatch(html, /mt-8 flex flex-col gap-lg/);
@@ -164,7 +182,9 @@ test('source: official copy, CDS parts through the facade, Create with Claude pr
   // 4.16336.0 host wiring (frame): the page's Banner / Checkbox / ConfirmationDialog / Dropdown are the cds-core facade's.
   // library-pages-r1-03 (old assertion encoded the 3.6556.2 form): the page now mounts cowork-scheduled-v4 (Field family from
   // cds-core shared-frame), so TextInput is cds-core's too, not view-tabs'.
-  assert.match(source, /import \{ CdsBanner, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTextInput as TextInput \} from '\.\/cds-core\.mjs';/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po + c6aaaabfd-M1BipA_G.js#H/#R: CdsButton (empty/search CTAs) & CdsTabs (Yours/Templates).
+  // was: assert.match(source, /import \{ CdsBanner, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTextInput as TextInput \} from '\.\/cds-core\.mjs';/);
+  assert.match(source, /import \{ CdsBanner, CdsButton, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTabs, CdsTextInput as TextInput \} from '\.\/cds-core\.mjs';/);
   assert.match(source, /from '\.\/generated\/cowork-scheduled-v4\/index\.mjs';/);
   assert.doesNotMatch(source, /generated\/(?:cowork-scheduled|routines-shared|view-tabs)\/index/);
   assert.match(source, /registerNativeFieldComponents\(\{ Field, Label, Description, ErrorText, TextInput, TextArea \}\);/);
@@ -239,10 +259,13 @@ test('not offered (Cowork off): no starter templates, no More ideas', () => {
     assert.equal(count(zu, needle), 1, needle);
   const offered = list({ tasks: [] }), off = list({ tasks: [], offered: false });
   assert.match(offered, /aria-busy="false" class="w-full"/);
-  assert.doesNotMatch(off, /aria-busy="false" class="w-full"|my-6/);
+  assert.match(offered, /data-cds="Tabs"/);
+  assert.doesNotMatch(off, /aria-busy="false" class="w-full"|my-6|data-cds="Tabs"/);
   assert.match(text(off), /No scheduled tasks yet/);
   assert.doesNotMatch(list({ tasks: [row()], offered: false }), /mt-8 flex flex-col gap-lg/);
-  assert.match(list({ tasks: [row()] }), /mt-8 flex flex-col gap-lg/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po: below-list templates moved to Templates tab.
+  // was: assert.match(list({ tasks: [row()] }), /mt-8 flex flex-col gap-lg/);
+  assert.doesNotMatch(list({ tasks: [row()] }), /mt-8 flex flex-col gap-lg/);
   const source = local('src/source-routines.jsx');
   assert.match(source, /const offered = coworkStartable !== false;/);
   assert.match(source, /const createWithClaude = \(\) => \{\n    if \(!offered\) return;/);
@@ -285,11 +308,17 @@ test('banner: the official Keep awake switch once the desktop preference is know
     const unsubscribe = model.keepAwakeStore.subscribe(() => {});
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(model.keepAwakeStore.getState(), { enabled: false, hasKey: true, loadAttempted: true });
-    const html = list({ tasks: [] });
-    assert.match(html, /<div class="flex items-center pe-md">/);
+    // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po (ta) + #ia + c6aaaabfd-M1BipA_G.js#F:
+    // keep-awake footnote footer renders below non-empty rows (not on empty list, no top banner, text-footnote label, no Sun icon).
+    // was: const html = list({ tasks: [] });
+    // was: assert.match(html, /<div class="flex items-center pe-md">/);
+    assert.doesNotMatch(list({ tasks: [] }), /Keep awake/);
+    const html = list({ tasks: [row()] });
+    assert.match(html, /<div class="flex flex-wrap items-center gap-x-md gap-y-xs pt-xs text-footnote text-secondary last:mb-6">/);
+    assert.match(text(html), /Scheduled tasks only run while your computer is awake and online\./);
     assert.match(html, /aria-label="Keep awake"/);
-    // library-pages-r1-03: 4.16336.0 c6ad19bb9 m's md textClass is "text-body-regular" (3.6556.2: "font-base"; old assertion).
-    assert.match(html, /<span class="text-body-regular ">Keep awake<\/span>/);
+    // was: assert.match(html, /<span class="text-body-regular ">Keep awake<\/span>/);
+    assert.match(html, /<span class="text-footnote ">Keep awake<\/span>/);
     model.keepAwakeStore.set(true);
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(calls, [['keep-awake-read', undefined], ['settings', { keepAwakeEnabled: true }]]);

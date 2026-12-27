@@ -12,6 +12,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 
+import { registerCodexPack } from './codex-pack.mjs';
+registerCodexPack();
 const require = createRequire(import.meta.url);
 const binary = process.env.CODEX_INTEGRATION_BINARY || path.join(os.homedir(), '.local/bin/codex');
 const skip = process.env.CODEX_INTEGRATION !== '1' ? 'set CODEX_INTEGRATION=1 to run against the real Codex binary'

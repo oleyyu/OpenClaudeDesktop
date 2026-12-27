@@ -126,7 +126,7 @@
       "target": "focus-name.mjs",
       "source": "cd8405c1a-DmdA7k6H.js",
       "sourceSha256": "bae88bfe1dbcd241494275e5e0a1b2d6a4e7b54ac70527d4a635b18a2ea26009",
-      "sha256": "a83c7256bb8230ad94d0893643f3f6e27d06884a3c67b03c554f7682ec1c735d",
+      "sha256": "cfba14279f0b753f74cf42a664d9ab161c33894aa6c534523dfc09863d25db84",
       "bindings": [
         {
           "name": "t",
@@ -463,7 +463,7 @@
       "target": "keyboard-click.mjs",
       "source": "shared-1-D1bGaTaN.js",
       "sourceSha256": "bc66aa8473c6bb2c7f6c179732a63f6cb9b8b69572abc2ebaf7c1e31d5eeb0ea",
-      "sha256": "a5c489842196f99ed9ed83049aefb728f2a40a04dfd2378d77ec6e2c0299d57f",
+      "sha256": "4ea0aaf4bfb078c90fcd0c50e0031fe279b665547aee645a5794fe03547fae87",
       "bindings": [
         {
           "name": "oI",
@@ -504,7 +504,7 @@
       "target": "card-landing.mjs",
       "source": "c6dc54e94-Ci7MQEoh.js",
       "sourceSha256": "b4c72556bb8eae15fbc5eb6e9b115b901247ca8e1a88660524499b260870af47",
-      "sha256": "a31f7f4d30a7974a10048e36384098831dfc1f37aa7b7d0e1660a3670ce0198f",
+      "sha256": "b26231128aae4463f23ba844e4c73fe772cfdfefa172559f7059875d3403cf4a",
       "bindings": [
         {
           "name": "ae",
@@ -1004,6 +1004,14 @@
       "why": "6.28899.6 shared-1-uKWXuHc9.js#mM (code-30): skip heading elements h1-h6 in nameByMarkedParts selector"
     },
     {
+      "binding": "cd8405c1a-DmdA7k6H.js#n",
+      "why": "web-live-482626c0a9 shared-l-p-m-w-4-DMWG850n.js#k0 (cowork-session-landing-1): skip table cells td and th in nameByMarkedParts selector"
+    },
+    {
+      "binding": "cd8405c1a-DmdA7k6H.js#a",
+      "why": "web-live-482626c0a9 shared-l-p-m-w-4-DMWG850n.js#k0 (cowork-session-landing-2): do not assign role=\"group\" to dd or dt elements in nameByMarkedParts"
+    },
+    {
       "binding": "c37aeaf53-Cm_eXF4J.js#o",
       "why": "6.28899.6 shared-1-uKWXuHc9.js#yM (code-30): accept optional preventScroll option on focusWithRing"
     },
@@ -1012,8 +1020,24 @@
       "why": "6.28899.6 shared-1-uKWXuHc9.js#yM (code-30): forward preventScroll to element.focus in focusWithRing"
     },
     {
+      "binding": "shared-1-D1bGaTaN.js#sI",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#tT (cowork-session-landing-6): graduate keyboard-activated click check (remove __gb__1951358650 gate, add detail===0 and explicit sourceCapabilities===null)"
+    },
+    {
       "binding": "c6dc54e94-Ci7MQEoh.js#ae",
       "why": "6.28899.6 c8d7a2567-B7Y7deuv.js#Zp (code-30): skip children carrying data-not-a-card-landing in approvalCardRoot"
+    },
+    {
+      "binding": "c6dc54e94-Ci7MQEoh.js#N",
+      "why": "web-live-482626c0a9 c78cff3bd-Bk2AQ3bn.js#Q (cowork-session-landing-4): preserve onButtonOf tracking on focusout into card buttons and forward Cmd+V to composer"
+    },
+    {
+      "binding": "c6dc54e94-Ci7MQEoh.js#R",
+      "why": "web-live-482626c0a9 c78cff3bd-Bk2AQ3bn.js#ee (cowork-session-landing-5): drop capture click listener from ApprovalCardWatch (focusin, pointerdown, keydown only)"
+    },
+    {
+      "binding": "c6dc54e94-Ci7MQEoh.js#B",
+      "why": "web-live-482626c0a9 c78cff3bd-Bk2AQ3bn.js#ne (cowork-session-landing-3): skip approval card landing when activeElement was inside a form"
     }
   ]
 }

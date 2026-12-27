@@ -79,10 +79,17 @@ export function AntigravityWakeUpStatus({ status, enabled, checking, onCheckNow 
     if (!parts.length) parts.push(t('Waiting for quota refresh'));
   }
 
+  const sleepNeedsAuth = status?.platform === 'darwin' && status?.systemSleep && status?.systemSleepAuthorized === false;
+
   return (
     <div className="su-wakeup-status">
       <div className="su-wakeup-copy">
         <span className="su-wakeup-meta">{parts.join(' · ')}</span>
+        {sleepNeedsAuth && !status?.lastError && (
+          <span className="su-wakeup-error" role="status">
+            {t('System sleep wake permission is not granted yet. Toggle “Wake Mac from system sleep” off and on to authorize.')}
+          </span>
+        )}
         {status?.lastError && <span className="su-wakeup-error" role="status">{t(status.lastError)}</span>}
       </div>
       <SourceSettingsButton size="sm" variant="secondary" busy={busy} disabled={busy} onClick={() => void onCheckNow()}>

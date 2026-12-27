@@ -166,7 +166,8 @@ test('SSR: todos in progress (flat, merged): the official Section header, rows a
 test('SSR: all todos completed, collapsed, header not hosted: "{count} of {count}"', () => {
   const html = panel({ steps: todos.map(s => ({ ...s, status: 'completed' })), expanded: false, hosted: false });
   assert.ok(text(html).includes('3 of 3'), text(html));
-  assert.ok(html.includes('text-muted-as-secondary text-caption-regular font-sans'), '4.16336.0 caption copy');
+  // web-live-482626c0a9 c78a6fb39#Oc: text-secondary (was: text-muted-as-secondary text-caption-regular font-sans).
+  assert.ok(html.includes('text-secondary text-caption-regular font-sans'), 'live caption copy');
   assert.ok(html.includes('aria-expanded="false"'));
 });
 
@@ -178,7 +179,8 @@ test('SSR: no todos and no outputs: both official empty states with their illust
   for (const art of ['session-progress.svg', 'session-artifacts.svg']) assert.ok(html.includes(art), art);
   const withFile = panel({ steps: [], files: ['notes.md'] });
   assert.ok(withFile.includes(gen.coworkPanelRow.button) && !text(withFile).includes('View and open files created during this task.'));
-  assert.equal(gen.coworkPanelRow.kind, 'shrink-0 text-caption text-muted-as-secondary');
+  // web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w: kind uses text-secondary (was: shrink-0 text-caption text-muted-as-secondary).
+  assert.equal(gen.coworkPanelRow.kind, 'shrink-0 text-caption text-secondary');
 });
 
 test('SSR: card layout outside the merged panel: the section takes the card surface (useDesktopFrame)', () => {

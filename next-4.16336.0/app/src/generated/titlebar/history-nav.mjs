@@ -164,7 +164,18 @@ function uv(e) {
         )
       : $[29];
   return J3($, 30, M, x, E)
-    ? K3($, 30, M, x, E, o("div", { className: x, children: [E, M] }))
+    ? K3(
+        $,
+        30,
+        M,
+        x,
+        E,
+        o("div", {
+          "data-history-buttons": "",
+          className: x,
+          children: [E, M],
+        }),
+      )
     : $[33];
 }
 function dv() {

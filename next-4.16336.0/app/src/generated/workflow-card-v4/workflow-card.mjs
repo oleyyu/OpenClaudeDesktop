@@ -2420,19 +2420,38 @@ function CQe(e) {
     ) {
       if (
         ((E = DU(i ? tf(i) : [], { nounOnFirst: !0 })),
-        (i?.total ?? 0) === 0 &&
-          !o &&
-          (t.usage?.totalTokens ?? 0) === 0 &&
-          t.usageLimitResetsAt === void 0)
+        (i?.total ?? 0) === 0 && !o && t.usageLimitResetsAt === void 0)
       ) {
         let e = J0($, 27)
           ? K0(
               $,
               27,
-              f(Q, { defaultMessage: "Starting\u2026", id: "gNl0nWcIK8" }),
+              f(Fe, {
+                active: !0,
+                variant: "secondary",
+                children: f(Q, {
+                  defaultMessage: "Starting\u2026",
+                  id: "gNl0nWcIK8",
+                }),
+              }),
             )
           : $[27];
         E.push({ key: "starting", part: e });
+      } else if (
+        !o &&
+        t.usageLimitResetsAt === void 0 &&
+        (i?.total ?? 0) > 0 &&
+        (i?.running ?? 0) === 0 &&
+        (i?.pending ?? 0) === 0
+      ) {
+        E.push({
+          key: "working",
+          part: f(Fe, {
+            active: !0,
+            variant: "secondary",
+            children: f(Q, { ...tU.running }),
+          }),
+        });
       }
       (K1($, 22, i, o),
         ($[24] = t.usage?.totalTokens),

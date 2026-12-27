@@ -457,9 +457,9 @@ test('a group that never unfolds does not spin the step (host guard)', () => {
 test('main.jsx and SourceSidebar wire the original cycle: host tm, im, Home draft, layers, folded groups', () => {
   const main = readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
   assert.match(main, /import \{ createSessionCycler, sidebarCycleButtons \} from "\.\/session-cycle-model\.mjs";/);
-  assert.match(main, /rows: \(\) => sidebarCycleButtons\(document\),/);
+  assert.match(main, /rows: \(m\) => sidebarCycleButtons\(document, m\),/);
   assert.match(main, /atHome: \(\) => cycleAtHome\.current, mode: \(\) => modeRef\.current, blocked: \(\) => layerOpen\(\),/);
-  assert.match(main, /cycleAtHome\.current = section === "new" && !current;/);
+  assert.match(main, /cycleAtHome\.current = section === "new" && !current && !cloudViewActive;/);
   assert.doesNotMatch(main, /function sidebarCycleRows/);
   assert.match(main, /else if \(sessionCycler\.current\.keydown\(e\)\) \{ e\.preventDefault\(\); return; \}/);
   assert.match(main, /sessionCycler\.current\.step\(e\.delta\)/);

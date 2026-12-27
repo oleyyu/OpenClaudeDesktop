@@ -111,7 +111,10 @@ test('R4T-REG-01: entries — the running reply keeps provisionalMessageId; a no
 test('R4T-02: the En question title is cb8c5a88f ii rich text (c2f6611a3 Nn → T(…, !0))', () => {
   const c2f = official('c2f6611a3-');
   assert.ok(c2f.includes('function Nn(e,t,n){return T(e,t,n!==void 0&&n||void 0,void 0,void 0,void 0,void 0,!0)}'));
-  assert.match(read('src/source-question-card.jsx'), /<div className=\{EN_TITLE\}>\{questionRichText\(title, page, undefined, undefined, undefined, undefined, undefined, true\)\}<\/div>/);
+  // ask-ui-live-482626-20261220: the En header title is the shared-55 To block (CardTitleBlock) fed the same ii rich text
+  // (was: `<div className={EN_TITLE}>{questionRichText(title, page, …, true)}</div>`).
+  // ki `E` picks the medium-weight classNames (host prop pagedFooter, default off); was: `classNames={EN_TITLE_CLASSES}` alone.
+  assert.match(read('src/source-question-card.jsx'), /<CardTitleBlock classNames=\{pagedFooter \? EN_TITLE_CLASSES_PAGED : EN_TITLE_CLASSES\}\s+title=\{questionRichText\(title, page, undefined, undefined, undefined, undefined, undefined, true\)\} \/>/);
   assert.match(read('src/source-async-questions.jsx'), /\{questionRichText\(questionDisplayText\(question\.title\), at, undefined, undefined, undefined, undefined, undefined, true\)\}/);
   // Before: plain text. ii draws the question's links (bare URLs and Markdown links) as the transcript does.
   const html = renderToStaticMarkup(React.createElement('div', null, Rich.ii('Use [the guide](https://example.com/guide) or https://example.com/faq?', 0, undefined, undefined, undefined, undefined, undefined, true)));

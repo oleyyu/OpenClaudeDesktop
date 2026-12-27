@@ -74,7 +74,8 @@ function ChatProjectMenuContent({ popup, projects, currentProjectId, onPick, onC
     onSubmit: create ? value => { const name = String(value ?? '').trim(); if (name) onCreate(name); } : undefined },
   items, leadingRows, rows: typedRows, maxVisibleItems: slot.maxVisibleItems });
 }
-/** The + menu's project slot for the CDS rows: ks's `{ renderPopup }` (source-chat-tools-menu.jsx chatAddMenuSlots). */
+/** The + menu's project slot for the CDS rows: ks's `{ renderPopup }` (source-chat-tools-menu.jsx chatAddMenuSlots).
+ * web-live-482626c0a9 shared-27-DL5ZeG7Y.js#fi: project submenu popup uses className "min-w-60". */
 export function chatProjectSlot({ projects = [], currentProjectId = null, onPick, onCreate = null }) {
-  return { renderPopup: popup => <ChatProjectMenuContent popup={popup} projects={projects} currentProjectId={currentProjectId} onPick={onPick} onCreate={onCreate} /> };
+  return { submenuClassName: 'min-w-60', renderPopup: popup => <ChatProjectMenuContent popup={popup} projects={projects} currentProjectId={currentProjectId} onPick={onPick} onCreate={onCreate} /> };
 }

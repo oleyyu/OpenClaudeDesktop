@@ -133,6 +133,7 @@ var P = i(() => {
     [y, x] = n(null),
     [S, C] = n(!1),
     [T, E] = n(null),
+    [_crf] = n(() => ({ current: null })),
     D,
     A;
   (J1($, 0, f)
@@ -294,6 +295,7 @@ var P = i(() => {
                   onOpenChange: (e) => !e && E(null),
                   children: t(u.Popup, {
                     size: "sm",
+                    initialFocus: _crf,
                     children: [
                       e(u.Title, {
                         children: p
@@ -325,6 +327,7 @@ var P = i(() => {
                         children: [
                           e(u.Close, {
                             render: e(l, {
+                              ref: _crf,
                               variant: "secondary",
                               children: e(O, {
                                 defaultMessage: "Cancel",

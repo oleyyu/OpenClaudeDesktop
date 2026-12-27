@@ -22,12 +22,19 @@
 import React, { createContext, useContext, useDeferredValue, useRef } from 'react';
 import { t } from '../electron/i18n/index.mjs';
 import { ChatFooterSpark, ChatLiveRowSpark } from './generated/chat-messages-v4/index.mjs';
+import { TurnStatus } from './generated/working-line-v4/turn-status.mjs';
+import { SU as ActivitySprite } from './generated/working-line-v4/activity-sprites.mjs';
 
 /** The transcript's live-row spark scope: { anchor, setAnchor, responding, getScrollElement } (source-transcript.jsx), or null. */
 export const ChatLiveSparkScope = createContext(null);
 export const CHAT_LIVE_SPARK_ANCHOR_CLASS = 'absolute left-0 top-0 size-0';
 
-export const CHAT_FOOTER_ROW_CLASS = 'flex ms-[calc(var(--msg-text-inset,0.5rem)_-_0.25rem)] items-center transition-transform duration-300 ease-out mt-6';
+// web-live-482626c0a9 shared-41-BZlYP5ZC.js#ne: chat-footer-row adds motion-reduce:transition-none when painted,
+// drops the resting CdsAnimatedSpark (mi draws clay activity dots C3 / s$ only while active; idle sets
+// data-paints-nothing="" and className="invisible").
+export const CHAT_FOOTER_ROW_BASE_CLASS = 'flex ms-[calc(var(--msg-text-inset,0.5rem)_-_0.25rem)] items-center';
+export const CHAT_FOOTER_ROW_TRANSITION_CLASS = 'transition-transform duration-300 ease-out motion-reduce:transition-none';
+export const CHAT_FOOTER_ROW_CLASS = `${CHAT_FOOTER_ROW_BASE_CLASS} ${CHAT_FOOTER_ROW_TRANSITION_CLASS} mt-6`;
 const TOOL_ITEMS = new Set(['commandExecution', 'webSearch', 'mcpToolCall', 'dynamicToolCall', 'fileChange', 'collabAgentToolCall', 'imageGeneration']);
 
 /** shared-153 cW over the running turn's rows: the spark's avatar state. */
@@ -40,23 +47,51 @@ export function chatFooterAvatarState({ working = false, turnId = null, items = 
   return 'writing';
 }
 
-export function SourceChatFooter({ avatarState = 'idle', isStreaming = false, status = null, modelThinking = false }) {
+export function SourceChatFooter({ avatarState = 'idle', isStreaming = false, status = null, modelThinking = false, reconnecting = false }) {
   if (modelThinking) avatarState = 'thinking';
   const scope = useContext(ChatLiveSparkScope);
   const footerRow = useRef(null);
   const anchor = scope?.anchor ?? null;
-  const live = anchor !== null && !!isStreaming && avatarState !== 'thinking';
+  // web-live-482626c0a9 cb604277f#go (C29): under Hub turnStatusTreatment, pre-content thinking renders a 28px 15/21
+  // TurnStatus pre-content-row in reply position and hides the legacy bottom spark row.
+  const preContent = !!isStreaming && (modelThinking || avatarState === 'thinking');
+  const live = anchor !== null && !!isStreaming && !preContent && avatarState !== 'thinking';
   const settled = useDeferredValue(live);
   const onLiveRow = live && settled;
-  const spark = (testId, state) => <ChatFooterSpark testId={testId} hidden={false} collapsed={false} atWorkingRow={false} avatarState={state}
-    footerDots={false} isCompacting={false} isStreaming={!!isStreaming} />;
-  return <div data-transcript-status={status ?? undefined} data-paints-nothing={onLiveRow ? '' : undefined} className={onLiveRow ? 'invisible' : undefined}>
-    <div ref={footerRow} data-testid="chat-footer-row" className={`${CHAT_FOOTER_ROW_CLASS}${isStreaming ? ' -translate-y-[1.625rem]' : ''}`}>
-      {spark('chat-footer-spark', onLiveRow ? 'idle' : avatarState)}
-      {modelThinking && <span className="ms-xs text-secondary source-shimmer" role="status">{t('Thinking…')}</span>}
+  // web-live-482626c0a9 shared-41-BZlYP5ZC.js#ne: ll is true when on live row, pre-content TurnStatus owns the mark,
+  // or idle without visible status text; dotsActivity is passed only when state !== 'idle'.
+  const paintsNothing = preContent || onLiveRow || (!reconnecting && avatarState === 'idle');
+  const spark = (testId, state) => {
+    const dotsActivity = state !== 'idle' ? (state === 'thinking' ? 'think' : 'default') : undefined;
+    return <ChatFooterSpark testId={testId} hidden={false} collapsed={false} atWorkingRow={false} avatarState={state}
+      footerDots={true} dotsActivity={dotsActivity} isCompacting={false} isStreaming={!!isStreaming} />;
+  };
+  const rowClass = `${CHAT_FOOTER_ROW_BASE_CLASS}${paintsNothing ? '' : ` ${CHAT_FOOTER_ROW_TRANSITION_CLASS}`} mt-6${isStreaming && !preContent ? ' -translate-y-[1.625rem]' : ''}`;
+  return <>
+    {preContent && (
+      <div
+        data-transcript-status={status ?? undefined}
+        data-cds="AssistantMessage"
+        data-cds-reply-type=""
+        data-testid="pre-content-row"
+        className="min-w-0 -my-pad-xs"
+      >
+        <TurnStatus
+          data-testid="TurnStatus"
+          state="busy"
+          label={t('Thinking…')}
+          leading={<ActivitySprite standalone={false} activity="think" />}
+        />
+      </div>
+    )}
+    <div data-transcript-status={!preContent ? (status ?? undefined) : undefined} data-paints-nothing={paintsNothing ? '' : undefined} className={paintsNothing ? 'invisible' : undefined}>
+      <div ref={footerRow} data-testid="chat-footer-row" className={rowClass}>
+        {spark('chat-footer-spark', preContent || onLiveRow ? 'idle' : avatarState)}
+        {reconnecting && <div className="text-secondary ms-2 pb-1.5 text-xs" role="status">{t('Reconnecting...')}</div>}
+      </div>
+      {onLiveRow && anchor && <ChatLiveRowSpark anchor={anchor} footerRowRef={footerRow} getScrollElement={scope.getScrollElement} lifted={!!isStreaming}>
+        {spark('chat-live-row-spark', avatarState)}
+      </ChatLiveRowSpark>}
     </div>
-    {onLiveRow && anchor && <ChatLiveRowSpark anchor={anchor} footerRowRef={footerRow} getScrollElement={scope.getScrollElement} lifted={!!isStreaming}>
-      {spark('chat-live-row-spark', avatarState)}
-    </ChatLiveRowSpark>}
-  </div>;
+  </>;
 }

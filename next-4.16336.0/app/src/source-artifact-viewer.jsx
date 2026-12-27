@@ -27,8 +27,9 @@ export function SourceArtifactViewer({ record, call, onClose, onSession, onPin, 
     {/* cca654f75 oo without the panels branch (fizzy-lake off): header ur plus `dframe-header` (`s(Fn,!r&&"dframe-header")`,
         not a popout; the collapsed-frame clearance rule reads .dframe-root[data-collapsed] .dframe-content-inner), a draggable
         leading group and a draggable actions group. main.jsx passes no collapsed chrome (navigation null, w11-frame-root-cont). */}
-    <div data-testid="frame-artifact-viewer-header" className={`${artifactHeaderClass} dframe-header`}>
-      <div className="draggable flex min-w-0 shrink-[999] items-center gap-2 self-stretch ps-2" data-testid="frame-artifact-header-leading">
+    {/* web-live-482626c0a9 cca654f75-CDEx0FEB.js#mu: header bar adds data-artifact-bar / data-owns-bare-digits and leading group uses gap-1 min-h-control data-artifact-title data-split-title */}
+    <div data-testid="frame-artifact-viewer-header" data-artifact-bar="" data-owns-bare-digits="" className={`${artifactHeaderClass} dframe-header`}>
+      <div className="draggable flex min-h-control min-w-0 shrink-[999] items-center gap-1 self-stretch ps-2" data-testid="frame-artifact-header-leading" data-artifact-title="" data-split-title="">
         {navigation}
         <ArtifactAction glyph="ArrowLeft" label={t('Back to artifacts')} onClick={onClose} />
         <ArtifactTitle title={record.title} heading />

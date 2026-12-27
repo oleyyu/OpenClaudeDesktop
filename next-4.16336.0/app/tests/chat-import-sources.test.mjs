@@ -150,6 +150,96 @@ test('claude-code sub-agents are listed and read only with includeSubagents', as
   assert.deepEqual(texts(session, 'assistant'), ['Explored.']);
 });
 
+test('claude-code isolated ClaudeProfiles: multi-profile config/desktop discovery, ai-title, >64KB first message, newer-file locate', async () => {
+  const isoHome = fs.mkdtempSync(path.join(path.dirname(fixture.home), 'claude-profiles-'));
+  const writeJsonl = (file, records) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  };
+  try {
+    const idA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const idB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const idDup = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const idBig = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const profiles = path.join(isoHome, 'Library', 'Application Support', 'ClaudeProfiles');
+
+    // Profile 1: JSONL with stale custom-title overridden by isolated desktop/claude-code-sessions local_*.json
+    writeJsonl(path.join(profiles, 'prof1', 'config', 'projects', '-work-p1', `${idA}.jsonl`), [
+      { type: 'custom-title', customTitle: 'Old JSONL title', sessionId: idA },
+      { type: 'user', uuid: 'u1', parentUuid: null, sessionId: idA, cwd: '/work/p1', timestamp: '2026-10-01T10:00:00.000Z', message: { role: 'user', content: 'Profile 1 prompt' } },
+      { type: 'assistant', uuid: 'a1', parentUuid: 'u1', sessionId: idA, cwd: '/work/p1', timestamp: '2026-10-01T10:01:00.000Z', message: { id: 'm1', role: 'assistant', model: 'claude-test', content: [{ type: 'text', text: 'Profile 1 reply' }] } },
+    ]);
+    const p1Desktop = path.join(profiles, 'prof1', 'desktop', 'claude-code-sessions', 'acct', 'org', 'local_p1.json');
+    fs.mkdirSync(path.dirname(p1Desktop), { recursive: true });
+    fs.writeFileSync(p1Desktop, JSON.stringify({
+      sessionId: 'local_p1', cliSessionId: idA, title: 'Isolated Desktop Title', cwd: '/work/p1',
+      isArchived: true, createdAt: Date.UTC(2026, 9, 1, 10, 0), lastActivityAt: Date.UTC(2026, 9, 1, 10, 5), model: 'claude-test',
+    }));
+
+    // Profile 2: ai-title fallback (no custom-title, no desktop meta) + desktop-3p session
+    writeJsonl(path.join(profiles, 'prof2', 'config', 'projects', '-work-p2', `${idB}.jsonl`), [
+      { type: 'user', uuid: 'u1', parentUuid: null, sessionId: idB, cwd: '/work/p2', timestamp: '2026-10-01T11:00:00.000Z', message: { role: 'user', content: 'Profile 2 prompt' } },
+      { type: 'assistant', uuid: 'a1', parentUuid: 'u1', sessionId: idB, cwd: '/work/p2', timestamp: '2026-10-01T11:01:00.000Z', message: { id: 'm2', role: 'assistant', model: 'claude-test', content: [{ type: 'text', text: 'Profile 2 reply' }] } },
+      { type: 'ai-title', aiTitle: 'AI Generated Title', sessionId: idB },
+    ]);
+
+    // Duplicate session in ~/.claude (older) and ClaudeProfiles/prof2 (newer): both list() and direct read() pick newer
+    const oldDup = path.join(isoHome, '.claude', 'projects', '-work-dup', `${idDup}.jsonl`);
+    const newDup = path.join(profiles, 'prof2', 'config', 'projects', '-work-dup', `${idDup}.jsonl`);
+    writeJsonl(oldDup, [
+      { type: 'user', uuid: 'u1', parentUuid: null, sessionId: idDup, cwd: '/work/dup', timestamp: '2026-10-01T08:00:00.000Z', message: { role: 'user', content: 'Old copy' } },
+      { type: 'assistant', uuid: 'a1', parentUuid: 'u1', sessionId: idDup, cwd: '/work/dup', timestamp: '2026-10-01T08:01:00.000Z', message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'Old answer' }] } },
+    ]);
+    writeJsonl(newDup, [
+      { type: 'user', uuid: 'u1', parentUuid: null, sessionId: idDup, cwd: '/work/dup', timestamp: '2026-10-01T08:00:00.000Z', message: { role: 'user', content: 'Old copy' } },
+      { type: 'assistant', uuid: 'a1', parentUuid: 'u1', sessionId: idDup, cwd: '/work/dup', timestamp: '2026-10-01T09:00:00.000Z', message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'Newer isolated answer' }] } },
+    ]);
+    fs.utimesSync(oldDup, new Date(Date.UTC(2026, 9, 1, 8, 1)), new Date(Date.UTC(2026, 9, 1, 8, 1)));
+    fs.utimesSync(newDup, new Date(Date.UTC(2026, 9, 1, 9, 1)), new Date(Date.UTC(2026, 9, 1, 9, 1)));
+
+    // Oversized first user record (>64KB base64 image) + oversized tail line (>64KB): must still list with real prompt and cwd
+    const bigBlob = 'A'.repeat(90000);
+    writeJsonl(path.join(profiles, 'prof1', 'config', 'projects', '-work-big', `${idBig}.jsonl`), [
+      { type: 'queue-operation', operation: 'enqueue', sessionId: idBig },
+      { type: 'user', uuid: 'u1', parentUuid: null, sessionId: idBig, cwd: '/work/big-root', timestamp: '2026-10-01T12:00:00.000Z',
+        message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: bigBlob } }, { type: 'text', text: 'Screenshot question' }] } },
+      { type: 'assistant', uuid: 'a1', parentUuid: 'u1', sessionId: idBig, cwd: '/work/big-root/sub', timestamp: '2026-10-01T12:01:00.000Z',
+        message: { id: 'm3', role: 'assistant', model: 'claude-big', content: [{ type: 'text', text: 'Big reply ' + 'B'.repeat(70000) }] } },
+    ]);
+
+    const isoCtx = { home: isoHome, env: {}, cache: new Map() };
+    const roots = claudeCode.roots(isoCtx);
+    assert.ok(roots.includes(path.join(profiles, 'prof1', 'config', 'projects')));
+    assert.ok(roots.includes(path.join(profiles, 'prof1', 'desktop', 'claude-code-sessions')));
+    assert.ok(roots.includes(path.join(profiles, 'prof2', 'config', 'projects')));
+
+    const list = await claudeCode.list(isoCtx);
+    const byId = new Map(list.map(summary => [summary.sourceId, summary]));
+    assert.deepEqual([...byId.keys()].sort(), [idA, idB, idDup, idBig].sort());
+    assert.equal(byId.get(idA).title, 'Isolated Desktop Title');
+    assert.equal(byId.get(idA).archived, true);
+    assert.equal(byId.get(idB).title, 'AI Generated Title');
+    assert.equal(byId.get(idDup).sourcePath, newDup);
+    assert.equal(byId.get(idBig).firstPrompt, 'Screenshot question');
+    assert.equal(byId.get(idBig).cwd, '/work/big-root');
+    assert.equal(byId.get(idBig).model, 'claude-big');
+
+    // Direct read by key (without summary.sourcePath) locates isolated profile sessions and picks newer duplicate
+    const readA = await claudeCode.read(`claude-code:${idA}`, isoCtx);
+    assert.equal(readA.title, 'Isolated Desktop Title');
+    assert.deepEqual(texts(readA, 'assistant'), ['Profile 1 reply']);
+    const readDup = await claudeCode.read(`claude-code:${idDup}`, isoCtx);
+    assert.equal(readDup.sourcePath, newDup);
+    assert.deepEqual(texts(readDup, 'assistant'), ['Newer isolated answer']);
+
+    // Excluding a profile omits its sessions and desktop metadata
+    const excluded = await claudeCode.list({ ...isoCtx, exclude: [path.join(profiles, 'prof1')] });
+    assert.deepEqual(excluded.map(summary => summary.sourceId).sort(), [idB, idDup].sort());
+  } finally {
+    fs.rmSync(isoHome, { recursive: true, force: true });
+  }
+});
+
 test('dsh: concatenated zstd frames with a partial last frame, the last session/title, sub-agents hidden', async () => {
   const list = await dsh.list(ctx());
   assert.equal(list.length, 1);

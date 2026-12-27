@@ -43,6 +43,9 @@ import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle
 import * as official from './official-3.6556.2.mjs';
 // shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 3.6556.2 roots (scripts/shell-6-ports.mjs).
 import { sidebarSectionsPorts } from './shell-6-ports.mjs';
+import { mergeRewrites } from './official-live-ports.mjs';
+import { sidebarSectionsLivePorts } from './shell-live-ports.mjs';
+const allSidebarSectionsPorts = mergeRewrites(sidebarSectionsPorts, sidebarSectionsLivePorts);
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -648,7 +651,7 @@ export async function sliceOriginalModules({ modules: specs, base = output, expl
     // occur exactly once in the prettier-formatted declaration. Recorded in the manifest (`rewrites`).
     const rewritten = (name, p) => {
       let text = declarationText(src, p);
-      for (const r of sidebarSectionsPorts[`${spec.source}#${name}`] ?? []) {
+      for (const r of allSidebarSectionsPorts[`${spec.source}#${name}`] ?? []) {
         if (r.from.startsWith('sha256:')) {
           if (sha(text) !== r.from.slice(7)) throw Error(`${spec.target}: rewrite of ${name}: declaration sha256 ${sha(text)} is not the pinned ${r.from.slice(7)}`);
           text = r.to;
@@ -702,7 +705,7 @@ export async function extractSidebarSections({ check = false, explore = null } =
   for (const m of electron.modules) if (m.imports.some(i => i.kind !== 'generated')) throw Error(`${m.target} must stay self-contained`);
   manifest.modules = [...renderer.modules, ...electron.modules];
   const rewrites = [...renderer.rewrites, ...electron.rewrites];
-  for (const key of Object.keys(sidebarSectionsPorts)) if (!explore && !rewrites.some(r => r.binding === key)) throw Error(`sidebar-sections: rewrite of ${key} was not applied`);
+  for (const key of Object.keys(allSidebarSectionsPorts)) if (!explore && !rewrites.some(r => r.binding === key)) throw Error(`sidebar-sections: rewrite of ${key} was not applied`);
   if (rewrites.length) manifest.rewrites = rewrites;
   const files = { ...renderer.files, ...electron.files, 'manifest.json': JSON.stringify(manifest, null, 2) + '\n' };
   if (explore) { explore.features = featureFailures; return manifest; }

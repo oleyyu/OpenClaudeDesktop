@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { relative, resolve } from "node:path";
 import fs from 'node:fs/promises';
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { CODE_THEMES } from "./electron/code-theme-catalog.mjs";
@@ -92,9 +93,29 @@ function highlightEvidence() {
     // module-init helper from its worker entry, so that chunk differs per worker.
     sharedGrammarFiles: settled.grammarFiles.filter(file => stream.grammarFiles.some(other => other.file === file.file)).length };
 }
+// Two copies of React (or any other direct dependency) in one bundle do not share
+// state: every compiled component then dies on "reading 'useMemoCache'" at launch.
+// Building a copied app/ whose node_modules links back to the original does that.
+const DIRECT_DEPENDENCIES = Object.keys(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).dependencies);
+const requireSingleDependencyCopies = () => ({
+  name: "require-single-dependency-copies",
+  apply: "build",
+  generateBundle(_options, bundle) {
+    const copies = new Map(DIRECT_DEPENDENCIES.map(name => [name, new Set()]));
+    for (const output of Object.values(bundle)) for (const id of Object.keys(output.modules ?? {})) {
+      const at = id.lastIndexOf("/node_modules/");
+      if (at < 0) continue;
+      const parts = id.slice(at + "/node_modules/".length).split("/");
+      const name = parts[0].startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
+      copies.get(name)?.add(id.slice(0, at).replace(/^\0/, ""));
+    }
+    const doubled = [...copies].filter(([, roots]) => roots.size > 1);
+    if (doubled.length) throw new Error(`Dependencies bundled more than once (check node_modules for stray links):\n${doubled.map(([name, roots]) => `  ${name}: ${[...roots].join(", ")}`).join("\n")}`);
+  },
+});
 export default defineConfig({
   base: "./",
-  plugins: [react(), {
+  plugins: [react(), requireSingleDependencyCopies(), {
     name: 'emit-response-math-evidence',
     async writeBundle(options, bundle) {
       const chunks = Object.values(bundle).filter(output => output.type === 'chunk' && Object.keys(output.modules).some(id => id.endsWith('/node_modules/katex/dist/katex.mjs')));

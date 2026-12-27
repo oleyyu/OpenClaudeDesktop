@@ -39,7 +39,7 @@ function useOptionalStable(callback) {
   const stable = useCallback((...args) => latest.current?.(...args), []);
   return callback === undefined ? undefined : stable;
 }
-const Button = CdsButton;
+const Button = ({ icon, ...props }) => <CdsButton {...props} icon={icon === 'DotsVertical' ? 'DotsHorizontal' : icon} />;
 const MenuHost = { ...SourceMenu, Root, Trigger, Popup, Submenu };
 // 3.6556.2 ca5db7aaf H: the sections sit in a Fragment and the popups use the official menu collision padding (shared-18
 // Sn), so the factory no longer takes Provider / collisionPadding.

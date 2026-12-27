@@ -135,9 +135,9 @@ export function lastHumanMessage(items = []) {
   return { uuid: item.id, text: messageText(item) };
 }
 
-/** eP's "target not found" (the official CLI's answer for a message sent while the previous one was still running). */
+/** eP's "target_not_found" (web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA; was: 'target not found'). */
 function steeredRejection() {
-  return Object.assign(new Error('target not found'), { reason: 'target not found' });
+  return Object.assign(new Error('target_not_found'), { reason: 'target_not_found' });
 }
 
 /**
@@ -189,7 +189,8 @@ export function coworkSessionActions({ sessionId, bridge = null, capabilities, i
   async function restartFromHere(target, modelOverride) {
     if (!Lt || latch.current || !target?.uuid) return;
     if (isRunning()) {
-      toast(remoteRewindRejectionMessage('turn running', coworkActionsIntl), { messageForLogging: 'CoworkSessionView remote rewind while running' });
+      // web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA: snake_case reason key (was: 'turn running').
+      toast(remoteRewindRejectionMessage('turn_running', coworkActionsIntl), { messageForLogging: 'CoworkSessionView remote rewind while running' });
       return;
     }
     await holding((value) => { latch.current = value; }, async () => {

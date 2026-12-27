@@ -22,17 +22,17 @@ export function isIncognitoSession(id, metadata) {
   return typeof id === 'string' && metadata?.[id]?.incognito === true;
 }
 
-/** Whether a surface supports incognito sessions (Chat & Cowork; Code does not). */
+/** Whether a surface supports incognito sessions (Chat, Cowork, and Code). */
 export function isIncognitoSurface(surface) {
-  return surface === 'chat' || surface === 'cowork';
+  return surface === 'chat' || surface === 'cowork' || surface === 'code';
 }
 
-/** thread/start: whether the request starts an incognito session (Chat or Cowork). */
+/** thread/start: whether the request starts an incognito session (Chat, Cowork, or Code). */
 export function incognitoStart(codeDesktop, surface) {
   return isIncognitoSurface(surface) && codeDesktop?.incognito === true;
 }
 
-/** The codeDesktop of a new Chat/Cowork session started from an incognito draft (and the plain one otherwise). */
+/** The codeDesktop of a new Chat/Cowork/Code session started from an incognito draft (and the plain one otherwise). */
 export function withIncognito(codeDesktop, { surface, incognito } = {}) {
   const base = { ...(codeDesktop ?? {}) };
   delete base.incognito;

@@ -1,4 +1,4 @@
-// Self-contained sudo detection and Bypass double-check prompt/parser for acp-bridge.
+// Self-contained sudo detection and Bypass automated security review prompt/parser for acp-bridge.
 // Mirrors app/electron/sudo-policy.mjs so the bridge package stays standalone when bundled.
 import nodePath from 'node:path'
 
@@ -210,7 +210,7 @@ export function buildSudoReviewPrompt({ command, cwd = '', reason = '', userRequ
 
 export function parseSudoReviewDecision(text) {
   const raw = typeof text === 'string' ? text.trim() : ''
-  if (!raw) return { approved: false, reason: 'Model double check returned an empty response.' }
+  if (!raw) return { approved: false, reason: 'Automated security review returned an empty response.' }
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
   const candidate = (fenced ? fenced[1] : raw).trim()
   let parsed = null
@@ -224,12 +224,12 @@ export function parseSudoReviewDecision(text) {
     }
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.approved !== 'boolean') {
-    return { approved: false, reason: 'Model double check returned an invalid response.' }
+    return { approved: false, reason: 'Automated security review returned an invalid response.' }
   }
   const cleanReason = typeof parsed.reason === 'string' ? parsed.reason.replace(/\s+/g, ' ').trim().slice(0, 400) : ''
   return {
     approved: parsed.approved === true,
-    reason: cleanReason || (parsed.approved === true ? 'Approved by model compliance check.' : 'Rejected by model compliance check.'),
+    reason: cleanReason || (parsed.approved === true ? 'Approved by automated security review.' : 'Rejected by automated security review.'),
   }
 }
 

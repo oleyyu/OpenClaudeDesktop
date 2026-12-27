@@ -87,10 +87,14 @@ export function SourceChatMarkdown({ text = '', isStreaming = false, onOpenLink 
   const onClick = useCallback((event) => openUnhandledAnchor(event, onOpenLink), [onOpenLink]);
   const onAuxClick = useCallback((event) => { if (event.button === 1) openUnhandledAnchor(event, onOpenLink); }, [onOpenLink]);
   // `contents`: the click boundary takes no box, so the renderer's prose root lays out as cc1aae219 draws it.
+  // chat-1to1-20261224 md-08/09/10/19: web-live-482626c0a9 shared-80#hI enables smartQuotes and boldBesideLetters
+  // unconditionally on Chat/Cowork prose (`smartQuotes: h, boldBesideLetters: h`, `h` always true on prose), enables
+  // extraCellsInLastCell via cc60b9db4#zi (`(r || p) && a.push(gi)`), and passes mathPlaceholders on non-detail replies.
   return <div className="contents" onClick={onClick} onAuxClick={onAuxClick}>
     <ChatTextMarkdown text={text} blockCitations={blockCitations} messageUuid={messageUuid}
       className={isStreaming ? 'progressive-markdown' : 'standard-markdown'} rootAttributes={rootAttributes}
-      isStreaming={isStreaming} onLinkClick={onLinkClick} headingLevelOffset={1} typography="prose" smartQuotes={false}
-      mathPlaceholders={false} rubyAnnotations letterDirection={false} directionTelemetry />
+      isStreaming={isStreaming} onLinkClick={onLinkClick} headingLevelOffset={1} typography="prose"
+      smartQuotes={true} boldBesideLetters={true} extraCellsInLastCell={true} mathPlaceholders={true}
+      rubyAnnotations letterDirection={false} directionTelemetry />
   </div>;
 }

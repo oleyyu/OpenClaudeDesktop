@@ -44,9 +44,11 @@ test('the roots are the 3.6556.2 originals, verbatim; the lazy bodies are static
   assert.ok(shared20.includes('function DO(){return ve("__gb__1002481325")}'));
   assert.ok(read(path.join(v3, 'shared-22-Bwn3sJTG.js')).includes('Q=!ce.isArchived&&t.pendingPermissions>0'));
   const card = read(path.join(out, 'hover-card.mjs')), body = read(path.join(out, 'awaiting-body.mjs'));
+  // was: '"epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0"' and 340px
+  // web-live-482626c0a9 shared-22-BhXy0FbR.js#Sm (SH-09): w-[440px]/w-[340px] and --preview-card-max-w clamped to --available-width.
   for (const needle of ['defaultMessage: "Quick reply and approval controls available"', 'Oe = l ? 400 : 500', 'closeDelay: 200,', 'interactive: Ee,',
-    '"epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0"',
-    '"epitaxy-root break-words [--preview-card-min-w:340px] [--preview-card-max-w:340px]"', 'return ve("__gb__1002481325");', 'lane: "live"'])
+    '"epitaxy-root w-[440px] break-words [--preview-card-max-w:min(440px,var(--available-width))] !px-0 !py-0"',
+    '"epitaxy-root w-[340px] break-words [--preview-card-max-w:min(340px,var(--available-width))]"', 'return ve("__gb__1002481325");', 'lane: "live"'])
     assert.ok(card.includes(needle), needle);
   for (const needle of ['defaultMessage: "Awaiting input", id: "tM90hqjWj0"', 'defaultMessage: "Open the session to respond",',
     'defaultMessage: "Reply to Claude\\u2026"', 'defaultMessage: "Send reply"', '"Response couldn\'t be sent. You can try again."', 'hasThreadAllow: !1,'])
@@ -136,7 +138,9 @@ test('SSR: a request the card cannot show answers "Awaiting input · Open the se
   const request = { id: 4, method: 'item/fileChange/requestApproval', bridgeApproval: { connectionId: 'c', instanceId: 'h4' }, params: { threadId: 't', itemId: 'i', changes: [{ path: '/w/a.txt', diff: '+a' }] } };
   const data = Hover.sidebarHoverCardData({ id: 't' }, { requests: [request] });
   const html = hosted(hostOf([request]), React.createElement(Body.AwaitingHoverCardBody, { data, toolCardResident: true }));
-  assert.match(html, /<div class="flex flex-col gap-0.5 px-lg py-2.5"><span class="text-body-medium text-secondary">Awaiting input<\/span><span class="text-body text-muted-as-secondary">Open the session to respond<\/span><\/div>/);
+  // was: /<div class="flex flex-col gap-0.5 px-lg py-2.5"><span class="text-body-medium text-secondary">Awaiting input<\/span><span class="text-body text-muted-as-secondary">Open the session to respond<\/span><\/div>/
+  // web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#Y (SH-09): fallback note uses text-secondary.
+  assert.match(html, /<div class="flex flex-col gap-0.5 px-lg py-2.5"><span class="text-body-medium text-secondary">Awaiting input<\/span><span class="text-body text-secondary">Open the session to respond<\/span><\/div>/);
 });
 
 test('SSR: nothing pending and not requires_action: the quick reply (ca0409d7c ve / Z)', () => {

@@ -66,6 +66,15 @@ test('settings: Settings patches validate and clear; preferences settingsPatch a
   assert.equal('workflowEngines' in applyWorkflowPatch({ workflowEngines: { zcode: 'codeDesktop' } }, { workflowEngines: { zcode: null } }), false);
 });
 
+test('settings: Ask before running workflows is on until turned off, saves and clears, and is translated', () => {
+  assert.equal(resolveWorkflowSettings({}).askBeforeRun, true);
+  const off = settingsPatch({}, { workflowAskBeforeRun: false });
+  assert.equal(resolveWorkflowSettings({ config: off }).askBeforeRun, false);
+  assert.equal('workflowAskBeforeRun' in settingsPatch(off, { workflowAskBeforeRun: null }), false);
+  assert.throws(() => settingsPatch({}, { workflowAskBeforeRun: 'yes' }), /workflowAskBeforeRun/);
+  assert.ok(dictionary('zh-CN')['Ask before running workflows']);
+});
+
 test('Workflow(<name>) rules: deny > ask > allow; "always allow" adds an allow rule', () => {
   assert.deepEqual(ruleNames(['Workflow(review)', 'Workflow', 'plain', 'Workflow(review)']), ['review', '*', 'plain']);
   assert.equal(workflowRuleDecision({ allow: ['Workflow(a)'], deny: ['a'] }, 'a'), 'deny');

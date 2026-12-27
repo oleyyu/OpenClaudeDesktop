@@ -380,7 +380,7 @@ function te(n) {
           l,
           a.length === 0
             ? e("p", {
-                className: "text-body text-muted-as-secondary",
+                className: "text-body text-secondary",
                 children: e(H, {
                   defaultMessage: "No trusted folders yet.",
                   id: "4txo620/Yp",
@@ -388,21 +388,22 @@ function te(n) {
               })
             : e("ul", {
                 className:
-                  "scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto",
+                  "scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto vh-max-420:max-h-none vh-max-420:shrink-0",
                 children: a.map((n) =>
                   t(
                     "li",
                     {
                       className:
-                        "group flex items-center gap-2 rounded-md border-0.5 border-strong bg-alpha-1 px-2.5 py-1.5 text-body text-secondary",
+                        "group flex items-center gap-2 rounded-md border bg-alpha-1 px-2.5 py-1.5 text-body text-secondary",
                       children: [
                         e(m, {
                           name: "Folder",
                           size: "sm",
-                          className: "shrink-0 text-muted-as-secondary",
+                          className: "shrink-0 text-secondary",
                         }),
                         e("span", {
-                          className: "flex-1 truncate",
+                          className:
+                            "flex-1 truncate max-sm:whitespace-normal max-sm:wrap-anywhere",
                           title: n,
                           children: l
                             ? e("bdi", { dir: "ltr", children: n })
@@ -421,7 +422,7 @@ function te(n) {
                               tabIndex: 0,
                               "data-consent-memory-only": !0,
                               className:
-                                "shrink-0 text-footnote text-muted-as-secondary",
+                                "shrink-0 text-footnote text-secondary",
                               children: e(H, {
                                 defaultMessage: "Remembered",
                                 id: "ntRjjBLRrZ",
@@ -434,8 +435,8 @@ function te(n) {
                           iconOnly: !0,
                           icon: e(m, {
                             name: "X",
-                            customSize: 14,
-                            className: "text-muted-as-secondary",
+                            size: "sm",
+                            className: "text-secondary",
                           }),
                           onClick: () => x(n),
                           "aria-label": d.formatMessage(
@@ -607,10 +608,9 @@ var se = i(() => {
       : $[22],
     M = J0($, 23) ? K0($, 23, e(Q, {})) : $[23],
     N = J0($, 24)
-      ? K0(
-          $,
-          24,
+      ? K0($, 24, (_r) =>
           e(u, {
+            "aria-describedby": _r.labelId,
             variant: "secondary",
             size: "sm",
             onClick: () => h(!0),

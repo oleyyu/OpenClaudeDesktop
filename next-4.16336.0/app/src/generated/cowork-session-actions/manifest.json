@@ -55,7 +55,7 @@
       "target": "rewind-bridge.mjs",
       "source": "cb1e253a0-Ct0IcfPp.js",
       "sourceSha256": "3858c618d9e83798462473a91058efbb0f8be2c4ca449a0335e20e7c36e756c4",
-      "sha256": "e74607a2714b76b7865609a6e0095d2b9f602e0ec9b07b0c84902ec4daae47fa",
+      "sha256": "a09a766b0a07fd73747c99b01fa2c28e2a2f5a9f5bc203b90a0f851b20275272",
       "bindings": [
         {
           "name": "vg",
@@ -67,7 +67,9 @@
         },
         {
           "name": "xg",
-          "sha256": "f52402d30204f86fd3c3fe5589842a5f525a3d940927016246ba93098d5aa7a6"
+          "sha256": "302c0619ceaeaa8f33fce45f95cf310bcf54e21bf7c88637396862931c22ce8f",
+          "officialSha256": "f52402d30204f86fd3c3fe5589842a5f525a3d940927016246ba93098d5aa7a6",
+          "rewritten": true
         }
       ],
       "imports": [
@@ -109,11 +111,13 @@
       "target": "rewind-messages.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "ad879182d945337d92b8061e059eb62ccb36e13389e7dec65f59ceeb937ee43c",
+      "sha256": "8982418bba61245522e26efc74440064c0ac4fd8b8e093cdb46483aead430d20",
       "bindings": [
         {
           "name": "eP",
-          "sha256": "0cef56d96455e67c308931400d595032284e07b712eccb4654f329f3580269e7"
+          "sha256": "00115d7a2a40af81df49f9f6f8e698c6959e0c04e8f7909f1b9af08ed5ff88a4",
+          "officialSha256": "0cef56d96455e67c308931400d595032284e07b712eccb4654f329f3580269e7",
+          "rewritten": true
         },
         {
           "name": "tP",
@@ -125,7 +129,7 @@
         },
         {
           "name": "rP",
-          "sha256": "3b5b0839a90e42e18d4a89ade379b464b0c6652c5915d0b3bbae0cef2ae02c4d",
+          "sha256": "78a4cf028a659edc0df7c10b00f813e5f97efc17ee04a4cf3ff38104fac25f0f",
           "officialSha256": "baa8d87120167a4d10bd2c172358c1d773efd639876c9e3ba037730fcc377cb9",
           "rewritten": true
         },
@@ -205,6 +209,12 @@
   ],
   "rewrites": [
     {
+      "binding": "cb1e253a0-Ct0IcfPp.js#xg",
+      "from": "async function xg(e,t,n){if(e?.rewindV2){let{prefill:r,refusal:i}=await e.rewindV2(t,n);",
+      "to": "async function xg(e,t,n,o){if(e?.rewindV2){let{prefill:r,refusal:i}=await e.rewindV2(t,n,o);",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#ww (cowork-session-actions-3): forward optional 4th argument to bridge.rewindV2"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#rP",
       "from": "switch(e.kind){case\"sent\":return null;",
       "to": "switch(e.kind){case\"sent\":return null;case\"too_long\":return{message:n.formatMessage({defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}),options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}};",
@@ -221,6 +231,42 @@
       "from": "{defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}",
       "to": "{defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}",
       "why": "6.28899.6 shared-18-D9aEQHpt.js#PC (cowork-12): citation of the inlined message PC.tooLong"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#rP",
+      "from": "case\"too_long\":return{message:n.formatMessage({defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}),options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}};case\"timeout\":return{message:n.formatMessage({defaultMessage:\"Couldn\\u2019t confirm the rewind. If your message clears, re-send it from the composer.\",id:\"JAqfKwYq8j\"}),options:{messageForLogging:r===\"edit\"?\"CoworkSessionView edit rewind timeout\":\"CoworkSessionView rewind confirm timeout\"}};case\"rejected\":return{message:eP(e.error.reason,n),options:{error:e.error,messageForLogging:`CoworkSessionView ${i} rejected by CLI`}};case\"error\":return{message:nP(r,n),options:{error:e.error,messageForLogging:r===\"refusal_retry\"?\"CoworkSessionView refusal rewind failed\":`CoworkSessionView ${i} failed`}};",
+      "to": "case\"too_long\":return{message:n.formatMessage({defaultMessage:\"This message is too large to send. You can send fewer or smaller files, or shorten it.\",id:\"pCRs7Ycjjt\"}),options:{messageForLogging:\"Cowork message text too long\",errorContext:{tags:{source:\"cowork_message_text_too_long\"}}}};case\"already_read\":return{message:n.formatMessage({defaultMessage:\"Claude has already read this message, so your edit wasn\\u2019t sent. It\\u2019s still in the editor.\",id:\"vILcHX\"}),options:{messageForLogging:\"CoworkSessionView edit after read\"}};case\"timeout\":return{message:e.mayStillLand?n.formatMessage({defaultMessage:\"Couldn\\u2019t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.\",id:\"krK9EF\"}):n.formatMessage({defaultMessage:\"Couldn\\u2019t confirm the rewind. If your message clears, re-send it from the composer.\",id:\"JAqfKwYq8j\"}),options:{messageForLogging:r===\"edit\"?\"CoworkSessionView edit rewind timeout\":\"CoworkSessionView rewind confirm timeout\"}};case\"rejected\":return e.handled?null:{message:eP(e.error.reason,n),options:{error:e.error,messageForLogging:`CoworkSessionView ${i} rejected by CLI`}};case\"error\":return{message:(e.dead&&tP(ke.Dead,n))||nP(r,n),options:{error:e.error,messageForLogging:r===\"refusal_retry\"?\"CoworkSessionView refusal rewind failed\":`CoworkSessionView ${i} failed`}};",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#xA (cowork-session-actions-2): add already_read case, timeout mayStillLand copy, rejected handled suppression, and error dead refusal fallback"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#eP",
+      "from": "case\"turn running\":",
+      "to": "case\"turn_running\":",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA (cowork-session-actions-1): use snake_case turn_running rejection reason key"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#eP",
+      "from": "case\"commands queued\":",
+      "to": "case\"commands_queued\":",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA (cowork-session-actions-1): use snake_case commands_queued rejection reason key"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#eP",
+      "from": "case\"stale target\":",
+      "to": "case\"stale_target\":",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA (cowork-session-actions-1): use snake_case stale_target rejection reason key"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#eP",
+      "from": "case\"unseen later turn\":",
+      "to": "case\"unseen_later_turn\":",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA (cowork-session-actions-1): use snake_case unseen_later_turn rejection reason key"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#eP",
+      "from": "case\"target not found\":",
+      "to": "case\"target_not_found\":",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#vA (cowork-session-actions-1): use snake_case target_not_found rejection reason key"
     }
   ]
 }

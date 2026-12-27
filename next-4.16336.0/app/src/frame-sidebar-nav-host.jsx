@@ -27,10 +27,12 @@ import { useStartIntl } from "./source-code-start-adapters.jsx";
 import { useSourceToasts } from "./source-toast.jsx";
 // cds-core wave 8 (W8-M6): shared-25 tu, the official frame pathname store (store_shared25_tu), is held by cds-core; the host
 // projects main.jsx's route into it through its own setState (no shadow store). shared-62 Qk: the one host answer.
-import { store_shared25_tu as officialPathnameStore, store_shared8_Y_ as officialUnreadStore, store_shared0_S0 as officialAccountFeaturesStore, store_shared2_wH as officialCoworkReadStore } from "./cds-core.mjs";
+import { store_shared25_tu as officialPathnameStore, store_shared8_Y_ as officialUnreadStore, store_shared0_S0 as officialAccountFeaturesStore, store_shared2_wH as officialCoworkReadStore, store_shared92_Y as officialFrameStore } from "./cds-core.mjs";
 import { isSessionRunning, ownerThreadId } from "./state.js";
 import { routineUnreadState } from "./sidebar-routines-model.mjs";
 import { coworkReadState, readStateMarkedRead } from "./frame-sidebar-read-state.mjs";
+import { localizeCloudEnvironmentLabel, parseCloudRepoInfo } from "./sessions-page-model.mjs";
+import { connectV4CycleGroups } from "./session-cycle-adapters.mjs";
 import { useServedDeploymentConfig } from "./source-routine-cowork-adapters.jsx";
 // shared-7 zg (useEffectiveErrorCategory): the one host answer the home and the Code sidebar status glyph (code-current-v4
 // sidebar-status-glyph.mjs W_) already use — the official no-billing result `{effectiveCategory: e, billingNotSelfManageable}`.
@@ -42,6 +44,26 @@ import { sidebarRoutinesStore } from "./source-sidebar-routines-adapters.jsx";
 // cmd+k and "search-palette" cmd+shift+k, matched by globalShortcutCommand), and the host's GV matcher.
 import { isMacPlatform, shortcutsDialogSections } from "./shortcuts-dialog-model.mjs";
 import { shortcutMatches } from "./chat-side-chat-model.mjs";
+
+export const NATIVE_REMOTE_NAV_BADGE = true;
+export { parseCloudRepoInfo };
+
+if (typeof globalThis.__openclaudeCloudFilterEnabled !== "boolean") {
+  globalThis.__openclaudeCloudFilterEnabled = false;
+}
+/**
+ * Toggle whether the sidebar's Filter by › Environment menu exposes `"Cloud"` (`"remote"`).
+ * Defaults to `false` on non-Antigravity cores and flips to `true` when Antigravity Cloud is enabled
+ * or any Cloud session is live. Mirrors onto `officialFrameStore` so `shared-20#zD`/`qD` react live.
+ */
+export function setCloudFilterEnabled(enabled) {
+  const next = enabled === true;
+  globalThis.__openclaudeCloudFilterEnabled = next;
+  if (officialFrameStore.getState().hostCloudFilterEnabled !== next) {
+    officialFrameStore.setState({ hostCloudFilterEnabled: next });
+  }
+  return next;
+}
 
 export const FrameSidebarNavHostContext = createContext(null);
 function useHost() {
@@ -55,9 +77,44 @@ let live = null;
 // The menu opens with the official pin state (the user may have pinned the row by dragging it to Pinned), which main.jsx
 // copies into the session's metadata so the menu offers Pin or Unpin to match.
 export function openNavSessionMenu(id, at) { return live?.openSessionMenu?.(id, { ...at, starred: navPins ? !!navPins.get(id) : undefined }) ?? false; }
-// The official Code pins ({ get, set }: shared-39 Kf / Jf), provided by frame-sidebar-nav-body.jsx once the nav graph is loaded.
+// The official Code pins ({ get, set, list }: shared-39 Kf / Jf / qf), provided by frame-sidebar-nav-body.jsx once the nav graph is loaded.
 let navPins = null;
 export function provideNavPins(pins) { navPins = pins; }
+function normalizeCloudPinKey(id) {
+  if (typeof id !== "string") return null;
+  const clean = id.trim();
+  if (!clean) return null;
+  return clean.startsWith("cloud:") ? clean : `cloud:${clean}`;
+}
+/** Remove a closed Cloud session's pin from `dframe-starred-code` so ephemeral cloud:* IDs never leak. */
+export function clearCloudPin(id) {
+  const key = normalizeCloudPinKey(id);
+  if (!key || !navPins?.set) return false;
+  if (typeof navPins.get === "function" && !navPins.get(key)) return false;
+  navPins.set(key, false);
+  return true;
+}
+/** Prune any stale `cloud:*` IDs from `dframe-starred-code` that are not in the active Cloud session ID set. */
+export function pruneStaleCloudPins(activeCloudIds) {
+  if (!navPins?.set || typeof navPins.list !== "function") return [];
+  const active = new Set();
+  for (const raw of activeCloudIds ?? []) {
+    const key = normalizeCloudPinKey(raw);
+    if (key) active.add(key);
+  }
+  const removed = [];
+  for (const id of navPins.list() ?? []) {
+    if (typeof id === "string" && id.startsWith("cloud:") && !active.has(id)) {
+      navPins.set(id, false);
+      removed.push(id);
+    }
+  }
+  return removed;
+}
+// v4 sidebar jump-hints store setter (shared-57 RC), provided by frame-sidebar-nav-body.jsx once the nav graph is loaded.
+let navJumpHintsSetter = null;
+export function provideNavJumpHints(setter) { navJumpHintsSetter = typeof setter === "function" ? setter : null; }
+export function setNavJumpHints(hintsByRowKey) { navJumpHintsSetter?.(hintsByRowKey ?? null); }
 // Group by › Model (frame-sidebar-nav-groups.jsx NAV_GROUP_ANSWERS), provided by frame-sidebar-nav-body.jsx once the nav graph
 // is loaded: the answers read nav exports, so this module (installed before the nav evaluates) reaches them at call time.
 let navGroups = null;
@@ -89,13 +146,17 @@ export function mirrorNavPins(starredIds) {
   const now = new Set(starredIds ?? []), before = observedNavPins;
   observedNavPins = now;
   if (!before || !publishedSessions) return;
+  let cloudChanged = false;
   for (const id of new Set([...before, ...now])) {
-    if (String(id).startsWith("cloud:")) continue;
     const pinned = now.has(id);
     if (before.has(id) === pinned) continue;
+    if (String(id).startsWith("cloud:")) { cloudChanged = true; continue; }
     const record = publishedSessions.get(id);
     if (!record || !!record.isStarred === pinned) continue;
     try { void Promise.resolve(live?.updateSessionMetadata?.(id, { pinned })).catch(() => {}); } catch {}
+  }
+  if (cloudChanged && typeof live?.onCloudPinsChanged === "function") {
+    try { live.onCloudPinsChanged(new Set([...now].filter((id) => String(id).startsWith("cloud:")))); } catch {}
   }
 }
 
@@ -146,7 +207,7 @@ function useNavShortcut(id) {
 export function officialPathname({ mode, section = null, current = null, routineId = null, cloudSessionId = null } = {}) {
   if (mode === "code") {
     if (section === "routines") return routineId ? `/code/routines/${encodeURIComponent(routineId)}` : "/code/routines";
-    if (!current && cloudSessionId) return `/epitaxy/cloud/${encodeURIComponent(cloudSessionId)}`;
+    if (!current && cloudSessionId) return `/epitaxy/${encodeURIComponent(`cloud:${cloudSessionId}`)}`;
     return current ? `/epitaxy/${encodeURIComponent(current)}` : "/epitaxy";
   }
   if (section === "customize") return "/customize";
@@ -175,6 +236,7 @@ export function officialPathToHostRoute(to, actions, { mode } = {}) {
   const id = (match) => decodeURIComponent(match[1]);
   let match;
   if (pathname === "/epitaxy" || pathname === "/code") return actions.openSurface("code", null), true;
+  if ((match = /^\/epitaxy\/cloud\/([^/]+)$/.exec(pathname))) return actions.openSurface("code", `cloud:${id(match)}`), true;
   if ((match = /^\/epitaxy\/([^/]+)$/.exec(pathname)) && !EPITAXY_PAGES.has(match[1])) return actions.openSurface("code", id(match)), true;
   // bugcheck-20261206 #25: the merged rail's New (shared-123 `/new`, sent for Chat and Cowork alike) is the home of the rail it
   // was pressed in; Cowork's New (and archiving the open task from its row) stays in Cowork instead of landing on Chat.
@@ -275,18 +337,34 @@ export function officialSessionLive(session, state = {}, { connected = true, has
 // store itself (markRead / markUnread / markUnreadExplicit) is written back to the host's metadata.
 let mirroring = false;
 const sameIds = (a, b) => a.length === b.length && a.every((id, index) => id === b[index]);
-export function syncUnread(metadata) {
+export function syncUnread(metadata, cloudUnread = null) {
   const next = routineUnreadState(metadata), held = officialUnreadStore.getState();
+  const unreadIds = [...next.unreadIds], explicitUnreadIds = [...next.explicitUnreadIds];
+  if (cloudUnread) {
+    const unreadSet = new Set(unreadIds), explicitSet = new Set(explicitUnreadIds);
+    const addCloud = (rawId, explicit) => {
+      if (typeof rawId !== "string" || !rawId) return;
+      const key = rawId.startsWith("cloud:") ? rawId : `cloud:${rawId}`;
+      if (!unreadSet.has(key)) { unreadSet.add(key); unreadIds.push(key); }
+      if (explicit && !explicitSet.has(key)) { explicitSet.add(key); explicitUnreadIds.push(key); }
+    };
+    if (cloudUnread instanceof Set || Array.isArray(cloudUnread)) {
+      for (const id of cloudUnread) addCloud(id, false);
+    } else if (typeof cloudUnread === "object") {
+      for (const [id, entry] of Object.entries(cloudUnread)) {
+        if (entry === true || entry?.unread === true) addCloud(id, entry?.explicitUnread === true);
+      }
+    }
+  }
   // (the official store is persisted, "epitaxy-unread-v1": what it hydrated with is replaced by the host's metadata too)
-  if (sameIds(next.unreadIds, held.unreadIds) && sameIds(next.explicitUnreadIds, held.explicitUnreadIds)) return;
+  if (sameIds(unreadIds, held.unreadIds) && sameIds(explicitUnreadIds, held.explicitUnreadIds)) return;
   mirroring = true;
-  try { officialUnreadStore.setState({ unreadIds: next.unreadIds, explicitUnreadIds: next.explicitUnreadIds }); } finally { mirroring = false; }
+  try { officialUnreadStore.setState({ unreadIds, explicitUnreadIds }); } finally { mirroring = false; }
 }
 officialUnreadStore.subscribe((state, previous) => {
   if (mirroring) return;
   // electron/sidebar-read-state.cjs: explicitUnread = unread && !automatic.
   const write = (id, patch, options) => {
-    if (String(id).startsWith("cloud:")) return;
     try { void Promise.resolve(live?.updateSessionMetadata?.(id, patch, options)).catch(() => {}); } catch {}
   };
   const now = new Set(state.unreadIds), explicit = new Set(state.explicitUnreadIds), before = new Set(previous.unreadIds), wasExplicit = new Set(previous.explicitUnreadIds);
@@ -334,9 +412,36 @@ let publishedSessions = null; // Map sessionId -> record of the last list the br
 const sessionListeners = new Set();
 let initWaiters = [];
 const sessionListError = () => Object.assign(Error("frame-sidebar-nav: the local session list did not load"), { name: "LocalSessionsLoadError" });
+export function normalizeCloudNavRecord(record) {
+  if (!record || typeof record !== "object") return record;
+  const environmentName = record.environmentName !== undefined
+    ? localizeCloudEnvironmentLabel(record.environmentName)
+    : undefined;
+  const repoInfo = parseCloudRepoInfo(
+    { ...record, isCloud: true, ...(environmentName !== undefined ? { environmentName } : {}) },
+    { fallbackToCloud: false },
+  );
+  const isStarred = record.isStarred !== undefined
+    ? !!record.isStarred
+    : !!(navPins?.get?.(record.sessionId));
+  return {
+    ...record,
+    sessionType: record.sessionType ?? "remote",
+    ...(repoInfo !== undefined ? { repoInfo } : { repoInfo: undefined }),
+    ...(environmentName !== undefined ? { environmentName } : {}),
+    isStarred,
+    ...(record.lastUserMessage !== undefined ? { lastUserMessage: record.lastUserMessage } : {}),
+    ...(record.taskSummary !== undefined ? { taskSummary: record.taskSummary } : {}),
+    ...(record.error !== undefined ? { error: record.error } : {}),
+    ...(record.errorCategory !== undefined ? { errorCategory: record.errorCategory } : {}),
+    ...(record.errorAt !== undefined ? { errorAt: record.errorAt } : {}),
+    ...(record.pendingAction !== undefined ? { pendingAction: record.pendingAction } : {}),
+    ...(record.external_metadata !== undefined ? { external_metadata: record.external_metadata } : {}),
+  };
+}
 function mergedLocalSessions(value) {
   const local = Array.isArray(value?.localSessions) ? value.localSessions : [];
-  const cloud = Array.isArray(value?.cloudLocalSessions) ? value.cloudLocalSessions : [];
+  const cloud = Array.isArray(value?.cloudLocalSessions) ? value.cloudLocalSessions.map(normalizeCloudNavRecord) : [];
   return cloud.length ? [...local, ...cloud] : local;
 }
 function effectiveLocalState(value) {
@@ -353,9 +458,24 @@ function emitSessionEvent(event) {
     try { listener(event); } catch (error) { console.warn(`frame-sidebar-nav: LocalSessions '${event.type}' listener threw:`, error); }
   }
 }
-const sameSessionRecord = (a, b) => Object.keys({ ...a, ...b }).every((key) => Object.is(a[key], b[key]));
+function sameSessionField(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameSessionField(v, b[i]));
+  }
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => Object.hasOwn(b, key) && sameSessionField(a[key], b[key]));
+}
+const sameSessionRecord = (a, b) => Object.keys({ ...a, ...b }).every((key) => sameSessionField(a[key], b[key]));
 // FrameSidebarNavHost's effect, after each commit of main.jsx's value (exported for the node test of the bridge).
 export function syncLocalSessions(value) {
+  if (value?.cloudEnabled !== undefined) {
+    setCloudFilterEnabled(value.cloudEnabled === true || (Array.isArray(value?.cloudLocalSessions) && value.cloudLocalSessions.length > 0));
+  } else if (Array.isArray(value?.cloudLocalSessions) && value.cloudLocalSessions.length > 0) {
+    setCloudFilterEnabled(true);
+  }
   const state = effectiveLocalState(value);
   if (state === "failed" && publishedSessions === null) { for (const waiter of initWaiters.splice(0)) waiter.reject(sessionListError()); return; }
   if (state !== "loaded") {
@@ -706,15 +826,22 @@ export const navQueryClient = new QueryClient({ defaultOptions: { queries: { ret
 // FrameSidebarNavHost: main.jsx's value for this region (localSessions in the official record shape, the route, actions).
 export function FrameSidebarNavHost({ value, children }) {
   live = value;
+  const cloudFilterOn = value?.cloudEnabled === true || (Array.isArray(value?.cloudLocalSessions) && value.cloudLocalSessions.length > 0);
+  globalThis.__openclaudeCloudFilterEnabled = cloudFilterOn;
   // r2-05: the official router writes the pathname store (shared-25 tu) after commit, not during render; a layout effect
   // keeps the lit row in the same paint.
   const pathname = officialPathname(value);
   useLayoutEffect(() => { publishPath(pathname); }, [pathname]);
+  useLayoutEffect(() => { setCloudFilterEnabled(cloudFilterOn); }, [cloudFilterOn]);
   // The LocalSessions bridge's load / events follow main.jsx's list after commit (syncLocalSessions above).
   useEffect(() => { syncLocalSessions(value); }, [value.localSessionsState, value.localSessions, value.cloudLocalSessions]);
   useEffect(() => { syncAgentSessions(value); }, [value.localSessionsState, value.agentSessions]);
   useEffect(() => { syncSupportedFeatures(value.supportedFeatures); }, [value.supportedFeatures]);
-  useEffect(() => { syncUnread(value.sessionMetadata); syncCoworkReadState(value.sessionMetadata); }, [value.sessionMetadata]);
+  useEffect(() => {
+    if (value.cloudUnread) { syncUnread(value.sessionMetadata, value.cloudUnread); syncCoworkReadState(value.sessionMetadata); }
+    else { syncUnread(value.sessionMetadata); syncCoworkReadState(value.sessionMetadata); }
+  }, [value.sessionMetadata, value.cloudUnread]);
+  useEffect(() => connectV4CycleGroups(officialFrameStore), []);
   useEffect(() => { navGroups?.offerModelGroups(value.modelGroups?.offered === true); }, [value.modelGroups?.offered]);
   useEffect(() => { navGroups?.offerCoreGroups?.(value.coreGroups?.offered === true); }, [value.coreGroups?.offered]);
   return (

@@ -70,7 +70,7 @@ var cm = "data-cds-dock-masked";
 var lm = "data-cds-dock-host-fade";
 var fm = "pb-[var(--cds-gap-xs)]";
 var pm =
-  "in-data-cds-dock-masked:relative in-data-cds-dock-masked:z-0 in-data-cds-dock-masked:bg-page in-data-cds-dock-masked:before:pointer-events-none in-data-cds-dock-masked:before:absolute in-data-cds-dock-masked:before:inset-x-0 in-data-cds-dock-masked:before:bottom-full in-data-cds-dock-masked:before:-z-[1] in-data-cds-dock-masked:before:h-10 in-data-cds-dock-masked:before:content-[''] in-data-cds-dock-masked:before:page-fade-b-soft";
+  "in-data-cds-dock-masked:relative in-data-cds-dock-masked:z-0 in-data-cds-dock-masked:bg-ground in-data-cds-dock-masked:before:pointer-events-none in-data-cds-dock-masked:before:absolute in-data-cds-dock-masked:before:inset-x-0 in-data-cds-dock-masked:before:bottom-full in-data-cds-dock-masked:before:-z-[1] in-data-cds-dock-masked:before:h-10 in-data-cds-dock-masked:before:content-[''] in-data-cds-dock-masked:before:page-fade-b-soft";
 function Fh(e) {
   let t = e?.yukonSilver;
   return (

@@ -15,7 +15,7 @@
       "target": "composer-notices.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sourceSha256": "c908911d08e9fa275c39f71e0f1f35c1ac65961c285bdd1a233b9745f3b6f5ed",
-      "sha256": "f9272c9c0dc9679ec86e9bd9f78713666cc581197b7c02c3f6b90feef752c741",
+      "sha256": "132a04fa9e78cd48919cdec3a26d81e1b694f43637ba54b15c57c97740478d13",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -889,6 +889,40 @@
         "value: !0,",
         "children: p(nte, { session: t, children: n }),"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-26-B-POtn5S.js#_H",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#e0 (CMP-11-bg-ground): live e0 uses bg-ground when masked (bg-page removed in CSS)",
+      "fromSha256": "8711f29e482c2645df6d2bbf8f4aab9706d3158f14a04c18dbf8d7dee8147279",
+      "toSha256": "f0cd830be99668810e8926c34c79d576db10c9ccab8a87f444572750efddcf6d",
+      "from": "I=m&&\"relative z-0 bg-page\"",
+      "to": "I=m&&\"relative z-0 bg-ground\""
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#_H",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#e0 (CMP-11-masked-bg-ground): live e0 dock-masked notice row uses in-data-cds-dock-masked:bg-ground",
+      "fromSha256": "d1fbb17b64fde952cd8024db690341fc2d3b547f7ca8b14a0bd155132330c416",
+      "toSha256": "2f8cecfaea314bcaa3477956cd86565d21ee8b3b3e3f40ae9142d1e8e251ad65",
+      "from": "l(fm,ee,pm,I,R)",
+      "to": "l(fm,ee,pm.replace(\"in-data-cds-dock-masked:bg-page\",\"in-data-cds-dock-masked:bg-ground\"),I,R)"
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#bH",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#pl (CMP-11-root-class): live pl root uses relative w-full outline-none",
+      "fromSha256": "5f3c12f10f0c18db1f4d6326ed0e589dd3c862358edf33d1ff4fd2c2bc2ea8f2",
+      "toSha256": "19c6bae809a1419210887ab3f90465102a6f1604372e571904985b6b6593b0fd",
+      "from": "H(\"w-full\",c)",
+      "to": "H(\"relative w-full outline-none\",c)"
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#bH",
+      "why": "web-live-482626c0a9 shared-974-Cd4SWtBq.js#pl (CMP-11-landing-label): live pl root adds data-cds-landing-label=\"Notices\" (shared-974 ca.b)",
+      "fromSha256": "f329aee413b6266236ed9a9899fe4cee550eaec378b1a39ea9e078298c20adc9",
+      "toSha256": "49a4acc75a4639193073a650a141a8cee86067832cda048c60cd9a8c41d42d1d",
+      "from": "\"data-cds\":\"ChatComposerNotices\",...B,",
+      "to": "\"data-cds\":\"ChatComposerNotices\",...B,\"data-cds-landing-label\":\"Notices\","
     }
   ],
   "publicAssets": []

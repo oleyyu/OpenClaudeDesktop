@@ -158,7 +158,7 @@ function lA(
       ? "[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]"
       : void 0,
     g = f(
-      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&]:text-primary",
+      "group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-secondary [:where(.dframe-sidebar)_&]:text-primary",
       "min-h-[calc(var(--df-own-pt,var(--df-group-pt))+var(--df-row-h)-4px)]",
     ),
     _ = o === "group" ? "group" : void 0,
@@ -210,7 +210,7 @@ function lA(
                     }),
                   m(_e, {
                     "data-open": t ? void 0 : "",
-                    "data-group-caret": "stays",
+                    "data-group-caret": "",
                     name: "CaretDownSmall",
                     size: "md",
                     className: f(
