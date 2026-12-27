@@ -27,6 +27,9 @@ const QUIET_ICONS = {
   'worktree-apart': 'GitFork',
   'continue-branch': 'GitBranch',
   'suggested-task': 'ArrowBendUpRight',
+  'cloud-continue': 'History',
+  'cloud-new-project': 'Add',
+  'cloud-projects': 'Folder',
 };
 
 function quietDisplayFirstName(name) {
@@ -49,19 +52,21 @@ function quietWaitingReason(ask, intl) {
 /**
  * Quiet Start greeting (Claude Desktop 2026-12-14: c93e87569 Sj + cf6ca6d60 Cr + shared-971 BA layout="compact").
  */
-export function SourceCodeQuietGreeting({ name = '' }) {
+export function SourceCodeQuietGreeting({ name = '', incognito = false }) {
   const intl = useStartIntl();
   const hostRef = useRef(null);
   useLayoutEffect(() => applyQuietStartAnchor(hostRef.current), []);
   const firstName = quietDisplayFirstName(name);
-  const text = firstName
-    ? intl.formatMessage({ defaultMessage: 'What\u2019s up next, {name}?', id: 'flLEnD' }, { name: firstName })
-    : intl.formatMessage({ defaultMessage: 'What\u2019s up next?', id: 'W8pMCd' });
+  const text = incognito
+    ? t('You’re incognito')
+    : firstName
+      ? intl.formatMessage({ defaultMessage: 'What\u2019s up next, {name}?', id: 'flLEnD' }, { name: firstName })
+      : intl.formatMessage({ defaultMessage: 'What\u2019s up next?', id: 'W8pMCd' });
   return (
     <div ref={hostRef} data-quiet-greeting="" className="oc-quiet-greeting-host">
       <div className="oc-quiet-greeting-inner">
         <div className="contents">
-          <HomeGreetingV4 text={text} isAgentRoute={false} layout="compact" spark={false} />
+          <HomeGreetingV4 text={text} isAgentRoute={false} layout="compact" spark={incognito} />
         </div>
       </div>
     </div>
@@ -75,23 +80,24 @@ export function SourceCodeQuietGreeting({ name = '' }) {
  */
 export function SourceCodeQuietRows({
   ready, folder, call, onError, sessions = EMPTY, workspace, worktree, onSetWorktree, starting,
-  cloudSelected = false, onChoose, onOpenSession, onTake, onFocusComposer, onStartBesideDraft,
+  cloudSelected = false, cloudReady = true, onContinueCloud = null, onNewCloudProject = null, onManageCloudProjects = null,
+  onChoose, onOpenSession, onTake, onFocusComposer, onStartBesideDraft,
   showTasks = true, hasText = false,
 }) {
   const intl = useStartIntl();
   const [dismissals, setDismissals] = useStartPref(dismissalsPrefKey, {});
-  const { items: taskItems, settled: tasksSettled, remove: removeTask } = useTaskBacklog(showTasks ? folder || null : null, call, onError);
+  const { items: taskItems, settled: tasksSettled, remove: removeTask } = useTaskBacklog(showTasks && !cloudSelected ? folder || null : null, call, onError);
   const [git, setGit] = useState(null);
   const lastTake = useRef(-Infinity);
 
   useEffect(() => {
-    if (!folder || !workspace?.isRepo || !call) return;
+    if (!folder || cloudSelected || !workspace?.isRepo || !call) return;
     let live = true;
     const read = () => call('workspace-git-status', { cwd: folder }).then(status => { if (live) setGit({ folder, status }); }, () => {});
     read();
     window.addEventListener('focus', read);
     return () => { live = false; window.removeEventListener('focus', read); };
-  }, [folder, workspace?.isRepo, call]);
+  }, [folder, cloudSelected, workspace?.isRepo, call]);
 
   const dismissKey = (key, stamp) => {
     setDismissals(prev => ({ ...(prev && typeof prev === 'object' ? prev : {}), [key]: String(stamp || Date.now()) }));
@@ -199,8 +205,51 @@ export function SourceCodeQuietRows({
       }
     }
 
-    // 3. Suggested tasks from local backlog (only when settled and space remains)
-    if (tasksSettled && Array.isArray(taskItems)) {
+    // 2b. Cloud quick-start rows (when Cloud Home is active & ready)
+    if (cloudSelected && cloudReady) {
+      if (onContinueCloud) {
+        const title = t('Continue latest cloud session');
+        list.push({
+          key: 'cloud:continue-latest',
+          id: 'cloud-continue',
+          icon: QUIET_ICONS['cloud-continue'],
+          title,
+          plainTitle: title,
+          detail: t('Continue latest'),
+          blocksSend: false,
+          onPress: () => onContinueCloud(),
+        });
+      }
+      if (onNewCloudProject) {
+        const title = t('New remote project');
+        list.push({
+          key: 'cloud:new-project',
+          id: 'cloud-new-project',
+          icon: QUIET_ICONS['cloud-new-project'],
+          title,
+          plainTitle: title,
+          detail: '--new-project',
+          blocksSend: false,
+          onPress: () => onNewCloudProject(),
+        });
+      }
+      if (onManageCloudProjects) {
+        const title = t('Manage remote projects (/projects)');
+        list.push({
+          key: 'cloud:projects',
+          id: 'cloud-projects',
+          icon: QUIET_ICONS['cloud-projects'],
+          title,
+          plainTitle: title,
+          detail: '/projects',
+          blocksSend: false,
+          onPress: () => onManageCloudProjects(),
+        });
+      }
+    }
+
+    // 3. Suggested tasks from local backlog (only in local mode when settled and space remains)
+    if (!cloudSelected && tasksSettled && Array.isArray(taskItems)) {
       for (const item of taskItems.slice(0, 3)) {
         const title = startTaskTitle(item, intl);
         const detail = startTaskDetail(item);
@@ -232,7 +281,7 @@ export function SourceCodeQuietRows({
     }
 
     return list;
-  }, [ready, starting, dismissals, sessions, folder, workspace, worktree, git, cloudSelected, taskItems, tasksSettled, intl]);
+  }, [ready, starting, dismissals, sessions, folder, workspace, worktree, git, cloudSelected, cloudReady, onContinueCloud, onNewCloudProject, onManageCloudProjects, taskItems, tasksSettled, intl]);
 
   if (!ready || starting || rows.length === 0) return null;
 
@@ -329,16 +378,16 @@ export function SourceCodeStart({ ready, folders, folder, onSelect, onChoose, ch
   // U-31: shared-20 Eb `environments && !hasExtraPanes ? "card" : "chips"`; cc43287c9 passes the card
   // `tasksFolder: placement === "card" ? folder : null`, so with an extra pane open the tasks are the chips under the
   // composer only (main.jsx afterComposer), never both.
-  const { items, settled, remove } = useTaskBacklog(showTasks ? folder || null : null, call, onError);
+  const { items, settled, remove } = useTaskBacklog(showTasks && !cloudSelected ? folder || null : null, call, onError);
   const [git, setGit] = useState(null);
   useEffect(() => {
-    if (!folder || !workspace?.isRepo || !call) return;
+    if (!folder || cloudSelected || !workspace?.isRepo || !call) return;
     let live = true;
     const read = () => call('workspace-git-status', { cwd: folder }).then(status => { if (live) setGit({ folder, status }); }, () => {});
     read();
     window.addEventListener('focus', read);
     return () => { live = false; window.removeEventListener('focus', read); };
-  }, [folder, workspace?.isRepo, call]);
+  }, [folder, cloudSelected, workspace?.isRepo, call]);
   // fAe: face = Ob({environments: presets gate}); the slot shows when kb({face, inSplitWindow}). The host gate is on
   // (host-growthbook.mjs __gb__3264789062), so the face is the start card; the greeting face (hJ) is not sliced.
   const face = startFace({ environments: hostGrowthBookFlag('claudeai_cc_epitaxy_session_presets_main') });
@@ -367,7 +416,7 @@ export function SourceCodeStart({ ready, folders, folder, onSelect, onChoose, ch
     return true;
   };
   const tasks = {
-    items, settled,
+    items: cloudSelected ? EMPTY : items, settled: cloudSelected ? true : settled,
     // Read to the end in its preview (shown): startBesideDraft starts the task beside the draft and opens it once sent
     // ('starting'). Otherwise (or when Home can't send now) the prompt goes into the message box ('staged').
     onStart: (item, { keyboard = false, shown = false, picks, onStart } = {}) => {

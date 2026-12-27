@@ -54,6 +54,8 @@ export function workflowNotificationSummary(text) {
   if (!isWorkflowNotificationText(text)) return null;
   const tag = (name) => text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1]?.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&") ?? null;
   const summary = { status: tag("status"), summary: tag("summary"), taskId: tag("task-id") };
+  const coverage = tag("coverage-state");
+  if (summary.status === "completed" && (coverage === "partial" || coverage === "no-result")) summary.coverage = coverage;
   const duration = Number(tag("duration_ms"));
   if (tag("duration_ms") !== null && Number.isFinite(duration) && duration >= 0) summary.durationMs = duration;
   // A workflow agent's blocking question to the main agent, and a run's stall (the ZCode bridge's notices: <kind>).

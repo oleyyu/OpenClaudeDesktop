@@ -52,6 +52,7 @@ import { probeMcpServer, mcpServerStatus, clearMcpCache, getMcpPrompt, parseProm
 import { RateLimitWatch } from './rate-limit-watch.js'
 import { agentProgram, commandLine, agentVersion } from './agents/index.js'
 import { sessionTranscript, sideQuestionPrompt, SIDE_QUESTION_SYSTEM, ASIDE_QUESTION_SYSTEM, isAsideQuestionText } from './side-question.js'
+import { isSudoCommand, SUDO_REVIEW_SYSTEM, buildSudoReviewPrompt, parseSudoReviewDecision, SUDO_EXPLAIN_SYSTEM, buildSudoExplainPrompt, parseSudoExplainResponse, latestUserText } from './sudo-policy.js'
 import { appToolsServer, acpAppToolsServer, appToolsLaunchEntry, sessionIdentityOf, devtoolsServer, acpDevtoolsServer } from './app-tools.js'
 
 export const BRIDGE_VERSION = '0.1.0'
@@ -178,7 +179,14 @@ function agyDbFingerprint(file) {
     walSize = wal.size
     walMtimeMs = wal.mtimeMs
   } catch {}
-  return `${st.mtimeMs}:${st.size}:${walSize}:${walSize > 0 ? walMtimeMs : 0}`
+  let shmSize = 0
+  let shmMtimeMs = 0
+  try {
+    const shm = fs.statSync(`${file}-shm`)
+    shmSize = shm.size
+    shmMtimeMs = shm.mtimeMs
+  } catch {}
+  return `${st.mtimeMs}:${st.size}:${walSize}:${walSize > 0 ? walMtimeMs : 0}:${shmSize}:${shmSize > 0 ? shmMtimeMs : 0}`
 }
 
 function readAgyDbMaxStepIdx(homeDir, sessionId) {
@@ -406,6 +414,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   const delegateLoading = new Map()
   const delegateBackfillTried = new Set()
   const sideQuestions = new Map()
+  const sudoReviews = new Map()
   const logins = new Map()
   const activePreviews = new Set()
   const mcpProbeAbort = new AbortController()
@@ -1005,7 +1014,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const workflows = []
     for (const call of calls) {
       const entry = thread.projector.calls.get(call.toolCallId)
-      if (entry?.item?.workflowRun?.status === 'running') workflows.push({ toolCallId: call.toolCallId, itemId: entry.item.id, call: { ...entry.call } })
+      if (entry?.item?.workflowRun?.status === 'running') {
+        workflows.push({ toolCallId: call.toolCallId, itemId: entry.item.id, call: { ...entry.call } })
+        // Mark background before projector.apply emits item/completed so desktop-settings/quit-guard never drop it transiently.
+        if (!entry.item.workflowRun.background) {
+          const nextRun = { ...entry.item.workflowRun, background: true, sequence: (entry.item.workflowRun.sequence ?? 0) + 1 }
+          entry.item = { ...entry.item, workflowRun: nextRun }
+          if (turn) thread.projector.replaceItem(turn, entry.item)
+        }
+      }
     }
     for (const call of calls) {
       if (!thread.projector.calls.has(call.toolCallId)) continue
@@ -3247,28 +3264,56 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
   }
 
   /** While a run is active, the agent's run registry (adapter.workflowTasks) gives its phases and agents. */
+  const WORKFLOW_CLOCK_JUMP_MS = 25_000
+  const nativeWorkflowAntiStall = () => !['0', 'false', 'no', 'off'].includes(String(process.env.CODE_DESKTOP_WORKFLOW_ANTI_STALL ?? '').trim().toLowerCase())
+  const nativeWorkflowWakeStallMs = () => {
+    const raw = Number(String(process.env.CODE_DESKTOP_WORKFLOW_WAKE_GRACE_MS ?? '').trim())
+    const grace = Number.isSafeInteger(raw) && raw > 0 ? raw : 90_000
+    return Math.max(grace * 2, 120_000)
+  }
+  function noteWorkflowPowerWake(thread, at = Date.now()) {
+    if (!nativeWorkflowAntiStall()) return
+    const hasRunning = workflowItems(thread).some((entry) => entry.item.workflowRun?.status === 'running')
+    if (!hasRunning) return
+    thread.workflowWakeAt = at
+    thread.workflowWakeNotified = false
+    void pollWorkflows(thread)
+  }
   function watchWorkflows(thread) {
     if (!isThreadActive(thread) || !adapter.workflowTasks || thread.workflowTimer) return
+    thread.lastWorkflowPollAt = Date.now()
     thread.workflowTimer = setInterval(() => {
       if (!isThreadActive(thread)) {
         clearInterval(thread.workflowTimer)
         thread.workflowTimer = null
         return
       }
+      const now = Date.now()
+      const gap = now - (thread.lastWorkflowPollAt || now)
+      thread.lastWorkflowPollAt = now
+      if (gap >= WORKFLOW_CLOCK_JUMP_MS) noteWorkflowPowerWake(thread, now)
       void pollWorkflows(thread)
     }, 1400)
     thread.workflowTimer.unref?.()
+    if (hostAlive(thread.host) && thread.sessionReady && !thread.workflowPolling) {
+      void pollWorkflows(thread)
+    }
   }
 
   async function pollWorkflows(thread) {
     if (thread.workflowPolling) return
     const running = workflowItems(thread).filter((entry) => entry.item.workflowRun.status === 'running')
-    const host = hostAlive(thread.host) && thread.sessionReady ? thread.host : null
+    const alive = hostAlive(thread.host)
+    if (running.length && isThreadActive(thread) && alive && !thread.sessionReady) {
+      // Host is alive and still initializing session/load — keep workflowTimer armed for the next tick.
+      return
+    }
+    const host = alive && thread.sessionReady ? thread.host : null
     if (!running.length || !host || !isThreadActive(thread)) {
       clearInterval(thread.workflowTimer)
       thread.workflowTimer = null
       // The process is gone: a run it was running ended with it.
-      if (running.length && !hostAlive(thread.host) && isThreadActive(thread)) {
+      if (running.length && !alive && isThreadActive(thread)) {
         thread.detachedWorkflows?.clear()
         thread.agyWorkflows?.clear()
         for (const entry of running) setWorkflowRun(thread, entry.item.id, adapter.workflowInterrupted?.(entry.item.workflowRun, Date.now()) ?? entry.item.workflowRun)
@@ -3322,6 +3367,9 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         }
         if (next && next !== current) {
           thread.workflowMisses?.delete(entry.item.id)
+          thread.lastWorkflowChangeAt = now
+          thread.workflowWakeAt = 0
+          thread.workflowWakeNotified = false
           for (const part of next.workflowProgress ?? []) if (part.type === 'workflow_agent' && part.id) cleanupStrayWorkflowAgent(thread, part.id, { itemId: entry.item.id, runId: next.runId ?? next.id ?? null })
           if (next.status !== 'running') {
             thread.lastBackgroundEndedAt = now
@@ -3337,6 +3385,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
             thread.agyWorkflows?.delete(entry.item.id)
           }
           setWorkflowRun(thread, entry.item.id, next)
+        } else if (nativeWorkflowAntiStall() && thread.workflowWakeAt > 0 && !thread.workflowWakeNotified && now - thread.workflowWakeAt >= nativeWorkflowWakeStallMs()) {
+          thread.workflowWakeNotified = true
+          const msg = 'No workflow progress detected after system wake — the agent connection may have stalled during sleep.'
+          const notes = Array.isArray(current.compatibilityNotes) ? current.compatibilityNotes : []
+          if (!notes.includes(msg)) {
+            setWorkflowRun(thread, entry.item.id, { ...current, sequence: (current.sequence ?? 0) + 1, compatibilityNotes: [...notes, msg].slice(0, 32) })
+          }
+          notify('warning', { threadId: thread.id, message: msg })
         }
       }
     } catch (error) {
@@ -4048,6 +4104,43 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     if (!mustAsk && ephemeral?.askOutsideRoots && thread.permission.mode !== 'bypass' && (!paths.length || !insideRoots(paths, roots))) {
       mustAsk = { reason: ephemeral.reason || 'Access to read a file outside the workspace.', ...(ephemeral.always ? { always: true } : {}) }
     }
+    const execCommand = kind === 'execute'
+      ? String(call.rawInput?.CommandLine ?? call.rawInput?.command ?? call.rawInput?.cmd ?? call.args?.CommandLine ?? call.args?.command ?? item?.command ?? call.title ?? '').trim()
+      : ''
+    const sudoExec = kind === 'execute' && isSudoCommand(execCommand)
+    let sudoReview = null
+    if (sudoExec) {
+      if (thread.permission.mode !== 'bypass') {
+        mustAsk = {
+          reason: 'Running a sudo command requires your confirmation in Auto and other non-Bypass modes. For commands needing your saved password, use run_sudo.',
+          always: true,
+        }
+      } else if (adapter?.id === 'antigravity') {
+        const review = await reviewSudoCommand({
+          threadId: thread.id,
+          command: execCommand,
+          cwd: item?.cwd ?? thread.cwd,
+          reason: shownTitle ?? '',
+          thread,
+        })
+        if (review.cancelled || closed || thread.closing || thread.deleted) return { outcome: { outcome: 'cancelled' } }
+        if (!review.approved) {
+          sudoReview = { rejected: true, reason: review.reason }
+          mustAsk = {
+            reason: `Automated security review did not approve this sudo command: ${review.reason}`,
+            always: true,
+          }
+        }
+      }
+    }
+    // adapter.approvalTool: a call the app has its own card for (a workflow launch: "Run a dynamic workflow?" with its
+    // name, description and phases), read from codeDesktop.agentTool instead of a raw command line.
+    let agentTool = null
+    try { agentTool = adapter.approvalTool?.(call) ?? null } catch (error) { log(`approval card: ${error?.message ?? error}`) }
+    // A workflow launch asks every time while the setting is on, Auto and Bypass included (the app answers it itself in an
+    // Ultracode session). One started inside an approved run is part of that run.
+    const workflowLaunch = agentTool?.kind === 'workflow' && !fromWorkflow
+    if (workflowLaunch && thread.askBeforeWorkflow === true) mustAsk = { ...mustAsk, always: true }
     const offer = isReadOnlyMode(thread.permission.mode) || noGrants || mustAsk?.always ? { key: null, grantable: false } : thread.grants.offer(call, { cwd: thread.cwd, roots })
     const granted = offer.key !== null && thread.grants.keys.has(offer.key)
     let verdict = decide({ mode: thread.permission.mode, kind, paths, roots, sandboxed: thread.sandboxed, granted })
@@ -4088,14 +4181,15 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       method = 'item/fileChange/requestApproval'
       request = { threadId: owner.id, turnId, itemId: item.id, startedAtMs: Date.now(), reason, grantRoot: null, sessionGrantable: offer.grantable, ...(detached ? { changes: item.changes } : {}) }
     } else {
-      // adapter.approvalTool: a call the app has its own card for (Qwen's workflow: "Run a dynamic workflow?" with its
-      // name, description and phases), read from codeDesktop.agentTool instead of a raw command line.
-      let agentTool = null
-      try { agentTool = adapter.approvalTool?.(call) ?? null } catch (error) { log(`approval card: ${error?.message ?? error}`) }
       const command = item?.type === 'commandExecution' ? item.command : agentTool ? String(call.title ?? agentTool.name ?? 'workflow') : `${call.title ?? item?.tool ?? 'tool'}${call.rawInput ? ` ${JSON.stringify(call.rawInput).slice(0, 400)}` : ''}`
+      const codeDesktop = {
+        ...(agentTool ? { agentTool, ...(workflowLaunch && child ? { rootThreadId: thread.id } : {}) } : {}),
+        ...(sudoExec ? { sudoCommand: true } : {}),
+        ...(sudoReview ? { sudoReview } : {}),
+      }
       method = 'item/commandExecution/requestApproval'
       request = { kind: 'command', threadId: owner.id, turnId, itemId: item?.id ?? call.toolCallId, startedAtMs: Date.now(), approvalId: null, environmentId: null, reason, command, cwd: item?.cwd ?? thread.cwd, commandActions: item?.commandActions ?? [{ type: 'unknown', command }], sessionGrantable: offer.grantable,
-        ...(agentTool ? { codeDesktop: { agentTool } } : {}) }
+        ...(Object.keys(codeDesktop).length > 0 ? { codeDesktop } : {}) }
     }
     const epoch = thread.grantEpoch
     let pendingMeta = null
@@ -5125,6 +5219,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     // Settings › Code › Dynamic workflows (main.cjs stamps it on every thread/turn request): an agent with its own
     // workflow engine (Qwen) turns it on for the thread's launch (adapter.workflowsInLaunch).
     if (typeof params?.codeDesktop?.dynamicWorkflows === 'boolean') thread.dynamicWorkflows = params.codeDesktop.dynamicWorkflows
+    // Settings › Dynamic workflows › Ask before running workflows: the agent's own workflow tool asks in every mode (onPermission).
+    if (typeof params?.codeDesktop?.askBeforeWorkflow === 'boolean') thread.askBeforeWorkflow = params.codeDesktop.askBeforeWorkflow
     if (typeof params?.developerInstructions === 'string') thread.developerInstructions = cleanText(params.developerInstructions)
     if (typeof params?.model === 'string' && params.model) thread.model = params.model
     const effort = params?.effort ?? params?.config?.model_reasoning_effort
@@ -5180,7 +5276,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const id = created.sessionId
     const meta = store.update(id, { cwd, createdAt: Date.now(), updatedAt: Date.now(), source: 'bridge' })
     const thread = new Thread(id, meta)
-    Object.assign(thread, { permission: draft.permission, tools: draft.tools, custom: draft.custom, developerInstructions: draft.developerInstructions, model: draft.model, effort: draft.effort, agentHome: draft.agentHome, appToolsInLaunch: draft.appToolsInLaunch })
+    Object.assign(thread, { permission: draft.permission, tools: draft.tools, custom: draft.custom, developerInstructions: draft.developerInstructions, model: draft.model, effort: draft.effort, agentHome: draft.agentHome, appToolsInLaunch: draft.appToolsInLaunch, askBeforeWorkflow: draft.askBeforeWorkflow })
     thread.host = host
     thread.hostKey = draft.hostKey
     thread.sandboxed = draft.sandboxed
@@ -5242,6 +5338,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const custom = customizationOf(params)
     if (custom) draft.custom = { ...draft.custom, ...custom }
     if (typeof params?.codeDesktop?.dynamicWorkflows === 'boolean') draft.dynamicWorkflows = params.codeDesktop.dynamicWorkflows
+    if (typeof params?.codeDesktop?.askBeforeWorkflow === 'boolean') draft.askBeforeWorkflow = params.codeDesktop.askBeforeWorkflow
     if (typeof params?.developerInstructions === 'string') draft.developerInstructions = cleanText(params.developerInstructions)
     if (typeof params?.model === 'string' && params.model) draft.model = params.model
     const effort = params?.effort ?? params?.config?.model_reasoning_effort
@@ -6328,8 +6425,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     return rows
   }
 
-  async function removeAgentSession(sessionId, cwd) {
-    if (adapter.deleteSession) return adapter.deleteSession(ctx, sessionId, cwd)
+  async function removeAgentSession(sessionId, cwd, options) {
+    if (adapter.deleteSession) return adapter.deleteSession(ctx, sessionId, cwd, options)
     return withUtility(async (host) => {
       if (host.can('delete')) { await host.call('session/delete', { sessionId }, 30000); return true }
       return false
@@ -6859,6 +6956,190 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
   }
 
+  // ------------------------------------------------------------ sudo automated security review & explain
+
+  async function runEphemeralSudoModel({ threadId = null, requestId, systemPrompt, buildPrompt, thread = null, userRequest: givenUserRequest = '', timeoutMs, label = 'sudo-review' }) {
+    const id = typeof requestId === 'string' && requestId ? requestId : randomUUID()
+    const limitMs = Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(2_000, Math.round(timeoutMs))) : 45_000
+    const controller = { cancelled: false, timedOut: false, host: null, dir: null, cleanup: null }
+    const entry = {
+      cancel: () => {
+        controller.cancelled = true
+        return controller.host?.stop().catch(() => {}) ?? Promise.resolve()
+      },
+      stopAndClean: async () => {
+        controller.cancelled = true
+        await controller.host?.stop().catch(() => {})
+        if (controller.cleanup) await controller.cleanup.catch(() => {})
+        else if (controller.dir) { try { fs.rmSync(controller.dir, { recursive: true, force: true }) } catch {} }
+      },
+    }
+    sudoReviews.get(id)?.cancel?.()
+    sudoReviews.set(id, entry)
+    const live = thread ?? (threadId ? threads.get(threadId) : null)
+    const model = live?.model ?? (threadId ? store.get(threadId)?.model : null) ?? null
+    let timer = null
+    try {
+      await prepare()
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      let userRequest = typeof givenUserRequest === 'string' ? givenUserRequest.trim() : ''
+      if (!userRequest) {
+        try {
+          userRequest = latestUserText(live?.projector?.turns ?? (threadId ? await turnsOf(threadId) : []))
+        } catch {
+          userRequest = ''
+        }
+      }
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      const dir = path.join(stateDir, label, randomUUID())
+      controller.dir = dir
+      fs.mkdirSync(dir, { recursive: true })
+      const config = {
+        threadDir: dir,
+        systemPrompt,
+        appendPrompt: null,
+        disabledTools: (adapter.builtinTools?.() ?? []).map((tool) => tool.name),
+        disabledServers: mcpServersFor(null).map((server) => server.name),
+        modelParams: null,
+        model,
+        sandbox: 'read-only',
+        writable: [],
+        cwd: dir,
+        sideQuestion: true,
+        ephemeral: true,
+      }
+      const launch = adapter.launch(ctx, config)
+      const line = commandLine(program, launch.args)
+      const wrapped = wrapLaunch(line, { profile: 'read-only', writable: [], agentPaths: [...adapter.agentPaths(agentEnv), stateDir, dir], profileFile: path.join(dir, 'agent.sb'), ...sandboxExtras() })
+      let text = ''
+      const host = new AgentHost({
+        stopSignal: adapter?.stopSignal,
+        command: wrapped.command,
+        args: wrapped.args,
+        env: { ...agentEnv, ...launch.env, ...(launch.sideEnv ?? {}) },
+        cwd: dir,
+        clientCapabilities: {},
+        handlers: { permission: async (request) => selected(optionFor(request.options, 'reject_once', 'reject_always')) },
+        log: serverLog,
+        label: `${adapter.id}-${label}`,
+      })
+      controller.host = host
+      timer = setTimeout(() => {
+        controller.timedOut = true
+        void host.stop().catch(() => {})
+      }, limitMs)
+      timer.unref?.()
+      let sessionId = null
+      try {
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        await host.start()
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        const created = await host.call('session/new', { cwd: dir, mcpServers: [], ...sessionMetaFor(config) }, 30000)
+        sessionId = created.sessionId
+        if (sessionId) store.update(sessionId, { deleted: true, hidden: true })
+        try { adapter.hiddenSession?.(ctx, { launch, sessionId }) } catch (error) { log(`${label} session: ${error?.message ?? error}`) }
+        if (model) {
+          try {
+            const option = modelOption({ acp: { configOptions: created.configOptions ?? null } })
+            if (option) { if (option.currentValue !== model) await host.call('session/set_config_option', { sessionId, configId: option.id, value: model }, 20000) }
+            else if (created.models && created.models.currentModelId !== model) await host.call('session/set_model', { sessionId, modelId: model }, 20000)
+          } catch {}
+        }
+        if (controller.cancelled || controller.timedOut || closed) {
+          return { ok: false, cancelled: !controller.timedOut, timedOut: controller.timedOut, error: controller.timedOut ? 'Timed out.' : 'Cancelled.', model }
+        }
+        host.attach(sessionId, (update) => {
+          const filtered = adapter.filterUpdate ? adapter.filterUpdate(update) : { update }
+          if (filtered.drop || filtered.update?.sessionUpdate !== 'agent_message_chunk') return
+          const delta = blockText(filtered.update.content)
+          if (delta) text += delta
+        })
+        const prompt = buildPrompt({ userRequest, live })
+        const promptResult = await host.call('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] }, limitMs)
+        if (controller.timedOut) return { ok: false, timedOut: true, error: 'Timed out.', model }
+        if (controller.cancelled || closed || promptResult?.stopReason === 'cancelled') {
+          return { ok: false, cancelled: true, error: 'Cancelled.', model }
+        }
+        if (promptResult?.stopReason === 'refusal') {
+          return { ok: false, refused: true, error: `${adapter.name} refused this request.`, model }
+        }
+        return { ok: true, text, model }
+      } finally {
+        controller.cleanup = (async () => {
+          await host.stop().catch(() => {})
+          if (sessionId && adapter.sessionFeatures?.deleteHistory !== false && !closed) await removeAgentSession(sessionId, dir).catch(() => {})
+          try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+        })()
+        void controller.cleanup
+      }
+    } catch (error) {
+      if (controller.timedOut) return { ok: false, timedOut: true, error: 'Timed out.', model }
+      if (controller.cancelled || closed) return { ok: false, cancelled: true, error: 'Cancelled.', model }
+      return { ok: false, error: error?.message || String(error), model }
+    } finally {
+      if (timer) clearTimeout(timer)
+      if (sudoReviews.get(id) === entry) sudoReviews.delete(id)
+    }
+  }
+
+  async function reviewSudoCommand(params = {}) {
+    const command = typeof params.command === 'string' ? params.command.trim() : ''
+    if (!command) return { approved: false, reason: 'command is required.', model: null }
+    const result = await runEphemeralSudoModel({
+      threadId: typeof params.threadId === 'string' && params.threadId ? params.threadId : null,
+      requestId: params.requestId,
+      systemPrompt: SUDO_REVIEW_SYSTEM,
+      thread: params.thread ?? null,
+      userRequest: params.userRequest,
+      timeoutMs: params.timeoutMs,
+      label: 'sudo-review',
+      buildPrompt: ({ userRequest, live }) => buildSudoReviewPrompt({
+        command,
+        cwd: params.cwd ?? live?.cwd ?? '',
+        reason: params.reason ?? '',
+        userRequest,
+      }),
+    })
+    if (!result.ok) {
+      if (result.timedOut) return { approved: false, reason: 'Automated security review timed out.', model: result.model }
+      if (result.cancelled) return { approved: false, reason: 'Automated security review was cancelled.', cancelled: true, model: result.model }
+      if (result.refused) return { approved: false, reason: `${adapter.name} refused to approve this command.`, model: result.model }
+      return { approved: false, reason: `Automated security review failed: ${result.error}`, model: result.model }
+    }
+    return { ...parseSudoReviewDecision(result.text), model: result.model }
+  }
+
+  async function explainSudoCommand(params = {}) {
+    const command = typeof params.command === 'string' ? params.command.trim() : ''
+    if (!command) return { ok: false, error: 'command is required.', summary: '', effects: [], risk: 'unknown', model: null }
+    const result = await runEphemeralSudoModel({
+      threadId: typeof params.threadId === 'string' && params.threadId ? params.threadId : null,
+      requestId: params.requestId,
+      systemPrompt: SUDO_EXPLAIN_SYSTEM,
+      thread: params.thread ?? null,
+      userRequest: params.userRequest,
+      timeoutMs: params.timeoutMs,
+      label: 'sudo-explain',
+      buildPrompt: ({ userRequest, live }) => buildSudoExplainPrompt({
+        command,
+        cwd: params.cwd ?? live?.cwd ?? '',
+        reason: params.reason ?? '',
+        userRequest,
+        locale: params.locale ?? 'en-US',
+      }),
+    })
+    if (!result.ok) {
+      return { ok: false, error: result.timedOut ? 'Explanation timed out.' : result.cancelled ? 'Explanation cancelled.' : result.error, summary: '', effects: [], risk: 'unknown', model: result.model }
+    }
+    const parsed = parseSudoExplainResponse(result.text)
+    if (!parsed.summary) return { ok: false, error: 'Model returned an empty explanation.', ...parsed, model: result.model }
+    return { ok: true, ...parsed, model: result.model }
+  }
+
   // ------------------------------------------------------------ dispatcher
 
   function capabilities() {
@@ -6926,6 +7207,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       providerSettings: false,
       harnessProfile: false,
       sideQuestion: true,
+      sudoReview: adapter?.id === 'antigravity',
       // Rewind can also put the agent's file edits back (adapter.revertFiles: Gemini's /rewind 'revert file changes').
       // sessionFeatures.revertFiles 'live': the agent's own rewind restores its checkpoints too (Qwen's file history).
       rewindFiles: (Boolean(adapter?.revertFiles) || can.revertFiles === 'live') && Boolean(can.revert),
@@ -7054,6 +7336,14 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           for (const thread of threads.values()) if (thread.running) thread.staleAfterTurn = true
         }
         return {}
+      }
+      case 'codeDesktop/power': {
+        const event = typeof params?.event === 'string' ? params.event : ''
+        const at = Number.isFinite(params?.at) ? params.at : Date.now()
+        if (event === 'resume' || event === 'unlock-screen') {
+          for (const thread of threads.values()) noteWorkflowPowerWake(thread, at)
+        }
+        return { ok: true }
       }
       case 'codeDesktop/stats/read':
         mergeAgentUsage()
@@ -7325,6 +7615,20 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         entry?.cancel?.()
         return { cancelled: Boolean(entry) }
       }
+      case 'codeDesktop/sudo/review':
+        return reviewSudoCommand(params)
+      case 'codeDesktop/sudo/review/cancel': {
+        const entry = sudoReviews.get(params?.requestId)
+        entry?.cancel?.()
+        return { cancelled: Boolean(entry) }
+      }
+      case 'codeDesktop/sudo/explain':
+        return explainSudoCommand(params)
+      case 'codeDesktop/sudo/explain/cancel': {
+        const entry = sudoReviews.get(params?.requestId)
+        entry?.cancel?.()
+        return { cancelled: Boolean(entry) }
+      }
       case 'thread/start': {
         const thread = await createThread(params)
         invalidateAgentSessionsCache()
@@ -7380,6 +7684,10 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
           }).catch((error) => log(`resume ${thread.id}: ${error?.message ?? error}`))
         } else {
           warmSpare(thread)
+          if (adapter.workflowTasks && hasRunningWorkflows(thread)) {
+            watchWorkflows(thread)
+            if (hostAlive(thread.host) && thread.sessionReady && !thread.workflowPolling) void pollWorkflows(thread)
+          }
           if (hostAlive(thread.host) && thread.sessionReady && keyOf(launchConfig(thread)) !== thread.hostKey) {
             thread.staleAfterTurn = true
           }
@@ -7879,8 +8187,32 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     const cwd = live?.agentCwd ?? store.get(id).agentCwd ?? live?.cwd ?? store.get(id).cwd
     if (live) { live.deleted = true; await evictThread(id, live, 'Session deleted.') }
     else if (closingById.has(id)) await closingById.get(id).catch(() => {})
+    // Collect all descendant sub-agent / delegate records (BFS over rootThreadId/parentThreadId) BEFORE deleting the
+    // root's history so nested children and their on-disk files go with the main conversation.
+    const childIds = []
+    const seenChildren = new Set([id])
+    const frontier = [id]
+    while (frontier.length) {
+      const parentId = frontier.shift()
+      for (const other of store.ids()) {
+        if (seenChildren.has(other)) continue
+        const meta = store.get(other)
+        if (meta && !meta.deleted && (meta.subagent || meta.delegate) && (meta.rootThreadId === parentId || meta.parentThreadId === parentId)) {
+          seenChildren.add(other)
+          childIds.push(other)
+          frontier.push(other)
+        }
+      }
+    }
+    const childCwds = new Map()
+    for (const childId of childIds) {
+      const liveChild = threads.get(childId)
+      const childMeta = store.get(childId)
+      childCwds.set(childId, liveChild?.agentCwd ?? childMeta.agentCwd ?? liveChild?.cwd ?? childMeta.cwd ?? cwd)
+      if (liveChild) { liveChild.deleted = true; threads.delete(childId); await closeThread(liveChild, 'Session deleted.') }
+    }
     let removed = false
-    try { removed = await removeAgentSession(id, cwd) } catch (error) { log(`delete ${id}: ${error?.message ?? error}`) }
+    try { removed = await removeAgentSession(id, cwd, { childIds }) } catch (error) { log(`delete ${id}: ${error?.message ?? error}`) }
     // A thread that owns its agent home (MiniMax) takes it along, unless a fork still uses it.
     const home = store.get(id).agentHome
     if (adapter?.sessionFeatures?.ownHome && home && home !== 'real' && home.startsWith(stateDir) && !store.ids().some((other) => other !== id && !store.get(other).deleted && store.get(other).agentHome === home)) {
@@ -7896,17 +8228,11 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
     }
     store.remove(id)
     store.update(id, { deleted: true, agentHistoryRemoved: removed })
-    // Cascade deletion to sub-agent / delegate records belonging to this root thread so they never linger in index.json.
-    const childIds = store.ids().filter((other) => {
-      if (other === id) return false
-      const meta = store.get(other)
-      return !meta.deleted && (meta.subagent || meta.delegate) && (meta.rootThreadId === id || meta.parentThreadId === id)
-    })
     for (const childId of childIds) {
-      const liveChild = threads.get(childId)
-      if (liveChild) { liveChild.deleted = true; threads.delete(childId); await closeThread(liveChild, 'Session deleted.') }
+      let childRemoved = false
+      try { childRemoved = await removeAgentSession(childId, childCwds.get(childId) ?? cwd) } catch (error) { log(`delete child ${childId}: ${error?.message ?? error}`) }
       store.remove(childId)
-      store.update(childId, { deleted: true })
+      store.update(childId, { deleted: true, agentHistoryRemoved: childRemoved })
     }
   }
 
@@ -8246,6 +8572,8 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
       opening.clear()
       const activeSide = [...sideQuestions.values()]
       sideQuestions.clear()
+      const activeSudoReviews = [...sudoReviews.values()]
+      sudoReviews.clear()
       const activeLogins = [...logins.values()]
       logins.clear()
       const previews = [...activePreviews]
@@ -8268,6 +8596,7 @@ export function serve({ input, output, env = process.env, adapter, log = (line) 
         dropUtility(),
         dropSpare(),
         ...activeSide.map((entry) => entry.stopAndClean?.()),
+        ...activeSudoReviews.map((entry) => entry.stopAndClean?.()),
         ...activeLogins.map((entry) => Promise.resolve().then(() => entry?.cancel?.())),
         ...previews.map((entry) => entry.stop?.()),
         abortAllMcpProbes(mcpProbeAbort.signal),

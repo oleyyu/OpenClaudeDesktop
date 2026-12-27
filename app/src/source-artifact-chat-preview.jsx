@@ -14,7 +14,8 @@
 // renderer the Chat answer uses; here that is the 4.16336.0 cut src/generated/chat-renderer-v4 (c89efce1a Mu) with the
 // cited 6.28899.6 ports (chip inline code .cds-inline-code, shared-5 Ty code block), not the 3.6556.2 renderer.
 import { StandardMarkdown } from './generated/chat-renderer-v4/index.mjs';
-import { CdsIcon } from './generated/view-tabs/shared-frame-6jtSkIit.js';
+// web-live-482626c0a9 cfcabf2fa-CbQfxvs7.js#D: CdsIcon via cds-core instead of legacy 3.6556.2 view-tabs
+import { CdsIcon } from './cds-core.mjs';
 import './source-artifact-chat-preview.css';
 
 // shared-104 Pt / shared-153 J: the artifact MIME types.
@@ -24,7 +25,8 @@ const inertLink = (event) => event.preventDefault();
 
 function ChatArtifactTypeIcon({ type }) {
   const name = type === ARTIFACT_TYPE.Svg ? 'Image' : type === ARTIFACT_TYPE.Html || type === ARTIFACT_TYPE.React ? 'Atom' : 'Note';
-  return <div data-gallery-type-media="" className="flex items-center justify-center w-full h-full text-muted-as-secondary">
+  // web-live-482626c0a9 cfcabf2fa-CbQfxvs7.js#D: text-muted-as-secondary -> text-secondary
+  return <div data-gallery-type-media="" className="flex items-center justify-center w-full h-full text-secondary">
     <CdsIcon name={name} size="lg" />
   </div>;
 }

@@ -81,8 +81,9 @@ export function chatRowMenuEntries({ starred = false, unread = false, running = 
   if (reorder.length) entries.push({ kind: "separator", key: "reorder-before" }, ...reorder);
   // de: `o && (i || N !== void 0 || P !== void 0)` — the star item always precedes, so a separator, then ye (um).
   // fe / me: no Archive / Unarchive for a chat session (shared-22 `onArchive: Y || X ? void 0 : J`, `X && !Y`).
+  // web-live-482626c0a9 shared-27#o_ (T19): Delete shortcut is "backspace" (not "d").
   if (canDelete) entries.push({ kind: "separator", key: "lifecycle-before" },
-    { kind: "item", key: "delete", testId: "delete-session-trigger", icon: "Trash", shortcut: "d", variant: "danger", message: M.delete, action: "delete" });
+    { kind: "item", key: "delete", testId: "delete-session-trigger", icon: "Trash", shortcut: "backspace", variant: "danger", message: M.delete, action: "delete" });
   return entries;
 }
 
@@ -172,7 +173,8 @@ export function chatTitleMenuEntries({ starred = false, canRename = true, canDel
   // ie: Rename (renameOffered: onRename is set).
   if (canRename) entries.push({ kind: "item", key: "rename", testId: "rename-session-trigger", icon: "Edit", shortcut: "r", message: M.rename, action: "rename" });
   // de: `o && (i || N !== void 0 || P !== void 0)` — Delete is the only lifecycle item; the star item always precedes.
+  // web-live-482626c0a9 shared-27#o_ (T19): Delete shortcut is "backspace" (not "d").
   if (canDelete) entries.push({ kind: "separator", key: "lifecycle-before" },
-    { kind: "item", key: "delete", testId: "delete-session-trigger", icon: "Trash", shortcut: "d", variant: "danger", message: M.delete, action: "delete" });
+    { kind: "item", key: "delete", testId: "delete-session-trigger", icon: "Trash", shortcut: "backspace", variant: "danger", message: M.delete, action: "delete" });
   return entries;
 }

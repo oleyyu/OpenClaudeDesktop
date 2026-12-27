@@ -244,8 +244,7 @@ var QF = T(function (e) {
             : g(ge, {
                 name: "CaretDown",
                 size: "xs",
-                className:
-                  "df-user-menu-caret shrink-0 text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                className: "df-user-menu-caret shrink-0 text-secondary",
               }),
         )
       : $[12],
@@ -267,7 +266,7 @@ var QF = T(function (e) {
           u > 0 &&
             v("span", {
               className:
-                "absolute -top-0.75 end-px flex rounded-full bg-[var(--df-web-sidebar-bg,var(--df-sidebar-bg))] p-0.5 forced-color-adjust-none forced-colors:bg-[Canvas]",
+                "absolute -top-0.75 end-px flex rounded-full bg-[var(--df-web-sidebar-bg,var(--df-sidebar-bg))] p-0.5",
               "data-testid": "pending-invite-avatar-badge",
               children: [
                 g(pe, { dot: !0 }),
@@ -329,13 +328,12 @@ var QF = T(function (e) {
               children: [
                 g("span", {
                   "aria-hidden": !0,
-                  className:
-                    "df-footer-suffix-text text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                  className: "df-footer-suffix-text text-secondary",
                   children: "\u00B7",
                 }),
                 g("span", {
                   className:
-                    "df-footer-suffix-text min-w-0 whitespace-nowrap text-[color:var(--muted-as-secondary,var(--cds-text-muted))]",
+                    "df-footer-suffix-text min-w-0 whitespace-nowrap text-secondary",
                   children: b,
                 }),
               ],

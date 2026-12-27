@@ -284,16 +284,15 @@ function xT(e) {
                   href: v,
                   onClick: wT,
                   className:
-                    "group/task-chip df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus",
+                    "group/control df-link-card inline-flex min-w-0 rounded-chip outline-none focus-visible:shadow-focus",
                   children: h(U, {
                     variant: "neutral",
-                    size: "xxs",
+                    size: "xs",
                     className:
-                      "min-w-0 shrink group-hover/task-chip:text-primary",
+                      "min-w-0 shrink group-hover/control:text-primary",
                     children: [
                       p("bdi", {
-                        className:
-                          "-my-[0.125em] truncate py-[0.125em] leading-3",
+                        className: "min-w-0 overflow-x-clip text-ellipsis",
                         children: n,
                       }),
                       p(Y, { name: "ArrowOutSquare", size: "xs" }),
@@ -317,9 +316,28 @@ function xT(e) {
             : "",
         )
       : $[25];
-  if (d) {
+  if (!0) {
     let e = J1($, 26, r.length)
-        ? I1($, 26, r.length === 0 && Array.from({ length: 2 }, CT), r.length)
+        ? I1(
+            $,
+            26,
+            r.length === 0 &&
+              p("li", {
+                children: p("div", {
+                  className: "flex flex-col",
+                  children: Array.from(
+                    {
+                      length:
+                        hpx === void 0
+                          ? 2
+                          : Math.max(1, Math.floor((hpx + 1) / 32)),
+                    },
+                    CT,
+                  ),
+                }),
+              }),
+            r.length,
+          )
         : $[27],
       t;
     if (J4($, 28, o, s, D, r)) {
@@ -328,44 +346,61 @@ function xT(e) {
             p(
               "li",
               {
-                children: h(_t, {
-                  href: `${Ei}/${e.sessionId}`,
-                  "aria-current": e.isCurrent ? "page" : void 0,
+                children: p("div", {
+                  "data-sidebar-row": "",
                   className: f(
-                    "-mx-2 flex items-center gap-2.5 rounded px-2 py-1.5 df-link-card",
-                    e.isCurrent ? "bg-neutral-30" : "hover:bg-fill-ghost-hover",
+                    "reveal-root -mx-2 flex items-center rounded group/row",
+                    e.isCurrent
+                      ? "current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover forced-colors:relative"
+                      : "hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover",
                   ),
-                  children: [
-                    p("span", {
-                      className: qg.glyph,
-                      children: p(Y, { name: "History", size: "sm" }),
-                    }),
-                    h("span", {
-                      className: f(
-                        "min-w-0 flex-1 truncate text-body first-letter:uppercase",
-                        e.isCurrent ? "text-primary" : "text-secondary",
-                      ),
-                      children: [
-                        p("span", {
-                          "aria-hidden": "true",
-                          children: e.createdAt
-                            ? Bc(new Date(e.createdAt), s, o, "past")
-                            : "",
-                        }),
-                        p("span", {
-                          className: "sr-only",
-                          children: D(e.createdAt),
-                        }),
-                        p(M_, { origin: e.origin }),
-                      ],
-                    }),
-                    e.isCompletedUnread &&
+                  children: h(_t, {
+                    href: `${Ei}/${e.sessionId}`,
+                    "aria-current": e.isCurrent ? "page" : void 0,
+                    className:
+                      "flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start df-link-card",
+                    children: [
                       p("span", {
-                        "aria-label": o.formatMessage(yT.unreadCompletedRun),
-                        className:
-                          "size-2 shrink-0 rounded-full bg-fill-accent",
+                        "aria-hidden": !0,
+                        className: qg.glyph,
+                        children: p(Y, { name: "History", size: "sm" }),
                       }),
-                  ],
+                      p("span", {
+                        className: f(qg.name, "group-hover/row:text-primary"),
+                        children: h("span", {
+                          className: f(
+                            "block truncate first-letter:uppercase",
+                            e.isCurrent && "text-primary",
+                          ),
+                          children: [
+                            p("span", {
+                              "aria-hidden": "true",
+                              children: e.createdAt
+                                ? Bc(new Date(e.createdAt), s, o, "past")
+                                : "",
+                            }),
+                            p("span", {
+                              className: "sr-only",
+                              children: D(e.createdAt),
+                            }),
+                            p(M_, { origin: e.origin }),
+                          ],
+                        }),
+                      }),
+                      e.isCompletedUnread &&
+                        p("span", {
+                          role: "img",
+                          "aria-label": o.formatMessage(yT.unreadCompletedRun),
+                          className: "flex shrink-0",
+                          children: p("span", {
+                            "data-cds": "Counter",
+                            "aria-hidden": "true",
+                            className:
+                              "inline-block size-2 shrink-0 rounded-full align-middle bg-fill-accent forced-colors:bg-[color:CanvasText]",
+                          }),
+                        }),
+                    ],
+                  }),
                 }),
               },
               e.sessionId,
@@ -692,20 +727,20 @@ function sm6(e) {
 }
 function CT(e, t) {
   return h(
-    "li",
+    "div",
     {
+      "data-testid": "run-placeholder",
       className: "flex items-center gap-2.5 py-1.5",
       children: [
-        p("span", {
+        p("div", {
           className: qg.glyph,
-          "aria-hidden": "true",
           children: p(H, { className: "size-4 rounded-full" }),
         }),
-        p("span", {
+        p("div", {
           className: "min-w-0 flex-1",
           children: p(H, {
             height: "0.875rem",
-            width: t === 0 ? "55%" : "40%",
+            width: t % 2 === 0 ? "55%" : "40%",
           }),
         }),
       ],
@@ -731,7 +766,13 @@ function UT(e) {
 }
 function WT(e) {
   let $ = J9(42),
-    { triggers: t, isExpanded: n, onToggle: r, now: i } = e,
+    {
+      triggers: t,
+      isExpanded: n,
+      onToggle: r,
+      now: i,
+      whenEmpty: we = null,
+    } = e,
     a = su(),
     { flat: o } = w(e_),
     s = wm(),
@@ -759,39 +800,25 @@ function WT(e) {
       }
       u = t_;
       let c = J0($, 21)
-          ? K0($, 21, p(Q, { defaultMessage: "Upcoming", id: "6/aEFZbs2i" }))
-          : $[21],
-        S =
-          !o &&
-          p("span", {
-            className: "text-muted-as-secondary",
-            children: i.length,
-          });
-      (J1($, 22, S)
-        ? ((_ = h("span", {
-            className: "inline-flex items-center gap-1.5",
-            children: [c, S],
-          })),
-          K1($, 22, S, _))
-        : (_ = $[23]),
-        (v = n),
-        (y = r),
-        (b = "12rem"),
-        (d = "list"));
-      let C = o && "-my-1";
-      J1($, 24, C)
-        ? ((m = f("flex flex-col", C)), K1($, 24, C, m))
-        : (m = $[25]);
+        ? K0($, 21, p(Q, { defaultMessage: "Upcoming", id: "6/aEFZbs2i" }))
+        : $[21];
+      ((_ = c), (v = n), (y = r), (b = "12rem"), (d = "list"));
+      m = "flex flex-col -my-1";
       let w = J4($, 26, o, a, s, l)
         ? K4($, 26, o, a, s, l, (e) =>
-            o
-              ? h(
-                  "li",
-                  {
-                    className: "flex items-center gap-2.5 py-1.5",
-                    title: e.message,
+            p(
+              "li",
+              {
+                title: e.message,
+                children: p("div", {
+                  "data-sidebar-row": "",
+                  className: "reveal-root -mx-2 flex items-center rounded",
+                  children: h("div", {
+                    className:
+                      "flex min-w-0 flex-1 items-center gap-2.5 rounded px-2 py-1.5 text-start cursor-default",
                     children: [
-                      p("div", {
+                      p("span", {
+                        "aria-hidden": !0,
                         className: qg.glyph,
                         children: p(Y, { name: "Clock", size: "sm" }),
                       }),
@@ -809,44 +836,11 @@ function WT(e) {
                         children: Bc(e.fireAt, l, a, "future"),
                       }),
                     ],
-                  },
-                  e.triggerId,
-                )
-              : h(
-                  "li",
-                  {
-                    className:
-                      "flex items-center gap-2.5 py-1.5 px-1 -mx-1 rounded",
-                    children: [
-                      p("div", {
-                        className:
-                          "flex-shrink-0 w-7 h-7 flex items-center justify-center bg-alpha-1 rounded-md text-muted-as-secondary",
-                        children: p(Y, { name: "Clock", size: "sm" }),
-                      }),
-                      h("div", {
-                        className: "flex-1 min-w-0 flex flex-col",
-                        children: [
-                          p("span", {
-                            className:
-                              "text-body text-secondary truncate first-letter:uppercase",
-                            children: Bc(e.fireAt, l, a, "future"),
-                          }),
-                          p("span", {
-                            className: f(
-                              "text-caption text-muted-as-secondary truncate",
-                              s(UT(e.message)) &&
-                                "[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]",
-                            ),
-                            title: e.message,
-                            dir: s(UT(e.message)),
-                            children: UT(e.message),
-                          }),
-                        ],
-                      }),
-                    ],
-                  },
-                  e.triggerId,
-                ),
+                  }),
+                }),
+              },
+              e.triggerId,
+            ),
           )
         : $[30];
       g = i.map(w);
@@ -862,7 +856,8 @@ function WT(e) {
       (y = $[16]),
       (b = $[17]),
       (x = $[18]));
-  if (x !== Symbol.for("react.early_return_sentinel")) return x;
+  if (x !== Symbol.for("react.early_return_sentinel"))
+    return x === null ? we : x;
   let S = J3($, 31, d, m, g)
     ? K3($, 31, d, m, g, p("ul", { role: d, className: m, children: g }))
     : $[34];

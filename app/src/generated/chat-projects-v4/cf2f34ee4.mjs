@@ -65,7 +65,7 @@ function fn(e) {
         t,
         i("p", {
           className:
-            "text-muted-as-secondary text-caption-regular line-clamp-2",
+            "text-secondary text-caption-regular line-clamp-2 break-words",
           children: t,
         }),
       )
@@ -78,7 +78,7 @@ function pn() {
         $,
         0,
         i("p", {
-          className: "text-muted-as-secondary text-caption-regular",
+          className: "text-secondary text-caption-regular",
           children: i(S, {
             as: "span",
             className: "flex h-[1lh] items-center",
@@ -136,14 +136,14 @@ function _n(e) {
   let $ = J9(11),
     { variant: t } = e,
     { activeOrganization: n } = re(),
-    a = t === "private" ? "border-0.5 border-border-300" : "bg-neutral-30",
+    a = t === "private" ? "border" : "bg-neutral-30",
     s = J1($, 0, a)
       ? K1(
           $,
           0,
           a,
           r(
-            "flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-muted-as-secondary rounded-md",
+            "flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-secondary rounded-md",
             a,
           ),
         )
@@ -438,7 +438,7 @@ function Li(e) {
           x,
           !!x &&
             i("p", {
-              className: "text-caption-regular text-muted-as-secondary pt-0.5",
+              className: "text-caption-regular text-secondary pt-0.5",
               children: i(Q, {
                 defaultMessage: "Last updated {time}",
                 id: "3g8h6yqCPY",

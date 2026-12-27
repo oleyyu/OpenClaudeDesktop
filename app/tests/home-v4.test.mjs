@@ -440,11 +440,12 @@ test('read requests: RH / WH / KH reach the host read-state owner (main.jsx upda
   assert.match(main, /case "mark-read": return updateSessionMetadata\(target\.id, \{ unread: false \}\);/);
 });
 
-test('host wiring: production mounts the 4.16336.0 home; the 3.6556.2 home stays exported for the screenshot comparison', () => {
+test('host wiring: the new page ends with the composer (web-live-482626c0a9); the 3.6556.2 home stays exported for the screenshot comparison', () => {
   assert.match(read('src/source-cowork-home.jsx'), /import \{ CoworkHome \} from '\.\/generated\/home-chat-cowork\/shared-23\.mjs';/);
   assert.match(read('src/source-chat-home.jsx'), /from '\.\/generated\/home-chat-cowork\/shared-23\.mjs';/);
   assert.equal(typeof cowork.SourceCoworkHomeV3, 'function');
   assert.equal('SourceChatGreetingV3' in chat, false); // chat-home-r3-03: the 3.6556.2 Chat greeting is retired (was kept for the comparison)
-  assert.match(read('src/main.jsx'), /import \{ SourceCoworkHome \} from '\.\/source-cowork-home\.jsx';/);
+  // was: main.jsx mounted it. shared-790#dy: "New" targets kind "chat", which has no task list or Ideas.
+  assert.doesNotMatch(read('src/main.jsx'), /<SourceCoworkHome |from '\.\/source-cowork-home/);
   assert.equal(HOME_V4.sharedGraph, 'cds-core');
 });

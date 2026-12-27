@@ -66,26 +66,7 @@ function Ir(e) {
           n(it, { ...t, "aria-label": r, className: m, style: h }),
         )
       : $[8];
-  return J5($, 9, t.side, d, f, p, g)
-    ? I5(
-        $,
-        9,
-        n(M, {
-          side: u,
-          trackCursorAxis: "y",
-          hoverable: !1,
-          content: d,
-          shortcut: f,
-          detail: p,
-          children: g,
-        }),
-        t.side,
-        d,
-        f,
-        p,
-        g,
-      )
-    : $[14];
+  return g;
 }
 function Lr(e) {
   let $ = J9(5),

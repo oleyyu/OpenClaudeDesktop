@@ -190,13 +190,21 @@ test('SSR: the closed panel is the original aside (inert, popover surface, heade
   const html = mount({ enabled: true, count: 3 });
   const aside = html.match(/<aside [^>]*>/)?.[0] ?? '';
   assert.match(aside, /aria-label="Side chat"/);
-  assert.match(aside, /data-surface="popover"/);
+  // was: assert.match(aside, /data-surface="popover"/);
+  // web-live-482626c0a9 shared-531-CMXHUGct.js#P (tr-14a): drawer drops data-surface="popover", uses border + shadow-popover + duration-base.
+  assert.doesNotMatch(aside, /data-surface=/);
   assert.match(aside, /inert=""/);
   assert.match(aside, /aria-hidden="true"/);
   assert.doesNotMatch(aside, /data-open/);
   assert.ok(aside.includes('class="fixed bottom-4 end-4 flex w-[400px] max-w-[calc(100vw-2rem)]'));
-  assert.ok(aside.includes('bg-surface-popover'));
-  assert.ok(html.includes('class="flex shrink-0 items-center gap-1 border-b-0.5 px-3 py-2"'));
+  assert.ok(aside.includes('border bg-surface-popover shadow-popover transition-opacity duration-base ease-out'));
+  // was: assert.ok(html.includes('class="flex shrink-0 items-center gap-1 border-b-0.5 px-3 py-2"'));
+  // web-live-482626c0a9 shared-531-CMXHUGct.js#P (tr-14a): header uses 1px border-b.
+  assert.ok(html.includes('class="flex shrink-0 items-center gap-1 border-b px-3 py-2"'));
+  // web-live-482626c0a9 shared-531-CMXHUGct.js#to / #tt (tr-14b / tr-14c): read-only bar drops bg-bg-100/60; composer box uses bg-ground + shadow-wash + placeholder:text-placeholder.
+  assert.ok(html.includes('class="flex w-full items-center gap-1.5 px-3 py-2 border-b"'));
+  assert.ok(html.includes('border border-strong bg-ground px-3 py-1.5 shadow-wash transition-colors focus-within:border-stronger'));
+  assert.ok(html.includes('placeholder:text-placeholder'));
   const words = text(html);
   for (const w of ['Side chat', 'Sees 3 messages from main chat', 'read-only',
     'Ask on the side without touching the main chat. DeepSeek sees the full context, and nothing here is added to it.'])

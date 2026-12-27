@@ -28,25 +28,25 @@ function folderBasename(folderPath) {
   return parts[parts.length - 1] || trimmed;
 }
 
-// cc955ede6-Dmg_vJXr.js#me: chooser option card button.
+// web-live-482626c0a9 cc955ede6-BZqL6u1U.js#me: chooser option card button (icon box text-primary, description/caret text-secondary).
 function ChoiceCard({ icon, title, description, onClick }) {
   return <button
     type="button"
     onClick={onClick}
     className="flex items-center gap-3 rounded-xl border bg-surface-3 px-4 py-3.5 text-start transition-colors hover:border-strong hover:layers-1-fill-ghost-hover group"
   >
-    <div className="flex items-center justify-center w-10 h-10 rounded-lg border bg-surface-1 text-muted-control flex-shrink-0">
+    <div className="flex items-center justify-center w-10 h-10 rounded-lg border bg-surface-1 text-primary flex-shrink-0">
       {icon}
     </div>
     <div className="flex flex-col min-w-0 flex-1">
       <span className="text-body font-medium text-primary">{title}</span>
-      <span className="text-caption text-muted-as-secondary">{description}</span>
+      <span className="text-caption text-secondary">{description}</span>
     </div>
-    <CdsIcon name="CaretRight" size="sm" className="text-muted-as-secondary group-hover:text-secondary flex-shrink-0 transition-colors" />
+    <CdsIcon name="CaretRight" size="sm" className="text-secondary group-hover:text-primary flex-shrink-0 transition-colors" />
   </button>;
 }
 
-// cc955ede6-Dmg_vJXr.js#ve: "Choose project location" label row with "About project storage" Info tooltip.
+// web-live-482626c0a9 cc955ede6-BZqL6u1U.js#ve: "Choose project location" label row with "About project storage" Info tooltip (text-secondary).
 function LocationLabel({ children }) {
   return <div className="flex h-lh items-center justify-between text-body leading-none">
     <CdsFieldLabel>{children}</CdsFieldLabel>
@@ -54,7 +54,7 @@ function LocationLabel({ children }) {
       <button
         type="button"
         aria-label={t('About project storage')}
-        className="text-muted-as-secondary hover:text-secondary transition-colors"
+        className="text-secondary hover:text-primary transition-colors"
       >
         <CdsIcon name="Info" size="sm" />
       </button>
@@ -62,7 +62,7 @@ function LocationLabel({ children }) {
   </div>;
 }
 
-// cc955ede6-Dmg_vJXr.js#ge: project location selector field.
+// web-live-482626c0a9 cc955ede6-BZqL6u1U.js#ge: project location selector field (bg-surface-popover + duration-fast + text-secondary).
 function ProjectLocationField({ location, spaceName, onChoose, disabled }) {
   const trimmedName = spaceName.trim();
   const displayPath = location ? (trimmedName ? `${location.replace(/[/\\]+$/, '')}/${trimmedName}` : location) : '';
@@ -72,20 +72,20 @@ function ProjectLocationField({ location, spaceName, onChoose, disabled }) {
       type="button"
       onClick={onChoose}
       disabled={disabled}
-      className="flex items-center gap-2 w-full rounded-lg border bg-surface-3 px-3 py-2.5 text-body text-secondary text-start hover:border-strong transition-colors"
+      className="flex items-center gap-2 w-full rounded-lg border bg-surface-popover px-3 py-2.5 text-body text-secondary text-start hover:border-strong transition-colors duration-fast"
     >
-      <CdsIcon name="FolderPlus" size="md" className="flex-shrink-0 text-muted-as-secondary" />
+      <CdsIcon name="FolderPlus" size="md" className="flex-shrink-0 text-secondary" />
       <span className="truncate flex-1">{displayPath || t('Select a folder...')}</span>
     </button>
   </CdsField>;
 }
 
-// cc955ede6-Dmg_vJXr.js#xe: memory indicator in the "Start a new project" footer.
+// web-live-482626c0a9 cc955ede6-BZqL6u1U.js#xe: memory indicator in the "Start a new project" footer (text-secondary when off).
 function MemoryStatus({ enabled }) {
   const tip = enabled
     ? t('Claude will remember context across conversations in this project. Turn this off in settings.')
     : t('Turn on memory in settings to let Claude remember context in this project.');
-  const cls = `inline-flex items-center gap-1.5 text-caption cursor-default rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-fill-accent ${enabled ? 'text-accent-100' : 'text-muted-as-secondary'}`;
+  const cls = `inline-flex items-center gap-1.5 text-caption cursor-default rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-fill-accent ${enabled ? 'text-accent-100' : 'text-secondary'}`;
   return <CdsTooltip multiline content={tip}>
     <span tabIndex={0} role="status" className={cls}>
       <CdsIcon name="Memory" size="sm" className="flex-shrink-0" />
@@ -118,7 +118,8 @@ function FileDropArea({ files, onFilesChange, disabled }) {
     />
     {files.length > 0 && <div className="flex flex-col gap-1">
       {files.map((file, index) => <div key={`${file.name}-${file.size}-${index}`} className="flex items-center gap-sm rounded border border-alpha-2 py-1.5 ps-3 pe-1.5">
-        <CdsIcon name="File" size="sm" className="shrink-0 text-muted-as-secondary" />
+        {/* web-live-482626c0a9 cc955ede6-BZqL6u1U.js#Q: file icon uses text-secondary */}
+        <CdsIcon name="File" size="sm" className="shrink-0 text-secondary" />
         <CdsOverflowTooltip className="flex-1 text-body text-secondary">{file.name}</CdsOverflowTooltip>
         <CdsButton
           iconOnly
@@ -151,7 +152,8 @@ function FileDropArea({ files, onFilesChange, disabled }) {
         setDragging(false);
         if (!disabled) addList(event.dataTransfer?.files);
       }}
-      className={`flex items-center justify-center gap-sm rounded border border-dashed px-3 py-6 text-body transition-colors duration-fast ${dragging ? 'border-accent bg-fill-ghost-hover text-secondary' : 'border-alpha-3 text-muted-as-secondary hover:bg-fill-ghost-hover hover:text-secondary'} ${disabled ? 'opacity-50' : ''}`}
+      // web-live-482626c0a9 cc955ede6-BZqL6u1U.js#Q: dropzone idle tone uses text-secondary
+      className={`flex items-center justify-center gap-sm rounded border border-dashed px-3 py-6 text-body transition-colors duration-fast ${dragging ? 'border-accent bg-fill-ghost-hover text-secondary' : 'border-alpha-3 text-secondary hover:bg-fill-ghost-hover hover:text-primary'} ${disabled ? 'opacity-50' : ''}`}
     >
       <CdsIcon name="Add" size="sm" />
       <span>{t('Drop files here or click to browse')}</span>

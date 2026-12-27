@@ -92,7 +92,7 @@ export function downloadLabel(core) {
 }
 
 // coreBusy: a turn runs or an approval waits in any session (source-settings.jsx falls back to the open session's busy).
-export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, desktopCall, onReconnect, onSwitchCore }) {
+export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, cloudBusy = false, desktopCall, onReconnect, onSwitchCore }) {
   const [state, setState] = useState(null), [rowErrors, setRowErrors] = useState({}), [pending, setPending] = useState(''), [asking, setAsking] = useState(null);
   // confirming: {title, description, action, danger, run} for ConfirmDialog; packRestart: an imported pack replaced
   // the running core's files while it was busy, so it restarts when the user says so.
@@ -112,7 +112,7 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
   const importer = useExtensionImport({ desktopCall, onInstalled: (id, cores) => {
     registerCores(cores); void refreshPacks(); void refresh();
     if (!runningNow(id)) return;
-    if (coreBusy) setPackRestart(id);
+    if (coreBusy || cloudBusy) setPackRestart(id);
     else void restartRunning(id);
   } });
   // Poll while a download runs: list() carries its progress.
@@ -154,10 +154,19 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
     await onReconnect?.(); reloadForAssistant({ selected });
     return next;
   };
-  const busyNote = () => coreBusy ? ` ${t('A response is running or waiting for your approval; it stops.')}` : '';
+  const busyNote = () => (coreBusy || cloudBusy) ? ` ${t('A response is running or waiting for your approval; it stops.')}` : '';
   // Switching stops the running core; with a live turn or approval that is asked first.
   const use = core => {
     const go = () => act(`core-${core.id}`, () => switchTo(core.id));
+    if (cloudBusy) {
+      const from = coreForEngine(boot?.core?.engine).name;
+      setConfirming({ title: t('Switch to {core}?', { core: core.name }), action: t('Switch'),
+        description: coreBusy && boot?.connected
+          ? t('A response is running or waiting for your approval, and active cloud sessions will be closed. Switching stops {from} and ends them.', { from })
+          : t('Active cloud sessions are running or waiting for your input. Switching closes them until you return to {from}.', { from }),
+        run: go });
+      return;
+    }
     if (!coreBusy || !boot?.connected) return go();
     const from = coreForEngine(boot?.core?.engine).name;
     setConfirming({ title: t('Switch to {core}?', { core: core.name }), action: t('Switch'),
@@ -239,7 +248,7 @@ export function SourceCoresSettings({ boot, busy = false, coreBusy = busy, deskt
     ]}/>
     {importer.dialog}
     {state?.dataDir && <p className="cores-note">{t('Downloaded cores are kept in {dir}.', { dir: tail(state.dataDir) })}</p>}
-    {asking && <InstallDialog core={asking} restart={runningNow(asking.id)} busy={coreBusy} onCancel={() => setAsking(null)} onConfirm={() => install(asking)}/>}
+    {asking && <InstallDialog core={asking} restart={runningNow(asking.id)} busy={coreBusy || cloudBusy} onCancel={() => setAsking(null)} onConfirm={() => install(asking)}/>}
     {confirming && <ConfirmDialog title={confirming.title} description={confirming.description} action={confirming.action} danger={confirming.danger}
       onCancel={() => setConfirming(null)} onConfirm={() => { const run = confirming.run; setConfirming(null); void run(); }}/>}
   </div>;

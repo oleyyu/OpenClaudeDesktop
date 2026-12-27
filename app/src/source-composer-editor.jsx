@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {EditorState,Selection,AllSelection,TextSelection} from 'prosemirror-state';
 import {createComposerFocusApi} from './composer-focus-api.mjs';
 import {EditorView,Decoration,DecorationSet} from 'prosemirror-view';
-import {Plugin} from 'prosemirror-state';
+import {Plugin,PluginKey} from 'prosemirror-state';
 import {baseKeymap} from 'prosemirror-commands';
 import {keymap} from 'prosemirror-keymap';
 import {history,undo,redo,closeHistory} from 'prosemirror-history';
@@ -25,6 +25,13 @@ import {emoticonReplacement} from './emoji-model.mjs';
 import {ultracodeMatches} from '../electron/prefs/workflow-keyword.mjs';
 import {shellPlainTextRefused} from './composer-shell-refusal.mjs';
 
+// The dictated words still being recognized (web live 2026-12-22): italic secondary text over the run's tail.
+const dictationTail=new PluginKey('dictation-tail');
+function dictationTailPlugin(){return new Plugin({key:dictationTail,
+ state:{init:()=>DecorationSet.empty,apply(tr,deco){const tail=tr.getMeta(dictationTail);
+  if(tail===undefined)return deco.map(tr.mapping,tr.doc);
+  return tail?DecorationSet.create(tr.doc,[Decoration.inline(tail.from,Math.min(tail.to,tr.doc.content.size),{class:'italic text-secondary','data-dictation':''})]):DecorationSet.empty;}},
+ props:{decorations:state=>dictationTail.getState(state)}});}
 // The "ultracode" keyword while it counts (Claude Code highlights it in the prompt): an inline mark over each match.
 function keywordPlugin(enabled){
  const make=state=>{if(!enabled())return DecorationSet.empty;const text=composerText(state.doc),matches=ultracodeMatches(text);
@@ -194,7 +201,7 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   const input=host.current;
   // Mod-e inline code (Tiptap Code), Mod-Alt-c code block (CodeBlock), Backspace in an empty or leading code block
   // (CodeBlock clearNodes), and the arrows that leave a code block at the draft's ends (shared-5 Bk; exitOnArrowDown).
-  const plugins=()=>[...compositionEdgePlugins(),hintPlugin(setHint),keywordPlugin(()=>latest.current.keywordHighlight===true),linkBubblePlugin(view=>reportLink.current?.(view)),commandSeparatorPlugin(),history(),keymap({'Backspace':(state,dispatch)=>selectCommandBefore(state,dispatch)||clearCodeBlock(state,dispatch),'Shift-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Alt-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Mod-z':undo,'Shift-Mod-z':redo,'Mod-y':redo,'Mod-e':toggleInlineCode,'Mod-Alt-c':toggleCodeBlock,'ArrowUp':exitCodeBlockUp,'ArrowDown':exitCodeBlockDown}),keymap(baseKeymap)];
+  const plugins=()=>[...compositionEdgePlugins(),hintPlugin(setHint),dictationTailPlugin(),keywordPlugin(()=>latest.current.keywordHighlight===true),linkBubblePlugin(view=>reportLink.current?.(view)),commandSeparatorPlugin(),history(),keymap({'Backspace':(state,dispatch)=>selectCommandBefore(state,dispatch)||clearCodeBlock(state,dispatch),'Shift-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Alt-Enter':(state,dispatch)=>{dispatch(state.tr.insertText('\n'));return true;},'Mod-z':undo,'Shift-Mod-z':redo,'Mod-y':redo,'Mod-e':toggleInlineCode,'Mod-Alt-c':toggleCodeBlock,'ArrowUp':exitCodeBlockUp,'ArrowDown':exitCodeBlockDown}),keymap(baseKeymap)];
   // OP Fi's `X.commands.focus(caret)` (scroll into view) and focusPreservingSelection's view.focus() on this view.
   const focusApi=createComposerFocusApi({dom:input,editable:()=>view.current===editor&&!editor.isDestroyed&&!latest.current.disabled,
    nativeFocus:options=>HTMLElement.prototype.focus.call(input,options),
@@ -232,6 +239,19 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
     const tr=pasteTransaction(current.state,{text:text??'',html,bashMode:latest.current.bashMode===true});if(tr){current.dispatch(tr.setMeta('paste',true).setMeta('uiEvent','paste'));return true;}return false;},
    clipboardTextSerializer:slice=>slice.content.textBetween(0,slice.content.size,'\n',leafText),
   });view.current=editor;
+  // A narrower viewport can reflow the text or lower the editor's scroll
+  // limit without a document transaction. Reuse ProseMirror's caret scroll.
+  const win=input.ownerDocument.defaultView;
+  let caretFrame=0;
+  const revealCaret=()=>{
+   if(caretFrame||!editor.hasFocus())return;
+   caretFrame=win.requestAnimationFrame(()=>{
+    caretFrame=0;
+    if(!editor.isDestroyed&&editor.hasFocus()&&!editor.composing&&editor.state.selection.empty)
+     editor.dispatch(editor.state.tr.scrollIntoView());
+   });
+  };
+  win.addEventListener('resize',revealCaret);
   // Every block is watched (a code block below the first paragraph grows the editor too).
   const measure=()=>{if(latest.current.autoHeight===false){input.style.height='';return;}input.style.height='auto';input.style.height=`${Math.max(24,Math.min(input.scrollHeight,parseFloat(getComputedStyle(input).maxHeight)||384))}px`;};
   const resize=new input.ownerDocument.defaultView.ResizeObserver(measure);let watched=new Set();
@@ -276,7 +296,7 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
   //     short live volatile tail is replaced on updates, keeping ProseMirror transactions light on long dictations.
   input.beginDictation=({unspaced=false}={})=>{if(latest.current.disabled||editor.isDestroyed)return null;
    editor.dispatch(closeHistory(editor.state.tr));
-   let range={from:editor.state.selection.from,to:editor.state.selection.to},lead=null,written='',writtenCommitted='';
+   let range={from:editor.state.selection.from,to:editor.state.selection.to},lead=null,written='',writtenCommitted='',writtenTail=0;
    const run=tr=>{if(tr.getMeta('composer-dictation'))return;range={from:tr.mapping.map(range.from,1),to:Math.max(tr.mapping.map(range.from,1),tr.mapping.map(range.to,-1))};};
    dictationRuns.add(run);
    return {
@@ -290,7 +310,12 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
       const before=range.from>0?editor.state.doc.textBetween(Math.max(0,range.from-2),range.from,'\n','\ufffc'):'';
       lead=before&&needsDictationSpace(before,text)&&(!unspaced||!/[\u3000-\u9fff\uf900-\ufaff]/u.test(before))?' ':'';
      }
-     const value=lead+text;if(value===written)return true;
+     const value=lead+text;
+     // The words still being recognized end the run; once committed (or the run ends) they are plain draft text.
+     const partial=isStructured?String(payload.partial??''):'';
+     const tailAt=partial&&value.endsWith(partial)?value.length-partial.length:value.length;
+     const markTail=(tr,start)=>tr.setMeta(dictationTail,tailAt<value.length?{from:start+tailAt,to:start+value.length}:null);
+     if(value===written){if(tailAt!==writtenTail){writtenTail=tailAt;editor.dispatch(markTail(editor.state.tr,range.from));}return true;}
      const docSize=editor.state.doc.content.size;
      const from=Math.min(range.from,docSize),to=Math.min(Math.max(from,range.to),docSize);
      // Fast path: when only the volatile tail changed after an unchanged committed prefix, patch just the tail.
@@ -301,9 +326,10 @@ export function SourceComposerEditor({value,onChange,inputRef,scope,disabled,onK
       if(from+tailOffset<=to){patchFrom=from+tailOffset;patchText=value.slice(tailOffset);}
      }
      let tr=editor.state.tr.insertText(patchText,patchFrom,to).setMeta('composer-dictation',true);
+     markTail(tr,from);writtenTail=tailAt;
      if(editor.hasFocus())tr=tr.scrollIntoView();
      editor.dispatch(tr);range={from,to:Math.max(from,tr.mapping.map(to,1))};written=value;writtenCommitted=fullCommitted;return true;},
-    end(){dictationRuns.delete(run);if(!editor.isDestroyed)editor.dispatch(closeHistory(editor.state.tr));},
+    end(){dictationRuns.delete(run);if(!editor.isDestroyed)editor.dispatch(closeHistory(editor.state.tr.setMeta(dictationTail,null)));},
    };};
   // cc43287c9 :43979 focusAndInsert / ca80fca8d :15852-15866 br: a printable key typed while the focus was elsewhere in
   // the session pane lands at the end of the draft (the editor scrolls to it unless the draft was empty). onFocusInsert

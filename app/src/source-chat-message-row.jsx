@@ -40,21 +40,38 @@ function ChatReplyRow({ rows, last, tail = false, turnStart = false, children })
   const [slot, setSlot] = useState(null);
   const spark = useContext(ChatLiveSparkScope);
   const [streaming, setStreaming] = useState(() => new Set());
+  const [mountedActions, setMountedActions] = useState(0);
   const reportStreaming = useCallback((itemId, on) => setStreaming((current) => {
     if (current.has(itemId) === !!on) return current;
     const next = new Set(current);
     if (on) next.add(itemId); else next.delete(itemId);
     return next;
   }), []);
-  const message = useMemo(() => ({ reportStreaming }), [reportStreaming]);
+  const reportActions = useCallback((mounted) => {
+    setMountedActions((count) => Math.max(0, count + (mounted ? 1 : -1)));
+  }, []);
   const first = rows[0];
-  const isStreaming = streaming.size > 0;
+  const isStreaming = streaming.size > 0 || (tail && !!spark?.responding);
+  const message = useMemo(() => ({ reportStreaming, reportActions, isStreaming }), [reportStreaming, reportActions, isStreaming]);
+  // web-live-482626c0a9 shared-970#a3 (C30): keep a 24px invisible actions slot while streaming so completion never jumps.
+  // Once a real SourceChatMessageActions mounts (either during streaming via Wave B main.jsx or at completion), it
+  // calls reportActions(true) and this fallback placeholder stands down.
+  const after = <>
+    <div ref={setSlot} className="contents" data-chat-reply-after="" />
+    {isStreaming && mountedActions === 0 && (
+      <div
+        className="cds-message-actions-outset h-6 invisible pointer-events-none"
+        aria-hidden="true"
+        data-testid="message-actions"
+        data-streaming-placeholder=""
+      />
+    )}
+  </>;
   return <div className={CHAT_REPLY_ROW_CLASS} data-chat-reply-row={last ? "last" : ""}>
     <ChatReplyMessage.Provider value={message}><ChatReplyAfterSlot.Provider value={slot}>
       <SourceChatAssistantMessage itemId={first.id} text={chatReplyText(rows)} isStreaming={isStreaming}
-        turnStart={turnStart}>{children}</SourceChatAssistantMessage>
+        turnStart={turnStart} after={after}>{children}</SourceChatAssistantMessage>
     </ChatReplyAfterSlot.Provider></ChatReplyMessage.Provider>
-    <div ref={setSlot} className="contents" data-chat-reply-after="" />
     {tail && spark?.responding && <div ref={spark.setAnchor} className={CHAT_LIVE_SPARK_ANCHOR_CLASS} data-testid="chat-live-row-spark-anchor" />}
   </div>;
 }

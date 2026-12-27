@@ -7,10 +7,15 @@
 .ss-account-code{display:block;width:fit-content;font-family:var(--cds-font-mono);user-select:text;color:var(--cds-text-primary)}
 .ss-row-below{display:flex;flex-direction:column;gap:var(--cds-gap-sm,8px);margin-top:var(--cds-gap-sm,8px)}
 .ss-row-below:empty{display:none}
-/* Narrow: the buttons drop under the copy (past the logo, where there is one) instead of squeezing it. */
-@media(max-width:639px){:is([data-setting-id^=signin],[data-setting-id^=device-])>.ss-row-top{flex-wrap:wrap}:is([data-setting-id^=signin],[data-setting-id^=device-])>.ss-row-top>.ss-control{flex-basis:100%}:is([data-setting-id^=signin],[data-setting-id^=device-])[data-leading]>.ss-row-top>.ss-control{padding-inline-start:44px}:is([data-setting-id^=signin],[data-setting-id^=device-]) .ss-account-controls{justify-content:flex-start}}
+/* Narrow: multi-button control bars drop under the copy (past the leading mark, where there is one) instead of squeezing it. */
+@media(max-width:639px){
+  :is([data-setting-id^=signin],[data-setting-id^=device-],[data-setting-id=antigravity-cloud],[data-setting-id^=env-],.ss-row:has(>.ss-row-top>.ss-control>.ss-account-controls))>.ss-row-top{flex-wrap:wrap;row-gap:var(--cds-gap-sm,8px)}
+  :is([data-setting-id^=signin],[data-setting-id^=device-],[data-setting-id=antigravity-cloud],[data-setting-id^=env-],.ss-row:has(>.ss-row-top>.ss-control>.ss-account-controls))>.ss-row-top>.ss-control{flex-basis:100%}
+  :is([data-setting-id^=signin],[data-setting-id^=device-],[data-setting-id=antigravity-cloud],[data-setting-id^=env-],.ss-row:has(>.ss-row-top>.ss-control>.ss-account-controls))[data-leading]>.ss-row-top>.ss-control{padding-inline-start:44px}
+  :is([data-setting-id^=signin],[data-setting-id^=device-],[data-setting-id=antigravity-cloud],[data-setting-id^=env-],.ss-row:has(>.ss-row-top>.ss-control>.ss-account-controls)) .ss-account-controls{justify-content:flex-start}
+}
 
-[data-setting-id=account] [data-settings-desc]{overflow-wrap:anywhere}
+:is([data-setting-id=account],[data-setting-id=antigravity-cloud],[data-setting-id^=env-]) [data-settings-desc]{overflow-wrap:anywhere}
 
 /* A row's leading glyph where there is no vendor logo (source-brand-logo.css .sbl tile). */
 .ss-account-glyph{color:var(--cds-text-secondary)}

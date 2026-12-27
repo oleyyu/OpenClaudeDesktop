@@ -1,6 +1,7 @@
 import {t} from '../electron/i18n/index.mjs';
 import {coreCapabilities,coreForEngine} from '../electron/core-registry.mjs';
-// Host actions mapped to real Codex 0.155.1 capabilities. Claude 2.2553.1
+import {codexCommands} from './codex-commands.mjs';
+// Shared host commands. Claude 2.2553.1
 // cc183b3ab supplies names/aliases; there is no app-server CLI command catalog.
 export const sessionCommands = [
   {id:'compact',label:t('Compact conversation'),description:t('Summarize earlier context in this session'),argumentHint:'[instructions]',session:true,idle:true,icon:'Archive'},
@@ -56,7 +57,9 @@ export const sessionCommands = [
   // Codex's /import (slash_command.rs Import): bring the Claude Code setup over (main.cjs codex-import).
   {id:'import',label:t('Import from Claude Code'),description:t('Bring your Claude Code setup and recent sessions into Codex'),connected:true},
 ];
-const findCommand = name => sessionCommands.find(c => c.id === name || c.aliases?.includes(name));
+const codexCatalog = codexCommands(sessionCommands);
+export const commandsFor = context => context?.codex ? codexCatalog : sessionCommands;
+const findCommand = (name,context) => commandsFor(context).find(c => c.id === name || c.aliases?.includes(name));
 // A built-in command's argument hint for the running core. '/compact [instructions]' only reaches a core with
 // capabilities.compactInstructions (context.compactInstructions, from coreSupports): elsewhere the instructions are
 // refused, so the menu row, chip and inline hint offer none and Enter runs it as is.
@@ -78,12 +81,12 @@ export function sessionCommandHint(command, context={}) {
 export function sessionCommandDescription(command, context={}) {
   if(command?.id==='usage'&&context?.perTokenBilling===true)return t('Show the tokens used on this Mac');
   // The list is built when the module loads, before the running core's assistant name is known: /resume names it now.
-  if(command?.id==='resume')return t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop');
+  if(command?.id==='resume'&&!context.codex)return t('Continue a DeepSeek session from this computer, including ones started outside OpenClaude Desktop');
   return command?.description??'';
 }
-export function commandSuggestion(name) {
+export function commandSuggestion(name,context) {
   const distance = (a,b) => { let row=Array.from({length:b.length+1},(_,i)=>i); for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next;}return row[b.length]; };
-  const ranked=sessionCommands.map(c=>({id:c.id,d:Math.min(...[c.id,...c.aliases||[]].map(n=>distance(name,n)))})).sort((a,b)=>a.d-b.d);
+  const ranked=commandsFor(context).map(c=>({id:c.id,d:Math.min(...[c.id,...c.aliases||[]].map(n=>distance(name,n)))})).sort((a,b)=>a.d-b.d);
   return ranked[0]?.d <= (name.length<=4?1:2) && ranked[0].d !== ranked[1]?.d ? ranked[0].id : null;
 }
 // Skills in '/' (cc183b3ab-BNeMUZS1.js:619-700: the slash list is the session's supported commands, which
@@ -91,29 +94,30 @@ export function commandSuggestion(name) {
 // enabled skills whose name is one slash token (plugin-qualified names keep their ':' or '.') reach the list;
 // a built-in command keeps its own name.
 const SLASH_NAME=/^[a-z0-9][a-z0-9_:.-]*$/i;
-export function slashSkills(skills=[],customCommands=[]) {
-  const seen=new Set(slashCustomCommands(customCommands).map(command=>command.name.toLowerCase())),out=[];
+export function slashSkills(skills=[],customCommands=[],context={}) {
+  const seen=new Set(slashCustomCommands(customCommands,context).map(command=>command.name.toLowerCase())),out=[];
   for(const skill of Array.isArray(skills)?skills:[]){
     const name=typeof skill?.name==='string'?skill.name:'',key=name.toLowerCase();
-    if(!SLASH_NAME.test(name)||findCommand(key)||seen.has(key)||typeof skill.path!=='string'||!skill.path)continue;
+    if(!SLASH_NAME.test(name)||findCommand(key,context)||seen.has(key)||typeof skill.path!=='string'||!skill.path)continue;
     seen.add(key);out.push({name,description:skill.description||'',argumentHint:skill.argumentHint||'',path:skill.path});
   }
   return out;
 }
-const findSkill=(name,context)=>slashSkills(context?.skills,context?.customCommands).find(skill=>skill.name.toLowerCase()===name);
+const findSkill=(name,context)=>slashSkills(context?.skills,context?.customCommands,context).find(skill=>skill.name.toLowerCase()===name);
 // Custom commands (C3; custom-commands-model.mjs mergeCommands rows): user prompt templates from
 // <userData>/commands and <project>/.code-desktop/commands. Built-in commands win; a shadowed row is not offered.
 const CUSTOM_NAME=/^[a-z0-9][a-z0-9_-]{0,63}$/i;
-export function slashCustomCommands(customCommands=[]) {
+export function slashCustomCommands(customCommands=[],context={}) {
   const seen=new Set(),out=[];
   for(const row of Array.isArray(customCommands)?customCommands:[]){
     const name=typeof row?.name==='string'?row.name:'',key=name.toLowerCase();
-    if(!CUSTOM_NAME.test(name)||row.shadowedBy||findCommand(key)||seen.has(key))continue;
+    const prompt = context.codex && name.startsWith('prompts:') && CUSTOM_NAME.test(name.slice(8));
+    if((!prompt&&!CUSTOM_NAME.test(name))||row.shadowedBy||findCommand(key,context)||seen.has(key))continue;
     seen.add(key);out.push({name,description:row.description||'',argumentHint:row.argumentHint||'',body:typeof row.body==='string'?row.body:'',scope:row.scope==='project'?'project':'global',path:row.path||'',overrides:row.hidesSkill===true});
   }
   return out;
 }
-const findCustom=(name,context)=>slashCustomCommands(context?.customCommands).find(command=>command.name.toLowerCase()===name);
+const findCustom=(name,context)=>slashCustomCommands(context?.customCommands,context).find(command=>command.name.toLowerCase()===name);
 // The running core's own slash commands (context.coreCommands: a core with capabilities.coreCommands answers
 // codeDesktop/commands/list with {name, description, inputHint}; the DeepSeek Harness command registry: /goal, /feedback).
 // They run on the core (codeDesktop/commands/execute), never as a model message. Built-in, custom and skill names win.
@@ -126,10 +130,10 @@ const KNOWN_CORE_COMMANDS={
   '@deepseek-ai/dsh-command-feedback':()=>({description:t('Record feedback about this session')}),
 };
 export function slashCoreCommands(coreCommands=[],context={}) {
-  const taken=new Set([...slashCustomCommands(context.customCommands),...slashSkills(context.skills,context.customCommands)].map(row=>row.name.toLowerCase())),seen=new Set(),out=[];
+  const taken=new Set([...slashCustomCommands(context.customCommands,context),...slashSkills(context.skills,context.customCommands,context)].map(row=>row.name.toLowerCase())),seen=new Set(),out=[];
   for(const row of Array.isArray(coreCommands)?coreCommands:[]){
     const name=typeof row?.name==='string'?row.name.trim().replace(/^\//,''):'',key=name.toLowerCase();
-    if(!CUSTOM_NAME.test(name)||findCommand(key)||taken.has(key)||seen.has(key))continue;
+    if(!CUSTOM_NAME.test(name)||findCommand(key,context)||taken.has(key)||seen.has(key))continue;
     const definitionId=typeof row.definitionId==='string'?row.definitionId:null,known=definitionId&&Object.hasOwn(KNOWN_CORE_COMMANDS,definitionId)?KNOWN_CORE_COMMANDS[definitionId]():{};
     seen.add(key);out.push({name,description:known.description??(typeof row.description==='string'?row.description:''),argumentHint:typeof row.inputHint==='string'?row.inputHint:typeof row.argumentHint==='string'?row.argumentHint:'',...(definitionId?{definitionId}:{})});
   }
@@ -140,21 +144,25 @@ const findCore=(name,context)=>slashCoreCommands(context?.coreCommands,context).
 // '/name' becomes the {type:'skill'} input item.
 export function parseSessionCommand(text, context={}) {
   const value=String(text).trim(),named=/^\/([a-z0-9][a-z0-9_:.-]*)(?=\s|$)/i.exec(value);
-  const custom=named&&!findCommand(named[1].toLowerCase())?findCustom(named[1].toLowerCase(),context):null;
+  const custom=named&&!findCommand(named[1].toLowerCase(),context)?findCustom(named[1].toLowerCase(),context):null;
   if(custom)return {id:custom.name,args:value.slice(named[0].length).trim(),requested:named[1].toLowerCase(),command:null,skill:null,custom,suggestion:null,error:null};
-  const skill=named&&!findCommand(named[1].toLowerCase())?findSkill(named[1].toLowerCase(),context):null;
+  const skill=named&&!findCommand(named[1].toLowerCase(),context)?findSkill(named[1].toLowerCase(),context):null;
   if(skill)return {id:skill.name,args:value.slice(named[0].length).trim(),requested:named[1].toLowerCase(),command:null,skill,suggestion:null,error:null};
-  const core=named&&!findCommand(named[1].toLowerCase())?findCore(named[1].toLowerCase(),context):null;
-  if(core)return {id:core.name,args:value.slice(named[0].length).trim(),requested:named[1].toLowerCase(),command:null,skill:null,custom:null,coreCommand:core,suggestion:null,error:/[\r\n]/.test(value)?t('/{command} only works on a single line. Remove the extra lines, then send it again.',{command:named[1].toLowerCase()}):null};
+  const core=named&&!findCommand(named[1].toLowerCase(),context)?findCore(named[1].toLowerCase(),context):null;
+  if(core)return {id:core.name,args:value.slice(named[0].length).trim(),requested:named[1].toLowerCase(),command:null,skill:null,custom:null,coreCommand:core,suggestion:null,error:!(context.codex&&core.name==='goal')&&/[\r\n]/.test(value)?t('/{command} only works on a single line. Remove the extra lines, then send it again.',{command:named[1].toLowerCase()}):null};
   const match=/^\/([a-z0-9][a-z0-9_-]*)\b/i.exec(value);
   if(!match || value[match[0].length]==='/')return null;
-  const requested=match[1].toLowerCase(),command=findCommand(requested),id=command?.id||requested,args=value.slice(match[0].length).trim();
-  const suggestion=command?null:commandSuggestion(requested);
+  const requested=match[1].toLowerCase(),command=findCommand(requested,context),id=command?.id||requested,args=value.slice(match[0].length).trim();
+  const suggestion=command?null:commandSuggestion(requested,context);
   // 3.6556.2 cc43287c9 M / P: '…, then send it again.' (hH0Sho9AXl / cgTRRpTLBX).
   // W14-code composer-03: cc43287c9 shows "/x isn’t a command here." (AkYrZotkTi) as the composer's spawn notice with Ufe's
   // "Use /{commandName}" (errorSurface "notice"), "/x isn’t available in the app." (G$ ueLxb+6Yj2) as an addError toast.
   let error=null,errorSurface=null;
-  if(!command){const app=['feedback','bug','share','login','logout','ultrareview'].includes(requested);errorSurface=app?'toast':'notice';error=app?t('/{command} isn’t available in the app.',{command:requested}):t('/{command} isn’t a command here.',{command:requested});}
+  if(!command && context.codex && (requested==='cloud'||requested==='cloud-environment')){
+    error=t('This Codex connection does not offer cloud execution. Select /local or /worktree to run locally.');
+    errorSurface='toast';
+  }
+  else if(!command){const app=['feedback','bug','share','login','logout','ultrareview'].includes(requested);errorSurface=app?'toast':'notice';error=app?t('/{command} isn’t available in the app.',{command:requested}):t('/{command} isn’t a command here.',{command:requested});}
   else if(/[\r\n]/.test(value)&&!command.multiline)error=t('/{command} only works on a single line. Remove the extra lines, then send it again.',{command:requested});
   else if(args&&!command.argumentHint)error=t('/{command} doesn’t take arguments here. Remove the text after the command, then send it again.',{command:requested});
   return {id,args,requested,command,suggestion,error,errorSurface};
@@ -215,7 +223,7 @@ export function agentWorkflowPrompt(args='') {
 // The core request behind each session action. A core lists the ones it
 // cannot serve in initialize capabilities.unsupportedMethods (boot.core);
 // context.sideQuestions / context.workflows false: the core can't serve /btw or /workflow.
-const COMMAND_METHODS={fork:'thread/fork',subtask:'thread/fork',cd:'thread/fork',review:'review/start',rewind:'thread/revert',compact:'thread/compact/start'};
+const COMMAND_METHODS={stop:'thread/backgroundTerminals/clean',archive:'thread/archive',approve:'thread/approveGuardianDeniedAction',fork:'thread/fork',subtask:'thread/fork',cd:'thread/fork',review:'review/start',rewind:'thread/revert',compact:'thread/compact/start'};
 // W14-code composer-04: 3.6556.2 cc43287c9 refuses these per command, as a danger toast (addError): before the session
 // starts (xme vEGwpw5DVX / oa0lDdXjJz / 4L30v86pL1 / jy4Q9es/t+ / wXW+WSzrNZ, Bhe 5YjSObVA9A / ODHt3FQYSl / 12XmfjC9XR) and
 // for a session that can't run them (xme o2F4dsMA6N, Bhe 5YjSObVA9A / ODHt3FQYSl / 12XmfjC9XR, wXW+WSzrNZ). /status
@@ -240,22 +248,27 @@ const FOR_SESSION={
   export:()=>t('Export isn’t available for this session.'),
 };
 export function unsupportedCommand(id, context={}) {
-  const unsupported=context.unsupportedMethods?.includes(COMMAND_METHODS[id])||((id==='btw'||id==='recap')&&context.sideQuestions===false)||(id==='workflow'&&context.workflows===false)||(id==='import'&&context.claudeImport!==true)||(id==='cd'&&context.forkCwd===false&&context.moveCwd!==true);
+  const unsupported=context.unsupportedMethods?.includes(COMMAND_METHODS[id])||((id==='btw'||id==='side'||id==='recap')&&context.sideQuestions===false)||(id==='workflow'&&context.workflows===false)||(id==='import'&&context.claudeImport!==true)||(id==='cd'&&context.forkCwd===false&&context.moveCwd!==true);
   if(!unsupported)return '';
   if(Object.hasOwn(FOR_SESSION,id))return FOR_SESSION[id]();
   // context.coreName: the running core's display name (core-registry coreName).
   return typeof context.coreName==='string'&&context.coreName?t('Not available with {core} yet',{core:context.coreName}):t('Not available with this core yet');
 }
 export function commandUnavailable(command, context={}) {
+  if(command.homeOnly && context.current)return t('Start a new chat first.');
+  if(command.id==='persistent'&&!context.persistentAvailable)return t('Persistent reasoning is unavailable for this model.');
+  if(command.id==='approve'&&!context.canApprove)return t('There is no denied action to retry.');
+  if(command.id==='memories'&&context.memoriesAvailable===false)return t('Memories are unavailable with this Codex version.');
+  if(command.id==='worktree'&&context.worktreeAvailable===false)return t('Choose a Git repository first.');
   const unsupported=unsupportedCommand(command.id,context);
   if(unsupported)return unsupported;
   if(command.id==='workflow'&&context.dynamicWorkflows!==true)return t('Enable Dynamic workflows in Code settings first');
   // R3b-tasks: cc43287c9 Enaro/mK/n, the official refusal of /subtask where subtasks don't run.
   if(command.id==='subtask'&&context.subtaskCommand===false)return t('Subtasks aren’t available for this session.');
   if(command.id==='fast'&&context.fastAvailable===false)return t('Fast mode is not available for this model');
-  if(command.id==='effort'&&context.effortAvailable===false)return t('Reasoning effort is not available for this model');
+  if((command.id==='effort'||command.id==='reasoning')&&context.effortAvailable===false)return t('Reasoning effort is not available for this model');
   if((command.session||command.hasSession)&&!context.current)return Object.hasOwn(BEFORE_SESSION,command.id)?BEFORE_SESSION[command.id]():t('Open a session first');
-  if(command.id==='status'&&context.current&&context.running)return t('Session info is available when DeepSeek finishes this turn.');
+  if(!context.codex&&command.id==='status'&&context.current&&context.running)return t('Session info is available when DeepSeek finishes this turn.');
   if(command.session&&context.archived)return t('Restore this archived session first');
   if((command.session||command.connected)&&!context.connected)return t('Reconnect to DeepSeek first');
   if((command.session||command.idle)&&context.loading)return t('Wait for the session to load');
@@ -269,7 +282,7 @@ export function commandRefusal(command, context={}) {
   const text=commandUnavailable(command,context);
   if(!text)return null;
   if(command.id==='status'&&!context.current)return {text,surface:'notice',cause:'session'};
-  if(command.id==='status'&&context.running&&!unsupportedCommand(command.id,context))return {text,surface:'notice',cause:'turn'};
+  if(!context.codex&&command.id==='status'&&context.running&&!unsupportedCommand(command.id,context))return {text,surface:'notice',cause:'turn'};
   // W14-code r4-composer-06: only /btw's refusal (cc43287c9 o2F4dsMA6N / vEGwpw5DVX) carries `timeout: nT` (8e3, c03935b01
   // Oi); the other refusals (oa0lDdXjJz, 4L30v86pL1, jy4Q9es/t+, wXW+WSzrNZ, 5YjSObVA9A, ODHt3FQYSl, 12XmfjC9XR) take none.
   return command.id==='btw'?{text,surface:'toast',timeout:REFUSAL_TIMEOUT}:{text,surface:'toast'};
@@ -329,18 +342,18 @@ export function matchCommands(query, context={}) {
   const value=String(query).replace(/^\//,'').toLowerCase();
   if(value.length>50)return [];
   const spaced=/^(\S+)\s+(\S)?/.exec(value);
-  if(spaced&&(spaced[2]||findCommand(spaced[1])||findCustom(spaced[1],context)||findCore(spaced[1],context)||findSkill(spaced[1],context)))return [];
+  if(spaced&&(spaced[2]||findCommand(spaced[1],context)||findCustom(spaced[1],context)||findCore(spaced[1],context)||findSkill(spaced[1],context)))return [];
   const q=value.trim();
   const rank=c=>c.id===q?0:c.aliases?.includes(q)?1:c.id.startsWith(q)?2:c.aliases?.some(a=>a.startsWith(q))?3:4;
-  const commands=sessionCommands.filter(c=>!commandUnavailable(c,context)&&(!q||[c.id,...c.aliases||[]].some(n=>n.includes(q))))
+  const commands=commandsFor(context).filter(c=>!commandUnavailable(c,context)&&(!q||[c.id,...c.aliases||[]].some(n=>n.includes(q))))
     .sort((a,b)=>rank(a)-rank(b)).map(c=>({...c,description:sessionCommandDescription(c,context),argumentHint:sessionCommandHint(c,context),matchedAlias:q&&!c.id.includes(q)?c.aliases?.find(n=>n.includes(q)):null}));
   // Skill rows follow the host commands: {id: name, description, argumentHint, kind:'skill', path}.
   // Custom rows sit between them: kind 'custom'. c5cd1b4dc :3640-3680: no group header; a row that takes the name of
   // another command (here: a custom command hiding a same-name skill, custom-commands-model hidesSkill) carries the
   // right-hand 'Custom command' subtitle.
-  const custom=slashCustomCommands(context.customCommands).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom',scope:command.scope,matchedAlias:null,...(command.overrides?{subtitle:CUSTOM_COMMAND_SUBTITLE}:{})}))
+  const custom=slashCustomCommands(context.customCommands,context).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'custom',scope:command.scope,matchedAlias:null,...(command.overrides?{subtitle:CUSTOM_COMMAND_SUBTITLE}:{})}))
     .filter(command=>!q||command.id.toLowerCase().includes(q)).sort((a,b)=>rank({id:a.id.toLowerCase()})-rank({id:b.id.toLowerCase()}));
-  const skills=slashSkills(context.skills,context.customCommands).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill',path:skill.path,matchedAlias:null}))
+  const skills=slashSkills(context.skills,context.customCommands,context).map(skill=>({id:skill.name,description:skill.description,argumentHint:skill.argumentHint,kind:'skill',path:skill.path,matchedAlias:null}))
     .filter(skill=>!q||skill.id.toLowerCase().includes(q)).sort((a,b)=>rank({id:a.id.toLowerCase()})-rank({id:b.id.toLowerCase()}));
   // The core's own commands (kind 'core') follow the custom rows; the chip they insert is a plain command chip.
   const core=slashCoreCommands(context.coreCommands,context).map(command=>({id:command.name,description:command.description,argumentHint:command.argumentHint,kind:'core',matchedAlias:null}))
@@ -350,7 +363,7 @@ export function matchCommands(query, context={}) {
 export function commandArgumentHint(text, context={}) {
   if(text.length>128||!/^\/\S+[ \t]+$/.test(text))return '';
   const name=text.trim().slice(1).toLowerCase();
-  const command=findCommand(name);
+  const command=findCommand(name,context);
   if(command)return sessionCommandHint(command,context);
   return findCustom(name,context)?.argumentHint||findCore(name,context)?.argumentHint||'';
 }

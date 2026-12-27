@@ -568,9 +568,10 @@ test('main.jsx: imported prefix rows are inert (no rewind, fork, rating, edits o
   assert.match(jsx, /userActions=\{item\.type === "userMessage" && !item\.importedPrefix && !isImportedTurn\(item\.turnId\) \? mode === "chat" \?/);
   assert.match(jsx, /onFork=\{transcriptActions\.onForkFrom && !importedTurn \?/);
   assert.match(jsx, /const replyId = ratingsCore && !importedTurn \?/);
-  assert.match(jsx, /const editsByTurn = useMemo\(\(\) => turnEdits\(ownItems,/);
+  assert.match(jsx, /const completedOwnFileChanges = useMemo\(\(\) => \{\s*const next = ownItems\.filter\(\(item\) => item\?\.type === "fileChange" && item\.status === "completed"\);/);
+  assert.match(jsx, /const editsByTurn = useMemo\(\(\) => turnEdits\(completedOwnFileChanges,/);
   assert.match(jsx, /backgroundTaskEventsByTurn\(tasks,\{items:ownItems,/);
-  assert.match(jsx, /const metadata = sessionMetadata\[id\]\?\.importedFrom \? sessionMetadata\[id\] : importedRecords\.current\.get\(id\);/);
+  assert.match(jsx, /const metadata = sessionMetadataRef\.current\[id\]\?\.importedFrom \? sessionMetadataRef\.current\[id\] : importedRecords\.current\.get\(id\);/);
   assert.match(jsx, /onImported=\{importDone\}/);
 });
 

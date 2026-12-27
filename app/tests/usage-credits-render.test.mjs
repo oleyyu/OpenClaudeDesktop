@@ -74,6 +74,8 @@ test('plan rows: a folded model limit opens from its window’s caret; detail li
   assert.match(html, /<button type="button" class="su-row-toggle" aria-expanded="false" aria-controls="[^"]+"><span id="[^"]+" class="su-row-label">This week<\/span>/);
   assert.match(html, /class="su-row-panel"><div class="su-row-panel-clip">/, 'the panel starts closed');
   assert.match(html, /class="su-row-label">Spark<\/span>/, 'the folded row is named for its model alone');
+  assert.match(html, /class="su-percent" aria-hidden="true">\d+% of Spark limit</, 'and its value names the model');
+  assert.match(html, /class="su-percent" aria-hidden="true">\d+%</, 'a plan row shows the bare percent');
   assert.doesNotMatch(html, /Separate usage limit for Spark/);
   assert.match(html, /class="su-row-detail"><span>Separate usage limit for Other<\/span><span>Resets /, 'a row of its own keeps its note, the reset on the next line');
   assert.equal((html.match(/class="su-row-toggle"/g) || []).length, 1);

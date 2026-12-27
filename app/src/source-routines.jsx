@@ -17,7 +17,7 @@ import { ScheduledTaskStatusLine as RoutineStatus, ScheduledTaskDivider as Routi
 // library-pages r4-05: cdbc75b4b ir, the card's status dot from the latest run (routines-shared-v4 publishes it).
 import { remoteRoutineRunDot as routineRunDot } from './generated/routines-shared-v4/index.mjs';
 import { ScheduledTaskMenu as CurrentScheduledTaskMenu, ScheduledTaskTemplateCard as RoutineTemplate, SCHEDULED_TASK_TEMPLATES as routineTemplates,
-  scheduledTaskTemplateMessages as templateCopy, routineTemplateTwoColumnGridClass, SCHEDULED_TASK_COPY as scheduledCopy,
+  scheduledTaskTemplateMessages as templateCopy, SCHEDULED_TASK_COPY as scheduledCopy,
   Pictogram as RoutinePictogram, STOPWATCH_PICTOGRAM as stopwatch, CdsField as Field, CdsFieldLabel as Label, CdsFieldDescription as Description,
   CdsFieldError as ErrorText, CdsTextArea as TextArea, KeepAwakeSwitch } from './generated/cowork-scheduled-v4/index.mjs';
 import { useKeepAwakeAvailable } from './source-routine-cowork-adapters.jsx';
@@ -27,10 +27,12 @@ import { useKeepAwakeAvailable } from './source-routine-cowork-adapters.jsx';
 // routineGridClass is the verified 4.16336.0 constant.
 const ROUTINE_GRID_CLASS_6 = 'grid auto-rows-fr gap-3 md:gap-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]';
 const routineGridClass = `mb-3 md:mb-6 ${ROUTINE_GRID_CLASS_6}`;
+// web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#R: starter templates use the responsive auto-fill column grid.
+const ROUTINE_TEMPLATE_GRID_CLASS_LIVE = 'grid hit-grid-gap-y-md md:hit-grid-gap-x-6 grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(calc(19rem*var(--cds-rem-scale,1)),40%)),1fr))]';
 // 4.16336.0 host wiring (frame): TextInput is cds-core's, the same family as the 4.16336.0 cowork-scheduled-v4 Field parts
-// registerNativeFieldComponents gets; the page's Banner, header Dropdowns, delete ConfirmationDialog and its Checkbox are cds-core (the
-// page itself is the cds-core CdsPage through source-sessions-primitives).
-import { CdsBanner, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTextInput as TextInput } from './cds-core.mjs';
+// registerNativeFieldComponents gets; the page's Banner, Button, Tabs, header Dropdowns, delete ConfirmationDialog and its
+// Checkbox are cds-core (the page itself is the cds-core CdsPage through source-sessions-primitives).
+import { CdsBanner, CdsButton, CdsCheckbox, CdsConfirmationDialog, CdsDropdown, CdsTabs, CdsTextInput as TextInput } from './cds-core.mjs';
 // library-pages r4-06: cds-core shared-2 wH, the read-state store ccd3f68fe's detail reads for its History rows.
 import { store_shared2_wH as sessionReadStore } from './cds-core.mjs';
 // library-pages r4-07: the page's failures go to the toast service, as ccd3f68fe's `{ addError } = st()` does.
@@ -119,8 +121,6 @@ export function templatePrompt(template, locale = getLocale()) {
   const text = createIntl({ locale, defaultLocale: locale, messages: {} }).formatMessage({ ...message, defaultMessage: t(message.defaultMessage) }, { kind: 'scheduled' });
   return { text, delivery: text === english ? 'send' : 'draft', title: t(templateCopy[template.title].defaultMessage) };
 }
-// ccd3f68fe Wu: the starter templates stay under the list while the page holds at most this many tasks.
-const MORE_IDEAS_LIMIT = 5;
 
 // ccd3f68fe Zu `po` → shared-16 Zp(…, t, "local", name): the delete confirmation of a local task (title t.deleteEntity,
 // body t.deleteBody, confirm "Delete" K3r6DQW7h+, danger).
@@ -165,12 +165,16 @@ export async function archiveTaskSessions(call, task, sessions = []) {
   return threads;
 }
 
-// The list route body (ccd3f68fe Zu, not unified: shared-18 gl = bT → OT() is the claude_ai_unified_routines server gate,
-// off here, so no tabs (`ja`), no filter (`ka`), the subtitle shows and the sort is the "Sort by …" dropdown in `actions`
-// (`hi`; shared-78 kw, the hub look, is false here, so no Sort icon action `mi`)). Rendered inside RoutineContext.
+// web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po + #So + c6aaaabfd-M1BipA_G.js#F/#H/#R: the live Scheduled list route
+// drops subtitle, shows Yours / Templates CdsTabs when offered, moves Sort to CdsPage iconActions, moves Keep awake from
+// the top banner to the bottom footnote footer (only when rows exist), drops the <=5 templates block below rows, adds Set
+// up manually to the empty state and Clear search to the no-search-results state, and uses variant="routine" LoadingGrid.
 export function ScheduledTaskList({ tasks, loadError = '', dots = null, query, onQueryChange, sort, onSortChange, busy = null, starting = false,
   startingTemplate = null, offered = true, onSelect, onRunNow, onEdit, onDelete, onSetUpManually, onCreateWithClaude, onTemplate }) {
-  const inputRef = useRef(null), results = useRef(null), newTaskRef = useRef(null), resultsId = useId();
+  const inputRef = useRef(null), results = useRef(null), newTaskRef = useRef(null), resultsId = useId(), tabsId = useId(), noResultsId = useId();
+  const [scope, setScope] = useState('yours');
+  const activeScope = offered ? scope : 'yours';
+  const inTemplates = activeScope === 'templates';
   const rows = useMemo(() => (tasks ?? []).filter(task => `${task.name} ${task.prompt}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     .sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.name.localeCompare(b.name)), [tasks, query, sort]);
   const { onInputKeyDown, onResultsKeyDown } = useSearchKeys(inputRef, results);
@@ -179,23 +183,28 @@ export function ScheduledTaskList({ tasks, loadError = '', dots = null, query, o
   // Fi(count, query, { singular, plural }): read out after the search settles (`ma`, shown while searching: `yi`).
   const { announcement } = useSearchAnnouncement(rows.length, searching ? query.trim() : '', { singular: copy('singular'), plural: copy('plural') });
   // Vu `offered` (M = engine === "chat" || canCreate && coworkStartable; SourceRoutines passes it): Create with Claude
-  // and the starter templates (`nr = d && tn`) show only when offered.
+  // and the starter templates / Templates tab show only when offered.
   const keepAwakeKnown = useKeepAwakeAvailable(); // Qe = Bi(), c1e3f823e n
   const startingLabel = starting ? t('Starting…') : undefined;
   const sortItems = [['nextRun', 'Next run'], ['name', 'Name']].map(([value, label]) =>
     ({ label: t(label), checked: sort === value, checkedRole: 'radio', onSelect: () => onSortChange(value) }));
-  // nu: the template grid, `aria-busy` while a template starts its session (`ge`); the starting card is busy, the others
-  // disabled (`(d||L!==null)&&L!==e.id`, d the page's own starting state).
-  const templates = <div aria-busy={startingTemplate !== null} className="w-full"><div className={`w-full ${routineTemplateTwoColumnGridClass}`}>
+  // web-live-482626c0a9 ca58012f9-A9Ez4k_M.js#R: responsive auto-fill template grid, `aria-busy` while starting.
+  const templates = <div aria-busy={startingTemplate !== null} className="w-full"><div className={`w-full ${ROUTINE_TEMPLATE_GRID_CLASS_LIVE}`}>
     {routineTemplates.map((template, index) => <RoutineTemplate key={template.id} template={template} busy={startingTemplate === template.id}
       disabled={(starting || startingTemplate !== null) && startingTemplate !== template.id} onSelect={() => onTemplate(template, index)} />)}
   </div></div>;
+  // web-live-482626c0a9 c6aaaabfd-M1BipA_G.js#H/#R: Yours / Templates tabs in CdsPage header when offered.
+  const tabs = offered ? <CdsTabs.Root className={starting ? 'opacity-50' : undefined} inert={starting} value={activeScope} onValueChange={setScope}>
+    <CdsTabs.List activateOnFocus={false} aria-label={t('Scheduled tasks view')}>
+      <CdsTabs.Tab id={`${tabsId}-yours`} value="yours">{t('Yours')}</CdsTabs.Tab>
+      <CdsTabs.Tab id={`${tabsId}-templates`} value="templates">{t('Templates')}</CdsTabs.Tab>
+    </CdsTabs.List>
+  </CdsTabs.Root> : undefined;
   return <Page title={copy('title')} contentGap="lg"
-    subtitle={t('Run tasks on a schedule or whenever you need them.')}
-    search={{ inputRef, value: query, onChange: onQueryChange, placeholder: copy('searchPlaceholder'), label: copy('searchLabel'),
-      resultsId: !loading && rows.length > 0 ? resultsId : undefined, onInputKeyDown, autoFocusHeldQuery: true, disabledReason: startingLabel }}
-    actions={<CdsDropdown variant="secondary" align="end" disabled={starting} items={sortItems}
-      label={<><span className="text-muted-as-secondary">{t('Sort by')}{' '}</span>{t(sort === 'nextRun' ? 'Next run' : 'Name')}</>} />}
+    tabs={tabs}
+    search={inTemplates ? undefined : { inputRef, value: query, onChange: onQueryChange, placeholder: copy('searchPlaceholder'), label: copy('searchLabel'),
+      resultsId: !loading && rows.length > 0 ? resultsId : undefined, onInputKeyDown, autoFocusHeldQuery: false, disabledReason: startingLabel }}
+    iconActions={inTemplates ? undefined : [{ key: 'sort', icon: 'Sort', label: t('Sort tasks'), items: sortItems, disabledReason: startingLabel }]}
     primaryAction={<CdsDropdown.Root>
       <CdsDropdown.TriggerButton ref={newTaskRef} variant="primary" busy={starting}>{t('New task')}</CdsDropdown.TriggerButton>
       {/* shared-18 et (NK): Create with Claude (icon Chat) when offered, then Set up manually (icon Settings). */}
@@ -205,42 +214,46 @@ export function ScheduledTaskList({ tasks, loadError = '', dots = null, query, o
       </CdsDropdown.Popup>
     </CdsDropdown.Root>}
     primaryActionCompactIcon="Add"
-    status={starting ? t('Starting…') : !loading && searching ? announcement : undefined}>
-    <div className="flex flex-col">
-      {/* Na: the keep-awake hint on this device (`_t`). Tr (a remote task) is false for local tasks and the
-          yukon_silver_dramatic_shrimp_clocks gate is off, so it is t.keepAwakeHint, not Uu.keepAwakeHintLocal. The
-          banner's action (w13-close-cowork-ui scheduled-02) is `Qe ? i("div",{className:"flex items-center pe-md",
-          children:i(go,{size:"md",context:"scheduled-task"})}) : void 0`, Qe = c1e3f823e n (the desktop preference
-          keepAwakeEnabled is known), go = c6ad19bb9 m (KeepAwakeSwitch; src/keep-awake-model.mjs). */}
-      <div className="w-full mb-6">
-        <CdsBanner className="w-full [--cds-ring-inner:1px] [--cds-ring-outer:0px]" action={keepAwakeKnown
-          ? <div className="flex items-center pe-md"><KeepAwakeSwitch size="md" context="scheduled-task" /></div> : undefined}>{copy('keepAwakeHint')}</CdsBanner>
-      </div>
-      {loadError && <div className="w-full mb-6"><CdsBanner variant="danger">{copy('loadFailed')}</CdsBanner></div>}
-      {loading && <LoadingGrid count={8} gridClassName={ROUTINE_GRID_CLASS_6} variant="text" />}
-      {!loading && !loadError && rows.length === 0 && (searching
-        ? <div className="mt-4 text-body text-muted-as-secondary">{copy('noSearchResults')}</div>
-        : <div className="flex flex-col items-center gap-lg py-8">
-          <div className="flex flex-col items-center gap-md text-body text-muted-as-secondary">
-            <RoutinePictogram asset={stopwatch} size="md" className="text-primary" />
-            <p>{copy('emptyState')}</p>
+    status={starting ? t('Starting…') : !loading && !inTemplates && searching ? announcement : undefined}>
+    <div role={offered ? 'tabpanel' : undefined} aria-labelledby={offered ? `${tabsId}-${activeScope}` : undefined} className="flex flex-col">
+      {inTemplates ? <>
+        {offered && templates}
+        <div className="pb-6" />
+      </> : <>
+        {loadError && <div className="w-full mb-6"><CdsBanner role="status" variant="danger">{copy('loadFailed')}</CdsBanner></div>}
+        {/* web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po: routine skeleton variant */}
+        {loading && <LoadingGrid count={8} gridClassName={ROUTINE_GRID_CLASS_6} variant="routine" />}
+        {!loading && !loadError && rows.length === 0 && (searching
+          /* web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po (Ct): no search results + Clear search action (CdsEmptyState blocked on cds-core 4.16) */
+          ? <div className="mt-4 flex flex-col items-start gap-md text-body text-secondary">
+            <p id={noResultsId}>{copy('noSearchResults')}</p>
+            <CdsButton variant="secondary" aria-describedby={noResultsId} onClick={() => onQueryChange('')}>{t('Clear search')}</CdsButton>
           </div>
-          {offered && <><RoutineDivider className="my-6" />{templates}</>}
-        </div>)}
-      {!loading && rows.length > 0 && <ul role="list" ref={results} id={resultsId} onKeyDown={onResultsKeyDown} aria-label={copy('plural')}
-        inert={starting} aria-busy={starting} className={starting ? `${routineGridClass} opacity-50 transition-opacity` : routineGridClass}>
-        {rows.map(task => <li key={task.id} className="h-full" onClick={event => { if (event.target.closest('[data-primary]')) onSelect(task.id); }}>
-          <RoutineCard task={sourceRoutine(task)} title={task.name} statusChip={<RoutineStatus task={sourceRoutine(task)} />}
-            statusDot={dots ? dots.get(task.id) : active(task) ? 'running' : task.runs[0]?.status === 'failed' ? 'failed' : undefined}
-            isRunning={active(task) || busy === task.id} onRunNow={() => onRunNow(task)}
-            onEdit={() => onEdit(task)} onDelete={() => onDelete(task)} />
-        </li>)}
-      </ul>}
-      {!loading && rows.length > 0 && offered && !searching && (tasks?.length ?? 0) <= MORE_IDEAS_LIMIT && <div className="mt-8 flex flex-col gap-lg">
-        <RoutineDivider />
-        {templates}
-      </div>}
-      <div className="pb-6" />
+          /* web-live-482626c0a9 ce3d817cd-CaSpDYle.js#So + #Po (Nt): stopwatch pictogram, empty copy, Set up manually, starter templates */
+          : <div className="flex flex-col items-center gap-lg py-8">
+            <div className="flex flex-col items-center gap-md text-body text-secondary">
+              <RoutinePictogram asset={stopwatch} size="md" className="text-primary" />
+              <p>{copy('emptyState')}</p>
+              <CdsButton variant="secondary" onClick={onSetUpManually} disabled={starting} disabledReason={startingLabel ?? null}>{t('Set up manually')}</CdsButton>
+            </div>
+            {offered && <><RoutineDivider className="my-6" />{templates}</>}
+          </div>)}
+        {!loading && rows.length > 0 && <ul role="list" ref={results} id={resultsId} onKeyDown={onResultsKeyDown} aria-label={copy('plural')}
+          inert={starting} aria-busy={starting} className={starting ? `${routineGridClass} opacity-50 transition-opacity` : routineGridClass}>
+          {rows.map(task => <li key={task.id} className="h-full" onClick={event => { if (event.target.closest('[data-primary]')) onSelect(task.id); }}>
+            <RoutineCard task={sourceRoutine(task)} title={task.name} statusChip={<RoutineStatus task={sourceRoutine(task)} />}
+              statusDot={dots ? dots.get(task.id) : active(task) ? 'running' : task.runs[0]?.status === 'failed' ? 'failed' : undefined}
+              isRunning={active(task) || busy === task.id} onRunNow={() => onRunNow(task)}
+              onEdit={() => onEdit(task)} onDelete={() => onDelete(task)} />
+          </li>)}
+        </ul>}
+        {/* web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po (ta) + c6aaaabfd-M1BipA_G.js#F: keep-awake footnote footer under non-empty list */}
+        {!loading && rows.length > 0 && keepAwakeKnown && <div className="flex flex-wrap items-center gap-x-md gap-y-xs pt-xs text-footnote text-secondary last:mb-6">
+          <p>{copy('keepAwakeHint')}</p>
+          <KeepAwakeSwitch context="scheduled-task" />
+        </div>}
+        <div className="pb-6" />
+      </>}
     </div>
   </Page>;
 }
@@ -354,7 +367,8 @@ export function SourceRoutines({ call, onSession, onCreateWithClaude, onStartTem
         {runErrors.length > 0 && <div className="mx-auto mt-4 w-full shrink-0 px-md md:px-8 lg:mt-6 max-w-5xl" data-routine-run-errors="">
           <CdsBanner variant="danger" role="alert">{runErrors.map(run => <p key={run.id} className="m-0">{date(run.startedAt)} · {runErrorText(run.error)}</p>)}</CdsBanner>
         </div>}
-        <RoutineDetail key={selected.id} scheduledTask={taskSource} sessions={runSessions} className={runErrors.length > 0 ? 'min-h-0 flex-1' : undefined}
+        {/* web-live-482626c0a9 cd04e5e07-BaOcnd4x.js#Od: detail page always renders the unified layout */}
+        <RoutineDetail key={selected.id} unified scheduledTask={taskSource} sessions={runSessions} className={runErrors.length > 0 ? 'min-h-0 flex-1' : undefined}
           isRunning={active(selected) || busy === selected.id} isDeleting={busy === selected.id}
           onRunNow={() => act({ action: 'run', id: selected.id })}
           onEnable={() => act({ action: 'toggle', id: selected.id, enabled: true })}

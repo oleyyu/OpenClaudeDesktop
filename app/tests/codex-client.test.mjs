@@ -319,14 +319,20 @@ test("a bridge core's agent never inherits the saved keys; only the OpenCode-bas
   Object.assign(process.env, { DEEPSEEK_API_KEY: "sk-ds", DEEPSEEK_BASE_URL: "http://127.0.0.1:1", CODE_DESKTOP_PROVIDER_KEY_GW: "sk-gw" });
   // The Codex launch blanks every Harness-managed variable, the provider keys and the search key among them.
   setCodexLaunch(() => ({ args: [], env: { CODE_DESKTOP_PROVIDER_KEY_GW: undefined, CODE_DESKTOP_DEEPSEEK_SEARCH_KEY: undefined } }));
+  // Only OpenCode is built in. Extension bridges must never inherit keys,
+  // even if an untrusted descriptor tries to opt in.
+  const packs = ["kimi", "gemini", "qwen", "minimax", "zcode", "mimo"];
+  registerCodexPack(packs.map(id => ({ id, engine: id, kind: "bridge", name: id,
+    bridge: { path: import.meta.filename }, providerKeys: id === "mimo", implies: {} })));
+  t.after(() => registerCodexPack());
   const blanked = (id) => {
     setCoreChoice({ core: id, agents: {} });
     const env = resolveCore().env;
     return ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY", "CODE_DESKTOP_PROVIDER_KEY_GW"].filter((key) => key in env && env[key] === undefined);
   };
-  for (const id of ["kimi", "gemini", "qwen", "minimax", "zcode"])
+  for (const id of packs)
     assert.deepEqual(blanked(id), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY", "CODE_DESKTOP_PROVIDER_KEY_GW"], id);
-  for (const id of ["opencode", "mimo"]) assert.deepEqual(blanked(id), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY"], id);
+  assert.deepEqual(blanked("opencode"), ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "CODE_DESKTOP_DEEPSEEK_SEARCH_KEY"]);
 });
 
 test("an exit before initialize names stderr's last line, sanitized", { timeout: 10000 }, async (t) => {

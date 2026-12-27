@@ -718,14 +718,16 @@ function aa(t) {
           $,
           20,
           i,
-          n("span", {
-            className: "text-git-added",
-            children: n(J, {
-              defaultMessage: "+{count}",
-              id: "jNJRxPKuXP",
-              values: { count: i },
+          i > 0 &&
+            n("span", {
+              "aria-hidden": !0,
+              className: "text-success in-data-highlighted:text-primary",
+              children: n(J, {
+                defaultMessage: "+{count}",
+                id: "jNJRxPKuXP",
+                values: { count: i.toLocaleString() },
+              }),
             }),
-          }),
         )
       : $[21],
     te = J1($, 22, a)
@@ -733,14 +735,16 @@ function aa(t) {
           $,
           22,
           a,
-          n("span", {
-            className: "text-git-removed",
-            children: n(J, {
-              defaultMessage: "\u2212{count}",
-              id: "usoerJl4T8",
-              values: { count: a },
+          a > 0 &&
+            n("span", {
+              "aria-hidden": !0,
+              className: "text-danger in-data-highlighted:text-primary",
+              children: n(J, {
+                defaultMessage: "\u2212{count}",
+                id: "usoerJl4T8",
+                values: { count: a.toLocaleString() },
+              }),
             }),
-          }),
         )
       : $[23],
     R = J2($, 24, L, te)
@@ -749,12 +753,24 @@ function aa(t) {
           24,
           L,
           te,
-          o("span", {
-            dir: "ltr",
-            className:
-              "flex shrink-0 items-center gap-0.5 text-body tabular-nums",
-            children: [L, te],
-          }),
+          (i > 0 || a > 0) &&
+            o("span", {
+              dir: "ltr",
+              className:
+                "flex shrink-0 items-center gap-0.5 tabular-nums [font-feature-settings:'case'] text-body",
+              children: [
+                L,
+                te,
+                n("span", {
+                  className: "sr-only",
+                  children: n(J, {
+                    defaultMessage: "{additions} added, {deletions} removed",
+                    id: "AUUK+jFHU3",
+                    values: { additions: i, deletions: a },
+                  }),
+                }),
+              ],
+            }),
         )
       : $[26],
     z = J2($, 27, ee, R)

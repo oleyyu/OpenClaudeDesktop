@@ -21,6 +21,7 @@ import { DiffTreeEdgeHandle, DiffTreeResizeHandle, DiffTreeResizeShield } from '
 import { DIFF_FILE_LIST_LABELS, DIFF_FILE_LIST_WIDTH, clampDiffFileListWidth, diffFileEntries, diffFileList, diffFileListCanFit,
   isLargeDiff, withComparisonFiles, withRawFiles, createPatchFetchQueue, orderDiffSections, toggleCollapsed, treeRowTarget } from './diff-file-list-model.mjs';
 import { t, tn } from '../electron/i18n/index.mjs';
+import { DiffPairCounts } from './source-git-counts.jsx';
 import { rowCommentTarget } from './diff-comments-model.mjs';
 import { annotationStoreSyncing, diffFileCommentsStore, useDiffComments, usePrCommentShortcuts } from './source-diff-comments.jsx';
 import { SourceDiffCommits } from './source-diff-commits.jsx';
@@ -390,9 +391,7 @@ function ChangesFileHeader({ file, path, expanded, hasBody, bodyId, onToggle, ac
       </SourceTooltip>
       {previous !== undefined && <RenamedFrom path={path} previous={previous} />}
       {labels.map((label) => <span key={label.row} className={`sdiff-row-label ${ROW_LABEL_CLASS}`}>{label.row}</span>)}
-      {counts && <span dir="ltr" className="sdiff-counts flex shrink-0 items-center gap-0.5 text-body tabular-nums">
-        <span className="text-git-added">{`+${file.added}`}</span><span className="text-git-removed">{`−${file.removed}`}</span>
-      </span>}
+      {counts && <DiffPairCounts added={file.added} removed={file.removed} className="sdiff-counts text-body" />}
       {onOpenFile && <span aria-hidden="true" data-size="xs" className="w-control shrink-0" />}
       {imageAction && <span aria-hidden="true" data-size="xs" className="w-control shrink-0" />}
     </button>
@@ -574,12 +573,11 @@ function useTreeRowFocusReturn() {
   return ref;
 }
 
-// c44d00c7f Bc: footnote +N / −N; a parser fallback (unknown counts) has none (host: diff-model leaves them null).
+// c44d00c7f Bc (19.39161.7 c9741ff64 d2): footnote +N / −N; a parser fallback (unknown counts) has none (host: diff-model
+// leaves them null).
 function DiffTreeCounts({ additions, deletions }) {
   if (!Number.isFinite(additions) || !Number.isFinite(deletions)) return null;
-  return <span className="flex shrink-0 items-center gap-0.5 text-footnote tabular-nums">
-    <span className="text-git-added">{`+${additions}`}</span><span className="text-git-removed">{`−${deletions}`}</span>
-  </span>;
+  return <DiffPairCounts added={additions} removed={deletions} className="text-footnote" />;
 }
 
 // The row tooltip is the generated c44d00c7f Jr (diff-tree-tooltip.mjs, diffgit-05): side bottom / align start, 700 ms,

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -521,8 +522,77 @@ export async function extractChatProjectsV4({ check = false, dryRun = false } = 
   await assertAdapterModule();
   const linked = {};
   for (const l of LINKED_AREAS) { const area = typeof l === 'string' ? l : l.area; linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json'))); }
+  const liveRewrites = await portsLive([
+    // chat-cowork-live-482626-20261219 (library lane): text-muted-as-secondary -> text-secondary, border token,
+    // Shared badge size xs, Edit details data-zone-exempt, RenameChatDialog autoComplete="off", EmptyState wrap-anywhere/text-primary.
+    { item: 'lib-proj-01', official: 'c17beaa76-DzAUUKr2.js#wo', binding: `${SPACES}#tr`,
+      from: 'className:"ms-2 shrink-0 text-muted-as-secondary"', to: 'className:"ms-2 shrink-0 text-secondary"',
+      evidence: ['className:"shrink-0 text-secondary"'], why: 'pin icon uses text-secondary' },
+    { item: 'lib-proj-02a', official: 'shared-946-DzGm8up2.js#c', binding: `${RAIL}#fn`,
+      from: 'className:"text-muted-as-secondary text-caption-regular line-clamp-2"', to: 'className:"text-secondary text-caption-regular line-clamp-2 break-words"',
+      evidence: ['"text-secondary text-caption-regular line-clamp-2 break-words"'], why: 'instructions summary text-secondary + break-words' },
+    { item: 'lib-proj-02b', official: 'shared-946-DzGm8up2.js#hl', binding: `${RAIL}#pn`,
+      from: 'className:"text-muted-as-secondary text-caption-regular"', to: 'className:"text-secondary text-caption-regular"',
+      evidence: ['"text-secondary text-caption-regular"'], why: 'instructions skeleton text-secondary' },
+    { item: 'lib-proj-02c', official: 'c84c2ae00-X4HAJbEI.js#N', binding: `${RAIL}#_n`,
+      from: 'a=t==="private"?"border-0.5 border-border-300":"bg-neutral-30",s=J1($,0,a)?K1($,0,a,r("flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-muted-as-secondary rounded-md",a)):$[1]',
+      to: 'a=t==="private"?"border":"bg-neutral-30",s=J1($,0,a)?K1($,0,a,r("flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-secondary rounded-md",a)):$[1]',
+      evidence: ['r=n==="private"?"border sm:in-data-[section-end]:shrink-0 sm:in-data-[section-end]:whitespace-nowrap":"bg-neutral-30"',
+        '"flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-secondary rounded-md"'],
+      why: 'memory privacy badge uses border and text-secondary' },
+    { item: 'lib-proj-02d', official: 'shared-946-DzGm8up2.js#fx', binding: `${RAIL}#Li`,
+      from: '"text-caption-regular text-muted-as-secondary pt-0.5"', to: '"text-caption-regular text-secondary pt-0.5"',
+      evidence: ['"text-caption-regular text-secondary pt-0.5"'], why: 'memory Last updated text-secondary' },
+    { item: 'lib-proj-03a', official: 'shared-946-DzGm8up2.js#cw', binding: `${PROJECT}#iu`,
+      from: 'if(!a)return J1($,0,t)?K1($,0,t,c("h2",{className:"text-body text-muted-as-secondary"',
+      to: 'if(!a)return J1($,0,t)?K1($,0,t,c("h2",{className:"text-body text-secondary"',
+      evidence: ['"text-body text-secondary"'], why: 'plain sessions heading uses text-secondary' },
+    { item: 'lib-proj-03b', official: 'shared-946-DzGm8up2.js#cw', binding: `${PROJECT}#iu`,
+      from: 'u=J1($,2,t)?K1($,2,t,c("h2",{className:"text-body text-muted-as-secondary"',
+      to: 'u=J1($,2,t)?K1($,2,t,c("h2",{className:"text-body text-secondary"',
+      evidence: ['"text-body text-secondary"'], why: 'collapsible sessions heading uses text-secondary' },
+    { item: 'lib-proj-03c', official: 'shared-946-DzGm8up2.js#cw', binding: `${PROJECT}#iu`,
+      from: '"text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity"',
+      to: '"text-caption text-secondary opacity-0 group-hover/header:opacity-75 transition-opacity"',
+      evidence: ['"text-body text-secondary"'], why: 'Show/Hide hint uses text-secondary' },
+    { item: 'lib-proj-04a', official: 'shared-946-DzGm8up2.js#_l', binding: `${PROJECT}#Wl`,
+      from: 'className:"flex-shrink-0 text-muted-as-secondary"', to: 'className:"flex-shrink-0 text-secondary"',
+      evidence: ['className:"flex-shrink-0 text-secondary"'], why: 'session row pin icon uses text-secondary' },
+    { item: 'lib-proj-04b', official: 'shared-946-DzGm8up2.js#_l', binding: `${PROJECT}#Wl`,
+      from: 'c(P,{variant:"neutral",size:"xxs",children:c(Z,{defaultMessage:"Shared",id:"BK2rqNdtQX"})})',
+      to: 'c(P,{variant:"neutral",size:"xs",children:c(Z,{defaultMessage:"Shared",id:"BK2rqNdtQX"})})',
+      evidence: ['variant:"neutral",size:"xs",children:aR(z,"Shared","BK2rqN")'], why: 'Shared badge size xxs -> xs' },
+    { item: 'lib-proj-05', official: 'shared-950-Cj1Cn6mz.js#TH', binding: `${S19}#NI`,
+      from: 'g(ce.Root,{open:s.open,onOpenChange:c,onOpenChangeComplete:s.onOpenChangeComplete,children:d})',
+      to: 'g(ce.Root,{open:s.open,onOpenChange:c,onOpenChangeComplete:s.onOpenChangeComplete,"data-zone-exempt":"opened-by-a-press",children:d})',
+      evidence: ['"data-zone-exempt":"opened-by-a-press"'], why: 'Edit details dialog marks data-zone-exempt=opened-by-a-press' },
+    { item: 'lib-proj-06', official: 'shared-frame-CnPzUlNh.js#og', binding: `${TOOLS}#Ie`,
+      from: 'r("div",{className:"text-body text-muted-as-secondary",children:r(Z,{defaultMessage:"No available tools.",id:"ES4xSBiZh2"})})',
+      to: 'r("div",{className:"text-body text-secondary",children:r(Z,{defaultMessage:"No available tools.",id:"ES4xSBiZh2"})})',
+      evidence: ['text-secondary'], why: 'empty tools notice uses text-secondary' },
+    { item: 'lib-proj-07a', official: 'shared-946-DzGm8up2.js#dK', binding: `${PROJECT}#Mu`,
+      from: '"flex flex-row justify-between gap-4 text-muted-as-secondary mt-2 text-caption-regular"',
+      to: '"flex flex-row justify-between gap-4 text-secondary mt-2 text-caption-regular"',
+      evidence: ['text-caption-regular text-secondary'], why: 'project page header meta row uses text-secondary' },
+    { item: 'lib-proj-07b', official: 'shared-946-DzGm8up2.js#dK', binding: `${PROJECT}#Ad`,
+      from: '"text-caption-regular text-muted-as-secondary"', to: '"text-caption-regular text-secondary"',
+      evidence: ['text-caption-regular text-secondary'], why: 'project header subtitle uses text-secondary' },
+    { item: 'lib-proj-08', official: 'shared-27-DL5ZeG7Y.js#k7', binding: `${S140}#ts`,
+      from: 'a(U,{"data-testid":"name-chat",dir:"auto","aria-label":P,ref:h,defaultValue:y,onChange:F,onFocus:L})',
+      to: 'a(U,{"data-testid":"name-chat",dir:"auto","aria-label":P,autoComplete:"off",ref:h,defaultValue:y,onChange:F,onFocus:L})',
+      evidence: ['autoComplete:"off"'], why: 'RenameChatDialog input disables browser autocomplete' },
+    { item: 'lib-proj-10a', official: 'shared-frame-CnPzUlNh.js#og', binding: `${EMPTY}#s`,
+      from: 'e("flex flex-col gap-md whitespace-normal text-body",M,T)',
+      to: 'e("flex flex-col gap-md wrap-anywhere whitespace-normal text-body",M,T)',
+      evidence: ['"flex flex-col gap-md wrap-anywhere whitespace-normal text-primary"'], why: 'EmptyState container adds wrap-anywhere' },
+    { item: 'lib-proj-10b', official: 'shared-frame-CnPzUlNh.js#og', binding: `${EMPTY}#s`,
+      from: '"max-w-xs font-medium text-secondary"', to: '"max-w-xs font-medium text-primary"',
+      evidence: ['"flex flex-col gap-md wrap-anywhere whitespace-normal text-primary"', '"m-0 text-body font-medium outline-none"'],
+      why: 'EmptyState headline inherits text-primary' },
+  ]);
   const cfg = {
     ...chatProjectsV4Config(),
+    rewrites: mergeRewrites(REWRITES_6, liveRewrites),
     async artifacts(m) {
       // Every adapter is used (an unused entry would hide a binding that moved).
       const used = new Set(m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => `${i.via.includes('#') ? i.via.split('#')[0] : i.via.split(':')[0]}#${i.original}`)));

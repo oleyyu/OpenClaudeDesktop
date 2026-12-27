@@ -1221,3 +1221,55 @@ test('device metrics override waits for a live renderer view (avoids Electron Se
   assert.equal(overrides().at(-1)[1].width, 420);
   assert.equal(overrides().at(-1)[1].height, 680);
 });
+test('an atomic launch.json replacement with the same size and mtime refreshes the preview list', async t => {
+  const cwd = project();
+  const {fake, instance} = service(cwd);
+  t.after(() => {instance.dispose(); fs.rmSync(cwd,{recursive:true,force:true});});
+  const sender = fake.sender();
+  const file = path.join(cwd,'.claude','launch.json');
+  const stamp = new Date('2026-01-01T00:00:00Z');
+  for (const name of ['web','api']) {
+    const temp = file + '.tmp';
+    fs.writeFileSync(temp,JSON.stringify({version:'0.0.1',configurations:[{name,runtimeExecutable:'npm',runtimeArgs:['run','dev'],port:5288}]}));
+    fs.utimesSync(temp,stamp,stamp);
+    fs.renameSync(temp,file);
+    const state = await instance.call(sender,'preview-state',{sessionId:'s1'});
+    assert.equal(state.launch.configs[0]?.name,name);
+  }
+});
+
+test('a missed initial file event still reaches the open preview once', async t => {
+  const cwd = project();
+  const {fake, instance} = service(cwd);
+  t.after(() => {instance.dispose(); fs.rmSync(cwd,{recursive:true,force:true});});
+  // Model a watcher which has returned but is not delivering events yet.
+  const watch = fs.watch;
+  t.mock.method(fs,'watch',function (dir,...args) {
+    if (dir !== cwd && dir !== path.join(cwd,'.claude')) return watch.call(fs,dir,...args);
+    return Object.assign(new EventEmitter(),{close() {}});
+  });
+  const sender = fake.sender();
+  await instance.call(sender,'preview-state',{sessionId:'s1'});
+  fs.writeFileSync(path.join(cwd,'.claude','launch.json'),JSON.stringify({version:'0.0.1',configurations:[{name:'web',runtimeExecutable:'npm',runtimeArgs:['run','dev'],port:5288}]}));
+  const updates = () => sender.sent.filter(e => e.kind==='preview' && e.state.launch.configs.some(c=>c.name==='web'));
+  for (let i=0;i<40&&!updates().length;i++) await new Promise(done=>setTimeout(done,50));
+  assert.equal(updates().length,1);
+});
+
+test('an open preview follows launch.json when its .claude folder is replaced', {skip:process.platform==='win32'}, async t => {
+  const cwd = project();
+  const { fake, instance } = service(cwd);
+  t.after(() => { instance.dispose(); fs.rmSync(cwd, {recursive:true,force:true}); });
+  const sender = fake.sender();
+  await instance.call(sender,'preview-state',{sessionId:'s1'});
+  const active = path.join(cwd,'.claude');
+  fs.renameSync(active,path.join(cwd,'.previous'));
+  fs.mkdirSync(active);
+  const config = name => JSON.stringify({version:'0.0.1',configurations:[{name,runtimeExecutable:'npm',runtimeArgs:['run','dev'],port:5288}]});
+  const has = name => sender.sent.some(e => e.kind==='preview' && e.state.launch.configs.some(c => c.name===name));
+  for (const name of ['new-config','subsequent-edit']) {
+    fs.writeFileSync(path.join(active,'launch.json'),config(name));
+    for(let i=0; i<60 && !has(name); i++)await new Promise(done=>setTimeout(done,50));
+    assert.ok(has(name),'missing '+name);
+  }
+});

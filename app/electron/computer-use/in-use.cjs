@@ -24,23 +24,29 @@ function createInUse({ isComputerUse, isRelease = () => false }) {
     last = sessions;
     for (const listener of [...listeners]) { try { listener(sessions); } catch {} }
   };
+  function begin(threadId) {
+    if (typeof threadId !== "string" || !threadId || stepUsing.has(threadId)) return;
+    stepUsing.add(threadId);
+    changed();
+  }
+  function reset() {
+    stepUsing.clear(); held.clear(); changed();
+  }
   function observe(event) {
     if (!event || typeof event !== "object") return;
     if (event.kind === "connection" && !event.connected) {
-      if (!stepUsing.size && !held.size) return;
-      stepUsing.clear(); held.clear(); changed();
-      return;
+      return reset();
     }
     const p = event.params || {};
     if (typeof p.threadId !== "string" || !p.threadId) return;
     if (event.method === "turn/completed") { if (stepUsing.delete(p.threadId)) changed(); return; }
     if (event.method === "item/completed" && p.item && isRelease(p.item)) { if (stepUsing.delete(p.threadId)) changed(); return; }
     if ((event.method === "item/started" || event.method === "item/updated") && !stepUsing.has(p.threadId) && p.item && isComputerUse(p.item)) {
-      stepUsing.add(p.threadId); changed();
+      begin(p.threadId);
     }
   }
   return {
-    observe,
+    observe, begin, reset,
     /** The full-control lock holder changed (full-control.cjs onLockChange): hold the glow / strip until it releases. */
     setHolder(sessionId) {
       held.clear();

@@ -97,10 +97,11 @@ import { installToolGate, isToolDenied, toolSelectionOf, toolsListResponse } fro
 import { normalizeInstructions as normalizeCustomInstructions } from './instructions.js'
 import { installSubagentSystemPrompt, previewCustom, systemPromptPreview } from './system-prompt.js'
 import { contextUsageCounts } from './context-usage.js'
+import { installSudoHint } from './sudo-hint.js'
 import { profileReadResponse } from './profile.js'
 import { runSideQuestion, sessionTranscript, sideQuestionPrompt } from './side-question.js'
 import { ALIASES as PRICE_ALIASES, DEEPSEEK_PRICES, PEAK_WINDOWS, PRICING_URL } from './pricing.js'
-import { backgroundTerminal, chunkText, isLiveJobStatus, pageOf } from './jobs.js'
+import { backgroundTerminal, chunkText, foregroundJobOf, isLiveJobStatus, pageOf } from './jobs.js'
 import { forkBoundary, withEmptyInbox } from './fork.js'
 import { importMessages, importSeed, importedFromOf } from './thread-import.js'
 import { rewindAppends, rewindBoundary, rewindRuns } from './rewind.js'
@@ -150,7 +151,9 @@ const DSH_VERSION = '0.2.0-rc.2'
 // so the app shows 2.42304.0's side-chat pane instead of the sideQuestion panel.
 // threadImport: codeDesktop/thread/import {cwd, title, messages, importedFrom} seeds a new session with a conversation
 // from another agent (thread-import.js; the app's Import Chat History continues it natively).
-const CAPABILITIES = { btwChildSessions: true, threadImport: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
+// backgroundCommands: codeDesktop/command/background {threadId, itemId} hands a running foreground bash / pwsh call to the
+// background at once (the Bash card's Run in background), as its timeout would: it runs on as a background terminal.
+const CAPABILITIES = { backgroundCommands: true, btwChildSessions: true, threadImport: true, messageFeedback: true, subAgentMessages: true, unsupportedMethods: [], reviewReadOnly: 'noEdits', skillToggle: false, mcpConfigWrite: false, livePermissions: true, toolSelection: true, codeStats: true, modelWorkflows: true, structuredOutput: true, systemPromptPreview: true, contextUsage: true, coreCommands: true, sideQuestion: true, modelParams: true, sandboxNetwork: 'always', generatesTitles: true }
 
 // How long after start account/read waits for the credentials and account services.
 const ACCOUNT_SERVICE_WAIT_MS = 5000
@@ -392,6 +395,7 @@ export function apply(ctx, config) {
      */
     gateWorkflows(params, initial = false) {
       const allowed = workflowsAllowedBy(params)
+      if (typeof params?.codeDesktop?.askBeforeWorkflow === 'boolean') this.askBeforeWorkflow = params.codeDesktop.askBeforeWorkflow
       if (allowed === true && this.workflowGate) {
         this.workflowGate()
         this.workflowGate = null
@@ -827,6 +831,39 @@ export function apply(ctx, config) {
     }
   }
 
+  /**
+   * Run in background (codeDesktop/command/background): hand a running foreground shell call to the background now,
+   * as its timeout would. The call waits on its own registry job (dsh-tool-bash waitOnJob); waking that wait while the
+   * job still runs makes the tool return its promoted result, so the command keeps running as a background terminal
+   * and the model is told the job id. Nothing is killed. False when the item is no running foreground command here.
+   */
+  function backgroundCommand(holder, itemId) {
+    const jobs = ctx.get('jobs')
+    const projector = holder?.projector
+    if (!jobs || !projector || typeof itemId !== 'string' || !itemId) return false
+    const item = projector.activeTurn?.items?.find((candidate) => candidate.id === itemId)
+      ?? [...(projector.turns ?? [])].reverse().flatMap((turn) => turn.items ?? []).find((candidate) => candidate.id === itemId)
+    if (item && (item.type !== 'commandExecution' || item.status !== 'inProgress' || typeof item.processId === 'string')) return false
+    const job = foregroundJobOf(ownedJobs(holder.id), projector.tools.get(itemId), projector.jobs)
+    if (!job) return false
+    let record
+    try {
+      record = typeof jobs.expect === 'function' ? jobs.expect(job.id, holder.id) : null
+    } catch {
+      return false
+    }
+    const waiting = record?.waitResolvers
+    if (!(waiting instanceof Set) || waiting.size === 0) return false
+    for (const resolve of [...waiting]) {
+      try {
+        resolve()
+      } catch (error) {
+        logger.warn(`run in background ${job.id}: ${errorChain(error)}`)
+      }
+    }
+    return true
+  }
+
   // Queue edits, follow-ups and claims all surface as inbox events.
   ctx.on('agent/inbox/inserted', ({ agent }) => byAgent(agent)?.queue.changed())
   ctx.on('agent/inbox/discarded', ({ agent }) => byAgent(agent)?.queue.changed())
@@ -908,6 +945,10 @@ export function apply(ctx, config) {
       ...(result.additionalContexts ? { additionalContexts: result.additionalContexts } : {}),
     }
   })
+
+  // A shell command that failed for lack of permissions tells the model run_sudo can retry it, while that tool is
+  // listed (Settings › Code › Sessions › "Allow models to run sudo commands"; sudo-hint.js).
+  installSudoHint(ctx)
 
   // Harness's bash tool requires a UI `description`; some models (deepseek-flash) leave it out, and every command then
   // fails schema validation ("missing required property \"description\"") until the model gives up. Before validation,
@@ -1059,18 +1100,21 @@ export function apply(ctx, config) {
   }
 
   /**
-   * A model workflow on DeepSeek's own engine: Bypass runs it; a client that never answers approvals (the workflow
-   * runner) is refused with a reason; otherwise one "Run a dynamic workflow?" card names the script (no session grant:
-   * each run is its own consent).
+   * A model workflow on DeepSeek's own engine: Bypass runs it unless the app asks before every run
+   * (codeDesktop.askBeforeWorkflow; it answers an Ultracode session's card itself: workflowLaunch); a client
+   * that never answers approvals (the workflow runner) is refused with a reason; otherwise one "Run a dynamic
+   * workflow?" card names the script (no session grant: each run is its own consent).
    */
   async function askWorkflow(thread, exec) {
     const permission = thread.permission
-    if (permission.approvalPolicy === 'never' && permission.sandbox === 'danger-full-access') return { kind: 'allow' }
-    if (permission.approvalPolicy === 'never') return { kind: 'deny', reason: 'A dynamic workflow needs the user\'s approval, but approvals are off for this session. Nothing was started.' }
+    if (permission.approvalPolicy === 'never' && permission.sandbox === 'danger-full-access') {
+      if (thread.askBeforeWorkflow !== true) return { kind: 'allow' }
+    } else if (permission.approvalPolicy === 'never') return { kind: 'deny', reason: 'A dynamic workflow needs the user\'s approval, but approvals are off for this session. Nothing was started.' }
     const command = workflowApprovalCommand(parseArguments(exec.arguments))
     const params = {
       kind: 'command', threadId: thread.id, turnId: thread.projector.activeTurn?.id ?? '', itemId: exec.callId, startedAtMs: Date.now(), approvalId: null,
       environmentId: null, reason: WORKFLOW_APPROVAL_REASON, command, cwd: thread.cwd, commandActions: [{ type: 'unknown', command }], sessionGrantable: false,
+      codeDesktop: { workflowLaunch: true },
     }
     let decision
     try {
@@ -2159,14 +2203,46 @@ export function apply(ctx, config) {
       case 'thread/delete': {
         const id = requireId(params.threadId)
         const live = threads.get(id)
+        // Collect all descendant sub-agent / workflow sessions (never forks: only origin === 'subagent') before closing.
+        const childIds = new Set()
+        if (live) {
+          for (const [childId, child] of children) {
+            if (child?.root === live && childId !== id) childIds.add(childId)
+          }
+        }
+        try {
+          const query = ctx.get('sessionQuery')
+          const records = query ? await query.listSessions() : await Promise.resolve().then(() => ctx.sessionPersistence.list())
+          const byParent = new Map()
+          for (const record of records ?? []) {
+            const header = record?.header ?? record?.session
+            if (!header || header.origin !== 'subagent' || typeof header.parentSession !== 'string' || typeof header.id !== 'string') continue
+            if (!byParent.has(header.parentSession)) byParent.set(header.parentSession, [])
+            byParent.get(header.parentSession).push(header.id)
+          }
+          const frontier = [id, ...childIds]
+          const seen = new Set(frontier)
+          while (frontier.length) {
+            const parentId = frontier.shift()
+            for (const cid of byParent.get(parentId) ?? []) {
+              if (!seen.has(cid)) { seen.add(cid); childIds.add(cid); frontier.push(cid) }
+            }
+          }
+        } catch {}
         if (live) {
           threads.delete(id)
           await live.close('Session deleted.')
         }
         store.update(id, { deleted: true })
-        // Also delete the Harness history (<sessions root>/<project>/<id>/), once closed.
+        // Also delete the Harness history (<sessions root>/<project>/<id>/) for the root and its sub-agent/workflow children.
         await deleteSessionFiles(id)
         grantsById.delete(id)
+        for (const childId of childIds) {
+          children.delete(childId)
+          store.update(childId, { deleted: true })
+          await deleteSessionFiles(childId).catch(() => {})
+          grantsById.delete(childId)
+        }
         notify('thread/deleted', { threadId: id })
         return {}
       }
@@ -2297,6 +2373,11 @@ export function apply(ctx, config) {
         const holder = liveProjection(requireId(params.threadId))
         if (typeof params.processId !== 'string' || !params.processId) throw invalidParams('processId is required')
         return { terminated: terminateJob(holder, params.processId) }
+      }
+      case 'codeDesktop/command/background': {
+        const holder = liveProjection(requireId(params.threadId))
+        if (typeof params.itemId !== 'string' || !params.itemId) throw invalidParams('itemId is required')
+        return { backgrounded: backgroundCommand(holder, params.itemId) }
       }
       case 'thread/backgroundTerminals/clean': {
         const holder = liveProjection(requireId(params.threadId))

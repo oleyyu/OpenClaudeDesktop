@@ -2508,7 +2508,7 @@
       "target": "cabd7b1c1.mjs",
       "source": "cabd7b1c1-CAF7rZLU.js",
       "sourceSha256": "9e1df80db2326d5ec6ea6008fb5228f06213cb66da15c11768e7070265629713",
-      "sha256": "bfcb9c5d1c33f6a8198cc2b7e28b60cfda7665ff25dc5e79fbee52196317ba36",
+      "sha256": "c15015290cd82858e6116a7fd1493f1aec8fd5da691476cf782443fa4d16b455",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3062,7 +3062,7 @@
       "target": "cdc95db1a.mjs",
       "source": "cdc95db1a-Dwi18fP3.js",
       "sourceSha256": "3ea5ceca2f848ef67b8027b1f33cb479fc62ce3ad819a9e4366800fe0ef4a8cb",
-      "sha256": "9e22929d590b9e6f9371cc7ba4b1f0c9456da8f66cf541630dd390fd0445b423",
+      "sha256": "1189fcaa6e75d6b99093cc5fd0a439ac7b518be7d6811dc0754f2509976a5360",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3831,7 +3831,7 @@
       "target": "ced6780ff.mjs",
       "source": "ced6780ff-BmLhI5uX.js",
       "sourceSha256": "766f81081dac237d41fbe5b2072f58f3ab9a1fa9439b83a66ee1075a45992a77",
-      "sha256": "00346854519d680d2a273067b76b58c571f1255f259f14a4732c648660118854",
+      "sha256": "ba63f1abd688e65d47325102a9b22a0bfa9cfc7cf8ff2109559406aea4a126fe",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4780,7 +4780,7 @@
       "target": "cfea69990.mjs",
       "source": "cfea69990-Cqha5dsf.js",
       "sourceSha256": "2bb7c63c9362fbd04ca6503a8f4fc5997523ce4cd74331bfc4b09d14e1f9d867",
-      "sha256": "f91c658a81225654c79a6bb1b8f7adcd29d47c4087663ff7c5471a54bf6e308e",
+      "sha256": "723ec532f79fc4cd0dfc8dd87c8a277f9f6ca86a4f5327922ff64e01408b4de2",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5581,6 +5581,136 @@
         "{section:\"cowork\",label:{defaultMessage:\"Trusted Cowork folders\",id:\"5UZ7woP+0X\"},hideCoworkLabel:\"12iymmb\",desktopOnly:!0}",
         "{section:\"cowork\",label:{defaultMessage:\"Preferred browser\",id:\"cGSF0vB/eU\"},localSessionRow:!0}"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e uses text-secondary (CdsEmptyState itself blocked on cds-core 4.16)",
+      "fromSha256": "d368c41f02468e908edf5dba013babccde569b8842d6c3297d0e288bf68ef9dc",
+      "toSha256": "a566350e71dbc8dde2059da8f6c53e6dcba9b72a489322762cc25ce66b318247",
+      "from": "className:\"text-body text-muted-as-secondary\"",
+      "to": "className:\"text-body text-secondary\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e removes max-h clamp on short viewports (vh-max-420)",
+      "fromSha256": "72d24ab86e0309e0c880a3644b0bbeb585528d63bbe2c0acbdda63b10f92c6af",
+      "toSha256": "5df58be03e5e53d28d9a705222cf824c73ec0410d04e2de2af87638d245eda5f",
+      "from": "className:\"scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto\"",
+      "to": "className:\"scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto vh-max-420:max-h-none vh-max-420:shrink-0\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e replaces border-0.5 border-strong with border",
+      "fromSha256": "a90ec6165f5407678ace1d845617749102ac002c32c3ebb6d9a5a7040a8486f2",
+      "toSha256": "6b2d4c5692cafd93711c2afa7cc2c776c881e9d18b1f9450039beb39307fe8ad",
+      "from": "className:\"group flex items-center gap-2 rounded-md border-0.5 border-strong bg-alpha-1 px-2.5 py-1.5 text-body text-secondary\"",
+      "to": "className:\"group flex items-center gap-2 rounded-md border bg-alpha-1 px-2.5 py-1.5 text-body text-secondary\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e uses text-secondary on Folder icon",
+      "fromSha256": "25d333c1a2128746eeb1b9032ca12fda1618f6f5bdddd127e3f7e5d7173a3a18",
+      "toSha256": "0d10adba8000ca3973ee0fd046d486b5da02119c68aa520bbba06810717a269c",
+      "from": "className:\"shrink-0 text-muted-as-secondary\"",
+      "to": "className:\"shrink-0 text-secondary\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e allows long paths to wrap on small screens",
+      "fromSha256": "e382d217029372fdc9f0f68390f8487d66a358dd8d95c62a8cbe17bb0e88b14f",
+      "toSha256": "2bc6f9e0927aa462e13b7961789437e9cf646148ce91a635d3bff69ac935c18d",
+      "from": "className:\"flex-1 truncate\"",
+      "to": "className:\"flex-1 truncate max-sm:whitespace-normal max-sm:wrap-anywhere\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e uses text-secondary on Remembered label",
+      "fromSha256": "3454d38ff7d77d700507b0c8101279a9ac1db1c1951599129375a1285538dd1b",
+      "toSha256": "a6f2063f794ebc572ba2252b473772c4b9dee6561824df58ea556e1a276009f1",
+      "from": "className:\"shrink-0 text-footnote text-muted-as-secondary\"",
+      "to": "className:\"shrink-0 text-footnote text-secondary\""
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#te",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#_e (cw-set-05): web-live-482626c0a9 cabd7b1c1#_e uses X size=\"sm\" and text-secondary",
+      "fromSha256": "d415a8882c46add7126d0e6c4dcfba9ff318b5cf89c027424b6c28b908fbef4e",
+      "toSha256": "c128342c03e42f1549aef5910a978fffb49354b43f5ded4406fca9e231010737",
+      "from": "e(m,{name:\"X\",customSize:14,className:\"text-muted-as-secondary\"})",
+      "to": "e(m,{name:\"X\",size:\"sm\",className:\"text-secondary\"})"
+    },
+    {
+      "binding": "cabd7b1c1-CAF7rZLU.js#se",
+      "why": "web-live-482626c0a9 cabd7b1c1--hBCblj6.js#xe (cw-set-04): web-live-482626c0a9 cabd7b1c1#xe links Manage button to row label via aria-describedby",
+      "fromSha256": "f2c86ed25815523111794f9abe9bc64516517695f99aaa9d6228bb223356006e",
+      "toSha256": "9ad616828ac56bc3853f086b8cd5a8892b9a28a2e2bbd766b9ef0b6102d24397",
+      "from": "N=J0($,24)?K0($,24,e(u,{variant:\"secondary\",size:\"sm\",onClick:()=>h(!0),children:e(H,{defaultMessage:\"Manage\",id:\"0AzlrbMWV9\"})})):$[24]",
+      "to": "N=J0($,24)?K0($,24,_r=>e(u,{\"aria-describedby\":_r.labelId,variant:\"secondary\",size:\"sm\",onClick:()=>h(!0),children:e(H,{defaultMessage:\"Manage\",id:\"0AzlrbMWV9\"})})):$[24]"
+    },
+    {
+      "binding": "cdc95db1a-Dwi18fP3.js#p",
+      "why": "web-live-482626c0a9 cdc95db1a-BvWJwO7K.js#g (cw-set-02): web-live-482626c0a9 cdc95db1a#g updates Allowed sites description to built-in browser tools",
+      "fromSha256": "f54b9b0323aeb327392803a869ae30fbe166a920bdecf71450545aa23052ee37",
+      "toSha256": "a9dd0751c3399f4eb9d121a14da2fd5acb512f64963105834a3f8898aa8585ec",
+      "from": "{defaultMessage:\"Sites where Claude can use its Browser tools without a permission prompt.\",id:\"gFpafVw2/r\"}",
+      "to": "{defaultMessage:\"Sites where Claude can use its built-in browser tools without a permission prompt.\",id:\"3oR4yh\"}"
+    },
+    {
+      "binding": "cdc95db1a-Dwi18fP3.js#p",
+      "why": "web-live-482626c0a9 cdc95db1a-BvWJwO7K.js#g (cw-set-02): web-live-482626c0a9 cdc95db1a#g links Manage button to row label via aria-describedby",
+      "fromSha256": "71d868f7e3071589c20ffee7c2afc99733423883c1bbedf68d738de89a283919",
+      "toSha256": "74f968ea210ea785bd48dcd3e351539eec7fb1ad383b691773fa3adacd04ae90",
+      "from": "control:e(i,{variant:\"secondary\",size:\"sm\",onClick:l,children:e(c,{defaultMessage:\"Manage\",id:\"rtbNQQ2C8O\"})})",
+      "to": "control:_r=>e(i,{\"aria-describedby\":_r.labelId,variant:\"secondary\",size:\"sm\",onClick:l,children:e(c,{defaultMessage:\"Manage\",id:\"rtbNQQ2C8O\"})})"
+    },
+    {
+      "binding": "ced6780ff-BmLhI5uX.js#Te",
+      "why": "web-live-482626c0a9 c5aaf4c85-NHZlmTwF.js#W (cw-set-07): web-live-482626c0a9 c5aaf4c85#W uses text-secondary text-body on instructions description",
+      "fromSha256": "fd1e0662bfe12f1854fe6ec40c6cf992ed1dd2da6583372013db712b68618d02",
+      "toSha256": "2d8a9dbb1e0da779f0377cd043e77c0493a954cbe8f1525a166933237fe7d5c7",
+      "from": "className:\"text-muted-as-secondary text-sm\"",
+      "to": "className:\"text-secondary text-body\""
+    },
+    {
+      "binding": "ced6780ff-BmLhI5uX.js#Te",
+      "why": "web-live-482626c0a9 c5aaf4c85-NHZlmTwF.js#W (cw-set-07): web-live-482626c0a9 c5aaf4c85#W adds scroll-my-6 to Global instructions edit container",
+      "fromSha256": "582bce54ace6c90921f66bebe668fc4171e37951897d7a47456174b382689ed0",
+      "toSha256": "92ba8372b65c8ad9f44445d99ceb0ac8926883bf6222ea2f40199e2c04303a3f",
+      "from": "className:\"flex flex-col gap-3\"",
+      "to": "className:\"flex flex-col gap-3 scroll-my-6\""
+    },
+    {
+      "binding": "ced6780ff-BmLhI5uX.js#Te",
+      "why": "web-live-482626c0a9 c5aaf4c85-NHZlmTwF.js#W (cw-set-07): web-live-482626c0a9 c5aaf4c85#W uses CdsButton busy + busyLabel while saving global instructions",
+      "fromSha256": "57e0c7d8bfbc4b2b078278bdaa00ace10839c51a42c92857218b83077baea1bd",
+      "toSha256": "97a03b089e6bb2c082f81bfe597750434cd7077bf2b28f3b0f85be29ad393772",
+      "from": "d=K!==\"ok\"||J||De||Oe,m=J1($,70,J)?K1($,70,J,J?t(W,{defaultMessage:\"Saving...\",id:\"TiR/HqX9fU\"}):t(W,{defaultMessage:\"Save\",id:\"jvo0vs3nF0\"})):$[71],g=J3($,72,l,d,m)?K3($,72,l,d,m,t(f,{variant:\"primary\",onClick:l,disabled:d,children:m})):$[75]",
+      "to": "d=K!==\"ok\"||De||Oe,m=t(W,{defaultMessage:\"Save\",id:\"jvo0vs3nF0\"}),g=t(f,{variant:\"primary\",onClick:l,disabled:d,busy:J,busyLabel:a.formatMessage({defaultMessage:\"Saving...\",id:\"TiR/HqX9fU\"}),children:m})"
+    },
+    {
+      "binding": "cfea69990-Cqha5dsf.js#P",
+      "why": "web-live-482626c0a9 cfea69990-DiJJwNFp.js#Z (cw-set-06): web-live-482626c0a9 cfea69990#Z focuses Cancel button by default in move confirmation dialog",
+      "fromSha256": "5db52e606218ef7825a10d8c7ded6684c0e9abefc89e89ae384dc1cde917900b",
+      "toSha256": "8dbf615da7135c0269c9ae8510a35632ee723334edd8f924358e382e3dcc1133",
+      "from": "[T,E]=n(null),D,A;",
+      "to": "[T,E]=n(null),[_crf]=n(()=>({current:null})),D,A;"
+    },
+    {
+      "binding": "cfea69990-Cqha5dsf.js#P",
+      "why": "web-live-482626c0a9 cfea69990-DiJJwNFp.js#Z (cw-set-06): web-live-482626c0a9 cfea69990#Z passes initialFocus targeting Cancel button",
+      "fromSha256": "5c1eff06b9c27f9593dda402bc2acbcbbee67df13207929e12e1ccc43ca6f31f",
+      "toSha256": "5b49e1b20d11c00e8f5a5c01e3583c9bd5d31d08450d0756f440741a9d8083d2",
+      "from": "t(u.Popup,{size:\"sm\",children:",
+      "to": "t(u.Popup,{size:\"sm\",initialFocus:_crf,children:"
+    },
+    {
+      "binding": "cfea69990-Cqha5dsf.js#P",
+      "why": "web-live-482626c0a9 cfea69990-DiJJwNFp.js#Z (cw-set-06): web-live-482626c0a9 cfea69990#Z attaches initialFocus ref to Cancel button",
+      "fromSha256": "e0b6f2a98b382403a4b61578c0422075b78a1f1d3b0efa16d8102f0b1b1d1d16",
+      "toSha256": "34f9002cf7f4576a943177e82b69e926260139d72559bd1db7bfebac5ea11b73",
+      "from": "e(u.Close,{render:e(l,{variant:\"secondary\",children:e(O,{defaultMessage:\"Cancel\",id:\"47FYwba+bI\"})})})",
+      "to": "e(u.Close,{render:e(l,{ref:_crf,variant:\"secondary\",children:e(O,{defaultMessage:\"Cancel\",id:\"47FYwba+bI\"})})})"
     }
   ],
   "publicAssets": []

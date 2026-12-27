@@ -131,7 +131,8 @@ test('SSR P3: the rail’s Instructions section (cf2f34ee4 ri) — placeholder o
   assert.match(empty, /<span>Add instructions to tailor Claude’s responses<\/span>/);
   // 4.16336.0 cf2f34ee4-CGe8SQnD fn: text-caption-regular (3.6556.2 had font-small).
   assert.equal(count(official4.cf2, 'i("p",{className:"text-muted-as-secondary text-caption-regular line-clamp-2",children:t})'), 1);
-  assert.match(empty, /<p class="text-muted-as-secondary text-caption-regular line-clamp-2">/);
+  // web-live-482626c0a9 shared-946-DzGm8up2.js#c: text-secondary + break-words (was: text-muted-as-secondary text-caption-regular line-clamp-2)
+  assert.match(empty, /<p class="text-secondary text-caption-regular line-clamp-2 break-words">/);
   assert.match(empty, /aria-label="Edit instructions"/);
   assert.match(empty, /class="w-full px-\[1\.375rem\] py-4 flex flex-row items-center justify-between gap-4 mt-1"/);
   const saved = detail({ project: project({ instructions: 'Answer in bullet points.' }) });
@@ -175,13 +176,15 @@ test('SSR P2: conversations — empty state, Pinned (collapsible) then Recents, 
   const html = detail({ sessions: [...sessions, session('other', 1)], sessionMetadata });
   const pinned = html.indexOf('>Pinned</h2>'), recents = html.indexOf('>Recents</h2>');
   assert.ok(pinned > 0 && recents > pinned);
-  assert.match(html, /<button type="button" aria-expanded="true" class="group\/header flex items-center justify-between gap-2 text-start"><h2 class="text-body text-muted-as-secondary">Pinned<\/h2>/); // library-10: 6.28899.6 c71dee58b#Vl text-body
-  assert.match(html, /<h2 class="text-body text-muted-as-secondary">Recents<\/h2>/);
+  // web-live-482626c0a9 shared-946-DzGm8up2.js#cw: text-body text-secondary (was: text-body text-muted-as-secondary)
+  assert.match(html, /<button type="button" aria-expanded="true" class="group\/header flex items-center justify-between gap-2 text-start"><h2 class="text-body text-secondary">Pinned<\/h2>/);
+  assert.match(html, /<h2 class="text-body text-secondary">Recents<\/h2>/);
   assert.ok(text(html.slice(pinned, recents)).includes('Chat s0') && text(html.slice(pinned, recents)).includes('Chat s1'));
   // w13-close-chat-project-rows: each section's rows are Ol's table rows (one row link each).
   assert.equal(count(html, 'data-row-link=""'), 2 + 20);
   assert.ok(!text(html).includes('Chat other') && !text(html.slice(recents)).includes('Chat s22'));
-  assert.match(html, /class="self-center text-sm text-muted-as-secondary hover:text-secondary enabled:hover:text-secondary-control transition-colors py-2 disabled:opacity-50">Show more<\/button>/);
+  // web-live-482626c0a9 shared-946-DzGm8up2.js#cb: Show more uses ghost CdsButton (was: plain button text-sm text-muted-as-secondary)
+  assert.match(html, /<button type="button" data-cds="Button" data-cds-ghost=""[^>]*class="[^"]*self-center[^"]*"[^>]*>[\s\S]*?Show more<\/span><\/button>/);
   const sections = page.projectSessionSections(sessions, sessionMetadata, 'a');
   assert.deepEqual([sections.pinned.length, sections.recents.length], [2, 21]);
 });
@@ -296,7 +299,8 @@ test('SSR review fix: qr wraps the bordered rail; with memory on, Jr leads it (M
   assert.ok(text(html).includes('Prefers short answers.') && html.includes('aria-label="Edit memory"') && text(html).includes('Last updated'));
   // 4.16336.0 cf2f34ee4-CGe8SQnD: the private badge is text-caption-regular (3.6556.2 had font-small) plus the bordered variant.
   assert.equal(count(official4.cf2, 'a=t==="private"?"border-0.5 border-border-300":"bg-neutral-30",s=J1($,0,a)?K1($,0,a,r("flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-muted-as-secondary rounded-md",a))'), 1);
-  assert.match(html, /class="flex flex-row items-center text-caption-regular gap-1 ps-1\.5 pe-2 py-\[3px\] text-muted-as-secondary rounded-md border-0\.5 border-border-300"/);
+  // web-live-482626c0a9 c84c2ae00-X4HAJbEI.js#N: text-secondary + border (was: text-muted-as-secondary rounded-md border-0.5 border-border-300)
+  assert.match(html, /class="flex flex-row items-center text-caption-regular gap-1 ps-1\.5 pe-2 py-\[3px\] text-secondary rounded-md border"/);
   const empty = detail({ initialMemory: { ...on, memory: { memory: '', controls: [], updated_at: null } } });
   assert.ok(empty.includes('<span>Project memory will show here after a few chats.</span>')); // library-12: no opacity-60 (6.28899.6)
   assert.ok(!empty.includes('aria-label="Edit memory"'));
@@ -374,7 +378,8 @@ test('SSR G10: the sections render Ol’s table — row links /chat/<id> and /co
   assert.equal(count(html, '<div class="w-full [&amp;_thead]:invisible [&amp;_thead]:!border-0 [&amp;_thead_th]:!h-0 [&amp;_thead_th]:!p-0 [&amp;_thead_th]:!leading-[0] [&amp;_thead_th&gt;*]:hidden -mt-1 [&amp;_tbody_tr:first-child]:!bg-none"><div data-cds="DataTable"'), 2);
   assert.ok(html.slice(pinned, recents).includes('<a href="/chat/s1" aria-label="Chat one" class="cds-reset absolute inset-0 z-[1] cursor-[inherit] rounded outline-none focus-visible:outline-hidden focus-visible:shadow-focus df-link-card" data-row-link=""></a>'));
   // Nl: jo's title, the pinned conversation's mark (gK true: PinFilled), the date rail and the More options trigger.
-  assert.match(html, /<span class="min-w-0 truncate text-body text-primary">Chat one<\/span><span data-cds="Icon"[^>]*class="flex-shrink-0 text-muted-as-secondary"/);
+  // web-live-482626c0a9 shared-946-DzGm8up2.js#_l: pin icon uses text-secondary (was: flex-shrink-0 text-muted-as-secondary)
+  assert.match(html, /<span class="min-w-0 truncate text-body text-primary">Chat one<\/span><span data-cds="Icon"[^>]*class="flex-shrink-0 text-secondary"/);
   assert.ok(html.includes('class="flex-shrink-0 text-body text-muted first-letter:capitalize min-w-8 text-end group-hover/cdsrow:opacity-0'));
   assert.ok(html.includes('aria-label="More options for Chat one"') && html.includes('aria-haspopup="menu"'));
   const rest = html.slice(recents);

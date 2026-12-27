@@ -47,7 +47,8 @@ export { CoworkSpaces } from "./source-project-spaces-bridge.mjs";
 // (E59), so the official fallback renders: the caller's fallbackSvg (Ie passes the letter avatar), else PD's own Globe
 // (`name: "Globe", customSize: l + 2`, l the size, 12 by default).
 export function ConnectorFavicon({ fallbackSvg, size = 12 }) {
-  return fallbackSvg || <CdsIcon name="Globe" customSize={size + 2} className="text-[color:var(--muted-as-secondary,var(--cds-text-muted))]" />;
+  // web-live-482626c0a9 shared-946-DzGm8up2.js#dK: secondary icon tone uses text-secondary
+  return fallbackSvg || <CdsIcon name="Globe" customSize={size + 2} className="text-secondary" />;
 }
 
 // shared-19 YL (3.6556.2 TI): the project menu body ({ items, modals, hasDebugMenu }) the official dropdown renders, in
@@ -87,8 +88,9 @@ export function useProjectMenuItems({ project, showEditItems }) {
         Open folder is OpenClaude's own local-project item: it keeps its place, without its icon. */}
     {showEditItems && !archived && <CdsDropdown.Item data-testid="rename-project-trigger" onClick={() => host.edit('details')}>{t('Edit details')}</CdsDropdown.Item>}
     {lifecycle && <>
+      {/* web-live-482626c0a9 shared-27-DL5ZeG7Y.js#Cg: Unarchive carries data-testid="unarchive-project-trigger" */}
       {archived
-        ? <CdsDropdown.Item onClick={() => host.unarchive()}>{t('Unarchive')}</CdsDropdown.Item>
+        ? <CdsDropdown.Item data-testid="unarchive-project-trigger" onClick={() => host.unarchive()}>{t('Unarchive')}</CdsDropdown.Item>
         : <><CdsDropdown.Separator /><CdsDropdown.Item data-testid="archive-project-trigger" onClick={onArchive}>{t('Archive')}</CdsDropdown.Item></>}
       <CdsDropdown.Item variant="danger" data-testid="delete-project-trigger" onClick={onDelete}>{t('Delete')}</CdsDropdown.Item>
       <CdsDropdown.Separator />
@@ -98,9 +100,10 @@ export function useProjectMenuItems({ project, showEditItems }) {
   const name = host?.name ?? '';
   const close = open => { if (!open) setConfirming(null); };
   const modals = lifecycle ? <>
+    {/* web-live-482626c0a9 shared-27-DL5ZeG7Y.js#wd: Archive dialog uses default primary confirmVariant (only Delete uses danger) */}
     <CdsConfirmationDialog open={confirming === 'archive'} onOpenChange={close} closeOnConfirm onConfirm={() => host.archive()}
       title={t('Archive project')} description={t('Are you sure you want to archive {projectName}?', { projectName: name })}
-      confirmLabel={t('Archive')} confirmVariant="danger" />
+      confirmLabel={t('Archive')} />
     <CdsConfirmationDialog open={confirming === 'delete'} onOpenChange={close} closeOnConfirm onConfirm={() => host.remove()}
       title={t('Delete project')} confirmLabel={t('Delete')} confirmVariant="danger" initialFocus={cancelFirst ? 'cancel' : 'confirm'}
       description={t('“{spaceName}” will be removed from OpenClaude. Its folder and files on this computer won’t be deleted.', { spaceName: name })} />

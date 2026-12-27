@@ -39,7 +39,7 @@ export function useRouter() {
 // has no projects rail and no side pane of the same session; the btw pane (`btw:${btwId}`) is another session's
 // transcript, not this one's.
 export function codeTranscriptScrollKey(sessionId) {
-  return `code:${sessionId}`;
+  return typeof sessionId === 'string' && sessionId.startsWith('cloud:') ? sessionId : `code:${sessionId}`;
 }
 export function forgetScrollAnchors(sessionId) {
   forgetTranscriptScroll(codeTranscriptScrollKey(sessionId));
@@ -47,10 +47,18 @@ export function forgetScrollAnchors(sessionId) {
 
 // cc6e9624e u (exported a, `jP` in fV): drops the session's tool expansion intentions. Here they are the two stores of
 // tool-group-expansion.mjs (groups and rows), cleared the way the row boundary's Try again clears them
-// (source-r3b-transcript.jsx SourceTranscriptRowBoundary).
+// (source-r3b-transcript.jsx SourceTranscriptRowBoundary). Cloud sessions pass `cloud:<id>` to the boundary while
+// `<SourceCodeTranscript>` keys expansion under unprefixed `<id>`, so clear both forms when prefixed.
 export function forgetRowExpansion(sessionId) {
   toolGroupExpansion.forgetSession(sessionId);
   toolRowExpansion.forgetSession(sessionId);
+  if (typeof sessionId === 'string' && sessionId.startsWith('cloud:')) {
+    const rawId = sessionId.slice('cloud:'.length);
+    if (rawId) {
+      toolGroupExpansion.forgetSession(rawId);
+      toolRowExpansion.forgetSession(rawId);
+    }
+  }
 }
 
 // shared-0 no (exported gy): a GrowthBook value, forced or evaluated. There is no GrowthBook client on this host; the

@@ -370,8 +370,7 @@ function IF(e) {
 var LF = m(X, {
   name: "Archive",
   size: "sm",
-  className:
-    "text-[color:var(--muted-as-secondary,var(--cds-text-muted))] opacity-80 contrast-more:opacity-100",
+  className: "text-secondary opacity-80 contrast-more:opacity-100",
 });
 var RF = Sh({ archived: { defaultMessage: "Archived", id: "0HT+IbyW6O" } });
 function zF() {

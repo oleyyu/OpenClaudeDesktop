@@ -50,8 +50,7 @@ function cr(e) {
   e.key === "Escape" && pe(e.nativeEvent, null);
 }
 var lr = `${Ne} ${E}`;
-var ur =
-  "focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus";
+var ur = "focus-visible:outline-hidden focus-visible:shadow-focus";
 var dr = /https?:\/\//;
 function fr(e) {
   return lt(x(e), 0, void 0, void 0, void 0, void 0, void 0, void 0, !0);
@@ -94,7 +93,7 @@ function hr(e) {
     ie = u(!1),
     h = typeof r.description == "string" ? r.description : "",
     ae = J1($, 0, h) ? K1($, 0, h, dr.test(h)) : $[1],
-    oe = `relative flex min-w-0 flex-1 flex-col select-text ${c}`,
+    oe = `relative flex min-w-0 flex-1 flex-col break-words select-text ${c}`,
     se = J1($, 2, r.label) ? I1($, 2, F(r.label), r.label) : $[3],
     g = J1($, 4, se)
       ? K1(
@@ -218,7 +217,7 @@ function Dr(e) {
     { checked: n, className: r } = e,
     i = n ? "" : void 0,
     a = n ? void 0 : "",
-    o = `epitaxy-radio-mark forced-colors:data-[checked]:!border forced-colors:data-[checked]:!border-solid forced-colors:data-[checked]:!border-[color:Highlight] ${r ?? ""}`,
+    o = `cds-check ${n ? "bg-fill-accent border-transparent" : ""} rounded-full p-1 forced-colors:data-[checked]:border-[color:Highlight] ${r ?? ""}`,
     s = J1($, 0, n)
       ? K1(
           $,
@@ -227,7 +226,7 @@ function Dr(e) {
           n
             ? t("span", {
                 className:
-                  "epitaxy-radio-mark-dot forced-colors:!bg-[color:CanvasText]",
+                  "size-full rounded-full bg-current text-on-accent forced-colors:bg-[color:CanvasText]",
               })
             : null,
         )

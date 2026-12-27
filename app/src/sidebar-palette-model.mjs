@@ -7,6 +7,7 @@ import { t } from "../electron/i18n/index.mjs";
 import { shortcutLabels } from "./shortcut-model.mjs";
 import { hostGrowthBookFlag } from "./host-growthbook.mjs";
 import { hideAllNestedSessionsCopy, showAllNestedSessionsCopy, nestedSessionsSearchHints } from "./generated/code-current/nested-session-palette-copy.mjs";
+import { localizeCloudEnvironmentLabel } from "./sessions-page-model.mjs";
 
 // wu: type options (the code list's Sessions and Projects; this app has no searchable chats, tasks or
 // artifacts) and the active-date options.
@@ -73,15 +74,50 @@ export function matchRanges(text, query) {
 
 const matches = (text, query) => String(text || "").toLowerCase().includes(query);
 
+/** Display metadata for an Antigravity Cloud session row in the Command Palette, or null for local rows. */
+export function paletteSessionMeta(session) {
+  if (!session || (!session.isCloud && !String(session.id || "").startsWith("cloud:"))) return null;
+  let primary = "";
+  if (Array.isArray(session.repos) && session.repos.length > 0) {
+    const firstKey = typeof session.repos[0]?.key === "string" ? session.repos[0].key.trim() : "";
+    if (firstKey) primary = session.repos.length > 1 ? `${firstKey} +${session.repos.length - 1}` : firstKey;
+  }
+  if (!primary && typeof session.project === "string" && session.project.trim()) {
+    primary = session.project.trim();
+  }
+  const rawEnvName = typeof session.environmentName === "string" ? session.environmentName.trim() : "";
+  const envName = rawEnvName ? localizeCloudEnvironmentLabel(rawEnvName) : "";
+  const parts = [];
+  if (primary) parts.push(primary);
+  if (envName && (!primary || envName.toLowerCase() !== primary.toLowerCase())) parts.push(envName);
+  const exited = session.status === "exited";
+  const failed = exited && (!!session.error || (session.exitCode != null && session.exitCode !== 0));
+  return { isCloud: true, subtitle: parts.join(" · "), exited, failed };
+}
+
+function matchesCloudSession(session, needle) {
+  if (!session || (!session.isCloud && !String(session.id || "").startsWith("cloud:"))) return false;
+  if (matches("cloud", needle) || matches(t("Cloud"), needle)) return true;
+  const rawEnv = typeof session.environmentName === "string" ? session.environmentName.trim() : "";
+  const localizedEnv = rawEnv ? localizeCloudEnvironmentLabel(rawEnv) : "";
+  if (matches(rawEnv, needle) || matches(localizedEnv, needle) || matches(session.project, needle)) return true;
+  if (Array.isArray(session.repos)) {
+    for (const repo of session.repos) {
+      if (matches(repo?.key, needle) || matches(repo?.branch, needle)) return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Session results: newest first; a title match or a core's full-text match (contentMatches, a Set of ids).
+ * Session results: newest first; a title match, Cloud metadata match (environment/project/repo/branch), or a core's full-text match (contentMatches, a Set of ids).
  * The default view leaves archived sessions out; search lists them with the Archived badge (sd).
  */
 export function paletteSessions({ sessions = [], query = "", contentMatches = null, filters = EMPTY_PALETTE_FILTERS, includeArchived = false, now = Date.now(), limit = Infinity } = {}) {
   const needle = query.trim().toLowerCase(), floor = paletteDateFloor(filters.date, now);
   return sessions
     .filter((session) => includeArchived || !sessionArchived(session))
-    .filter((session) => !needle || matches(sessionName(session), needle) || contentMatches?.has?.(session.id))
+    .filter((session) => !needle || matches(sessionName(session), needle) || contentMatches?.has?.(session.id) || matchesCloudSession(session, needle))
     .filter((session) => floor === null || sessionUpdatedAt(session) >= floor)
     .sort((a, b) => sessionUpdatedAt(b) - sessionUpdatedAt(a))
     .slice(0, limit);
@@ -106,10 +142,10 @@ export function paletteProjects({ folders = [], sessions = [], query = "", filte
 // Developer / Core options / Harness / Profiles into Desktop app…) are that row's hints, so typing an old name still finds
 // it. Customize is its own row family below. Each entry: [host page id, nav label, icon, folded page names].
 export const PALETTE_SETTINGS_SECTIONS = Object.freeze([
-  ["account", "Account", "User", ["Privacy", "Data sharing", "Export data"]], ["usage", "Usage", "UsageGaugeMiddle", []],
+  ["account", "Account", "User", ["Privacy", "Data sharing", "Export data", "Cloud", "Google OAuth"]], ["usage", "Usage", "UsageGaugeMiddle", []],
   ["preferences", "Appearance", "Palette", ["General", "Theme"]], ["instructions", "Your Claude", "Chat", ["Instructions", "Memory"]],
   ["models", "Models", "Lightning", ["Cores"]], ["notifications", "Notifications", "Notification", []],
-  ["code", "Code", "Code", ["Cowork"]],
+  ["code", "Code", "Code", ["Cowork", "Environments", "Cloud"]],
   ["general", "Desktop app", "Computer", ["System", "Developer", "Core options", "Harness", "Profiles"]],
 ]);
 // The Settings nav's own copy for a page name ('System' is the page there, not the theme choice: settings-model
@@ -186,7 +222,7 @@ export function sessionCommandLabels(title) {
  * promptJumpEnabled (`T = i && !s`, `skip: !T`, ccd_prompt_jump). Neither is in the desktop's Uon, so both default off.
  */
 export function paletteActions({ onNew, setSection, onToggleSidebar, onOpenSettings, jumps = [], onJump,
-  session = null, panes = null, onTogglePane, onClosePane, prompts = null, onShortcuts, onFileUpload, nested = null, coworkEnabled = true,
+  session = null, cloudSession = null, panes = null, onTogglePane, onClosePane, prompts = null, onShortcuts, onFileUpload, nested = null, coworkEnabled = true,
   sessionActions = hostGrowthBookFlag("ccd_palette_session_actions"), promptJump = hostGrowthBookFlag("ccd_prompt_jump") } = {}) {
   const rows = [];
   const push = (row) => rows.push({ hints: [], ...row });
@@ -218,6 +254,34 @@ export function paletteActions({ onNew, setSection, onToggleSidebar, onOpenSetti
   if (session?.onAction) {
     push({ id: "new_code_session_from_current", group: "session", label: t("New session with current settings"), icon: "ChatAdd", shortcut: capsOf("cmd+shift+n"),
       hints: [t("same settings"), t("carry over"), t("duplicate")], run: () => session.onAction("new-from-current") });
+  }
+  if (!session && cloudSession?.onAction) {
+    const act = (command) => () => cloudSession.onAction(command);
+    const named = sessionCommandLabels(cloudSession.title);
+    const canSlash = cloudSession.canSlash ?? (cloudSession.status === "running");
+    const canEditEnvironment = cloudSession.canEditEnvironment !== false;
+    push({ id: "rename_cloud_session", group: "session", label: named.rename ?? t("Rename session"), icon: "Edit", shortcut: capsOf("cmd+alt+r"),
+      hints: [t("cloud")], run: act("rename") });
+    if (canEditEnvironment) {
+      push({ id: "edit_cloud_environment", group: "session", label: t("Edit cloud environment"), icon: "Settings",
+        hints: [t("cloud"), t("environment"), t("repository")], run: act("edit-environment") });
+    }
+    push({ id: "open_cloud_terminal", group: "session", label: t("Open Terminal"), icon: "CommandLinePrompt",
+      hints: [t("cloud"), t("terminal"), t("shell"), t("console")], run: act("terminal") });
+    if (canSlash) {
+      push({ id: "cloud_remote_projects", group: "session", label: t("Manage remote projects (/projects)"), icon: "Folder",
+        hints: ["/projects", t("cloud"), t("project")], run: act("projects") });
+      push({ id: "cloud_remote_resume", group: "session", label: t("Switch remote conversation (/resume)"), icon: "History",
+        hints: ["/resume", t("cloud"), t("resume")], run: act("resume") });
+    }
+    if (!cloudSession.restarting) {
+      push({ id: "restart_cloud_session", group: "session", label: t("Restart session"), icon: "ArrowClockwise",
+        hints: [t("cloud"), t("restart"), t("reconnect")], run: act("restart") });
+    }
+    push({ id: "close_cloud_session", group: "session", label: t("Close session"), icon: "Disconnect",
+      hints: [t("cloud"), t("close"), t("remove"), t("delete")], run: act("close") });
+    push({ id: "new_code_session_from_current", group: "session", label: t("New session with current settings"), icon: "ChatAdd", shortcut: capsOf("cmd+shift+n"),
+      hints: [t("same settings"), t("carry over"), t("duplicate"), t("cloud")], run: act("new-from-current") });
   }
   if (panes && onTogglePane) {
     const pane = (kind, id, show, hideLabel, icon, spec, hints) => {

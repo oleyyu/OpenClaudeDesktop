@@ -28,6 +28,18 @@ test('listSources: every source with its label, availability, experimental flag 
   assert.ok(row('gemini').roots.length && row('kimi').roots.length && row('qwen').roots.length && row('opencode').roots.length);
   const empty = await listSources({ home: path.join(fixture.home, 'missing'), env: {} });
   assert.ok(empty.every(source => !source.available));
+  // Only ClaudeProfiles present (no ~/.claude): claude-code is still reported available.
+  const onlyProfiles = fs.mkdtempSync(path.join(path.dirname(fixture.home), 'catalog-claude-profiles-'));
+  try {
+    const profProjects = path.join(onlyProfiles, 'Library', 'Application Support', 'ClaudeProfiles', 'p1', 'config', 'projects');
+    fs.mkdirSync(profProjects, { recursive: true });
+    const profSources = await listSources({ home: onlyProfiles, env: {} });
+    const cc = profSources.find(source => source.source === 'claude-code');
+    assert.equal(cc.available, true);
+    assert.ok(cc.roots.includes(profProjects));
+  } finally {
+    fs.rmSync(onlyProfiles, { recursive: true, force: true });
+  }
 });
 
 test('listSessions: all sources merged newest first, contract fields present, sub-agents out by default', async () => {

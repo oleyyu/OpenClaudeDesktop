@@ -118,8 +118,11 @@ function ObjectChatPictogram() {
 }
 
 // EmptyState u (ion-dist cc0a875c8-B6xI6vLN.js) + 2026-12-14 G3 (shared-frame-DMIcc5vz.js).
-export function SourceEmptyState({ icon, title, body, actions, role, textRole }) {
-  return <div role={role} className="flex h-full flex-col items-center justify-center gap-md px-lg py-lg text-center source-empty-state">
+export function SourceEmptyState({ icon, title, body, actions, role, textRole, className, ...rest }) {
+  const rootClassName = className
+    ? `flex h-full flex-col items-center justify-center gap-md px-lg py-lg text-center source-empty-state ${className}`
+    : "flex h-full flex-col items-center justify-center gap-md px-lg py-lg text-center source-empty-state";
+  return <div role={role} className={rootClassName} {...rest}>
     {typeof icon === "string" ? <Icon name={icon} size={24} className="!size-7 text-muted" aria-hidden="true" /> : icon ?? null}
     <div role={textRole} className="flex flex-col items-center gap-1">
       <p className="max-w-[36ch] break-words text-body font-medium text-primary">{title}</p>

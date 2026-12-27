@@ -253,7 +253,7 @@
       "source": "../../../../snapshots/claude-3.6556.2-20261025-192807/ion-dist/assets/v1/shared-20-mUr7IqZY.js",
       "sourceSha256": "2b4f336df2cf91517d50d2b22c3b4b6808bdb7b7512d800dcd1eceb8d9d08e7e",
       "target": "sidebar-pr-card.mjs",
-      "sha256": "c590c2decb05f52abfe1890325e8c83ff9ce9bea74397e0df8700569b55433bb",
+      "sha256": "44faeefecb381698e3af47c9cab6c338fbaf9f74fcfdc307f8d94138c0bb42a9",
       "bindings": [
         "PE",
         "FE",
@@ -282,6 +282,32 @@
         "hD",
         "gD",
         "yD"
+      ],
+      "rewrites": [
+        {
+          "binding": "shared-20-mUr7IqZY.js#RE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#uG5 (diff-counts): the card's counts are text-success (dark: text-git-added) and text-danger"
+        },
+        {
+          "binding": "shared-20-mUr7IqZY.js#RE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#uG5 (diff-counts): the subtle added count has the same ink at full strength"
+        },
+        {
+          "binding": "shared-20-mUr7IqZY.js#RE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#uG5 (diff-counts): the subtle removed count has the same ink at full strength"
+        },
+        {
+          "binding": "shared-20-mUr7IqZY.js#zE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#Si (diff-counts): the added count is grouped"
+        },
+        {
+          "binding": "shared-20-mUr7IqZY.js#zE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#Si (diff-counts): the removed count is grouped"
+        },
+        {
+          "binding": "shared-20-mUr7IqZY.js#zE",
+          "why": "19.39161.7 shared-27-Ctwsfxyq.js#Si (diff-counts): the counts use case-sensitive forms"
+        }
       ]
     },
     {

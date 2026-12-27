@@ -34,7 +34,7 @@ export async function runJsonAgent({ client, threadParams, prompt, opts, runTurn
   const started = await client.startThread(threadParams);
   const threadId = started?.thread?.id;
   if (!threadId) throw Error('thread/start did not return thread.id');
-  const state = { activeTools: new Set(), toolCalls: 0 };
+  const state = { activeTools: new Map(), toolCalls: 0 };
   let failures = 0, lastError = '';
   try {
     let input = jsonRequestText(prompt, schema);

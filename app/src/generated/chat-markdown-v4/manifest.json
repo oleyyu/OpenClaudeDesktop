@@ -468,7 +468,7 @@
       "target": "chat-prose.mjs",
       "source": "shared-11-CNsu0Zu8.js",
       "sourceSha256": "a176ca9aedcd99e1f220eb51011771daaa53e93433131f3a2c43722136c9dd98",
-      "sha256": "499fab37cf8d278f97681b09f6f7621540afe00b7a35dbb7638820a4f113c14c",
+      "sha256": "e868d1479ee615871ef976aac648ef1e1cdc8f15835cb6047dded2b7fd3f66b7",
       "bindings": [
         {
           "name": "I_",
@@ -697,13 +697,39 @@
         "X_": "on",
         "W_": "cn"
       },
-      "heldByCdsCore": []
+      "heldByCdsCore": [],
+      "rewrites": [
+        {
+          "binding": "shared-11-CNsu0Zu8.js#H_",
+          "why": "web-live-482626c0a9 shared-l-p-m-w-14-X2DuNMU-.js#Du (md-15): Prose removes V_ forced primary li::marker so markers follow currentColor (c6a992d55-4tbbpOsf.css)",
+          "fromSha256": "6ca64d94d72085a5fa5314fcd59d9ea8937efeae268c1f2e897f891d6b9ef3d7",
+          "toSha256": "1a6acb33ea2bcbd480add43c36c7bf403dc9f4c92949389fe9ba465f31abb82c",
+          "from": "Y(\"prose\", V_, n)",
+          "to": "Y(\"prose\", n)"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#X_",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#yo (md-01..07): ChatProse accepts look (defaulting to shared-394#nb) and forwards data-prose-heading-size / data-prose-tables without leaking look to DOM",
+          "fromSha256": "8ebeab3f59efe43588d8ddd95eabaf35b90c61c2e581e2c8b53d9c4bab9204a9",
+          "toSha256": "66385a4f90b5eec87d62830d7e7a2ec2c4d50258378162504ca757740a00c60c",
+          "from": "c(W_, { ref: t, font: a, size: o, ...r, className: l })",
+          "to": "(({ look: _lk, headingSize: _hs, tables: _tb, ..._rest }) => { let _eff = _lk === void 0 ? __CHAT_PROSE_LOOK__ : _lk; return c(W_, { ref: t, font: a, size: o, \"data-prose-heading-size\": (_hs ?? _eff?.headingSize) === \"sm\" ? \"sm\" : void 0, \"data-prose-tables\": (_tb ?? _eff?.tables) === \"flat\" ? \"flat\" : void 0, ..._rest, className: l }); })(r)"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#X_",
+          "why": "web-live-482626c0a9 shared-394-BS2gEUXn.js#nb (md-01..07): default ChatProse look preset { headingSize: \"sm\", tables: \"flat\" }",
+          "fromSha256": "551ca0963bacb78596dd836ca393cf523f281ccf676a23388455fdcb5d4c282d",
+          "toSha256": "264ada7194dec922fc715e1070dcdff05f1b691dd3e3aa77197a05297dd1f950",
+          "from": "__CHAT_PROSE_LOOK__",
+          "to": "{ headingSize: \"sm\", tables: \"flat\" }"
+        }
+      ]
     },
     {
       "target": "code-block.mjs",
       "source": "shared-11-CNsu0Zu8.js",
       "sourceSha256": "a176ca9aedcd99e1f220eb51011771daaa53e93433131f3a2c43722136c9dd98",
-      "sha256": "14e2808d2bae36ee25490394b073bdab3f69306699ea61e7e9938d6ccae1e5d4",
+      "sha256": "9f7dda78c8e918c86bdae865b345685b5927f7dec3c0c7b67ed6baca895e24de",
       "bindings": [
         {
           "name": "ii",
@@ -1237,6 +1263,20 @@
           "name": "codeLinesInOwnDirection",
           "via": "6.28899.6 shared-5-psTP1UDv.js#xp",
           "kind": "port6-host"
+        },
+        {
+          "local": "isColumnLayoutLanguage",
+          "from": "../../source-chat-code-block-shape.mjs",
+          "name": "isColumnLayoutLanguage",
+          "via": "web-live-482626c0a9 shared-31-QKey9fim.js#Rb",
+          "kind": "port-live-host"
+        },
+        {
+          "local": "announceSidewaysScroll",
+          "from": "../../source-chat-code-block-shape.mjs",
+          "name": "announceSidewaysScroll",
+          "via": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#hp",
+          "kind": "port-live-host"
         }
       ],
       "exports": {
@@ -1286,6 +1326,14 @@
       ],
       "rewrites": [
         {
+          "binding": "shared-11-CNsu0Zu8.js#yi",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#ig (md-19): oversize (>200KB) code fallback notice uses bg-accent text-accent instead of legacy bg-accent-900 text-accent-000",
+          "fromSha256": "936221dfcf1e4ffdf603154fd9a82e249c5574efcda94ff479c85a9efc0c9679",
+          "toSha256": "77f3653538792a9a2111d2e4d8e4c5306dffac99c9a22705cfd267ced453cc92",
+          "from": "\"text-xs font-sans p-2 inline-flex items-center gap-2 bg-accent-900 text-accent-000 max-h-12 w-full\"",
+          "to": "\"text-xs font-sans p-2 inline-flex items-center gap-2 bg-accent text-accent max-h-12 w-full\""
+        },
+        {
           "binding": "shared-11-CNsu0Zu8.js#Jg",
           "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the language id may carry # + - (c#, c++, objective-c)",
           "fromSha256": "7407ba900f1c356e4a10f66b3218b7f2a4a3ddebc7bf2a56bfeb3cf4c1580401",
@@ -1300,14 +1348,6 @@
           "toSha256": "e3735145c36dff2682a9690060345459481552c6903527b4d05f13ae99b313eb",
           "from": "\"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-sm !leading-relaxed p-3.5\"",
           "to": "s(\"code-block__code !my-0 !rounded-[var(--msg-block-radius,0.5rem)] !text-[length:var(--msg-code-block-size,0.875rem)] !leading-relaxed p-3.5\", g.split(\"\\n\", 33).length > 32 && \"print:!break-inside-auto print:overflow-clip\")"
-        },
-        {
-          "binding": "shared-11-CNsu0Zu8.js#Jg",
-          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the focusable block hides its outline only for keyboard focus",
-          "fromSha256": "ea55bf35654d4c08304d46727f7a23de4c5878cda4e5bb56ad06526beebf8c3d",
-          "toSha256": "fdc89cdbcffe3e5150a18673df452b7d6324023ba0c1b58d75649de00188bc2d",
-          "from": "\"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100\"",
-          "to": "\"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100\""
         },
         {
           "binding": "shared-11-CNsu0Zu8.js#Jg",
@@ -1327,14 +1367,6 @@
         },
         {
           "binding": "shared-11-CNsu0Zu8.js#Jg",
-          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a printed long block clips instead of scrolling",
-          "fromSha256": "571d611f7d69ebd973dd2c04a53ebe7e3fec5fd69d1bdeb8824e3be624f6544b",
-          "toSha256": "edc3ee11a74891d95f94cf46f7cc99576cb532ebc26445dda1ac1b7220e105b6",
-          "from": "className: \"overflow-x-auto\",",
-          "to": "className: s(\"overflow-x-auto\", g.split(\"\\n\", 33).length > 32 && \"print:overflow-x-clip\"),"
-        },
-        {
-          "binding": "shared-11-CNsu0Zu8.js#Jg",
           "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): a header-less (no language) block reserves the copy button corner with a floated ::before (l = flagShowCodeHeader, p = the language match; both fixed for a block, so the memo slot keeps its deps)",
           "fromSha256": "ec65523ffe38241cb8d01f776576ba8f70b2fdb8d4a2fa4a719b841d3318403a",
           "toSha256": "3f470c6dea32e7c2f78303c9175811a77d41275ad2a90a4fa1a0b5f2403fc6f0",
@@ -1348,14 +1380,6 @@
           "toSha256": "89ff565fbe99d53070e9a1f3299df845b4eb17558cbfc4747c4371c057980462",
           "from": "c(Ug, { code: g, mode: b, autoLabelDirection: !0 })",
           "to": "c(Ug, { code: g, mode: b, autoLabelDirection: !0, scrollsWhenWide: l })"
-        },
-        {
-          "binding": "shared-11-CNsu0Zu8.js#Jg",
-          "why": "6.28899.6 shared-5-psTP1UDv.js#Ty (chat-14): the code block tests its text for RTL prose lines (xp) and a plain-text table (kp)",
-          "fromSha256": "9a9a27ce5093abc785eca741a40d48128cdddc237f36933543298ce1f6fc3ae4",
-          "toSha256": "10a285d4a7dc57c15bc1cd71975944664bf45e8532346db6546cee6b64346971",
-          "from": "P = T ? \"pe-20\" : \"pe-14\",",
-          "to": "P = T ? \"pe-20\" : \"pe-14\", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && !h && !ownDirection && codeReadsAsTable(g),"
         },
         {
           "binding": "shared-11-CNsu0Zu8.js#Jg",
@@ -1374,12 +1398,52 @@
           "to": "wrapLongLines: !f && ((!p && !readsAsTable) || ownDirection),"
         },
         {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#wg (tr-13): code block container uses bg-surface-3/50 and 1px border (no longer overridden by AssistantMessageText)",
+          "fromSha256": "2650adfa73ea717cb8b0498f8b7a2fad72444508b7407ccd7dc7aaf2620738a0",
+          "toSha256": "b23557dc677d8c39bfa32b2b5f7fe809a0a9bbb99beeb4048c795ed4490cb03c",
+          "from": "\"bg-bg-000/50 border-0.5 border-border-400 rounded-[var(--msg-block-radius,0.5rem)]\"",
+          "to": "\"bg-surface-3/50 border rounded-[var(--msg-block-radius,0.5rem)]\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#wg (tr-13): code block focus ring uses CDS shadow-focus",
+          "fromSha256": "ea55bf35654d4c08304d46727f7a23de4c5878cda4e5bb56ad06526beebf8c3d",
+          "toSha256": "cc9b1fb41a1f1dc9ce0c15569870b5c365a00ed776c71b16afa80b6b0dc33b76",
+          "from": "\"focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100\"",
+          "to": "\"focus-visible:shadow-focus focus-visible:outline-hidden\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#wg (tr-13): table-shaped fences also preserve column layout for plain/ascii/diagram/tree/output languages (shared-31#Rb)",
+          "fromSha256": "9a9a27ce5093abc785eca741a40d48128cdddc237f36933543298ce1f6fc3ae4",
+          "toSha256": "68d343f36075e21c7dcf941fec2794c90eb86d2690b3c451e9f64a75f213c8e4",
+          "from": "P = T ? \"pe-20\" : \"pe-14\",",
+          "to": "P = T ? \"pe-20\" : \"pe-14\", ownDirection = !f && codeLinesInOwnDirection(g, h), readsAsTable = !f && l && (!h || isColumnLayoutLanguage(h)) && !ownDirection && codeReadsAsTable(g),"
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Jg",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#wg (tr-13): scrollable code container announces sideways scroll on keyboard focus (shared-55#hp) and clips long blocks in print",
+          "fromSha256": "571d611f7d69ebd973dd2c04a53ebe7e3fec5fd69d1bdeb8824e3be624f6544b",
+          "toSha256": "6689e154b0876192c0ff81ac2e28cc86b84e7bbefb9e2c59c6ca92c9ccd7696f",
+          "from": "className: \"overflow-x-auto\",",
+          "to": "onFocus: (ev) => { ev.target === ev.currentTarget && announceSidewaysScroll(ev.currentTarget, x.formatMessage({ defaultMessage: \"Code, scrolls sideways\", id: \"9sX82u\" })); }, className: s(\"overflow-x-auto\", g.split(\"\\n\", 33).length > 32 && \"print:overflow-x-clip\"),"
+        },
+        {
           "binding": "shared-11-CNsu0Zu8.js#Yg",
           "why": "6.28899.6 shared-5-psTP1UDv.js#Oy (chat-13): chip inline code is the neutral .cds-inline-code (c6a992d55-8S23x7Br.css), not the red text-danger-000 chip",
           "fromSha256": "b3d8d3d2474c4bbf21a55631ca7652c38c26d95ace38da0aa9e60c9874c40ae0",
           "toSha256": "5a952b5081cc5141eb733ae35d4a546e76c3b7f2b64ae4ac47fb5bfc8a1c9fd0",
           "from": "\"bg-text-200/5 border border-0.5 border-border-300 text-danger-000 whitespace-pre-wrap rounded-[0.4rem] px-1 py-px text-[0.9rem]\"",
           "to": "\"cds-inline-code\""
+        },
+        {
+          "binding": "shared-11-CNsu0Zu8.js#Qg",
+          "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#o (tr-12): blockquote border uses border-strong",
+          "fromSha256": "f552716072593d7d0ca7b9f1c21af2daba40837fb0efb3bbfba7c69d9bab1144",
+          "toSha256": "a65e83b002a4658db2c99e1ad2ba5b5de93fb3cf1990b1828ef093b73f6b44b9",
+          "from": "\"border-s-2 border-border-100 ps-2\"",
+          "to": "\"border-s-2 border-strong ps-2\""
         }
       ]
     }

@@ -1189,7 +1189,7 @@
       "target": "routines-section.mjs",
       "source": "shared-21-R7LldJ05.js",
       "sourceSha256": "a06452a49264df5f9527c5367dc9b77f265e750ba86c255a5ec8db7c5070bdb0",
-      "sha256": "2a6abcff10a15d71b17edcf7f93e359a87a00379c03bbd0c653f375b21cfc208",
+      "sha256": "e1a48d8fb2d3aad163c5fbd6c8868d7c54ae31f6ac432a52ff6d02804205dda5",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -2993,6 +2993,16 @@
         "onOpenRemoteRoutine: xi,",
         "renderGroup: Oi,"
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "shared-21-R7LldJ05.js#y3",
+      "why": "web-live-482626c0a9 shared-198-CXIEAdie.js#yu (SH-11): Sidebar routine row trailing clock glyph uses text-secondary token",
+      "fromSha256": "01f3bbec58ba0dca7cb689c899d7588f273e374f39211a9a24d5a3628e9dcd23",
+      "toSha256": "0f00cd4444d475a541ed3092e580c43fcd071733d40abd0d3610dd4fea9cccd4",
+      "from": "className:\"text-muted\",\"data-testid\":\"routine-row-clock\"",
+      "to": "className:\"text-secondary\",\"data-testid\":\"routine-row-clock\""
     }
   ],
   "publicAssets": []

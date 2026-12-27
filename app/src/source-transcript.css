@@ -17,16 +17,42 @@
   overflow-anchor: none;
   scroll-behavior: auto;
 }
-/* claude-6.28899.6-1to1 chat-18: Chat column layout (c04a1223c chat-column inside c8688ed97 chat-column-body >
-   [data-autoscroll-container]). Official c8688ed97-D0HNmte4.css sets symmetrical max-width: calc(var(--transcript-width,48rem) + 1.5rem)
-   and padding-inline: .75rem at width>=48rem; below 48rem keep symmetrical 1rem padding-inline, and drop the Code tile
-   gutter padding on the inner sizer so left/right gutters stay symmetrical at every width. */
+/* T01 / T02 / T20 / T22 / Cowork C04 / C05 / C20 / C35 (Chat & Cowork only — Code has no [data-testid="chat-column"] / [data-chat-transcript]):
+   - Narrow (<768px): outer column padding-inline 0, max-w calc(48rem + 2.5rem) = 808px, inner list padding-inline 22px
+     (max(1.25rem, 0.5rem + var(--radius-composer, 0.875rem))).
+   - Desktop (>=768px): outer column padding-inline 1.25rem (20px, md:px-5), inner list padding-inline 1rem (16px)
+     => 768px column yields 736px message column & 625.6px 85% user bubble max-width; 1324px Cowork w/ 320px panel yields 633px.
+   - Cowork: trailing-only `scrollbar-gutter: stable` (C05), `hub-block-radius` 12px code-block radius (C20), `--msg-block-inset: 0px` (C35).
+   - Scrollbar thumb uses `--cds-alpha-4` on Chat/Cowork scroller (T22). */
+.source-transcript-frame > [data-testid="chat-column-body"] > .transcript {
+  scrollbar-color: var(--cds-alpha-4) transparent;
+}
+.source-transcript-frame > [data-testid="chat-column-body"][data-surface="cowork"] > .transcript {
+  scrollbar-gutter: stable;
+}
 [data-testid="chat-column"] {
-  padding-inline: 1rem;
-  max-width: calc(var(--transcript-width, var(--local-transcript-width, 48rem)) + 2rem);
+  box-sizing: border-box;
+  padding-inline: 0;
+  max-width: calc(var(--transcript-width, var(--local-transcript-width, 48rem)) + 2.5rem);
+}
+[data-testid="chat-column"].hub-block-radius {
+  --msg-block-radius: calc(var(--cds-radius, 0.5rem) + 0.25rem);
+}
+[data-testid="chat-column"][data-surface="cowork"] {
+  --msg-block-inset: 0px;
 }
 [data-testid="chat-column"] > .source-transcript-content[data-chat-transcript] {
-  padding-inline: 0;
+  padding-inline: max(1.25rem, calc(0.5rem + var(--radius-composer, 0.875rem)));
+}
+@media (min-width: 768px) {
+  [data-testid="chat-column"],
+  .dframe-pane-primary .source-transcript-frame [data-chat-title-row-lifted] ~ .cds-root[data-testid="chat-column-body"]:not([data-peek-shown]) [data-testid="chat-column"] {
+    padding-inline: 1.25rem;
+    max-width: calc(var(--transcript-width, var(--local-transcript-width, 48rem)) + 2.5rem);
+  }
+  [data-testid="chat-column"] > .source-transcript-content[data-chat-transcript] {
+    padding-inline: var(--chat-list-inset, 1rem);
+  }
 }
 .source-transcript-content {
   /* Match the source typography scope so inherited turn-gap uses the actual
@@ -105,3 +131,29 @@
 /* The session's start line (save-environment Mx, "Started on {place} · Save as environment") sits centred in the
    column, in line with the empty transcript's "No messages yet" below it (user fix, 2026-11-13). */
 .source-transcript-content [data-testid="epitaxy-save-start-line"] { text-align: center; }
+
+/* web-live-482626c0a9 c6a992d55-4tbbpOsf.css: verbatim live utilities referenced by transcript portsLive() rewrites
+   that are absent from the currently loaded 6.28899.6 CSS bundle (also tracked in transcript/shared-edits.md). */
+.bg-surface-3\/80 { background-color: color-mix(in oklab, var(--cds-surface-3) 80%, transparent); }
+.shadow-wash { --tw-shadow: 0 4px 20px var(--tw-shadow-color, color-mix(in srgb, var(--cds-black) 4%, transparent)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); }
+.transition-motion { transition-property: opacity, translate, scale, rotate; transition-timing-function: var(--tw-ease, var(--default-transition-timing-function)); transition-duration: var(--tw-duration, var(--default-transition-duration)); }
+.border-current\/15 { border-color: color-mix(in oklab, currentcolor 15%, transparent); }
+.border-neutral-800\/10 { border-color: color-mix(in oklab, var(--cds-neutral-800) 10%, transparent); }
+.placeholder\:text-placeholder::placeholder { color: var(--cds-text-placeholder, var(--cds-text-muted)); }
+.not-hover\:not-focus-visible\:text-secondary:not(:hover):not(:focus-visible) { color: var(--cds-text-secondary); }
+@media not all and (hover: hover) { .not-hover\:not-focus-visible\:text-secondary:not(:focus-visible) { color: var(--cds-text-secondary); } }
+.not-hover\:not-focus-visible\:border-clay-emphasized\/30:not(:hover):not(:focus-visible) { border-color: color-mix(in oklab, var(--cds-clay-emphasized) 30%, transparent); }
+@media not all and (hover: hover) { .not-hover\:not-focus-visible\:border-clay-emphasized\/30:not(:focus-visible) { border-color: color-mix(in oklab, var(--cds-clay-emphasized) 30%, transparent); } }
+.data-yields\:not-hover\:opacity-0[data-yields]:not(:hover) { opacity: 0; }
+@media not all and (hover: hover) { .data-yields\:not-hover\:opacity-0[data-yields] { opacity: 0; } }
+.data-yields\:not-hover\:backdrop-blur-none[data-yields]:not(:hover) { --tw-backdrop-blur: ; -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,); backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,); }
+@container not (width >= 36rem) { .\@max-\[36rem\]\:hidden { display: none; } }
+li > .\[li\>\&\]\:mt-1 { margin-top: var(--spacing); }
+.\[\&\>p\:not\(\:first-child\)\]\:mt-3 > p:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.\[\&\>ul\:not\(\:first-child\)\]\:mt-3 > ul:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.\[\&\>ol\:not\(\:first-child\)\]\:mt-3 > ol:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.\[\&\>div\:not\(\:first-child\)\]\:mt-3 > div:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.\[\&\>details\:not\(\:first-child\)\]\:mt-3 > details:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.\[\&\>blockquote\:not\(\:first-child\)\]\:mt-3 > blockquote:not(:first-child) { margin-top: calc(var(--spacing) * 3); }
+.-translate-x-1\.5 { --tw-translate-x: calc(var(--spacing) * -1.5); translate: var(--tw-translate-x) var(--tw-translate-y); }
+.\[\&\:where\(\:root\[dir\=rtl\]_\:dir\(rtl\)\)\]\:translate-x-1\.5:where(:root[dir=rtl] :dir(rtl)) { --tw-translate-x: calc(var(--spacing) * 1.5); translate: var(--tw-translate-x) var(--tw-translate-y); }

@@ -32,7 +32,11 @@ function u(u) {
     [S, C] = n(!1),
     w = b ? void 0 : d,
     T = S ? void 0 : f,
-    E = J2($, 0, w, T) ? K2($, 0, w, T, s(w, T)) : $[2],
+    _j = o(w, h, g),
+    _M = o(T, h, g),
+    _N = _j ? void 0 : w,
+    _P = _M ? void 0 : T,
+    E = s(_N, _P),
     D = J5($, 3, d, b, E, g, h)
       ? K5($, 3, d, b, E, g, h, E || (!b && o(d, h, g)))
       : $[8],
@@ -50,8 +54,14 @@ function u(u) {
         )
       : $[15],
     A = J4($, 16, v, _, g, h)
-      ? K4($, 16, v, _, g, h, (e) =>
-          e && h && e < h ? (_ ?? k) : e && g && e > g ? (v ?? k) : k,
+      ? K4($, 16, v, _, g, h, (t) =>
+          t && t < "1000"
+            ? e(r, { defaultMessage: "Enter a four-digit year.", id: "OPcq04" })
+            : t && h && t < h
+              ? (_ ?? k)
+              : t && g && t > g
+                ? (v ?? k)
+                : k,
         )
       : $[20],
     j = J0($, 21)
@@ -87,7 +97,7 @@ function u(u) {
       : $[28],
     P = d || null,
     F = J1($, 29, p) ? K1($, 29, p, (e) => p?.(e ?? "")) : $[30],
-    I = J2($, 31, g, T) ? K2($, 31, g, T, c(T, g)) : $[33],
+    I = _P || g,
     L = J5($, 34, h, F, I, M, N, P)
       ? K5(
           $,
@@ -141,7 +151,7 @@ function u(u) {
       : $[48],
     V = f || null,
     H = J1($, 49, m) ? K1($, 49, m, (e) => m?.(e ?? "")) : $[50],
-    U = J2($, 51, h, w) ? K2($, 51, h, w, l(w, h)) : $[53],
+    U = _N || h,
     W = J5($, 54, g, z, B, V, H, U)
       ? K5(
           $,

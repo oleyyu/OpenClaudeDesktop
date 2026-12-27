@@ -109,7 +109,9 @@ test('the production graph and its 3.6556.2 consumers are untouched: no host fil
     for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
       const full = path.join(folder, entry.name);
       if (entry.isDirectory()) { if (full !== dir && entry.name !== 'node_modules') walk(full); continue; }
-      if (/\.(mjs|jsx|js|cjs)$/.test(entry.name) && read(full).includes('approval-titles-v4')) importers.push(path.relative(app, full));
+      // The locale dictionary names its sources in line comments. Only
+      // executable code can link a host module to the generated graph.
+      if (/\.(mjs|jsx|js|cjs)$/.test(entry.name) && read(full).replace(/^\s*\/\/.*$/gm, '').includes('approval-titles-v4')) importers.push(path.relative(app, full));
     }
   };
   walk(path.join(app, 'src'));

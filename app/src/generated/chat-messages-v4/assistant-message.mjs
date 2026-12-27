@@ -49,13 +49,7 @@ function y(e) {
           i,
           l,
           u,
-          t(
-            "font-claude-response relative leading-[1.65rem] [&_pre>div]:bg-bg-000/50 [&_pre>div]:border-0.5 [&_pre>div]:border-border-400 [&_.ignore-pre-bg>div]:bg-transparent",
-            l,
-            g,
-            u,
-            i,
-          ),
+          t("font-claude-response relative leading-[1.65rem]", l, g, u, i),
         )
       : $[9],
     p = J2($, 10, r, c)

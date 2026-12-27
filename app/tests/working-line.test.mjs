@@ -438,10 +438,17 @@ test('mark held by a tool row: W6 quiet / markHeld, the line steps back in the s
   assert.equal(Model.workingLineProps(view({ running: true }), { elapsed: 5 }).markHeld, false);
   // Not quiet while it stops, compacts, retries or names a step (w, m, _, i); the mark stays with the row (markHeld).
   for (const line of [held({ running: true, stopping: true }), held({ running: true, extra: { activity: { kind: 'compacting' } } }),
-    held({ running: true, retrying: { error: 'Rate limited', errorType: 'rate_limit', attempt: 1, maxRetries: 5 }, extra: { retrying: { errorType: 'rate_limit', attempt: 1, maxRetries: 5 } } }),
-    held({ running: true, waiting: true })]) {
+    held({ running: true, retrying: { error: 'Rate limited', errorType: 'rate_limit', attempt: 1, maxRetries: 5 }, extra: { retrying: { errorType: 'rate_limit', attempt: 1, maxRetries: 5 } } })]) {
     assert.equal(line.quiet, false); assert.equal(line.markHeld, true);
   }
+  // When a tool row holds the mark while waiting on user input, VCe/HCe already displays "Needs your input" inside
+  // TurnMarkOutlet — keep the trailing working line quiet in grid-area 1/1 unless it carries a tasks-pane button.
+  const waitingHeld = held({ running: true, waiting: true });
+  assert.equal(waitingHeld.quiet, true); assert.equal(waitingHeld.markHeld, true);
+  const waitingHeldWithTasks = held({ running: true, waiting: true, extra: { runningTaskCount: 1, onToggleTasksPane: () => {} } });
+  assert.equal(waitingHeldWithTasks.quiet, false); assert.equal(waitingHeldWithTasks.markHeld, true);
+  const waitingUnheld = Model.workingLineProps(view({ running: true, waiting: true }), { elapsed: 5 });
+  assert.equal(waitingUnheld.quiet, false); assert.equal(waitingUnheld.markHeld, false);
   const html = renderToStaticMarkup(inCode(React.createElement(Line.SourceWorkingLine, { line: running })));
   assert.match(html, /^<div data-testid="code-working-line" data-quiet="true" data-turn-working="true" class="invisible flex min-h-control flex-col" aria-hidden="true">/);
   assert.doesNotMatch(html, /TurnStatusClayMark|TurnStatusLeftMark/);

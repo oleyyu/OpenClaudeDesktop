@@ -14,10 +14,10 @@
   "linkedAreas": {
     "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f",
     "code-routines-v4": "cc96a76106a07231015e28dc56dc9587d033e140be8af3423b310536c780417a",
-    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
-    "home-chat-cowork": "038b19752e473e580a7ed96fbe1aca2b6aace537ff122aaaf26478bf73799462",
+    "cowork-scheduled-v4": "fd4eb1e7aeb78f8c96f95a67ed7b1e3f50abadaba5ca44a6641615dd781eb832",
+    "home-chat-cowork": "162e30ccec5a775c0bcb8b94ebc3bed3bcccf0387104cff267a22f9f300b2a4d",
     "transcript-rows-v4": "3c2b60579f82c2a40b73018dc367962b64605d19cf010a3171e69cc5eeb21a9c",
-    "frame-sidebar-nav": "f4ded6d7f5e73407d1bdd5a97ead2bf43ba45428afaae77d458c4f353881cb87"
+    "frame-sidebar-nav": "95fbf6258f6897fe5bf1bb4f83f05a870d4e8ced162715ccf83691b4054b797a"
   },
   "roots": [
     {

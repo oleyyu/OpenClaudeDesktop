@@ -1499,7 +1499,7 @@ function EI(e) {
     n = ro(),
     r = bI(),
     i = n ?? (r ? void 0 : "en-US"),
-    a = tr() ? CI : "text-muted",
+    a = CI,
     o = J1($, 0, a) ? K1($, 0, a, Q("shrink-0", a, "tabular-nums")) : $[1],
     s = J2($, 2, i, t) ? K2($, 2, i, t, qF(t, i)) : $[4];
   return J2($, 5, o, s)
@@ -1692,7 +1692,7 @@ function BI() {}
 function VI(e) {
   let $ = J9(6),
     { children: t } = e,
-    n = tr(),
+    n = !0,
     r,
     i;
   if (J2($, 0, t, n)) {

@@ -52,6 +52,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 // ── claude-6.28899.6-1to1-20261130 lane cowork, item cowork-06 (FIDELITY POLICY 3; scripts/official-6-ports.mjs) ──
 // cds-core stays 4.16336.0, so this area keeps its 4.16336.0 cut and provenance; the reviewed 6.28899.6 class changes of
@@ -70,6 +71,123 @@ export const PORTS_6 = [
     why: 'the dismiss button hovers with the ghost fill' },
   { item: 'cowork-06', official: `${CTX_6}#Tm`, binding: `${CTX_PANEL_4}#FT`, from: '"transition-colors duration-150 hover:bg-surface-0"', to: '"transition-colors duration-150 hover:bg-fill-ghost-hover"',
     why: 'suggested connector rows hover with the ghost fill' },
+];
+
+// Cited live 482626c0a9 ports (chat-cowork-live-482626-20261219, lane cowork-session; scripts/official-live-ports.mjs).
+const CTX_LIVE = 'c21f11e6d-RzrwxPHq.js';
+export const PORTS_LIVE = [
+  // CoworkContextSection gE (live c21f11e6d#IT): title is always "Context" (drop "Used in this session")
+  {
+    item: 'cowork-session-context-1',
+    official: `${CTX_LIVE}#IT`,
+    binding: `${CTX_PANEL_4}#gE`,
+    from: 'F=J1($,0,t)?K1($,0,t,t?p(Q,{defaultMessage:"Used in this session",id:"d2ykzrGcrl"}):p(Q,{defaultMessage:"Context",id:"Qrvq7+mBse"})):$[1],',
+    to: 'F=J0($,0)?K0($,0,p(Q,{defaultMessage:"Context",id:"Qrvq7+mBse"})):$[0],',
+    evidence: ['"Context","Qrvq7+"'],
+    why: 'always title CoworkContextSection "Context" instead of "Used in this session"',
+  },
+  // CoworkContext empty state mE (live c21f11e6d#PT / c78a6fb39#Oc): text-secondary
+  {
+    item: 'cowork-session-context-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Oc',
+    binding: `${CTX_PANEL_4}#mE`,
+    from: 'className:"text-muted-as-secondary text-caption-regular font-sans"',
+    to: 'className:"text-secondary text-caption-regular font-sans"',
+    evidence: ['text-secondary'],
+    why: 'use text-secondary on empty Context description',
+  },
+  // CoworkSuggestedConnectorsCard FT (live c21f11e6d#OT)
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'f("-mx-3 mt-auto border-t-0.5","transition-opacity duration-200",y)',
+    to: 'f("-mx-3 mt-auto border-t","transition-opacity duration-base starting:opacity-0",y)',
+    evidence: ['"-mx-3 mt-auto border-t transition-opacity duration-base starting:opacity-0"'],
+    why: 'align suggested connectors card border-t, duration-base, and starting:opacity-0',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'className:"font-medium text-sm text-primary"',
+    to: 'className:"font-medium text-body text-primary"',
+    evidence: ['"font-medium text-body text-primary"'],
+    why: 'align suggested connectors heading size to text-body',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'className:"flex items-center justify-between px-4 pt-4 pb-0"',
+    to: 'className:"flex items-center justify-between px-4 pt-3"',
+    evidence: ['"flex items-center justify-between px-4 pt-3"'],
+    why: 'align suggested connectors header padding to px-4 pt-3',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'className:"px-4 pt-2 pb-2 text-xs text-muted-as-secondary"',
+    to: 'className:"px-4 py-2 text-caption text-secondary"',
+    evidence: ['"px-4 py-2 text-caption text-secondary"'],
+    why: 'align suggested connectors description to px-4 py-2 text-caption text-secondary',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: '"text-xs text-muted-as-secondary hover:text-secondary-control"',
+    to: '"text-caption text-secondary hover:text-primary"',
+    evidence: ['text-caption text-secondary hover:bg-fill-ghost-hover hover:text-primary'],
+    why: 'align See all connectors link to text-caption text-secondary hover:text-primary',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'name:"CaretRight",size:"md",className:"text-muted-as-secondary"',
+    to: 'name:"CaretRight",size:"md",className:"text-secondary"',
+    evidence: ['name:"CaretRight",size:"md",className:"text-secondary"'],
+    why: 'use text-secondary on See all connectors CaretRight',
+  },
+  {
+    item: 'cowork-session-context-3',
+    official: `${CTX_LIVE}#OT`,
+    binding: `${CTX_PANEL_4}#FT`,
+    from: 'className:"mx-4 mt-4 mb-1 rounded-lg border-0.5"',
+    to: 'className:"mx-4 mt-4 mb-1 rounded-lg border"',
+    evidence: ['"mx-4 mt-4 mb-1 rounded-lg border"'],
+    why: 'align suggested connectors list box border-0.5 to border',
+  },
+  // Suggested connector row NT (live c21f11e6d#TT)
+  {
+    item: 'cowork-session-context-4',
+    official: `${CTX_LIVE}#TT`,
+    binding: `${CTX_PANEL_4}#NT`,
+    from: '"border-b-0.5 first:rounded-t-lg"',
+    to: '"border-b first:rounded-t-lg"',
+    evidence: ['rounded-t-lg border-b p-3 text-caption text-secondary'],
+    why: 'align suggested connector row border-b-0.5 to border-b',
+  },
+  {
+    item: 'cowork-session-context-4',
+    official: `${CTX_LIVE}#TT`,
+    binding: `${CTX_PANEL_4}#NT`,
+    from: '_=d?"text-muted-as-secondary":"text-secondary",y=J1($,21,_)?K1($,21,_,f("text-xs",_)):$[22]',
+    to: '_="text-secondary",y=J1($,21,_)?K1($,21,_,f("text-caption",_)):$[22]',
+    evidence: ['text-caption text-secondary'],
+    why: 'align suggested connector row text to text-caption text-secondary',
+  },
+  {
+    item: 'cowork-session-context-4',
+    official: `${CTX_LIVE}#TT`,
+    binding: `${CTX_PANEL_4}#NT`,
+    from: 'className:"text-caption text-muted-as-secondary flex-shrink-0"',
+    to: 'className:"text-caption text-secondary flex-shrink-0"',
+    evidence: ['text-caption text-secondary'],
+    why: 'use text-secondary on Requested status label',
+  },
 ];
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -313,7 +431,7 @@ export async function extractCoworkContextV4({ check = false, dryRun = false } =
       };
     },
   };
-  const manifest = await runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
+  const manifest = await runSlicer({ ...cfg, rewrites: mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)) }, { check, dryRun });
   if (dryRun) assertRequiredLinks(manifest);
   return manifest;
 }

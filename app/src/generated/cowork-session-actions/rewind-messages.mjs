@@ -3,31 +3,31 @@
 import { LocalRewindRefusal as ke } from "./refusal.mjs";
 function eP(e, t) {
   switch (e) {
-    case "turn running":
+    case "turn_running":
       return t.formatMessage({
         defaultMessage:
           "Claude is still working on this task. Stop the task or let it finish, then try again.",
         id: "QfDweriZQj",
       });
-    case "commands queued":
+    case "commands_queued":
       return t.formatMessage({
         defaultMessage:
           "This task has queued messages waiting to send. Let them send, then try again.",
         id: "N4pAEIJK4/",
       });
-    case "stale target":
+    case "stale_target":
       return t.formatMessage({
         defaultMessage:
           "Right now this task can only be edited or restarted from its latest message. If a newer message isn\u2019t shown here, reload the page.",
         id: "K1/egsMFpR",
       });
-    case "unseen later turn":
+    case "unseen_later_turn":
       return t.formatMessage({
         defaultMessage:
           "This task has a newer message than the ones shown here, possibly sent from another window. Reload the page, then try again.",
         id: "cnZntAZvlD",
       });
-    case "target not found":
+    case "target_not_found":
       return t.formatMessage({
         defaultMessage:
           "This message can\u2019t be edited or restarted from: it was sent while Claude was still working on the previous one, or it is from an earlier part of a long task that has since been condensed.",
@@ -102,13 +102,28 @@ function rP(e, t, n) {
           errorContext: { tags: { source: "cowork_message_text_too_long" } },
         },
       };
-    case "timeout":
+    case "already_read":
       return {
         message: n.formatMessage({
           defaultMessage:
-            "Couldn\u2019t confirm the rewind. If your message clears, re-send it from the composer.",
-          id: "JAqfKwYq8j",
+            "Claude has already read this message, so your edit wasn\u2019t sent. It\u2019s still in the editor.",
+          id: "vILcHX",
         }),
+        options: { messageForLogging: "CoworkSessionView edit after read" },
+      };
+    case "timeout":
+      return {
+        message: e.mayStillLand
+          ? n.formatMessage({
+              defaultMessage:
+                "Couldn\u2019t confirm the rewind yet. If nothing changes in a few minutes, try again. If your message shows as failed, select Retry.",
+              id: "krK9EF",
+            })
+          : n.formatMessage({
+              defaultMessage:
+                "Couldn\u2019t confirm the rewind. If your message clears, re-send it from the composer.",
+              id: "JAqfKwYq8j",
+            }),
         options: {
           messageForLogging:
             r === "edit"
@@ -117,16 +132,18 @@ function rP(e, t, n) {
         },
       };
     case "rejected":
-      return {
-        message: eP(e.error.reason, n),
-        options: {
-          error: e.error,
-          messageForLogging: `CoworkSessionView ${i} rejected by CLI`,
-        },
-      };
+      return e.handled
+        ? null
+        : {
+            message: eP(e.error.reason, n),
+            options: {
+              error: e.error,
+              messageForLogging: `CoworkSessionView ${i} rejected by CLI`,
+            },
+          };
     case "error":
       return {
-        message: nP(r, n),
+        message: (e.dead && tP(ke.Dead, n)) || nP(r, n),
         options: {
           error: e.error,
           messageForLogging:

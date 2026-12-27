@@ -358,12 +358,30 @@ function _H(e) {
         })
       : $[35],
     ee = i ? dm + " pointer-events-none" : b ? void 0 : um,
-    I = m && "relative z-0 bg-page",
+    I = m && "relative z-0 bg-ground",
     R =
       m &&
       r &&
       "before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:-z-[1] before:h-10 before:content-[''] before:page-fade-b-soft",
-    z = J3($, 36, ee, I, R) ? K3($, 36, ee, I, R, l(fm, ee, pm, I, R)) : $[39],
+    z = J3($, 36, ee, I, R)
+      ? K3(
+          $,
+          36,
+          ee,
+          I,
+          R,
+          l(
+            fm,
+            ee,
+            pm.replace(
+              "in-data-cds-dock-masked:bg-page",
+              "in-data-cds-dock-masked:bg-ground",
+            ),
+            I,
+            R,
+          ),
+        )
+      : $[39],
     B =
       J1($, 40, i) || J2($, 41, t.key, a)
         ? I2(
@@ -508,7 +526,9 @@ var bH = g(function (e, t) {
     : ((R = $[26]), (z = $[27])),
     D(R, z));
   let B = J0($, 28) ? K0($, 28, { [am]: "" }) : $[28],
-    V = J1($, 29, c) ? K1($, 29, c, H("w-full", c)) : $[30],
+    V = J1($, 29, c)
+      ? K1($, 29, c, H("relative w-full outline-none", c))
+      : $[30],
     te;
   if (J4($, 31, p, d, r, x)) {
     let e = J3($, 36, p, d, r)
@@ -554,6 +574,7 @@ var bH = g(function (e, t) {
           ref: t,
           "data-cds": "ChatComposerNotices",
           ...B,
+          "data-cds-landing-label": "Notices",
           tabIndex: -1,
           className: V,
           "data-testid": l,

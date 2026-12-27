@@ -38,8 +38,14 @@ test('cowork-12: the rP cut answers too_long with the IC toast; the manifest rec
   }
   assert.equal(rewindOutcomeToast({ kind: 'sent' }, { surface: 'edit', isRemoteSession: false }, intl), null);
   const m = manifest('cowork-session-actions');
-  assert.deepEqual(m.rewrites.map((r) => r.binding), Array(3).fill('c21f11e6d-Cyj5xu_D.js#rP'));
-  assert.match(m.rewrites[0].why, /^6\.28899\.6 c21f11e6d-c-0mrgBR\.js#Wy \(cowork-12\)/);
+  // web-live-482626c0a9 cowork-session-actions-1/2/3: added 7 cited live ports on xg, rP, eP
+  // was: assert.deepEqual(m.rewrites.map((r) => r.binding), Array(3).fill('c21f11e6d-Cyj5xu_D.js#rP'));
+  assert.deepEqual([...new Set(m.rewrites.map((r) => r.binding))].sort(), [
+    'c21f11e6d-Cyj5xu_D.js#eP', 'c21f11e6d-Cyj5xu_D.js#rP', 'cb1e253a0-Ct0IcfPp.js#xg',
+  ]);
+  assert.equal(m.rewrites.length, 10);
+  assert.ok(m.rewrites.some((r) => /^6\.28899\.6 c21f11e6d-c-0mrgBR\.js#Wy \(cowork-12\)/.test(r.why)));
+  assert.ok(m.rewrites.some((r) => /^web-live-482626c0a9 c21f11e6d-RzrwxPHq\.js#xA \(cowork-session-actions-2\)/.test(r.why)));
   const rP = m.modules.flatMap((mod) => mod.bindings).find((b) => b.name === 'rP');
   assert.equal(rP.rewritten, true);
   assert.notEqual(rP.officialSha256, rP.sha256);
@@ -69,11 +75,11 @@ test('cowork-11: the ended notice cut carries fy’s read-only rule and data-que
   assert.ok(text.includes('"data-box-at-rest"'));
   assert.ok(text.includes('focus-visible:after:shadow-focus'));
   const m = manifest('cowork-session-states-v4');
-  // Wave B (cowork-r2-04): added 3 cited 6.28899.6 ports on SN (askOpen/sessionId, data-box-at-rest, #dy focus handoff)
-  // was: assert.equal(m.rewrites.length, 4);
-  assert.equal(m.rewrites.length, 7);
-  // was: assert.ok(m.rewrites.every((r) => r.binding === 'c21f11e6d-Cyj5xu_D.js#SN' && /\(cowork-11\)/.test(r.why)));
-  assert.ok(m.rewrites.every((r) => r.binding === 'c21f11e6d-Cyj5xu_D.js#SN' && /\(cowork-(?:11|r2-04)\)/.test(r.why)));
+  // web-live-482626c0a9 cowork-session-states-1..3: added 3 cited live ports on SN (border, min-w-0, break-words)
+  // was: assert.equal(m.rewrites.length, 7);
+  assert.equal(m.rewrites.length, 10);
+  // was: assert.ok(m.rewrites.every((r) => r.binding === 'c21f11e6d-Cyj5xu_D.js#SN' && /\(cowork-(?:11|r2-04)\)/.test(r.why)));
+  assert.ok(m.rewrites.every((r) => r.binding === 'c21f11e6d-Cyj5xu_D.js#SN' && /\((?:cowork-(?:11|r2-04)|cowork-session-states-[123])\)/.test(r.why)));
   assert.ok(six('c21f11e6d-c-0mrgBR.js').includes('ly={"data-question-stop-name":""}'));
 });
 
@@ -94,28 +100,37 @@ test('cowork-10: the approval title clip-path and the Tool approvals admin text 
   assert.ok(details.includes('scroll-fade-y focus-visible:[mask-image:none]'));
   assert.ok(details.includes('id: "k7vlia6NBl"'));
   const table = gen('cowork-approval-v4', 'c3b2e82df.mjs');
-  assert.ok(table.includes('border-t-[0.5px]'));
-  assert.ok(table.includes('gap-y-xs py-sm'));
+  // web-live-482626c0a9 shared-31-QKey9fim.js#p7 removed border-t-[0.5px] from stacked rows (was: assert.ok(table.includes('border-t-[0.5px]'))).
+  assert.ok(!table.includes('border-t-[0.5px]'));
+  assert.ok(table.includes('gap-y-xs py-sm first:pt-0 last:pb-0'));
   const tile = gen('cowork-approval-v4', 'shared-36.mjs');
   assert.ok(tile.includes('"aria-hidden": ah'));
   assert.ok(tile.includes('dir: "auto"'));
   const keys = gen('cowork-approval-v4', 'ccbc7e432.mjs');
   assert.ok(keys.includes('[data-popup-open]'));
   const m = manifest('cowork-approval-v4');
-  // Wave B (cowork-r2-03): ported remaining 6.28899.6 approval chunks (c14f706e5#Ft, cef5c410f#y/#x, cfbacea79#k/#le/#z/#Y, c3b2e82df#V, shared-36#bb/#xb, ccbc7e432#S)
-  // was: assert.deepEqual(m.rewrites.map((r) => r.binding).sort(), ['c14f706e5-Bqtc_XFV.js#Zt', 'c96142a4d-DqOQjECe.js#gt', 'c96142a4d-DqOQjECe.js#gt', 'cfbacea79-D3vYxuG4.js#k', 'cfbacea79-D3vYxuG4.js#k']);
+  // web-live-482626c0a9 cowork-session-approval-1..6: added live ports on c96142a4d#pt, cfbacea79#ce/#q, shared-26#cT/#lT
+  // was: 13 bindings without c96142a4d#pt, cfbacea79#ce/#q, shared-26#cT/#lT
   assert.deepEqual([...new Set(m.rewrites.map((r) => r.binding))].sort(), [
     'c14f706e5-Bqtc_XFV.js#Ft', 'c14f706e5-Bqtc_XFV.js#Zt', 'c3b2e82df-BjgqsML2.js#V', 'c96142a4d-DqOQjECe.js#gt',
-    'ccbc7e432-DK6QVgWB.js#S', 'cef5c410f-CltsPYHI.js#x', 'cef5c410f-CltsPYHI.js#y',
-    'cfbacea79-D3vYxuG4.js#Y', 'cfbacea79-D3vYxuG4.js#k', 'cfbacea79-D3vYxuG4.js#le', 'cfbacea79-D3vYxuG4.js#z',
+    'c96142a4d-DqOQjECe.js#pt', 'ccbc7e432-DK6QVgWB.js#S', 'cef5c410f-CltsPYHI.js#x', 'cef5c410f-CltsPYHI.js#y',
+    'cfbacea79-D3vYxuG4.js#Y', 'cfbacea79-D3vYxuG4.js#ce', 'cfbacea79-D3vYxuG4.js#k', 'cfbacea79-D3vYxuG4.js#le',
+    'cfbacea79-D3vYxuG4.js#q', 'cfbacea79-D3vYxuG4.js#z', 'shared-26-B-POtn5S.js#cT', 'shared-26-B-POtn5S.js#lT',
     'shared-36-fqRFYwOb.js#bb', 'shared-36-fqRFYwOb.js#xb',
   ]);
-  assert.ok(m.rewrites.every((r) => /^6\.28899\.6 \S+\.js#\S+ \(cowork-(?:10|r2-03)\): /.test(r.why)));
+  // was: assert.ok(m.rewrites.every((r) => /^6\.28899\.6 \S+\.js#\S+ \(cowork-(?:10|r2-03)\): /.test(r.why)));
+  assert.ok(m.rewrites.every((r) => /^(?:6\.28899\.6|web-live-482626c0a9) \S+\.js#\S+ \((?:cowork-(?:10|r2-03)|cowork-session-approval-[1-6])\): /.test(r.why)));
 });
 
 test('cowork-07: the flat Claude in Chrome row gets min-w-0 (zl card arm)', () => {
   const m = manifest('cowork-live-v4');
-  assert.deepEqual([...new Set(m.rewrites.map((r) => r.binding))].sort(), ['c21f11e6d-Cyj5xu_D.js#Sb', 'c21f11e6d-Cyj5xu_D.js#jb']);
+  // web-live-482626c0a9 cowork-session-live-1..5: added live ports on Fb, Lb, Pb, qb, c83ff2dc8#Pt, cb34f9f5d#_e/#he/#m/#me
+  // was: assert.deepEqual([...new Set(m.rewrites.map((r) => r.binding))].sort(), ['c21f11e6d-Cyj5xu_D.js#Sb', 'c21f11e6d-Cyj5xu_D.js#jb']);
+  assert.deepEqual([...new Set(m.rewrites.map((r) => r.binding))].sort(), [
+    'c21f11e6d-Cyj5xu_D.js#Fb', 'c21f11e6d-Cyj5xu_D.js#Lb', 'c21f11e6d-Cyj5xu_D.js#Pb', 'c21f11e6d-Cyj5xu_D.js#Sb',
+    'c21f11e6d-Cyj5xu_D.js#jb', 'c21f11e6d-Cyj5xu_D.js#qb', 'c83ff2dc8-3fRg4SBd.js#Pt',
+    'cb34f9f5d-WTLKHZrY.js#_e', 'cb34f9f5d-WTLKHZrY.js#he', 'cb34f9f5d-WTLKHZrY.js#m', 'cb34f9f5d-WTLKHZrY.js#me',
+  ]);
   assert.ok(Object.values({ a: gen('cowork-live-v4', 'c21f11e6d.mjs') }).some((t) => t.includes('"flex min-w-0 items-center gap-2.5 py-1.5"')));
 });
 
@@ -132,7 +147,9 @@ test('cowork-19/20/24: the panel cut carries the 6.28899.6 classes and no 4.16 l
     'bg-page [box-shadow:0_0_0_2px_var(--cds-page-bg)]', 'Use this to give Claude instructions for working in this folder.', 'density: "compact"'])
     assert.ok(!panel.includes(gone), gone);
   for (const has of ['"mt-2 -mx-3 px-3 border-t-0.5 pt-2"', '"min-h-0 overflow-hidden -me-2 pe-2"', '"min-h-0 overflow-hidden ps-5 -me-2 pe-2"',
-    'hover:bg-fill-ghost-hover transition-colors', '"-mx-3 -my-1 min-h-0 overflow-hidden px-3 py-1"', '"text-muted-as-secondary text-xs"',
+    'hover:bg-fill-ghost-hover transition-colors', '"-mx-3 -my-1 min-h-0 overflow-hidden px-3 py-1"',
+    // web-live-482626c0a9 c78a6fb39#Id: activity tooltip count uses text-secondary (was: "text-muted-as-secondary text-xs").
+    '"text-secondary text-xs"',
     'relative inline-flex rounded-full bg-ground ring-2 ring-ground', 'focus-visible:bg-fill-ghost-selected', 'forced-colors:border-[color:Highlight]',
     '"current-nav-row bg-neutral-30 in-data-activity-panel-menu:bg-fill-ghost-hover rounded-md forced-colors:relative"',
     '"hover:bg-fill-ghost-hover data-[pressed]:bg-fill-ghost-hover"', 'j && "group/folder"', 'group-hover/folder:opacity-100',
@@ -140,9 +157,9 @@ test('cowork-19/20/24: the panel cut carries the 6.28899.6 classes and no 4.16 l
     assert.ok(panel.includes(has), has);
   const rewrites = manifest('cowork-progress-v4').rewrites;
   for (const b of ['ET', 'Hb', 'GT', 'Vb', 'VS', 'HS', 'KS', 'qS', 'Qb', 'IS', 'SC']) assert.ok(rewrites.some((r) => r.binding === `c21f11e6d-Cyj5xu_D.js#${b}`), b);
-  // Wave B (cowork-r2-05): added cited cowork-r2-05 rewrites on cowork-progress-v4
-  // was: assert.ok(rewrites.every((r) => /^6\.28899\.6 \S+\.js#\S+ \(cowork-\d+\): /.test(r.why)));
-  assert.ok(rewrites.every((r) => /^6\.28899\.6 \S+\.js#\S+ \(cowork-(?:\d+|r2-\d+)\): /.test(r.why)));
+  // web-live-482626c0a9 cowork-session-progress-1..6: added cited live ports on cowork-progress-v4
+  // was: assert.ok(rewrites.every((r) => /^6\.28899\.6 \S+\.js#\S+ \(cowork-(?:\d+|r2-\d+)\): /.test(r.why)));
+  assert.ok(rewrites.every((r) => /^(?:6\.28899\.6|web-live-482626c0a9) \S+\.js#\S+ \((?:cowork-(?:\d+|r2-\d+)|cowork-session-progress-[1-6])\): /.test(r.why)));
   const live = gen('cowork-live-v4', 'c21f11e6d.mjs');
   assert.ok(!live.includes('hover:bg-surface-0'));
   assert.equal(live.split('hover:bg-fill-ghost-hover').length - 1 >= 2, true);

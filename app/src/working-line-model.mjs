@@ -96,10 +96,13 @@ export function workingLineProps(view, {
   const line = runningProps(view, { retrying, elapsed, outputTokens, activity, thinking, waiting,
     runningTaskCount, finishedTaskCount, onToggleTasksPane, tasksPaneOpen });
   // c96d752d0 W6: `quiet: d && U && !z && !k && C !== "compacting" && D === null && a === void 0, markHeld: d`
-  // (k, the drained queue, has no host state).
+  // (k, the drained queue, has no host state). When a tool row holds the turn mark while the session awaits input,
+  // VCe / HCe already renders the blocked "Needs your input" row inside TurnMarkOutlet, so keep this trailing line
+  // quiet in the same grid cell instead of rendering a second "Needs your input" badge below it.
+  const hasTasksButton = typeof line.onToggleTasksPane === "function" && (line.runningTaskCount > 0 || line.finishedTaskCount > 0);
   const held = !!markHeld;
   return { ...line, ...toolLabelProps({ toolLabel, toolLabelUnspoken, toolLabelSince, toolLabelEndedAt }), markHeld: held,
-    quiet: held && line.isActuallyWorking && !line.isStopping && !line.isDraining && !line.isCompacting && line.apiRetry === null && line.spawnLabel === undefined };
+    quiet: held && (line.isActuallyWorking || (line.waitingOnUser && !hasTasksButton)) && !line.isStopping && !line.isDraining && !line.isCompacting && line.apiRetry === null && line.spawnLabel === undefined };
 }
 
 // W6's tool label fields: a string label, a boolean, and two epoch-ms times; anything else is the official undefined.

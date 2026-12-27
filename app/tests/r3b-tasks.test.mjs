@@ -68,7 +68,9 @@ test('tasks-09: SSR keeps the default fade (invisible opacity-0, opacity+visibil
   // and New task.
   assert.match(html, /<div data-cds-part="controls"/);
   assert.match(html, /<button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost=""[^>]*aria-label="Search scheduled tasks"/);
-  assert.match(html, /<span class="text-muted-as-secondary">Sort by <\/span>Next run/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po: Sort moved from "Sort by …" secondary dropdown to CdsPage iconActions.
+  // was: assert.match(html, /<span class="text-muted-as-secondary">Sort by <\/span>Next run/);
+  assert.match(html, /<button type="button" data-cds="Button" data-cds-icon-only="" data-cds-ghost=""[^>]*aria-label="Sort tasks"/);
   assert.match(html, />New task</);
   const fade = html.match(/<div aria-hidden="true" data-cds-part="fade" class="([^"]*)"/);
   assert.ok(fade, 'fade part rendered');
@@ -77,7 +79,9 @@ test('tasks-09: SSR keeps the default fade (invisible opacity-0, opacity+visibil
   // Gate closed: W = 0 before measuring, so the offsets are the non-panels fallbacks (10rem / 7rem).
   assert.match(html, /style="--cds-page-header-scroll-offset:10rem;--cds-page-header-pinned-height:7rem"/);
   // The shell's content div (cd75b47e6) holds the page body; the list starts with the keep-awake Banner (ccd3f68fe Zu).
-  assert.match(html, /<div class="flex flex-1 flex-col" style="--list-header-scroll-offset:var\(--cds-page-header-scroll-offset\)"><div class="flex flex-col"><div class="w-full mb-6"><div data-cds="Banner"/);
+  // web-live-482626c0a9 ce3d817cd-CaSpDYle.js#Po + c6aaaabfd-M1BipA_G.js#H/#R: Yours/Templates tabpanel replaces the top keep-awake Banner.
+  // was: assert.match(html, /<div class="flex flex-1 flex-col" style="--list-header-scroll-offset:var\(--cds-page-header-scroll-offset\)"><div class="flex flex-col"><div class="w-full mb-6"><div data-cds="Banner"/);
+  assert.match(html, /<div class="flex flex-1 flex-col" style="--list-header-scroll-offset:var\(--cds-page-header-scroll-offset\)"><div role="tabpanel" aria-labelledby="[^"]+-yours" class="flex flex-col">/);
   // The official chunk: one fade with both classes, panels behind u("panels") (shared-frame vr).
   const page = official('c193cfc9b-DSvIG0kE.js');
   for (const text of ['"invisible opacity-0"', 'page-fade-t absolute inset-x-0 -bottom-8 h-8 transition-[opacity,visibility] duration-fast',

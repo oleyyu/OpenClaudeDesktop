@@ -219,15 +219,17 @@ export function SourceTreeErrorRow({ depth }) {
 // cc0a875c8 EmptyState SourceEmptyState restates) with icon Folder inside
 // "flex min-h-0 min-w-0 flex-1 flex-col". p = open tab count, N = tree shown.
 // Clicking a file path in the transcript opens the Files pane locally too.
-export function filesEmptyPreviewCopy({ tabs, treeShown }) {
+export function filesEmptyPreviewCopy({ tabs, treeShown, hasConversation = true }) {
   return tabs > 0
-    ? { title: t("No file selected"), body: t("Pick an open file above, or click a file path in the conversation.") }
+    ? { title: t("No file selected"), body: hasConversation
+      ? t("Pick an open file above, or click a file path in the conversation.")
+      : t("Pick one of the open files.") }
     : { title: t("Open files appear here"), body: treeShown
-      ? t("Pick a file in the tree, or click a file path in the conversation.")
+      ? (hasConversation ? t("Pick a file in the tree, or click a file path in the conversation.") : t("Pick a file in the tree."))
       : t("Click a file path in the conversation to open it.") };
 }
-export function SourceFilesEmptyPreview({ tabs, treeShown }) {
-  const { title, body } = filesEmptyPreviewCopy({ tabs, treeShown });
+export function SourceFilesEmptyPreview({ tabs, treeShown, hasConversation = true }) {
+  const { title, body } = filesEmptyPreviewCopy({ tabs, treeShown, hasConversation });
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col source-file-empty-preview">
     <SourceEmptyState icon="Folder" title={title} body={body} />
   </div>;

@@ -84,6 +84,83 @@ test('formatPmsetDateTime, buildPmsetWakeSudoersRule, and extractConversationId 
   assert.equal(wakeup.extractConversationId('plain ok'), null);
 });
 
+test('hasNopasswdWakeSchedulePermission requires real NOPASSWD root rules and rejects password-gated admin rules', async () => {
+  const adminOnlyWithLidSleep = [
+    'Matching Defaults entries for oleyyu on Oleys-MacBook-Air:',
+    '    env_reset, !log_allowed',
+    '',
+    'User oleyyu may run the following commands on Oleys-MacBook-Air:',
+    '    (ALL) ALL',
+    '    (root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a',
+    '        disablesleep 1',
+  ].join('\n');
+  assert.equal(wakeup.hasNopasswdWakeSchedulePermission(adminOnlyWithLidSleep), false);
+
+  const wrappedOpenClaudeWake = [
+    'User oleyyu may run the following commands on Oleys-MacBook-Air:',
+    '    (ALL) ALL',
+    '    (root) NOPASSWD: /usr/bin/pmset schedule wake',
+    '        [0-9][0-9]/[0-9][0-9]/[0-9][0-9]',
+    '        [0-9][0-9]\\:[0-9][0-9]\\:[0-9][0-9] OpenClaudeDesktop,',
+    '        /usr/bin/pmset schedule cancel wake',
+    '        [0-9][0-9]/[0-9][0-9]/[0-9][0-9]',
+    '        [0-9][0-9]\\:[0-9][0-9]\\:[0-9][0-9] OpenClaudeDesktop',
+  ].join('\n');
+  assert.equal(wakeup.hasNopasswdWakeSchedulePermission(wrappedOpenClaudeWake), true);
+
+  assert.equal(
+    wakeup.hasNopasswdWakeSchedulePermission('User u may run the following commands on h:\n    (root) NOPASSWD: ALL'),
+    true,
+  );
+  assert.equal(
+    wakeup.hasNopasswdWakeSchedulePermission('User u may run the following commands on h:\n    (ALL : ALL) NOPASSWD: /usr/bin/pmset'),
+    true,
+  );
+  assert.equal(
+    wakeup.hasNopasswdWakeSchedulePermission('User u may run the following commands on h:\n    (nobody) NOPASSWD: ALL'),
+    false,
+  );
+  assert.equal(
+    wakeup.hasNopasswdWakeSchedulePermission(
+      'User u may run the following commands on h:\n' +
+      '    (root) NOPASSWD: /usr/bin/pmset schedule wake [0-9][0-9]/[0-9][0-9]/[0-9][0-9] [0-9][0-9]\\:[0-9][0-9]\\:[0-9][0-9] OpenClaudeDesktop, ' +
+      'PASSWD: /usr/bin/pmset schedule cancel wake [0-9][0-9]/[0-9][0-9]/[0-9][0-9] [0-9][0-9]\\:[0-9][0-9]\\:[0-9][0-9] OpenClaudeDesktop',
+    ),
+    false,
+  );
+
+  // ensureWakeScheduleSudoPermission must prompt via osascript when only (ALL) ALL is present, then re-verify.
+  let installed = false;
+  const calls = [];
+  const fakeRun = async (file, args) => {
+    calls.push([file, args]);
+    if (file === '/usr/bin/sudo') {
+      assert.deepEqual(args, ['-n', '-l']);
+      return { stdout: installed ? wrappedOpenClaudeWake : adminOnlyWithLidSleep, stderr: '' };
+    }
+    if (file === '/usr/bin/osascript') {
+      installed = true;
+      return { stdout: '', stderr: '' };
+    }
+    throw new Error(`unexpected call: ${file}`);
+  };
+  assert.equal(await wakeup.checkWakeScheduleSudoPermission({ run: fakeRun, platform: 'darwin' }), false);
+  assert.equal(await wakeup.ensureWakeScheduleSudoPermission({ run: fakeRun, platform: 'darwin', user: 'oleyyu' }), true);
+  assert.equal(calls.filter(([f]) => f === '/usr/bin/osascript').length, 1);
+  assert.equal(calls.filter(([f]) => f === '/usr/bin/sudo').length, 3);
+
+  // If sudo -n -l still lacks NOPASSWD after osascript, ensureWakeScheduleSudoPermission must fail loudly.
+  const brokenRun = async (file) => {
+    if (file === '/usr/bin/sudo') return { stdout: adminOnlyWithLidSleep, stderr: '' };
+    if (file === '/usr/bin/osascript') return { stdout: '', stderr: '' };
+    throw new Error(`unexpected call: ${file}`);
+  };
+  await assert.rejects(
+    () => wakeup.ensureWakeScheduleSudoPermission({ run: brokenRun, platform: 'darwin', user: 'oleyyu' }),
+    /Unable to configure macOS wake schedule permissions\./,
+  );
+});
+
 function createFakePower() {
   let nextId = 1;
   const active = new Map();

@@ -76,7 +76,7 @@ import { SourceAsyncQuestions } from './source-async-questions.jsx';
 import { SourceResponseMath } from './source-response-math.jsx';
 import { SourceResponseImage } from './source-response-image.jsx';
 import { responseImageTarget } from './response-image-model.mjs';
-import { localMediaUrl } from './local-media-url.mjs';
+import { localMediaRevision, localMediaUrl, subscribeLocalMedia } from './local-media-url.mjs';
 import { ResponseTaskInput, ResponseTaskItem } from './source-response-task.jsx';
 import { Icon } from "./icons";
 import { SourceTooltip } from "./source-tooltip.jsx";
@@ -96,7 +96,7 @@ import { workflowTaskEvent } from "./task-event-model.mjs";
 // Yp), the same generated hook and handles the Changes column uses.
 import { useResizableDiffTree } from "./generated/sidebar-resize/diff-tree-column.mjs";
 import { DiffTreeEdgeHandle, DiffTreeResizeHandle, DiffTreeResizeShield } from "./generated/sidebar-resize/diff-tree-resize-handle.mjs";
-import { SourceFilesSearchButton } from "./source-pane-controls";
+import { PaneSettingsMenu, SourceFilesSearchButton } from "./source-pane-controls";
 import { SourceDiff } from "./source-diff";
 import { SourceDiffGoToFile } from "./source-pane-go-to-file.jsx";
 import { diffPayload } from './diff-context-model.mjs';
@@ -139,7 +139,15 @@ import { DisclosureCaret } from "./source-disclosure-caret-v6.jsx";
 import { CdsTextLink } from "./generated/view-tabs/index.js";
 import { CdsButton, CdsIcon, CdsTooltip, cdsClassNames, useCdsLayerAwareZIndex } from "./cds-core.mjs";
 import { UserMessage as CdsUserMessage } from "./cds-core.mjs"; // chat-conversation r4-05 (shared-3 Bd, cc1aae219 Ff)
-import { HumanTextBlock } from "./cds-core.mjs"; // U-ALL-FIX-1126 chat-conversation-r4-05 (shared-60 ft, cc1aae219 AD)
+import { HumanTextBlock, ctx_shared25_to as CdsGrowthBookContext } from "./cds-core.mjs"; // U-ALL-FIX-1126 chat-conversation-r4-05 (shared-60 ft, cc1aae219 AD); chat-1to1 md-17: shared-25 to context for Jg dynamic_config_value
+// chat-1to1-20261224 md-17: cds-core/shared-11.mjs#Jg calls shared-25#as (dynamic_config_value), which reads
+// shared-25#to and throws "Missing or invalid GrowthBookProvider" when unset, crashing HumanTextBlock on fenced
+// code blocks back to plain text (N_). Inert stub scoped only to Chat/Cowork user messages (Code untouched).
+const HUMAN_TEXT_GROWTHBOOK = Object.freeze({
+  growthbook: Object.freeze({
+    evalFeature: () => ({ value: null, on: false, off: true, source: "unknownFeature" }),
+  }),
+});
 import { FileTypeIcon } from "./generated/files-changes/file-type-icon.mjs";
 import { useMultiSelectionEscape } from "./generated/files-changes/file-selection-escape.mjs";
 import { FilesQueryScope, useTreeStartFolder, startRevealNonce } from "./file-tree-start-folder.jsx";
@@ -148,6 +156,7 @@ import { readMarkdownCodeBlock } from "./code-fence-model.mjs";
 import { detectSecrets, maskSecret, maskSecrets, secretLabel } from "./secret-redaction-model.mjs";
 import { showsThinking } from "./transcript-view-model.mjs";
 import { SourceCommandBody } from "./source-command.jsx";
+import { backgroundableCommand } from "./command-background-model.mjs";
 import { commandItemLabel, commandRowState, formatDuration } from "./command-row-model.mjs";
 import { SourceToolGroup } from "./source-tool-group.jsx";
 import { ApprovalFileChangeBody, FileToolMessage } from "./source-file-tool.jsx";
@@ -157,7 +166,7 @@ import { StatusStep, useTurnStatusRows } from "./source-transcript-rows.jsx";
 import { runningCandidate } from "./transcript-rows-model.mjs";
 import { SourceToolRun } from "./source-transcript-tool-rows.jsx";
 import { ThoughtProcessStep, ToolRow } from "./generated/transcript-rows/group-status.mjs";
-import { SourceChatThinking, chatThinkingRow, useChatThinkingSurface } from "./source-chat-thinking.jsx"; // w13-chatui-thinking-search
+import { SourceChatThinking, SourceCoworkToolGroupStep, chatThinkingRow, useChatThinkingSurface } from "./source-chat-thinking.jsx"; // w13-chatui-thinking-search
 import { SourceUserShell, userShellItem } from "./source-user-shell.jsx"; // w12b-transcript
 import { formatContextTokens } from "./generated/session-rail-context/context-tokens.mjs"; // shared-8 cX (c80ec48f8 Pe)
 import { TranscriptToolScope } from "./transcript-tool-scope.mjs";
@@ -556,6 +565,8 @@ function Diff({ value = "", scopeKey, ...props }) {
 // reveal scope. The bubble keeps its 85% ceiling and then shrink-wraps by
 // measurement; the row is mounted only for real copyable text.
 const IMAGE_URL = /^(?:https?:|data:image\/)/i;
+// Rows that show local media render again when main refuses a path (the picture's other source is used) or its file changed.
+const useLocalMediaRevision = () => useSyncExternalStore(subscribeLocalMedia, localMediaRevision, localMediaRevision);
 function attachmentSource(part) {
   // U-2: a local image part is the claude-media:// URL main mints for it (src/local-media-url.mjs), never file://.
   const local = typeof part.path === "string" && part.path.startsWith("/") ? localMediaUrl(part.path) : null;
@@ -576,8 +587,10 @@ function isImagePart(part) {
 // (media="content"), no tile-media/picture markers, no lightbox. A failed
 // load keeps the square and shows the Image glyph at 50% opacity.
 function UserImageTile({ part, index }) {
-  const [state, setState] = useState("loading");
+  useLocalMediaRevision();
   const src = attachmentSource(part);
+  const [settled, setSettled] = useState({ src: null, state: "loading" });
+  const state = settled.src === src ? settled.state : "loading";
   const name = part.path ? basename(part.path) : t("Attached image {number}", { number: index + 1 });
   return (
     <div data-cds="MessageAttachmentsImage" data-state={state === "failed" ? "failed" : undefined}
@@ -587,7 +600,7 @@ function UserImageTile({ part, index }) {
         {src && state !== "failed" && (
           <img src={src} alt={name} width={120} height={120} loading="lazy" decoding="async"
             className="source-user-attachment-picture" data-loaded={state === "loaded" ? "" : undefined}
-            onLoad={() => setState("loaded")} onError={() => setState("failed")}
+            onLoad={() => setSettled({ src, state: "loaded" })} onError={() => setSettled({ src, state: "failed" })}
             onDragStart={(event) => event.preventDefault()} />
         )}
         {(!src || state === "failed") && (
@@ -675,6 +688,7 @@ function SourceUserDelivery({ delivery }) {
   </>;
 }
 function SourceUserMessage({ item, turnStart, sessionKey, cwd = null, onOpenFileRef = null, agentNested = false, turnStartedAtMs = null, userActions = null }) {
+  useLocalMediaRevision();
   // The attachment note a core without file mentions gets ("[Attached file: P]", live or joined into Codex history)
   // leaves the bubble and shows as the file's card (composer-attachments-model userMessageContent).
   const content = useMemo(() => userMessageContent(item.content || []), [item.content]);
@@ -777,8 +791,10 @@ function SourceUserMessage({ item, turnStart, sessionKey, cwd = null, onOpenFile
           {chatAttachments && <CdsUserMessage.Attachments data-find-omitted=""
             className={cdsClassNames("empty:hidden", chatState === "pending" && "animate-pulse motion-reduce:animate-none motion-reduce:opacity-60")}>{chatAttachments}</CdsUserMessage.Attachments>}
           {/* U-ALL-FIX-1126 (chat-conversation-r4-05): ar's body `Gt.bubbleTexts.map((e, t) => e ? m(AD, { text: e, onLinkClick: Dt,
-              connectorFileLogos: Nt }, t) : null)`, AD = shared-60 P, cds-core HumanTextBlock (wave cc3). */}
-          {text && <div id={chatTextId} data-testid="user-message" className="grid grid-cols-1 gap-2 relative [&_ul]:!space-y-0 [&_ol]:!space-y-0 [&_ul]:ps-8 [&_ol]:ps-8 [--msg-block-radius:initial]"><HumanTextBlock text={text} onLinkClick={onChatPromptLinkClick} /></div>}
+              connectorFileLogos: Nt }, t) : null)`, AD = shared-60 P, cds-core HumanTextBlock (wave cc3).
+              chat-1to1-20261224 md-17/md-18: wrap with inert shared-25 GrowthBook context so Jg's code blocks never
+              throw and fall back to plain text, and mark with data-chat-user-markdown for live-482626-cds.css overrides. */}
+          {text && <div id={chatTextId} data-testid="user-message" data-chat-user-markdown="" className="grid grid-cols-1 gap-2 relative [&_ul]:!space-y-0 [&_ol]:!space-y-0 [&_ul]:ps-8 [&_ol]:ps-8 [--msg-block-radius:initial]"><CdsGrowthBookContext.Provider value={HUMAN_TEXT_GROWTHBOOK}><HumanTextBlock text={text} onLinkClick={onChatPromptLinkClick} /></CdsGrowthBookContext.Provider></div>}
           {chatToolbarInside && chatToolbar("sent")}
         </CdsUserMessage>}
         {chatState !== "failed" && <SourceUserDelivery delivery={delivery} />}
@@ -913,7 +929,7 @@ function useToolRunHost({ agentContext, sessionKey, cwd, onOpenFileRef, onOpenCh
     } : null;
     const openDiff = onOpenChanges ? (path) => onOpenChanges(path) === true : null;
     // _M: a running command with a background process, when the tasks pane can show it.
-    const liveOutputTask = agentContext?.onTask ? (item) => (item?.type === "commandExecution" && item.processId && (item.status === "inProgress" || item.status === "running") ? item.id : undefined) : null;
+    const liveOutputTask = agentContext?.onTask ? (item) => (item?.type === "commandExecution" && agentContext.liveBackgroundIds?.has(item.id) && (item.status === "inProgress" || item.status === "running") ? item.id : undefined) : null;
     const openLiveOutput = agentContext?.onTask ? (taskId) => agentContext.onTask(taskId) : null;
     return { sessionKey, cwd, transcriptView, pendingApprovalItemIds, renderHostRow, renderCard, renderImages, renderMarkdown, renderAttachedFiles, openFilePath, openDiff,
       liveOutputTask, openLiveOutput, liveTail: !!liveTail,
@@ -958,6 +974,20 @@ function SourceChatReplyAnswer({ itemId, isStreaming, reply, children }) {
   return <div data-transcript-item-id={itemId} data-chat-answer="">{children}</div>;
 }
 
+function SourceMediaStep({ item, inToolGroup, stepDefaults }) {
+  useLocalMediaRevision();
+  const row = mediaItemRow(item);
+  const body = row.caption || row.error ? <div className="source-media-detail">
+    {row.error && <p className="source-media-error">{row.error}</p>}
+    {row.caption && <p className="source-media-caption"><bdi>{row.caption}</bdi></p>}
+  </div> : null;
+  // QO: a standalone row hoists its image after the row (RN :17302); a group member keeps it in its collapsible
+  // body (FN :17324), so a mid-run view_image stays inside the collapsed group.
+  const image = row.image ? <SourceToolImages images={[row.image]} itemId={item.id} /> : null;
+  return <SourceStep item={item} {...stepDefaults} label={row.label} meta={row.meta || undefined} metaTitle={row.path || undefined} state={row.state} classic caretSize={14}
+    className="source-media-step" after={inToolGroup ? null : image}>{inToolGroup && image ? <>{body}{image}</> : body}</SourceStep>;
+}
+
 export function SourceMessage({ isInterrupting = false, item, agentContext = null, agentNested = false, inToolGroup = false, turnStart = false, isStreaming = false, sessionKey = null, cwd = null, onOpenFileRef = null, onOpenChanges = null, transcriptView = "normal", pendingApprovalItemIds = NO_PENDING_APPROVALS, turnStartedAtMs = null, reasoningPlacement = "standalone", userActions = null, officialChecked = false, liveTail = false }) {
   // w13-chatui-thinking-search: in a Chat conversation a thought or a search is cc1aae219's timeline step (c05b96c7f Gg, shared-130 uq).
   const chatSurface = useChatThinkingSurface();
@@ -971,10 +1001,19 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
       turnStartedAtMs={turnStartedAtMs} reasoningPlacement={reasoningPlacement} userActions={userActions} liveTail={liveTail} />;
   const stepDefaults = { forcedOpen: transcriptView === "verbose", sessionKey };
   if (item.type === "collabAgentToolCall") return <SourceAgentTool item={item} context={agentContext} inGroup={inToolGroup} Step={SourceStep} pendingApprovalItemIds={pendingApprovalItemIds} {...stepDefaults} />;
-  if (item.type === "fileToolGroup") return <SourceToolGroup agentContext={agentContext} item={item} pendingApprovalItemIds={pendingApprovalItemIds} transcriptView={transcriptView} isStreaming={isStreaming} agentNested={agentNested}
-    liveTail={liveTail} cwd={cwd} sessionKey={sessionKey} onOpenFileRef={onOpenFileRef} onOpenChanges={onOpenChanges}
-    renderItem={member => <SourceMessage agentContext={agentContext} agentNested={agentNested} inToolGroup item={member} turnStart={false} isStreaming={isStreaming} sessionKey={sessionKey} cwd={cwd}
-      onOpenFileRef={onOpenFileRef} onOpenChanges={onOpenChanges} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItemIds} />} />;
+  if (item.type === "fileToolGroup") {
+    const renderMember = member => <SourceMessage agentContext={agentContext} agentNested={agentNested} inToolGroup item={member} turnStart={false} isStreaming={isStreaming} sessionKey={sessionKey} cwd={cwd}
+      onOpenFileRef={onOpenFileRef} onOpenChanges={onOpenChanges} transcriptView={transcriptView} pendingApprovalItemIds={pendingApprovalItemIds} />;
+    // web-live-482626c0a9 shared-970#oo/#mi (Cowork C11/C12): Cowork tool summary rows render as Hub TurnStatus groups
+    // while keeping [data-tool-group] hooks for revealFoldedCoworkStep; Code keeps SourceToolGroup untouched.
+    if (chatSurface === "cowork" && !inToolGroup) {
+      return <SourceCoworkToolGroupStep item={item} isStreaming={isStreaming} renderItem={renderMember}
+        pendingApprovalItemIds={pendingApprovalItemIds} transcriptView={transcriptView} agentContext={agentContext} sessionKey={sessionKey} />;
+    }
+    return <SourceToolGroup agentContext={agentContext} item={item} pendingApprovalItemIds={pendingApprovalItemIds} transcriptView={transcriptView} isStreaming={isStreaming} agentNested={agentNested}
+      liveTail={liveTail} cwd={cwd} sessionKey={sessionKey} onOpenFileRef={onOpenFileRef} onOpenChanges={onOpenChanges}
+      renderItem={renderMember} />;
+  }
 
   if (item.type === "userMessage") {
     // A recorded demonstration (watch-record) is its own card, "Recorded demonstration · N.Ns" (official cc1aae219 bO).
@@ -1044,7 +1083,7 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     // running bash row with a live background task gets "View live output"
     // in its heading, after verb/meta and before the running text and glyph;
     // it must not toggle the row (stopPropagation on click and keydown).
-    const live = state === "busy" && item.processId && agentContext?.onTask
+    const live = state === "busy" && agentContext?.liveBackgroundIds?.has(item.id) && agentContext.onTask
       ? <button type="button" className="src-cmd-live" data-row-live=""
           onClick={event => { event.stopPropagation(); agentContext.onTask(item.id); }}
           onKeyDown={event => event.stopPropagation()}>{t("View live output")}</button>
@@ -1056,6 +1095,8 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
           state={state}
           scopeKey={JSON.stringify([sessionKey, item.id, "command"])}
           inCard={inToolGroup}
+          onBackground={state === "busy" && agentContext?.onBackgroundCommand && backgroundableCommand(item, pendingApprovalItemIds)
+            ? () => agentContext.onBackgroundCommand(item.id) : null}
         />
       </SourceStep>
     );
@@ -1102,18 +1143,7 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     return isMcpCallItem(item)?<SourceMcpAppRow item={item} sessionKey={sessionKey} awaitingApproval={pendingApprovalItemIds.has(item.id)} turnStart={turnStart} fallback={row}/>:row;
   }
   // Codex image generation, view_image, the sleep tool and hook-injected context (media-item-model.mjs).
-  if (isMediaItem(item)) {
-    const row = mediaItemRow(item);
-    const body = row.caption || row.error ? <div className="source-media-detail">
-      {row.error && <p className="source-media-error">{row.error}</p>}
-      {row.caption && <p className="source-media-caption"><bdi>{row.caption}</bdi></p>}
-    </div> : null;
-    // QO: a standalone row hoists its image after the row (RN :17302); a group member keeps it in its collapsible
-    // body (FN :17324), so a mid-run view_image stays inside the collapsed group.
-    const image = row.image ? <SourceToolImages images={[row.image]} itemId={item.id} /> : null;
-    return <SourceStep item={item} {...stepDefaults} label={row.label} meta={row.meta || undefined} metaTitle={row.path || undefined} state={row.state} classic caretSize={14}
-      className="source-media-step" after={inToolGroup ? null : image}>{inToolGroup && image ? <>{body}{image}</> : body}</SourceStep>;
-  }
+  if (isMediaItem(item)) return <SourceMediaStep item={item} inToolGroup={inToolGroup} stepDefaults={stepDefaults} />;
   if (item.type === "contextCompaction") {
     // c80ec48f8 it/nt/rt (the step's label): running 'Compacting…', failed 'Compaction failed', done 'Compacted session ·
     // saved {tokens} tokens' / '· from {tokens} tokens' / 'Compacted session' ('Compacted conversation' only for Chat's
@@ -1126,11 +1156,13 @@ export function SourceMessage({ isInterrupting = false, item, agentContext = nul
     const info = item.codeDesktop, result = outcome(item);
     if (isStreaming || result === "busy" || result === "stopped") return null;
     const done = result !== "failed";
-    const counted = done && !chatSurface && info && Number.isFinite(info.shadowedItems) && info.shadowedItems > 0;
+    // Cowork shares chatSurface ("cowork") for transcript rendering but keeps "Compacted session" (only Chat uses "Compacted conversation").
+    const isChatConversation = Boolean(chatSurface) && chatSurface !== "cowork";
+    const counted = done && !isChatConversation && info && Number.isFinite(info.shadowedItems) && info.shadowedItems > 0;
     const tokens = (value) => formatTokenCount(Math.round(value), getLocale());
     const pre = Number.isFinite(item.preTokens) ? item.preTokens : null, post = Number.isFinite(item.postTokens) ? item.postTokens : null;
     const label = !done ? t("Compaction failed")
-      : chatSurface ? t("Compacted conversation")
+      : isChatConversation ? t("Compacted conversation")
       : counted ? (Number.isFinite(info.shadowedTokens) && info.shadowedTokens > 0
         ? tn(info.shadowedItems, "Compacted {count} item (~{tokens} tokens)", "Compacted {count} items (~{tokens} tokens)", { tokens: tokens(info.shadowedTokens) })
         : tn(info.shadowedItems, "Compacted {count} item", "Compacted {count} items"))
@@ -2504,13 +2536,20 @@ function FilePane({
           cwd,
           previewTabs: fileViewSettings.previewTabs,
           includeNewTab,
+          includeEmptyFilesTab: fileTabs.length === 0,
+          allowedPanes: unifiedTabBar.allowedPanes ?? null,
         });
-        const activeUnifiedId = activePath ? fileTabId(activePath) : (unifiedTabs[0]?.id ?? null);
-        const treeLead = cwd ? (
-          <PaneListToggle label={treeVisible ? t("Hide file tree") : t("Show file tree")} shortcut={treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined}
-            pressed={treeVisible} className="shrink-0 rounded text-secondary" onClick={() => setVisibleTree(!treeVisible)} />
-        ) : null;
+        const activeUnifiedId = activePath ? fileTabId(activePath) : (unifiedTabs.find((item) => item.kind === "files")?.id ?? unifiedTabs[0]?.id ?? null);
+        const canPopOutAny = typeof popOutFileTab === "function" || typeof unifiedTabBar.onPopOutPane === "function";
+        const canPopOutUnifiedTab = (item) => {
+          if (!item) return false;
+          if (typeof unifiedTabBar.canPopOutTab === "function") return unifiedTabBar.canPopOutTab(item) === true;
+          return item.kind === "file"
+            ? typeof popOutFileTab === "function"
+            : item.kind !== "new-tab" && typeof unifiedTabBar.onPopOutPane === "function";
+        };
         return (
+          <>
           <SourceUnifiedTabBar
             tabs={unifiedTabs}
             activeId={activeUnifiedId}
@@ -2518,7 +2557,7 @@ function FilePane({
             fileMenu={fileMenu}
             expanded={!!unifiedTabBar.expanded}
             createOptions={unifiedTabBar.createOptions}
-            leading={treeLead}
+            allowedPanes={unifiedTabBar.allowedPanes ?? null}
             onActivate={(item) => {
               if (item.kind === "file") {
                 selectFile(item.path);
@@ -2558,10 +2597,11 @@ function FilePane({
             onReloadFile={reloadFile}
             reloadingPath={reloadingPath}
             onMoveToEdge={onMoveToEdge}
-            onPopOut={(item) => {
+            onPopOut={canPopOutAny ? (item) => {
               if (item?.kind === "file") popOutFileTab?.(item.path);
               else unifiedTabBar.onPopOutPane?.(item?.pane);
-            }}
+            } : undefined}
+            canPopOutTab={canPopOutUnifiedTab}
             onCreateTab={(kind) => {
               if (kind === "files") focusFilesFilter("filter");
               else unifiedTabBar.onCreateTab?.(kind);
@@ -2569,6 +2609,19 @@ function FilePane({
             onToggleExpand={unifiedTabBar.onToggleExpand}
             onTogglePanel={onClose}
           />
+          {cwd && (
+            <div className="sut-subheader" data-files-subheader="">
+              <CdsTooltip content={t("Collapse all folders")} side="bottom">
+                <CdsButton variant="ghost" iconOnly icon="Compact" aria-label={t("Collapse all folders")}
+                  disabled={!Array.isArray(expandedList) || expandedList.length === 0}
+                  onClick={() => setExpandedList([])} />
+              </CdsTooltip>
+              <PaneListToggle label={treeVisible ? t("Hide file tree") : t("Show file tree")} shortcut={treeToggleRef ? TREE_TOGGLE_SHORTCUT : undefined}
+                pressed={treeVisible} className="shrink-0 rounded text-secondary" onClick={() => setVisibleTree(!treeVisible)} />
+              <PaneSettingsMenu paneName="Files" sections={menuSections} unroll={false} icon="DotsHorizontal" />
+            </div>
+          )}
+          </>
         );
       })() : (
       <header className="source-pane-header" data-pane-header={tab} {...paneWindowHeader}>
@@ -2784,7 +2837,7 @@ function FilePane({
             })()}
             {/* panes-tile-current.js:6355-6390 (!N || M) empty preview. */}
             {!preview && (!treeVisible || treeCanFit) && (
-              <SourceFilesEmptyPreview tabs={fileTabs.length} treeShown={treeVisible} />
+              <SourceFilesEmptyPreview tabs={fileTabs.length} treeShown={treeVisible} hasConversation={!!sessionId} />
             )}
           </div>
         </>

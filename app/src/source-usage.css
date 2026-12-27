@@ -29,34 +29,52 @@
 .su-block-title>p{margin:0;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);overflow-wrap:anywhere}
 .su-group>*{margin:0;padding-block:calc(.75rem * var(--cds-rem-scale,1))}
 .su-group>*+*{border-top:1px solid var(--cds-alpha-1)}
-.su-limits{display:flex;flex-direction:column;gap:calc(1.75rem * var(--cds-rem-scale,1))}
+.su-limits{display:flex;flex-direction:column;gap:calc(1.5rem * var(--cds-rem-scale,1))}
+.su-heading:has(+.su-plan){margin-bottom:calc(.25rem * var(--cds-rem-scale,1))}
 .su-row{--usage-fill:var(--cds-fill-accent);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:calc(1.75rem * var(--cds-rem-scale,1));row-gap:calc(.75rem * var(--cds-rem-scale,1))}
 .su-row[data-variant=warning]{--usage-fill:var(--cds-fill-warning)}
 .su-row[data-variant=danger]{--usage-fill:var(--cds-fill-danger)}
-.su-row-copy{display:flex;flex-direction:column;gap:calc(.5rem * var(--cds-rem-scale,1));width:calc(13rem * var(--cds-rem-scale,1));flex-shrink:0;min-width:0;overflow-wrap:anywhere}
+.su-row-copy{display:flex;flex-direction:column;gap:calc(.25rem * var(--cds-rem-scale,1));width:calc(13rem * var(--cds-rem-scale,1));flex-shrink:0;min-width:0;overflow-wrap:anywhere}
 .su-row-label{font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-primary)}
 .su-row-detail{display:flex;flex-direction:column;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary)}
-/* 'This week ⌄' (claude.ai pace-week-toggle): a bare button, font-control weight, the caret 16px text-secondary 8px
-   after the label, turning over in 150ms. The panel opens over 200ms (cubic-bezier(.165,.84,.44,1)), with the folded
-   rows 16px below the main row and 28px apart. A closed panel is hidden once it has finished closing. */
-.su-row-toggle{display:inline-flex;align-items:center;gap:calc(.5rem * var(--cds-rem-scale,1));width:fit-content;max-width:100%;padding:0;border:0;border-radius:calc(.5rem * var(--cds-rem-scale,1));background:none;color:inherit;font:inherit;font-weight:var(--cds-font-weight-control,var(--cds-font-weight-medium,500));text-align:start;cursor:var(--cds-cursor-interactive,pointer)}
-.su-row-toggle>.su-row-label{font-weight:inherit}
-.su-row-toggle [data-cds=Icon]{display:inline-flex;flex-shrink:0;color:var(--cds-text-secondary)}
-.su-row-toggle>[data-cds=Icon]{transition:transform .15s cubic-bezier(.4,0,.2,1)}
-.su-row-toggle[aria-expanded=true]>[data-cds=Icon]{transform:rotate(180deg)}
-.su-row-toggle:focus-visible{outline:none;box-shadow:var(--cds-focus-shadow)}
+/* 'This week ›' (19.39161.7 KW + vI): the row sits in a hit box that reaches 8px past it at the sides and 6px above and
+   below, filled on hover; the button's ::after covers it. The caret points along the line and turns down as it opens. */
+.su-row-hit{position:relative;margin:calc(-.375rem * var(--cds-rem-scale,1)) calc(-.5rem * var(--cds-rem-scale,1));padding:calc(.375rem * var(--cds-rem-scale,1)) calc(.5rem * var(--cds-rem-scale,1));border-radius:calc(.5rem * var(--cds-rem-scale,1))}
+.su-row-hit:hover{background:var(--cds-fill-ghost-hover)}
+.su-row-toggle{display:inline-flex;align-items:center;gap:calc(.375rem * var(--cds-rem-scale,1));width:fit-content;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:var(--cds-cursor-interactive,pointer)}
+.su-row-toggle:after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
+.su-row-toggle [data-cds=Icon]{display:inline-flex;flex-shrink:0;color:var(--cds-text-primary)}
+.su-row-toggle>[data-cds=Icon]{transform:rotate(-90deg);transition:transform .15s cubic-bezier(.4,0,.2,1)}
+.su-row-toggle:dir(rtl)>[data-cds=Icon]{transform:rotate(90deg)}
+.su-row-toggle[aria-expanded=true]>[data-cds=Icon]{transform:none}
+.su-row-toggle:focus-visible{outline:none}
+.su-row-toggle:focus-visible:after{border-radius:calc(.5rem * var(--cds-rem-scale,1));box-shadow:var(--cds-focus-shadow)}
 .su-row-panel{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s cubic-bezier(.165,.84,.44,1)}
 .su-row-panel[data-open]{grid-template-rows:1fr}
 .su-row-panel-clip{min-height:0;overflow:hidden}
 .su-row-panel:not([data-open])>.su-row-panel-clip{visibility:hidden;transition:visibility 0s .2s}
-.su-row-panel-rows{display:flex;flex-direction:column;gap:calc(1.75rem * var(--cds-rem-scale,1));padding-top:calc(1rem * var(--cds-rem-scale,1))}
+.su-row-panel-rows{display:flex;flex-direction:column;gap:calc(1rem * var(--cds-rem-scale,1));padding-top:calc(.75rem * var(--cds-rem-scale,1))}
 .su-row-value{display:flex;flex:1;align-items:center;gap:calc(1rem * var(--cds-rem-scale,1));min-width:calc(12rem * var(--cds-rem-scale,1))}
-.su-row-value>.su-meter{flex:1;min-width:0}
+.su-bar-box{position:relative;flex:1;min-width:0}
+/* The plan meters (Hv `thick`): an 8px track with an alpha-1 hairline inside it, neutral while empty. */
+.su-row:not([data-thin]) .su-meter{height:calc(.5rem * var(--cds-rem-scale,1));box-shadow:inset 0 0 0 1px var(--cds-alpha-1)}
+.su-row:not([data-thin]) .su-meter[data-empty]{background:var(--cds-alpha-1)}
+.su-row:not([data-thin]) .su-indicator{--usage-min:8px}
+.su-row[data-thin] .su-row-copy{gap:calc(.5rem * var(--cds-rem-scale,1))}
+/* The 'now' mark and its caption (Li). A marked row keeps 12px under it for the caption. */
+.su-row[data-marked]{padding-bottom:calc(.75rem * var(--cds-rem-scale,1))}
+.su-row[data-marked] .su-row-value{min-width:min(calc(18rem * var(--cds-rem-scale,1)),100%)}
+.su-now{position:absolute;inset-block:-4px;display:flex;justify-content:center;width:4px;margin-inline-start:-2px;background:var(--cds-surface-1)}
+.su-now>i{display:block;width:2px;border-radius:9999px;background:var(--cds-fill-primary,var(--cds-text-primary))}
+.su-now-line{position:absolute;inset-inline:0;top:100%;display:flex;align-items:center;margin-top:6px}
+.su-now-label{flex-shrink:0;font-size:var(--cds-font-size-caption);line-height:var(--cds-leading-caption);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .su-section>p{margin:calc(.375rem * var(--cds-rem-scale,1)) 0 0;color:var(--cds-text-secondary);font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);overflow-wrap:anywhere}
 .su-meter{height:calc(.25rem * var(--cds-rem-scale,1));overflow:hidden;border-radius:9999px;background:color-mix(in srgb,var(--usage-fill,var(--cds-fill-accent)) 12%,transparent)}
-.su-indicator{height:100%;width:100%;border-radius:inherit;background:var(--usage-fill);transform:translateX(calc(var(--usage-direction,-1) * (100% - min(100%,max(var(--usage-percent),4px)))));transition:transform var(--cds-dur-base,.2s) var(--cds-ease-out,ease-out)}
+.su-indicator{height:100%;width:100%;border-radius:inherit;background:var(--usage-fill);transform:translateX(calc(var(--usage-direction,-1) * (100% - min(100%,max(var(--usage-percent),var(--usage-min,4px))))));transition:transform var(--cds-dur-base,.2s) var(--cds-ease-out,ease-out)}
 .su-indicator:dir(rtl){--usage-direction:1}
 .su-percent{min-width:calc(5rem * var(--cds-rem-scale,1));text-align:end;white-space:nowrap;font-size:var(--cds-font-size-footnote);line-height:var(--cds-leading-footnote);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums}
+/* Room for '8% of Fable limit' on every row once a plan row folds model limits (min-w-44). */
+.su-row[data-wide] .su-percent{min-width:calc(11rem * var(--cds-rem-scale,1))}
 /* A limit that is used up reads in text-danger ('100% used'); a warning stays secondary, its bar alone turning amber. */
 .su-row[data-variant=danger] .su-percent{color:var(--cds-text-danger)}
 .su-section{margin-top:calc(2.5rem * var(--cds-rem-scale,1))}
@@ -77,7 +95,7 @@
 .su-skeleton{display:flex;align-items:center;gap:32px;height:72px}
 .su-skeleton i{display:block;width:192px;height:16px;background:var(--cds-alpha-1);border-radius:4px}
 .su-skeleton i+i{flex:1;height:4px}
-@media(max-width:767px){.su-row-copy{width:100%}.su-heading{margin-bottom:calc(1rem * var(--cds-rem-scale,1))}.su-section-heading{flex-wrap:wrap}.su-section-heading strong{margin-inline-start:auto}}
+@media(max-width:767px){.su-row-copy{width:100%}.su-row[data-wide] .su-percent{min-width:calc(5rem * var(--cds-rem-scale,1))}.su-row-panel-rows{padding-block:calc(1.25rem * var(--cds-rem-scale,1)) calc(.5rem * var(--cds-rem-scale,1))}.su-heading{margin-bottom:calc(1rem * var(--cds-rem-scale,1))}.su-section-heading{flex-wrap:wrap}.su-section-heading strong{margin-inline-start:auto}}
 @media(prefers-reduced-motion:reduce){.su-indicator{transition:none}}
 html[data-reduce-motion="true"] .su-indicator { transition: none; }
 
@@ -93,6 +111,7 @@ html[data-reduce-motion="true"] .su-indicator { transition: none; }
 .su-tile-unit{font-size:var(--cds-font-size-footnote);font-weight:400;color:var(--cds-text-muted)}
 .su-tile-cost{font-size:var(--cds-font-size-body);line-height:var(--cds-leading-body);color:var(--cds-text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .su-cost-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.su-cost-panels[data-single]{grid-template-columns:minmax(0,1fr)}
 .su-panel{min-width:0;padding:12px 14px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--cds-alpha-1)}
 .su-panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0}
 .su-panel-heading h4{margin:0}

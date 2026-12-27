@@ -97,6 +97,11 @@ export function createLongPressMultiSelectStore() {
 
 export const longPressMultiSelectStore = createLongPressMultiSelectStore();
 
+/** Whether a session row represents a remote Antigravity Cloud session. */
+export function isCloudSession(session) {
+  return !!(session && (session.isCloud === true || String(session.id || "").startsWith("cloud:")));
+}
+
 /** Compute available bulk actions and targets for the currently selected conversation IDs. */
 export function computeBulkBarState({
   selectedIds = [],
@@ -104,6 +109,7 @@ export function computeBulkBarState({
   sessionMetadata = {},
   mode = "code",
   isPinned = null,
+  isUnread = null,
 } = {}) {
   const selectedSessions = [];
   for (const id of selectedIds) {
@@ -114,7 +120,7 @@ export function computeBulkBarState({
   const count = selectedSessions.length;
   const pinnedOf = (session) => (typeof isPinned === "function" ? !!isPinned(session.id) : !!sessionMetadata[session.id]?.pinned);
   const archivedOf = (session) => !!(sessionMetadata[session.id]?.archived ?? session.archived);
-  const unreadOf = (session) => sessionMetadata[session.id]?.unread === true;
+  const unreadOf = (session) => (typeof isUnread === "function" ? !!isUnread(session.id) : sessionMetadata[session.id]?.unread === true || session.isUnread === true);
 
   const unpinned = selectedSessions.filter((session) => session.canPin !== false && !pinnedOf(session));
   const pinned = selectedSessions.filter((session) => session.canPin !== false && pinnedOf(session));
@@ -128,16 +134,26 @@ export function computeBulkBarState({
     : unread.length > 0 ? { action: "mark-read", targets: unread }
     : { action: "mark-unread", targets: selectedSessions };
 
-  const archived = selectedSessions.filter(archivedOf);
-  const activeArchivable = selectedSessions.filter((session) => !archivedOf(session) && (mode === "code" || sessionMetadata[session.id]?.surface !== "chat"));
-  const archiveAction = count === 0 ? null
-    : archived.length === count && (mode === "code" || selectedSessions.some((session) => sessionMetadata[session.id]?.surface !== "chat"))
+  // Cloud sessions do not have local archive state; never send cloud:* rows into local archive/unarchive RPCs.
+  const isArchivable = (session) => !isCloudSession(session) && (mode === "code" || sessionMetadata[session.id]?.surface !== "chat");
+  const archivableSelected = selectedSessions.filter(isArchivable);
+  const archived = archivableSelected.filter(archivedOf);
+  const activeArchivable = archivableSelected.filter((session) => !archivedOf(session));
+  const archiveAction = archivableSelected.length === 0 ? null
+    : archived.length === archivableSelected.length
       ? { action: "unarchive", targets: archived }
       : activeArchivable.length > 0
         ? { action: "archive", targets: activeArchivable }
         : null;
 
-  const deleteAction = count > 0 ? { action: "delete", targets: selectedSessions } : null;
+  const deleteAction = count > 0
+    ? {
+        action: "delete",
+        targets: selectedSessions,
+        allCloud: selectedSessions.every(isCloudSession),
+        hasCloud: selectedSessions.some(isCloudSession),
+      }
+    : null;
 
   return {
     count,

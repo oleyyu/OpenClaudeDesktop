@@ -330,12 +330,37 @@ function j(e) {
       : $[37],
     W = J5($, 38, c, t, n, S, r, I)
       ? K5($, 38, c, t, n, S, r, I, (e) => {
-          (I(e), c?.(t), V(N(e, n, r, S)));
+          (I(e),
+            c?.(t),
+            V(
+              (() => {
+                let _err = N(e, n, r, S);
+                return _err &&
+                  (n.type === "number" || n.type === "integer") &&
+                  typeof e == "string" &&
+                  /^[+-]?\d{1,3}(?:[.,\s]\d{2,3})*[.,\s]\d{3}$/u.test(e.trim())
+                  ? S.formatMessage({
+                      defaultMessage: "Leave out the thousands separator.",
+                      id: "sCFJAA",
+                    })
+                  : _err;
+              })(),
+            ));
         })
       : $[44],
     We = J5($, 45, c, t, Re, R, P, I)
-      ? K5($, 45, c, t, Re, R, P, I, () => {
-          (I(P), ze(R), Be(Re), V(null), c?.(t));
+      ? K5($, 45, c, t, Re, R, P, I, (e) => {
+          let _fld = e?.currentTarget?.closest?.('[data-cds="Field"]');
+          (I(P),
+            ze(R),
+            Be(Re),
+            V(null),
+            c?.(t),
+            _fld
+              ?.querySelector?.(
+                'input:not([tabindex="-1"],[type=hidden]),textarea,button:not([tabindex="-1"]),[tabindex="0"]',
+              )
+              ?.focus?.());
         })
       : $[51],
     Ge = n.type === "boolean",
@@ -394,6 +419,7 @@ function j(e) {
                   } = t === void 0 ? {} : t,
                   c = r !== void 0 && r;
                 return s(oe, {
+                  className: "relative wrap-anywhere",
                   invalid: !!H,
                   validate: _val,
                   actionsRef: _actRef,
@@ -669,6 +695,7 @@ function j(e) {
             i,
             o,
             a(ne, {
+              className: "min-w-0",
               label: J,
               "aria-required": n,
               "aria-describedby": X,
@@ -934,28 +961,24 @@ function j(e) {
           : $[283];
       }
       if (O === "date") {
-        let e = typeof F == "string" ? F : null,
-          t = J1($, 284, W) ? K1($, 284, W, (e) => W(e ?? "")) : $[285],
-          _inc = (e) => {
-            ((_incRef.current = e), e || _actRef.current?.validate());
+        let _val = String(F ?? ""),
+          _ch = (e) => {
+            (I(e.target.value), c?.(t));
           },
-          n = a(he, {
+          _el = a(ae, {
             name: D,
-            required: r,
-            value: e,
-            onChange: t,
-            onIncompleteChange: _inc,
+            "aria-labelledby": Y,
+            "aria-required": r || void 0,
+            type: "date",
+            step: "any",
+            ...A,
+            value: _val,
+            onChange: _ch,
+            onFocus: Ue,
+            onBlur: U,
             size: "lg",
           });
-        return Z(n, {
-          validate: () =>
-            _incRef.current && !r
-              ? S.formatMessage({
-                  defaultMessage: "Enter a full date, or clear it.",
-                  id: "ZSO0Wftgai",
-                })
-              : null,
-        });
+        return Z(_el);
       }
       let o = r || void 0,
         l = J1($, 294, O) ? K1($, 294, O, i(O)) : $[295],

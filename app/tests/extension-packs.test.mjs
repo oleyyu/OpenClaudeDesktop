@@ -257,7 +257,7 @@ test("Codex is a bundled pack: offered until added, added like any pack, and a c
   assert.equal(coreById("codex"), null, "not a built-in core");
   assert.equal(offeredCores().some((core) => core.id === "codex"), false);
   const [offer] = packs.bundled();
-  assert.deepEqual([offer.id, offer.name, offer.vendor, offer.version], ["codex", "Codex", "OpenAI", "0.162.1"]);
+  assert.deepEqual([offer.id, offer.name, offer.vendor, offer.version], ["codex", "Codex", "OpenAI", "0.177.3"]);
   // The pack keeps every fact the Codex descriptor had: word and list capabilities, its home, sign-in and release.
   const { core } = validatePack(offer.path);
   assert.deepEqual([core.kind, core.engine, core.home, core.implies.reviewReadOnly, core.implies.sandboxNetwork, core.implies.nativeTools],
@@ -267,7 +267,7 @@ test("Codex is a bundled pack: offered until added, added like any pack, and a c
   // A choice of Codex made before it became a pack: added without asking.
   config.core = "codex";
   assert.equal(await packs.installBundled("codex"), true);
-  assert.equal(coreById("codex").pack.version, "0.162.1");
+  assert.equal(coreById("codex").pack.version, "0.177.3");
   assert.ok(fs.existsSync(path.join(data, "extensions/codex/manifest.json")));
   assert.deepEqual(packs.bundled(), [], "an added pack is no longer offered");
   assert.equal(await packs.installBundled("codex"), false, "already added");
@@ -286,7 +286,7 @@ test("a bundled pack added from an older OpenClaude Desktop is replaced by the a
   packs.load();
   assert.equal(coreById("codex").pack.version, "0.155.1");
   assert.deepEqual(await packs.upgradeBundled(), ["codex"]);
-  assert.equal(coreById("codex").pack.version, "0.162.1");
+  assert.equal(coreById("codex").pack.version, "0.177.3");
 });
 
 test("U-18: the Add-pack dialog's Supports row names features, never the raw implies keys", async () => {

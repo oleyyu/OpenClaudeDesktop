@@ -709,6 +709,7 @@ export default {
   "Rename chat": "重命名聊天",
   "{name}, rename chat": "{name}，重命名聊天",
   "Incognito chat": "无痕聊天",
+  "Incognito code": "无痕代码",
   "Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude.": "无痕聊天不会出现在你的历史记录、记忆和搜索中，也不会用于训练 Claude。",
   "Incognito chats stay out of your history and search, and aren’t used to train Claude.": "无痕聊天不会出现在你的历史记录和搜索中，也不会用于训练 Claude。",
   "Incognito chats stay out of your history, memory, and search. Your organization can still see them.": "无痕聊天不会出现在你的历史记录、记忆和搜索中。你的组织仍可查看它们。",

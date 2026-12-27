@@ -271,11 +271,14 @@ export function guidanceFor(reason, { languageLabel } = {}) {
   }
 }
 
-/** mS `U`: the button's accessible label and tooltip. */
-export function dictationButtonLabel({ status, holdToRecord }) {
+/**
+ * The button's accessible label and tooltip (web live 2026-12-22 c47a58ae1 J; was: 4.16336.0 mS `U`). In the Code card the
+ * idle label is always "Dictate" (`inCard`); the chin's says how Hold to record starts.
+ */
+export function dictationButtonLabel({ status, holdToRecord, inCard = false }) {
   if (status === "finishing") return t("Finishing dictation…");
   if (status === "recording" || status === "connecting") return t("Stop dictation");
-  if (holdToRecord) return t("Press and hold to record");
+  if (holdToRecord && !inCard) return t("Press and hold to record");
   return t("Dictate");
 }
 
@@ -284,4 +287,44 @@ export function microphoneRows(devices, pickedUid) {
   const rows = (Array.isArray(devices) ? devices : []).filter((device) => typeof device?.uid === "string" && device.uid && (device.name || device.uid !== "default"));
   const checked = rows.some((row) => row.uid === pickedUid) ? pickedUid : rows[0]?.uid ?? null;
   return rows.map((row) => ({ uid: row.uid, label: row.name || row.uid, checked: row.uid === checked }));
+}
+
+// ---- The dictation waveform (web live 2026-12-22: ce1d55484 getLevel, c70588cbb Waveform). Lengths in CSS px. ----
+export const WAVE_SAMPLE_MS = 80;
+export const WAVE_PITCH = 7;
+export const WAVE_BAR_WIDTH = 2;
+export const WAVE_FADE = 21;
+export const WAVE_HEIGHT = 20;
+// Reduced motion: every bar holds this level while the microphone hears something, for at least WAVE_HOLD_MS a side.
+export const WAVE_REDUCED_LEVEL = 0.4;
+export const WAVE_HOLD_MS = 500;
+
+/**
+ * The microphone's RMS behind a native `level` (Dictation.swift: level = clamp((20·log10(rms) + 50) / 50)): the official
+ * bars are drawn from the raw RMS, the host's bridge carries the decibel scale.
+ */
+export function rmsFromLevel(level) {
+  const value = Math.max(0, Math.min(1, Number(level) || 0));
+  return value === 0 ? 0 : 10 ** ((value * 50 - 50) / 20);
+}
+
+/** ce1d55484 getLevel: a bar's height (0..1) for an RMS, with the room's noise floor taken off. */
+export const waveLevel = (rms) => Math.min(1, Math.sqrt(Math.max(0, rms - 0.015) / 0.985) * 2.2);
+
+/** c70588cbb: the samples kept for a line `width` wide. */
+export const waveCapacity = (width) => Math.max(1, Math.floor(width / WAVE_PITCH));
+
+/**
+ * c70588cbb y: the bars of one frame, oldest first, `offset` px into the scroll: [{ x, height }]. Every bar is at least 2px
+ * high before the fade; within WAVE_FADE px of either end it shrinks along a quarter circle.
+ */
+export function waveBars(levels, { width, height = WAVE_HEIGHT, offset = 0 }) {
+  const right = width - 5 - WAVE_BAR_WIDTH - offset;
+  return levels.map((level, index) => {
+    const x = right - (levels.length - 1 - index) * WAVE_PITCH;
+    const edge = Math.min(x, width - (x + WAVE_BAR_WIDTH));
+    const inset = edge >= WAVE_FADE ? 0 : 1 - Math.max(0, edge) / WAVE_FADE;
+    const scale = Math.sqrt(Math.max(0, 1 - inset * inset));
+    return { x, height: Math.max(2, (2 + (height - 2) * level) * scale) };
+  });
 }

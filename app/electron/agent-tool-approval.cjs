@@ -8,6 +8,7 @@
 //                                   one longer than a sheet shows in full answers {approved: false, tooLong} unasked
 //   request.kind "preview-server"   { name, command, args, cwd, env } a .claude/launch.json dev server the agent starts
 //   request.kind "terminal-command" { title?, detail?, command, cwd } a command typed into a terminal tab
+//   request.kind "sudo-command"     { command, cwd, reason?, reviewRejected?, reviewReason? } a privileged sudo command
 //   request.kind "workflow"         { name, description, phases, args?, always? } a dynamic workflow the model starts
 //                                   (Claude Code's "Run a dynamic workflow?"); answers {approved, always}
 //   request.kind "monitor"          { command, cwd, description }   a command Monitor watches in the background
@@ -58,6 +59,14 @@ const withSession = (detail, session, t) => {
 
 function approvalCopy(request = {}, { t, assistant, session = null }) {
   const values = { assistant, host: request.host ?? "", command: request.command ?? "", cwd: request.cwd ?? "", name: typeof request.name === "string" ? request.name : "" };
+  if (request.kind === "computer-use") {
+    return {
+      message: t("Allow {assistant} to use Computer Use this time?", values),
+      detail: withSession(request.detail, session, t),
+      allow: t("Allow once"),
+      deny: t("Don’t allow"),
+    };
+  }
   if (request.kind === "workflow") {
     const phases = Array.isArray(request.phases) ? request.phases.filter((phase) => phase && typeof phase.title === "string") : [];
     const lines = [typeof request.description === "string" ? request.description : ""];
@@ -120,6 +129,24 @@ function approvalCopy(request = {}, { t, assistant, session = null }) {
       allow: t("Run"),
     };
   }
+  if (request.kind === "sudo-command") {
+    const reviewWarning = request.reviewRejected === true && typeof request.reviewReason === "string" && request.reviewReason.trim()
+      ? t("Automated security review did not approve this command: {reason}", { reason: request.reviewReason.trim() })
+      : request.reviewRejected === true
+        ? t("Automated security review did not approve this command. Confirm manually before running.")
+        : "";
+    return {
+      message: t("Let {assistant} run this command with sudo?", values),
+      detail: withSession([
+        String(request.command ?? ""),
+        typeof request.reason === "string" && request.reason.trim() ? t("Reason: {reason}", { reason: request.reason.trim() }) : "",
+        reviewWarning,
+        t("This command runs with administrator (root) privileges outside the sandbox using your saved sudo password. Only allow commands you trust."),
+      ].filter(Boolean).join("\n\n"), session, t),
+      allow: t("Run with sudo"),
+      deny: t("Deny"),
+    };
+  }
   if (request.kind === "monitor") {
     return {
       message: t("Let {assistant} watch this command in the background?", values),
@@ -180,7 +207,9 @@ function approvalCopy(request = {}, { t, assistant, session = null }) {
 // session's card shows up to 20000 characters, agent-tools/browser.mjs MAX_WRITE_CODE).
 const NATIVE_SCRIPT_CHARS = 4000;
 
-function createAgentToolApproval({ dialog, windowFor, t, assistant = () => "DeepSeek", describeSession = () => null }) {
+const { APPROVAL_TIMEOUT_MS } = require("./approval-timeout.cjs");
+
+function createAgentToolApproval({ dialog, windowFor, t, assistant = () => "DeepSeek", describeSession = () => null, timeoutMs = APPROVAL_TIMEOUT_MS }) {
   const queues = new WeakMap();
   return async function requestApproval(session, request = {}, { signal } = {}) {
     const declined = request.kind === "workflow" || request.kind === "preview-site" ? { approved: false, always: false } : false;
@@ -195,12 +224,24 @@ function createAgentToolApproval({ dialog, windowFor, t, assistant = () => "Deep
     const buttons = copy.always ? [copy.allow, copy.always, copy.deny] : [copy.allow, copy.deny ?? t("Don’t allow")];
     const ask = async () => {
       if (signal?.aborted) return declined;
-      const options = { type: "question", buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1, noLink: true, message: copy.message, detail: copy.detail, ...(signal ? { signal } : {}) };
-      const { response } = window && !window.isDestroyed() ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-      // A sheet the stopped turn closed is a No whatever it reports.
-      if (signal?.aborted) return declined;
-      if (request.kind === "workflow" || request.kind === "preview-site") return { approved: response === 0 || (!!copy.always && response === 1), always: !!copy.always && response === 1 };
-      return response === 0;
+      const limitMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 0;
+      const controller = limitMs ? new AbortController() : null;
+      const onAbort = controller ? () => controller.abort() : null;
+      if (controller && signal) signal.addEventListener("abort", onAbort, { once: true });
+      const timer = controller ? setTimeout(() => controller.abort(), limitMs) : null;
+      timer?.unref?.();
+      const effectiveSignal = controller ? controller.signal : signal;
+      try {
+        const options = { type: "question", buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1, noLink: true, message: copy.message, detail: copy.detail, ...(effectiveSignal ? { signal: effectiveSignal } : {}) };
+        const { response } = window && !window.isDestroyed() ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+        // A sheet closed by a stopped turn or the auto-timeout is a No whatever it reports.
+        if (effectiveSignal?.aborted) return declined;
+        if (request.kind === "workflow" || request.kind === "preview-site") return { approved: response === 0 || (!!copy.always && response === 1), always: !!copy.always && response === 1 };
+        return response === 0;
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (controller && signal) signal.removeEventListener("abort", onAbort);
+      }
     };
     if (!window) return ask().catch(() => declined);
     const previous = queues.get(window) ?? Promise.resolve();

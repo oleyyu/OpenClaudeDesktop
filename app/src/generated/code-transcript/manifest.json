@@ -47073,7 +47073,7 @@
       "target": "cd535dee8-BJQrxxqK.mjs",
       "source": "cd535dee8-BJQrxxqK.js",
       "sourceSha256": "398b9bd01ad36b1e2fdf7bcb23ab340d37b7cca05fda659ea7e95f5a4b5ab39f",
-      "sha256": "a0d911c4ae1d725191af7be267cc4fafec3c34ffc43891569567cb1716170ac5",
+      "sha256": "a457b2b27310e8bd5da502672e9ed8e84faf944578215cfa209e4154b3aa24fa",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -47942,7 +47942,9 @@
           "kind": "generated"
         }
       ],
-      "exports": {},
+      "exports": {
+        "Q": "MarkdownRepoContext"
+      },
       "sharedExports": [
         "An",
         "Ce",
@@ -94539,7 +94541,7 @@
       "target": "code-transcript.mjs",
       "source": "c96d752d0-CWv_7-n9.js",
       "sourceSha256": "f7d5200fa26eaa42b4fa9dbad4533222628692ca02e0bb73becfaa33d12a576c",
-      "sha256": "8f8221291d4f71ffa09dc28122c5bace1958fad380ad3b5f63783176022d87ec",
+      "sha256": "1d22e12d096c901c48e2cd31d04afa95d4a05a8574b2faaf34feba35a17eac76",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -112844,6 +112846,46 @@
       "toSha256": "c237155b1d1e2aa59418ad4d92d1a35d88589004cdb80bc32cfd6e8d99bd7e5e",
       "from": "\"data-last-message\":p||void 0,...we(g,Q-1-i,m)",
       "to": "\"data-last-message\":p||void 0,\"data-transcript-rest-row\":p?\"\":void 0,...we(g,Q-1-i,m)"
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#ZTe",
+      "why": "web-live-482626c0a9 c071f8783-BWqYDKSe.js#fp (code-queued-receipt): hover receipt label uses text-secondary",
+      "fromSha256": "f98e15f664955c05c095e982e979a329047d7aba551e513f1678feb7d90af173",
+      "toSha256": "adba031ed9c24594ac31d4582022ff24f57f2061222a93a730943bdd8f7017eb",
+      "from": "ZTe=\"flex min-h-control items-center self-center text-caption text-muted-as-secondary\"",
+      "to": "ZTe=\"flex min-h-control items-center self-center text-caption text-secondary\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#QTe",
+      "why": "web-live-482626c0a9 c071f8783-BWqYDKSe.js#fp (code-queued-receipt): receipt dot separator uses text-secondary",
+      "fromSha256": "97e85bce0a2f1eeafd5f799d68d8b1eda58cf1d722edd1e0136b73e8205b85cf",
+      "toSha256": "ab3866bc50ec8e1fd6bb15d954b6a3d0c0e2d8baf3784e1707e81cd10a94731e",
+      "from": "QTe=\"hidden min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-['\\u00B7'] [time~&:not(:last-child)]:flex\"",
+      "to": "QTe=\"hidden min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-['\\u00B7'] [time~&:not(:last-child)]:flex\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#cEe",
+      "why": "web-live-482626c0a9 c071f8783-BWqYDKSe.js#fp (code-queued-receipt): hover receipt dot separator uses text-secondary",
+      "fromSha256": "f3b6816803c64d762b401506229226e94a0452fdc47e48dc609929653e5739fc",
+      "toSha256": "ad05fba87257748df5cfc34cb9ebd575e3262ee0a43d9e3bba8a6ce22d90933b",
+      "from": "className:\"flex min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-['\\u00B7']\"",
+      "to": "className:\"flex min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-['\\u00B7']\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#jA",
+      "why": "web-live-482626c0a9 c071f8783-BWqYDKSe.js#Iu (code-queued-receipt): at-rest receipt label uses caption secondary text with ps-sm padding",
+      "fromSha256": "f838c0c7965348f3f33dd6bd38c4e4a5c30899a5d791319664d92dc7ebad0ed5",
+      "toSha256": "b3f558c82ccff1066d52ceff430538bffb1846a89da09803ef449ee583e1a900",
+      "from": "jA=`${AA} flex min-h-control items-center self-center ps-1.25`",
+      "to": "jA=\"text-caption text-secondary flex min-h-control items-center self-center ps-sm\""
+    },
+    {
+      "binding": "c96d752d0-CWv_7-n9.js#DI",
+      "why": "web-live-482626c0a9 c071f8783-BWqYDKSe.js#yp (code-queued-receipt): use the official live receipt branch instead of the obsolete Vo(\"panels\")===false single-Check ($Te) branch",
+      "fromSha256": "121ab0a2a4a1b4c9359775d939a89d6334d68a98ebd03306b1a343f9e40e7a38",
+      "toSha256": "24386a7dd9c9e982fbc35b64fbcc468d45a9deba5b1e980d963625fa11e4a268",
+      "from": "Cr=J0($,187)?K0($,187,Vo(\"panels\")):$[187]",
+      "to": "Cr=!0"
     },
     {
       "binding": "c96d752d0-CWv_7-n9.js#kI",

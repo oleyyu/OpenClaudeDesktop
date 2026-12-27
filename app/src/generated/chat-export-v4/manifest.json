@@ -23,7 +23,7 @@
       "target": "date-range.mjs",
       "source": "c1751bc30-CvXSylS4.js",
       "sourceSha256": "3ddec3be24c3211317136b7a3d64ebe4808a98f88fe7b3256abcf67fa26bcd15",
-      "sha256": "89d6f681be369d96d59d3073228f00e4c0bd90e58b082437e48489f38370c3cf",
+      "sha256": "785aa5faa8d563f620babfd5b33e8d125ee7832aef40b4648e7964ce685f1aea",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -303,7 +303,7 @@
       "target": "date-range-selector.mjs",
       "source": "c71ba149d-BCmc0sgr.js",
       "sourceSha256": "cc1cea837d68c44d881bc9ab45ad0a1a2391890ae01c4594b4d7dd0ba1620863",
-      "sha256": "85dfc08471cecd23eac55382fc849847a0dca3e5a814bc313bb18ce92de48f33",
+      "sha256": "c2d98237b4b073b90b28e217e77fa4ce8edb7f3f7586fe6a655c4dc80a38158a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -505,6 +505,48 @@
         "disabled: a.customRangeInvalid,",
         "\"data-testid\": \"export-confirm-button\""
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c1751bc30-CvXSylS4.js#i",
+      "why": "web-live-482626c0a9 cdc69f621-CTFubEX-.js#u (tr-15): reject years before 1000 in isOutOfRange / isValidDateRange (cdc69f621#l: e<\"1000\")",
+      "fromSha256": "dd15694124c3ddccfac576621e0b34276eb80682785884c64965c08ee4e1ae2b",
+      "toSha256": "b678ebd6abd99d95b0c616cf317d16de6af76513693158c76c6904d09f206c31",
+      "from": "function i(e,t,n){return e?!!(t&&e<t||n&&e>n):!1}",
+      "to": "function i(e,t,n){return e?!!(e<\"1000\"||t&&e<t||n&&e>n):!1}"
+    },
+    {
+      "binding": "c71ba149d-BCmc0sgr.js#u",
+      "why": "web-live-482626c0a9 c71ba149d-mMi5e3iK.js#f (tr-16): ignore out-of-range peer dates when checking inverted range",
+      "fromSha256": "17407317920a4a13c3ce3414254f6b33022c59b6213091357b0b53a336235970",
+      "toSha256": "259b29c6fa9865d21c39add747d054a1decf520a014a4ee5958dff4aca11d8cf",
+      "from": "w=b?void 0:d,T=S?void 0:f,E=J2($,0,w,T)?K2($,0,w,T,s(w,T)):$[2]",
+      "to": "w=b?void 0:d,T=S?void 0:f,_j=o(w,h,g),_M=o(T,h,g),_N=_j?void 0:w,_P=_M?void 0:T,E=s(_N,_P)"
+    },
+    {
+      "binding": "c71ba149d-BCmc0sgr.js#u",
+      "why": "web-live-482626c0a9 c71ba149d-mMi5e3iK.js#f (tr-16): show four-digit year validation error before min/max messages",
+      "fromSha256": "d215a152daa8b8700e29f432571c3f66d81f337e16a921e4554ea8979d5a015e",
+      "toSha256": "d3d538071f643ea17ba4a7835e50e40afff3908c2fe8593c2b6a09006aec43f5",
+      "from": "e=>e&&h&&e<h?_??k:e&&g&&e>g?v??k:k",
+      "to": "t=>t&&t<\"1000\"?e(r,{defaultMessage:\"Enter a four-digit year.\",id:\"OPcq04\"}):t&&h&&t<h?_??k:t&&g&&t>g?v??k:k"
+    },
+    {
+      "binding": "c71ba149d-BCmc0sgr.js#u",
+      "why": "web-live-482626c0a9 c71ba149d-mMi5e3iK.js#f (tr-16): From maxDate uses in-range To date or maxDate without clamping out-of-range peer",
+      "fromSha256": "87774937a23e3e09cd9247241ad7a93b94f49af94803539991ec8177833ddbef",
+      "toSha256": "b95d16035916935b96c3b1242567089cad2f02670a792e5a94f42c96f6c668eb",
+      "from": "I=J2($,31,g,T)?K2($,31,g,T,c(T,g)):$[33]",
+      "to": "I=_P||g"
+    },
+    {
+      "binding": "c71ba149d-BCmc0sgr.js#u",
+      "why": "web-live-482626c0a9 c71ba149d-mMi5e3iK.js#f (tr-16): To minDate uses in-range From date or minDate without clamping out-of-range peer",
+      "fromSha256": "af90d50dcbcfa6fb83d4b462e220e0526ce7be24a2e0e6dcea28ad362a8ecf35",
+      "toSha256": "8a3dbaa88633a55a1c4770c4dde9094769ee2a83755abf763ad6d3607ddf79c2",
+      "from": "U=J2($,51,h,w)?K2($,51,h,w,l(w,h)):$[53]",
+      "to": "U=_N||h"
     }
   ],
   "publicAssets": []

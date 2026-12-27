@@ -101,3 +101,42 @@ test('time range: 7 / 30 / 90 days over the daily history, cost shares and daily
  const unpricedDays={...breakdown,daily:breakdown.daily.map(({costUsd,...rest})=>rest)};
  assert.equal(usageCostPresentation({tokenUsage:{breakdown:unpricedDays}},{todayKey:'2026-09-30',days:30}).dailyPriced,false,'no day with a cost: the Cost metric is off');
 });
+
+test('usageFallbackBreakdownPresentation: unifies Codex dailyUsageBuckets and localStats onto the CostUsage shape',async()=>{
+ const {usageFallbackBreakdownPresentation}=await import('../src/usage-cost-model.mjs');
+ const buckets={summary:{lifetimeTokens:2500},dailyUsageBuckets:[
+  {startDate:'2026-07-10',tokens:100},
+  {startDate:'2026-09-10',tokens:400},
+  {startDate:'2026-09-29',tokens:800},
+  {startDate:'2026-09-30',tokens:1200},
+ ]};
+ const onlyBuckets=usageFallbackBreakdownPresentation({tokenUsage:buckets},{todayKey:'2026-09-30',locale:'en-US',days:30});
+ assert.equal(onlyBuckets.source,'buckets');assert.equal(onlyBuckets.priced,false);assert.equal(onlyBuckets.localBreakdown,false);
+ assert.deepEqual(onlyBuckets.tiles.map(t=>[t.key,t.tokens,t.cost]),[['all',2500,null],['30d',2400,null],['today',1200,null]]);
+ assert.deepEqual(onlyBuckets.categories,[]);assert.deepEqual(onlyBuckets.models,[]);
+ assert.deepEqual(onlyBuckets.daily.map(d=>d.date),['2026-09-30','2026-09-29','2026-09-10']);
+ assert.equal(onlyBuckets.daily[0].share,1);assert.equal(onlyBuckets.daily[2].share,400/1200);
+ assert.deepEqual(usageFallbackBreakdownPresentation({tokenUsage:buckets},{todayKey:'2026-09-30',days:7}).daily.map(d=>d.date),['2026-09-30','2026-09-29']);
+ assert.equal(usageFallbackBreakdownPresentation({tokenUsage:buckets},{todayKey:'2026-09-30',days:90}).daily.length,4);
+
+ // Buckets paired with client-counted localStats populate categories (summing to 100%) and models.
+ const localStats={
+  dailyModelTokens:[{date:'2026-09-30',tokensByModel:{'gpt-5.4':700,'o3':300}},{date:'2026-09-20',tokensByModel:{'gpt-5.4':200}}],
+  modelUsage:{'gpt-5.4':{inputTokens:500,outputTokens:200,cacheReadInputTokens:200,cacheCreationInputTokens:100},o3:{inputTokens:200,outputTokens:100,cacheReadInputTokens:0,cacheCreationInputTokens:0}},
+ };
+ const withLocal=usageFallbackBreakdownPresentation({tokenUsage:buckets,localStats},{todayKey:'2026-09-30',locale:'en-US'});
+ assert.equal(withLocal.source,'buckets');assert.equal(withLocal.localBreakdown,true);
+ assert.deepEqual(withLocal.models.map(m=>[m.key,m.tokens]),[['gpt-5.4',900],['o3',300]]);
+ assert.deepEqual(withLocal.categories.map(c=>[c.key,c.tokens]),[['input',800],['cached',200],['output',300]]);
+ assert.ok(Math.abs(withLocal.categories.reduce((s,c)=>s+c.share,0)-1)<1e-9);
+
+ // No buckets: falls back cleanly to localStats with source='local'.
+ const localOnly=usageFallbackBreakdownPresentation({tokenUsage:{dailyUsageBuckets:[]},localStats},{todayKey:'2026-09-30',locale:'en-US'});
+ assert.equal(localOnly.source,'local');assert.equal(localOnly.localBreakdown,true);
+ assert.deepEqual(localOnly.tiles.map(t=>t.tokens),[1200,1200,1000]);
+ assert.deepEqual(localOnly.daily.map(d=>[d.date,d.tokens]),[['2026-09-30',1000],['2026-09-20',200]]);
+
+ // Empty or non-date fixtures return null (keeping existing fallback paths intact).
+ for(const data of [null,{},{tokenUsage:{dailyUsageBuckets:[]}},{tokenUsage:{dailyUsageBuckets:[{startDate:'<b>x</b>',tokens:5}]}},{localStats:{dailyModelTokens:[],modelUsage:{}}}])
+  assert.equal(usageFallbackBreakdownPresentation(data,{todayKey:'2026-09-30'}),null);
+});

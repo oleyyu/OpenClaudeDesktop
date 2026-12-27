@@ -2,7 +2,7 @@
 // Edit the extractor or src/source-chat-export-adapters.jsx, never this file.
 
 function i(e, t, n) {
-  return e ? !!((t && e < t) || (n && e > n)) : !1;
+  return e ? !!(e < "1000" || (t && e < t) || (n && e > n)) : !1;
 }
 function a(e, t) {
   return !!(e && t && t < e);

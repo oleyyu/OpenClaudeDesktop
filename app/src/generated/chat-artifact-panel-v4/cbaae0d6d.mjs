@@ -138,225 +138,82 @@ function X(e) {
   return J1($, 0, t) ? K1($, 0, t, r(ne.Title, { children: t })) : $[1];
 }
 function hn(e) {
-  let t = e ? [A, "draggable"] : null;
+  let t = e ? ["draggable"] : null;
   return {
     className: n(
-      "pe-2 ps-3 flex items-center justify-between gap-2 select-none",
-      t ?? "py-2",
+      "cds-toolbar-row cds-toolbar-line flex items-center justify-between select-none",
+      t,
     ),
     boxClassName: n("select-none", t),
     inPanel: t ? "artifact in the Mac app" : "artifact",
-    leadClassName: "flex min-w-0 flex-1 items-center gap-2",
+    leadClassName: "flex min-w-0 flex-1 items-center gap-1",
   };
 }
 var gn = "flex py-0.5 empty:hidden";
 function Dn(e) {
-  let $ = J9(61),
-    {
+  let {
       conversationUuid: l,
       currentArtifact: u,
       hasMenuOpen: f,
       setHasMenuOpen: p,
-      popupHostOutsideToolbar: v,
       triggerKeepsItsBox: ee,
     } = e,
-    b = ee !== void 0 && ee,
-    x = _(),
-    S = Be(),
-    te = g(null),
-    w = J1($, 0, p)
-      ? K1($, 0, p, () => {
-          p(!1);
-        })
-      : $[1],
     T = V(l),
     E = Ze(),
-    D = J1($, 2, T) ? K1($, 2, T, Object.values(T).reverse().sort(On)) : $[3],
-    [O, ne] = o(u),
-    k = J1($, 4, E)
-      ? K1($, 4, E, (e) => {
-          queueMicrotask(() => {
-            let t = e.versions[e.versions.length - 1];
-            E({
-              type: "SELECT_ARTIFACT",
-              id: e.id,
-              versionUuid: t.uuid,
-              toolUseId: t.toolUseId,
-            });
-          });
-        })
-      : $[5],
-    A = J3($, 6, D, w, k)
-      ? K3($, 6, D, w, k, (e) => {
-          w();
-          let t = D[e];
-          (ne(t), k(t));
-        })
-      : $[9],
+    D = Object.values(T).reverse().sort(On),
     j = Ft(),
     M = ot();
   if (D.length < 2) return null;
-  let N = J1($, 10, p) ? K1($, 10, p, (e) => p(e)) : $[11],
-    P = J1($, 12, x) ? K1($, 12, x, Pt("inline-end", x)) : $[13],
-    F = J2($, 14, f, M)
-      ? K2(
-          $,
-          14,
-          f,
-          M,
-          f
-            ? ""
-            : M.formatMessage({
-                defaultMessage: "Switch between artifacts",
-                id: "mYiLqlDMdl",
-              }),
-        )
-      : $[16],
-    re = !b && "both",
-    I = J1($, 17, M)
-      ? K1(
-          $,
-          17,
-          M,
-          M.formatMessage({
-            defaultMessage: "Switch between artifacts",
-            id: "mYiLqlDMdl",
+  let I = M.formatMessage({
+      defaultMessage: "Switch between artifacts",
+      id: "mYiLqlDMdl",
+    }),
+    o = M.formatMessage({ defaultMessage: "versions", id: "bhuRmwJBaN" }),
+    n = u?.id;
+  return i(b.Root, {
+    open: f,
+    onOpenChange: p,
+    sheetTitle: I,
+    children: [
+      r(b.Trigger, {
+        render: r(y, {
+          variant: "ghost",
+          iconOnly: !0,
+          icon: "ListBullet",
+          className: ee ? "ms-1" : void 0,
+          "aria-label": I,
+        }),
+      }),
+      r(b.Popup, {
+        children: r(b.Group, {
+          children: D.map((e) => {
+            let { id: t, title: a, type: s, versions: c } = e,
+              { uuid: l, toolUseId: u } = c[c.length - 1],
+              d = c.length > 1 && `${c.length} ${o}`;
+            return r(
+              b.Item,
+              {
+                checked: t === n,
+                checkedRole: "radio",
+                labelDir: "auto",
+                description: [d, j[s]].filter(Boolean).join(" \u00B7 "),
+                "aria-label": [a, j[s], d].filter(Boolean).join(", "),
+                onClick: () =>
+                  E({
+                    type: "SELECT_ARTIFACT",
+                    id: t,
+                    versionUuid: l,
+                    toolUseId: u,
+                  }),
+                children: a,
+              },
+              t,
+            );
           }),
-        )
-      : $[18],
-    ie = J2($, 19, I, re)
-      ? K2(
-          $,
-          19,
-          I,
-          re,
-          r(c, {
-            render: r(y, {
-              variant: "ghost",
-              iconOnly: !0,
-              icon: "ListBullet",
-              tooltip: !1,
-              flush: re,
-              "aria-label": I,
-            }),
-          }),
-        )
-      : $[21],
-    ae = J3($, 22, ie, P, F)
-      ? K3(
-          $,
-          22,
-          ie,
-          P,
-          F,
-          r(C, { side: P, content: F, delay: 800, children: ie }),
-        )
-      : $[25],
-    oe = J0($, 26)
-      ? K0($, 26, r("span", { ref: te, className: "absolute" }))
-      : $[26],
-    se = v ?? te,
-    ce = J1($, 27, S) ? K1($, 27, S, { zIndex: S }) : $[28],
-    le = J2($, 29, O, k)
-      ? K2(
-          $,
-          29,
-          O,
-          k,
-          r("ul", {
-            className: `
-                relative
-                w-max max-w-[var(--available-width)]
-                overflow-y-auto
-                max-h-[min(var(--available-height),var(--dropdown-max-height))]
-                flex flex-col gap-1
-                py-2 pe-3
-              `,
-            onMouseLeave: () => k(O),
-          }),
-        )
-      : $[31],
-    ue;
-  if (J5($, 32, j, D, O, x, M, k, A)) {
-    let e = J5($, 40, j, O, x, M, k, A)
-      ? K5($, 40, j, O, x, M, k, A, (e, t) => {
-          let a = e.type ? j[e.type] : null,
-            o = O.id === e.id,
-            c = M.formatMessage({
-              defaultMessage: "versions",
-              id: "bhuRmwJBaN",
-            }),
-            l = e.versions.length > 1 ? `${e.versions.length}` : "",
-            u = e.versions.length > 1 && a ? " \u00B7 " : "";
-          return r(
-            "li",
-            {
-              className: "animate-artifact-list-row motion-reduce:animate-none",
-              style: { animationDelay: `${t * 35}ms` },
-              role: "none",
-              children: i(
-                m,
-                {
-                  className: n(
-                    "bg-surface-popover border-0.5 can-focus",
-                    "flex flex-col py-2 ps-3 pe-4 w-full max-w-72 mb-px rounded-lg overflow-hidden",
-                    "text-sm text-start transition duration-300 drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_8%,transparent)] dark:drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--cds-black)_16%,transparent)]",
-                    o
-                      ? "border-accent-100 shadow-[0_0_0_1px_var(--cds-fill-accent)]"
-                      : "text-secondary-control hover:text-primary border-strong hover:border-accent-100 focus-within:border-accent-100 focus-within:text-primary",
-                  ),
-                  onClick: () => A(t),
-                  onMouseEnter: () => {
-                    k(e);
-                  },
-                  "aria-label": `${e.title}${a ? `, ${a}` : ""}${l ? `, ${l} ${c}` : ""}`,
-                  children: [
-                    r("div", {
-                      dir: x === "rtl" ? "auto" : void 0,
-                      className: "line-clamp-2",
-                      children: e.title,
-                    }),
-                    i("span", {
-                      className: "text-secondary",
-                      children: [
-                        e.versions.length > 1
-                          ? i(s, { children: [l, " ", c] })
-                          : null,
-                        u ? r(s, { children: u }) : null,
-                        a,
-                      ],
-                    }),
-                  ],
-                },
-                e.id,
-              ),
-            },
-            e.id,
-          );
-        })
-      : $[46];
-    ((ue = D.map(e)), K5($, 32, j, D, O, x, M, k, A, ue));
-  } else ue = $[39];
-  let L = J2($, 47, le, ue)
-      ? K2($, 47, le, ue, r(h, { render: le, children: ue }))
-      : $[49],
-    de = J2($, 50, ce, L)
-      ? K2($, 50, ce, L, r(t, { align: "start", style: ce, children: L }))
-      : $[52],
-    fe = J2($, 53, se, de)
-      ? K2($, 53, se, de, r(d, { container: se, children: de }))
-      : $[55];
-  return J4($, 56, f, ae, fe, N)
-    ? K4(
-        $,
-        56,
-        f,
-        ae,
-        fe,
-        N,
-        i(a, { open: f, onOpenChange: N, children: [ae, oe, fe] }),
-      )
-    : $[60];
+        }),
+      }),
+    ],
+  });
 }
 function On(e, t) {
   let n = e.versions[e.versions.length - 1],
@@ -367,6 +224,7 @@ var kn = u(
   Dn,
   (e, t) =>
     e.conversationUuid === t.conversationUuid &&
+    e.currentArtifact?.id === t.currentArtifact?.id &&
     e.hasMenuOpen === t.hasMenuOpen &&
     e.setHasMenuOpen === t.setHasMenuOpen &&
     e.popupHostOutsideToolbar === t.popupHostOutsideToolbar &&
@@ -484,8 +342,9 @@ function gr(e) {
       conversationUuid: a,
     } = e,
     { mutateAsync: o, data: s, reset: c } = pt(t ?? ""),
-    l = s !== void 0,
-    { addError: u } = Le(),
+    l = !1,
+    { addError: u, addSuccess: __addSuccess } = Le(),
+    __intl = ot(),
     d,
     p;
   (J2($, 0, c, s)
@@ -502,10 +361,16 @@ function gr(e) {
     ? K5($, 4, u, n, a, o, i, async () => {
         if (!(!n || be(a)))
           try {
-            await o({
+            (await o({
               file_name: `${n.title}.${W[n.type].extension()}`,
               content: n.versions[i].resultState ?? "",
-            });
+            }),
+              __addSuccess(
+                __intl.formatMessage({
+                  defaultMessage: "Copied to project",
+                  id: "KYVs6Ta+VU",
+                }),
+              ));
           } catch (e) {
             let t = e;
             u(
@@ -526,7 +391,7 @@ function gr(e) {
 function _r(e, t, n) {
   return n ? e?.[t]?.version_number : t + 1;
 }
-var yr = 480;
+var yr = 504;
 var br = 504;
 var xr = 80;
 function Sr(e) {
@@ -916,12 +781,6 @@ function Sr(e) {
                 size: U,
                 iconOnly: !0,
                 icon: "ArrowClockwise",
-                disabled: _,
-                disabledReason: B.formatMessage({
-                  defaultMessage: "Loading\u2026",
-                  id: "T4VxQNSBvZ",
-                }),
-                busy: !1,
                 onClick: v,
                 "aria-label": B.formatMessage({
                   defaultMessage: "Refresh",
@@ -1083,29 +942,17 @@ function Sr(e) {
                 $,
                 119,
                 ue?.show
-                  ? je
-                    ? r(
-                        b.Item,
-                        {
-                          disabled: !0,
-                          children: r(J, {
-                            defaultMessage: "Copied to project",
-                            id: "KYVs6Ta+VU",
-                          }),
-                        },
-                        "added-to-project",
-                      )
-                    : r(
-                        b.Item,
-                        {
-                          onClick: Ae,
-                          children: r(J, {
-                            defaultMessage: "Copy to project",
-                            id: "Xmf/Sp7n9T",
-                          }),
-                        },
-                        "add-to-project",
-                      )
+                  ? r(
+                      b.Item,
+                      {
+                        onClick: Ae,
+                        children: r(J, {
+                          defaultMessage: "Copy to project",
+                          id: "Xmf/Sp7n9T",
+                        }),
+                      },
+                      "add-to-project",
+                    )
                   : null,
                 Ae,
                 je,
@@ -1131,6 +978,7 @@ function Sr(e) {
               size: U,
               "aria-label": c,
               menuLabel: l,
+              busyLabel: nt,
               label: g,
               onPrimaryClick: Pe,
               items: te,
@@ -1285,7 +1133,6 @@ function Sr(e) {
               r(
                 b.Item,
                 {
-                  disabled: _,
                   onClick: v,
                   children: r(J, {
                     defaultMessage: "Refresh",
@@ -1434,27 +1281,35 @@ function Sr(e) {
                   ),
           )
         : $[207],
-      p = J5($, 208, Ke, q, Ze, Xe, a, o, s, c, u, d, f)
-        ? K5(
-            $,
-            208,
-            Ke,
-            q,
-            Ze,
-            Xe,
-            a,
-            o,
-            s,
-            c,
-            u,
-            d,
-            f,
-            i(b.Popup, {
-              align: "end",
-              children: [a, o, s, c, u, q, Ke, d, f, Ze, Xe],
-            }),
-          )
-        : $[219];
+      p = i(b.Popup, {
+        align: "end",
+        children: [
+          a,
+          o,
+          s,
+          c,
+          u,
+          q,
+          Ke,
+          ue?.show
+            ? r(
+                b.Item,
+                {
+                  onClick: Ae,
+                  children: r(J, {
+                    defaultMessage: "Copy to project",
+                    id: "Xmf/Sp7n9T",
+                  }),
+                },
+                "add-to-project",
+              )
+            : null,
+          d,
+          f,
+          Ze,
+          Xe,
+        ],
+      });
     at = J2($, 220, n, p)
       ? K2($, 220, n, p, i(b.Root, { children: [n, p] }))
       : $[222];
@@ -1463,19 +1318,26 @@ function Sr(e) {
   if (J5($, 223, c?.versions, d, u, l, U, pe, R, B, Je, H, o, be, p, a, f)) {
     let e = _r(c?.versions, o, be);
     if (((st = null), !R)) {
-      let t =
+      let __f = B.formatMessage({
+          defaultMessage: "Switch artifact version",
+          id: "QRpL6J6Txn",
+        }),
+        __l =
+          !Je && o === a - 1
+            ? B.formatMessage({ defaultMessage: "Latest", id: "adThp5MDl0" })
+            : void 0,
+        t =
           e === void 0
-            ? B.formatMessage({
-                defaultMessage: "Switch artifact version",
-                id: "QRpL6J6Txn",
-              })
-            : B.formatMessage(
-                {
-                  defaultMessage:
-                    "Switch artifact version, currently version {versionNum}",
-                  id: "ig8B3bgm/r",
-                },
-                { versionNum: e },
+            ? __f
+            : [`v${e}`, __l].reduce(
+                (t, s) =>
+                  s?.trim()
+                    ? B.formatMessage(
+                        { defaultMessage: "{name}, {detail}", id: "0w62mf" },
+                        { name: t, detail: s },
+                      )
+                    : t,
+                __f,
               ),
         n =
           e === void 0
@@ -1492,7 +1354,7 @@ function Sr(e) {
                 ? i(s, {
                     children: [
                       r("span", {
-                        className: "text-muted-as-secondary",
+                        className: "text-secondary",
                         children: "\u00B7",
                       }),
                       r(J, { defaultMessage: "Latest", id: "adThp5MDl0" }),
@@ -1708,7 +1570,7 @@ function Sr(e) {
       : $[284],
     dt = J1($, 285, V) ? K1($, 285, V, hn(V)) : $[286],
     Y = J1($, 287, qe) ? K1($, 287, qe, { ref: qe }) : $[288],
-    ft = V ? oe : void 0,
+    ft = void 0,
     pt = J2($, 289, xe, ct)
       ? K2($, 289, xe, ct, xe ? r("div", { className: gn, children: ct }) : ct)
       : $[291],
@@ -1762,7 +1624,6 @@ function Sr(e) {
                       iconOnly: !0,
                       icon: "X",
                       onClick: Ee,
-                      "data-testid": "artifact-detail-close",
                       "aria-label": ut,
                     }),
                   ],
@@ -1979,7 +1840,7 @@ function Er(e) {
     case K.Mermaid:
       return "Mermaid";
     case K.Code:
-      return W[e.type].extension(e) ?? null;
+      return W[e.type].extension(e)?.toUpperCase() ?? null;
     default:
       return null;
   }

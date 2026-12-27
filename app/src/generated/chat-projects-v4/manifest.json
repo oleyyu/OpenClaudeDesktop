@@ -435,7 +435,7 @@
       "target": "c17beaa76.mjs",
       "source": "c17beaa76-CF6cnZoR.js",
       "sourceSha256": "8b872b552e78660f24927851c5e93e701c481e2e496ded4500ddb7a5830e3b78",
-      "sha256": "5c2f93a8a7d6a607c4c68021a5f864f99d398676695eb07bfc004867ba07a2df",
+      "sha256": "527ab37858492ee45afbc93749214c91dff511eb57653c7cf4d26771bf798d62",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -760,7 +760,7 @@
       "target": "cbef3b9e7.mjs",
       "source": "cbef3b9e7-CCVzzPIb.js",
       "sourceSha256": "df4a5003682cb686a46fd99be004bfe6014f5bdc23385facef3f8036a18f371c",
-      "sha256": "421b1f394220e2f8a6418bb239d681d1032f78b915051eae79bf5549109ec794",
+      "sha256": "17471394747014f502207c624e821dfba8cbcaa854097d55e6ca34e7cba52bd7",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1081,7 +1081,7 @@
       "target": "shared-140.mjs",
       "source": "shared-140-DfG6VwpK.js",
       "sourceSha256": "c23715333142677854aedb06a57a4993941dbe8da6b7dba8f687d7d8428433d3",
-      "sha256": "732cd17833e48c40908115c10263cc79d4e825e317e74ad5ed4ffaace41e7a6c",
+      "sha256": "340cb1ea97b1de96699836844d8cd022e5d802e1bcbfb9555c28569a5ea02f95",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1519,7 +1519,7 @@
       "target": "c9b54eb90.mjs",
       "source": "c9b54eb90-D0FvVL5w.js",
       "sourceSha256": "58231569c0a4989f2d2ffcb91ff668f153953fda794ebd98fa00223b499bb261",
-      "sha256": "b42ed7836339914f2f9abbfbf57ec2d31b87c94b0631b1e0749052e23756f062",
+      "sha256": "2b16f1500245feaff2b0475b5b537ff579ffd71b7094b98f80865d50ef8109db",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2884,7 +2884,7 @@
       "target": "cf2f34ee4.mjs",
       "source": "cf2f34ee4-CGe8SQnD.js",
       "sourceSha256": "5b2837b88463e1dcc0d195bf46adf911133fc2db849eb0410bdb95505d53eef4",
-      "sha256": "1a6222485a35ee0d55c2efe5346dedd35d7f9b69f3dd8db2db590aedd2fd17e5",
+      "sha256": "3782ca8981f0a8f73d14adbdc91f6ba0a1345356e703d36ea976bea35b43abeb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3377,7 +3377,7 @@
       "target": "shared-19.mjs",
       "source": "shared-19-UalAfDtn.js",
       "sourceSha256": "17a7839fb39b22485dcb90f549bcdc92f115afbefa43e73d08d98e7bea4220f1",
-      "sha256": "8d841d886730354b0e606965343a832e195ef169d7fcff8713b7fcc16e69e29b",
+      "sha256": "4ddca6c8443c0171dfa3abf6f48c242554f3eafcb22e8aa64a307255f275a43d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4332,7 +4332,7 @@
       "target": "c71dee58b.mjs",
       "source": "c71dee58b-CV9X9s_h.js",
       "sourceSha256": "109f4f2a443cdafe3fa8f05477dd0ee90cb9eba245447813816246f0cb590211",
-      "sha256": "0e5214cd20619970fdeee17c8af88d801d3abb13b47e1412c00f70681772eb97",
+      "sha256": "074a8cef53502d123cfe77572b885e4a13cefc734014f24c6988fa5f35d27733",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5186,6 +5186,14 @@
   ],
   "rewrites": [
     {
+      "binding": "c17beaa76-CF6cnZoR.js#tr",
+      "why": "web-live-482626c0a9 c17beaa76-DzAUUKr2.js#wo (lib-proj-01): pin icon uses text-secondary",
+      "fromSha256": "b588b7641972fb2091a2d2f0194ba67f65a4f9cd122af8cfd79b950025354d7e",
+      "toSha256": "67bcbe69363d2a98b5d89f4fce92e5dc6f8cd4e2ee842648643a6c1aeced07bc",
+      "from": "className:\"ms-2 shrink-0 text-muted-as-secondary\"",
+      "to": "className:\"ms-2 shrink-0 text-secondary\""
+    },
+    {
       "binding": "cbef3b9e7-CCVzzPIb.js#s",
       "why": "6.28899.6 cbef3b9e7#s: the announce prop (library-43).",
       "fromSha256": "e7e7378fda1b6c122919c4f42185219a3268f5631ed4dedb1741da2d6c4a9f83",
@@ -5216,6 +5224,22 @@
       "toSha256": "cf3ecacaee0cbf325ccb1c733a48c628f21a689a3243ed50418b818c74f22b09",
       "from": "J5($,21,P,F,I,L,N)?K5($,21,P,F,I,L,N,n(r,{className:N,children:[P,F,I,L]}))",
       "to": "J5($,21,P,__F,I,L,N)?K5($,21,P,__F,I,L,N,n(r,{className:N,children:[P,__F,I,L]}))"
+    },
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#og (lib-proj-10a): EmptyState container adds wrap-anywhere",
+      "fromSha256": "22f2013a1e74a70d175bef06e77ce7e88bf813750438a93b14be4afe12515243",
+      "toSha256": "ea8c8dbfbb9cf1cd755aeb29100a78f8bc5c5e01f9b3bd299faf2628df235f9e",
+      "from": "e(\"flex flex-col gap-md whitespace-normal text-body\",M,T)",
+      "to": "e(\"flex flex-col gap-md wrap-anywhere whitespace-normal text-body\",M,T)"
+    },
+    {
+      "binding": "cbef3b9e7-CCVzzPIb.js#s",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#og (lib-proj-10b): EmptyState headline inherits text-primary",
+      "fromSha256": "56f8755c5dae1fe3a7a71596a9e6fc2cfd008bce4e08b01f9af19257eb6fba0d",
+      "toSha256": "c570ff5d3287cf562e59a1429d5ef0eeb04bbb1537ad404fa9b83fa213025a88",
+      "from": "\"max-w-xs font-medium text-secondary\"",
+      "to": "\"max-w-xs font-medium text-primary\""
     },
     {
       "binding": "shared-140-DfG6VwpK.js#ts",
@@ -5266,6 +5290,14 @@
       "to": "B=!C,"
     },
     {
+      "binding": "shared-140-DfG6VwpK.js#ts",
+      "why": "web-live-482626c0a9 shared-27-DL5ZeG7Y.js#k7 (lib-proj-08): RenameChatDialog input disables browser autocomplete",
+      "fromSha256": "048d628ea7a15050d323aae0c3145cb8dcd406b7695cb733147bc41c31708548",
+      "toSha256": "29652bfcb4e97789cd6825ac71fe7d9fbb0b995946e1cb07fbc8b249de81d455",
+      "from": "a(U,{\"data-testid\":\"name-chat\",dir:\"auto\",\"aria-label\":P,ref:h,defaultValue:y,onChange:F,onFocus:L})",
+      "to": "a(U,{\"data-testid\":\"name-chat\",dir:\"auto\",\"aria-label\":P,autoComplete:\"off\",ref:h,defaultValue:y,onChange:F,onFocus:L})"
+    },
+    {
       "binding": "c9b54eb90-D0FvVL5w.js#Ie",
       "why": "6.28899.6 cb107efad#ct: text-body (library-12).",
       "fromSha256": "333c13049421c89e03147893c17c6b8a807fcfc9020a75118bffad89aa562435",
@@ -5280,6 +5312,14 @@
       "toSha256": "437c2dd1e53a9c57fa3f917e77b246160c324bd04b1de8c8214f1e6c8609e859",
       "from": "r(\"h3\",{className:\"text-secondary text-sm mb-2\",children:r(Z,{defaultMessage:\"Connectors\"",
       "to": "r(\"h3\",{className:\"text-secondary text-body mb-2\",children:r(Z,{defaultMessage:\"Connectors\""
+    },
+    {
+      "binding": "c9b54eb90-D0FvVL5w.js#Ie",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#og (lib-proj-06): empty tools notice uses text-secondary",
+      "fromSha256": "c249082dd9f7f31109157b2cc2c8aa4a322686efc388cc9017412d6ea1b4f471",
+      "toSha256": "fb8fb5bb0c1303816b8bdea8b085b7eb1f71759280c5e307f416d76274536fc2",
+      "from": "r(\"div\",{className:\"text-body text-muted-as-secondary\",children:r(Z,{defaultMessage:\"No available tools.\",id:\"ES4xSBiZh2\"})})",
+      "to": "r(\"div\",{className:\"text-body text-secondary\",children:r(Z,{defaultMessage:\"No available tools.\",id:\"ES4xSBiZh2\"})})"
     },
     {
       "binding": "c9b54eb90-D0FvVL5w.js#We",
@@ -5306,6 +5346,30 @@
       "to": "B({prompt_template:e}).then(()=>{v(n)||__savedToast(S.formatMessage({defaultMessage:\"Saved instructions\",id:\"LiA4o5y3Gk\"}),\"project-instructions\",{inFrontWindow:!0})},e=>{ee(f.uuid),v(n)||V(e)})"
     },
     {
+      "binding": "cf2f34ee4-CGe8SQnD.js#fn",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#c (lib-proj-02a): instructions summary text-secondary + break-words",
+      "fromSha256": "370879df8c902edad6d37463a58589dfaba8f6cf8880075586de8d3de149b81f",
+      "toSha256": "3532e2c820f9abd5528a3afcda23cdf91331ab2399f7125defa03bfd16e68e0b",
+      "from": "className:\"text-muted-as-secondary text-caption-regular line-clamp-2\"",
+      "to": "className:\"text-secondary text-caption-regular line-clamp-2 break-words\""
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#pn",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#hl (lib-proj-02b): instructions skeleton text-secondary",
+      "fromSha256": "883c5b07f131a5064f43a9a8063c419440a9aa7022adc50ebf229003616dd1fa",
+      "toSha256": "52fd037f0b1741bcc9f980501c3c6e5919fb7db5d916a3de8e862f609b19a61b",
+      "from": "className:\"text-muted-as-secondary text-caption-regular\"",
+      "to": "className:\"text-secondary text-caption-regular\""
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#_n",
+      "why": "web-live-482626c0a9 c84c2ae00-X4HAJbEI.js#N (lib-proj-02c): memory privacy badge uses border and text-secondary",
+      "fromSha256": "eb40c22f17e9a06a44219f609aace01aa7be55eb601c2377492078099f5c0316",
+      "toSha256": "3c842e46682e93dfc1274c6534472f0b7ff7711ba5775860997e52475687e41c",
+      "from": "a=t===\"private\"?\"border-0.5 border-border-300\":\"bg-neutral-30\",s=J1($,0,a)?K1($,0,a,r(\"flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-muted-as-secondary rounded-md\",a)):$[1]",
+      "to": "a=t===\"private\"?\"border\":\"bg-neutral-30\",s=J1($,0,a)?K1($,0,a,r(\"flex flex-row items-center text-caption-regular gap-1 ps-1.5 pe-2 py-[3px] text-secondary rounded-md\",a)):$[1]"
+    },
+    {
       "binding": "cf2f34ee4-CGe8SQnD.js#Li",
       "why": "6.28899.6 cdeaafbfc#xo: the edit button is a retry landing (library-12).",
       "fromSha256": "6f5ca8fb05f7541d7128db016f4559ec85ada54c4bcf324f743194c29a4de264",
@@ -5328,6 +5392,14 @@
       "toSha256": "bc194419659096b8ea0c87586f8c34c282b5a616b59cfdb37379fd9794a9f11c",
       "from": "\"text-caption-regular text-muted-as-secondary opacity-60 pt-0.5\"",
       "to": "\"text-caption-regular text-muted-as-secondary pt-0.5\""
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#Li",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#fx (lib-proj-02d): memory Last updated text-secondary",
+      "fromSha256": "bc194419659096b8ea0c87586f8c34c282b5a616b59cfdb37379fd9794a9f11c",
+      "toSha256": "865a284027f540c0e781bc3cbc2bd839efcc047bf8ab8108c5ec8eafe034d666",
+      "from": "\"text-caption-regular text-muted-as-secondary pt-0.5\"",
+      "to": "\"text-caption-regular text-secondary pt-0.5\""
     },
     {
       "binding": "cf2f34ee4-CGe8SQnD.js#Ki",
@@ -5370,6 +5442,14 @@
       "to": "!1&&i(\"div\",{className:\"mt-2\","
     },
     {
+      "binding": "shared-19-UalAfDtn.js#NI",
+      "why": "web-live-482626c0a9 shared-950-Cj1Cn6mz.js#TH (lib-proj-05): Edit details dialog marks data-zone-exempt=opened-by-a-press",
+      "fromSha256": "d53d1338bb0e354067561aa7f239e8634f43ce0ab09aa90ec9d206606a6eb214",
+      "toSha256": "d43a58a8917e4b37b03f5a2f11613d1fbcdfdb77f3b620c25a3e43bfcb283ea7",
+      "from": "g(ce.Root,{open:s.open,onOpenChange:c,onOpenChangeComplete:s.onOpenChangeComplete,children:d})",
+      "to": "g(ce.Root,{open:s.open,onOpenChange:c,onOpenChangeComplete:s.onOpenChangeComplete,\"data-zone-exempt\":\"opened-by-a-press\",children:d})"
+    },
+    {
       "binding": "c71dee58b-CV9X9s_h.js#mc",
       "why": "6.28899.6 c71dee58b#Es: the title row carries data-project-title-row (library-11).",
       "fromSha256": "8db0488e522fe11d7e229fa3873619a458cf4f6b9c3c88c9a23ec0a6f10ab565",
@@ -5384,6 +5464,22 @@
       "toSha256": "0c4f4fb17dfccd2937d20c5e52f7b21eea869332a2514ac706facd1b5fdc93e3",
       "from": "\"w-full [&_thead]:!border-0",
       "to": "\"w-full [&_thead]:invisible [&_thead]:!border-0"
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#Wl",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#_l (lib-proj-04a): session row pin icon uses text-secondary",
+      "fromSha256": "e55ef5b207d6cd269afa000a387832285d0c1d4cff93d0aebafdfdd20d5d11bd",
+      "toSha256": "b7b9d966ff0097ef7bf7d771180fb06c8df8bb6f0b2ee161bee3bd7702235890",
+      "from": "className:\"flex-shrink-0 text-muted-as-secondary\"",
+      "to": "className:\"flex-shrink-0 text-secondary\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#Wl",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#_l (lib-proj-04b): Shared badge size xxs -> xs",
+      "fromSha256": "515f512fb018062f62a4e612e35605464250ecaada664d8b6e4fb835432d144a",
+      "toSha256": "7a7a9a6f3ef27ba547c0667c1fd4925d5e56c84da59ac46a0ae140d187835fd5",
+      "from": "c(P,{variant:\"neutral\",size:\"xxs\",children:c(Z,{defaultMessage:\"Shared\",id:\"BK2rqNdtQX\"})})",
+      "to": "c(P,{variant:\"neutral\",size:\"xs\",children:c(Z,{defaultMessage:\"Shared\",id:\"BK2rqNdtQX\"})})"
     },
     {
       "binding": "c71dee58b-CV9X9s_h.js#iu",
@@ -5408,6 +5504,46 @@
       "toSha256": "e3a36b17bbf561c1df1459199183284b7355d6ef826bf1a1266bbeca68ad79bf",
       "from": "\"text-xs text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\"",
       "to": "\"text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#cw (lib-proj-03a): plain sessions heading uses text-secondary",
+      "fromSha256": "0f4ea4c9b3f80b63feb8e85170cb969d2a9d90588172e84ab1c044ac6d9339d1",
+      "toSha256": "37e81ca34dffd7e91318d310449cabc003e18bbddd939ce38e5b8c1ff8dd4743",
+      "from": "if(!a)return J1($,0,t)?K1($,0,t,c(\"h2\",{className:\"text-body text-muted-as-secondary\"",
+      "to": "if(!a)return J1($,0,t)?K1($,0,t,c(\"h2\",{className:\"text-body text-secondary\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#cw (lib-proj-03b): collapsible sessions heading uses text-secondary",
+      "fromSha256": "359edf48d90e869cd77517cc88d2598ec4b47757983df89cf1b070fb563c7dbe",
+      "toSha256": "76df69e4d26a796e0ca0b756ad350869462ed4141b98f82c4b4206f18be2f336",
+      "from": "u=J1($,2,t)?K1($,2,t,c(\"h2\",{className:\"text-body text-muted-as-secondary\"",
+      "to": "u=J1($,2,t)?K1($,2,t,c(\"h2\",{className:\"text-body text-secondary\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#iu",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#cw (lib-proj-03c): Show/Hide hint uses text-secondary",
+      "fromSha256": "e3a36b17bbf561c1df1459199183284b7355d6ef826bf1a1266bbeca68ad79bf",
+      "toSha256": "bcfa38a259bbe7554beca936f7791ad16e6384c6796cb271c392d12dd2f56fd7",
+      "from": "\"text-caption text-muted-as-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\"",
+      "to": "\"text-caption text-secondary opacity-0 group-hover/header:opacity-75 transition-opacity\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#Mu",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#dK (lib-proj-07a): project page header meta row uses text-secondary",
+      "fromSha256": "fd384a18d2edc85e4d259dd8986db4488cf71eaf1cdc4d4fe10f0d404549a682",
+      "toSha256": "63cd791f368f5a7404d3a5a0d9b351bf5980050aafa98849dadcb6f0ef38c35b",
+      "from": "\"flex flex-row justify-between gap-4 text-muted-as-secondary mt-2 text-caption-regular\"",
+      "to": "\"flex flex-row justify-between gap-4 text-secondary mt-2 text-caption-regular\""
+    },
+    {
+      "binding": "c71dee58b-CV9X9s_h.js#Ad",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#dK (lib-proj-07b): project header subtitle uses text-secondary",
+      "fromSha256": "79cf818f50e800d7912c4710f54508abd4e7b1a5773fa699d80f0a36117cfc92",
+      "toSha256": "c6ec9a4c8e9f769a9624f15e0b2421557258eb3ec53f6494cfca59d499f6ec79",
+      "from": "\"text-caption-regular text-muted-as-secondary\"",
+      "to": "\"text-caption-regular text-secondary\""
     }
   ],
   "publicAssets": []

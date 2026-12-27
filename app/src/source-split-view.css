@@ -21,6 +21,14 @@
      block of position: fixed descendants. */
   will-change: auto;
 }
+/* The editor's inline 40svh limit assumes a full-height pane. Follow the
+   same row fraction as the grid, including while dragging the divider, so
+   the model, permission and send controls stay inside each stacked pane. */
+.split-pane[data-split][data-row="0"] { --split-row-height-ratio: var(--df-pane-row, .5); }
+.split-pane[data-split][data-row="1"] { --split-row-height-ratio: calc(1 - var(--df-pane-row, .5)); }
+.split-pane[data-split] .sc-zone [data-cds="ChatComposerEditor"] {
+  max-height: min(24rem, calc(40svh * var(--split-row-height-ratio, 1))) !important;
+}
 /* An extra pane's App portals into the slot; the slot adds no box, so the App's root lays out in the pane. */
 .split-pane-slot {
   display: contents;

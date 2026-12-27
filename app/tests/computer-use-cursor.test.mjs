@@ -334,3 +334,41 @@ test("service + cursor + one native: the hide lands before the AX hit test, the 
   await cursor.state();
   assert.equal(native.panels.get(7).visible, false, "gone with the lock");
 });
+
+test("disable during a pending native call: no late fallback, restore or move", async () => {
+  const { cursorHooks } = require("../electron/computer-use/settings.cjs");
+  let rejectShow;
+  const { cursor, windows } = setUp({ native: { call: () => new Promise((_, reject) => { rejectShow = reject; }) } });
+  let enabled = true;
+  const hooks = cursorHooks(() => cursor, () => enabled);
+  const point = { x: 100, y: 80, windowId: 8 };
+  hooks.clicked(point);
+  await Promise.resolve();
+  enabled = false;
+  cursor.dispose();
+  rejectShow(Object.assign(new Error("unavailable"), { code: "native_unavailable" }));
+  hooks.moved(point);
+  hooks.clicked(point);
+  hooks.restore(point);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(windows.length, 0);
+  enabled = true;
+  hooks.restore(point);
+  assert.equal(windows.length, 0);
+  hooks.moved(point);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cursor.isShown(), true);
+  enabled = false;
+  hooks.released(point);
+  assert.equal(cursor.isShown(), false);
+});
+
+test("Codex Computer Use overrides are required even when desktop control is enabled", () => {
+  const { computerUseCodexArgs } = require("../electron/computer-use/settings.cjs");
+  for (const enabled of [true, false, undefined]) {
+    assert.deepEqual(computerUseCodexArgs(enabled), [
+      "-c", "plugins.computer-use@openai-bundled.enabled=false",
+      "-c", "plugins.unified-computer-use@openai-bundled.enabled=false",
+    ]);
+  }
+});

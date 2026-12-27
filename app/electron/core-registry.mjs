@@ -33,6 +33,7 @@
 //                       it a core with modelWorkflows starts the run through its model.
 //   workflowsNeedBypass (retired) ZCode once ran its workflows only in Bypass; its bridge now asks once per run instead.
 //   sideQuestion      codeDesktop/sideQuestion serves /btw (an OpenClaude Desktop extension: Codex itself rejects it).
+//   sudoReview        codeDesktop/sudo/review runs an automated security review on a sudo command with the session's current model in Bypass.
 //   fileMentions        a {type: "mention"} input item with a local file path reaches the model; undeclared,
 //                       builtin and bridge cores have it and native ones don't (composer-attachments-model.mjs).
 //   systemPromptPreview codeDesktop/systemPrompt/preview.
@@ -114,6 +115,10 @@
 //                       .zcode/workflows): the '/' menu and Settings › Dynamic workflows list it while its own engine runs.
 //   agentsWrite         codeDesktop/agents/write|remove create and delete the agent's own agent files (OpenCode, MiMo):
 //                       Customize › Agents' Create agent.
+//   backgroundCommands  codeDesktop/command/background {threadId, itemId} hands a running foreground shell command to the
+//                       background at once (the Bash card's Run in background; DeepSeek Harness, OpenCode 2.x session.background):
+//                       it runs on as a background terminal. Codex and Antigravity have no such request (their models
+//                       background commands themselves: yield_time_ms / WaitMsBeforeAsync). Without it no button.
 //   remoteAgents        the core supports cloud environments backed by its remote-agent CLI (`agy --remote-agent`),
 //                       enabling the Cloud group in the Code environment picker and embedded cloud CLI sessions.
 //

@@ -1,0 +1,30 @@
+{
+  "name": "openclaude-editor-context",
+  "displayName": "OpenClaude Editor Context",
+  "publisher": "openclaude-local",
+  "description": "Share the active file path and selected line numbers with a local OpenClaude Codex workspace. Off by default.",
+  "version": "0.3.1",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.cjs",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "openclaude.shareEditor",
+        "title": "OpenClaude: Toggle Editor Context Sharing"
+      }
+    ]
+  }
+}

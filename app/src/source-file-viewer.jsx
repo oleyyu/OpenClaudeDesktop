@@ -53,7 +53,7 @@ import { AD as lineCount } from "./generated/transcript-rows/rows-shared-28-DNYl
 import { fileMetrics, codeSelectionCss } from "./generated/transcript-rows/rows-c82eca2bd-CImI7zNG.mjs";
 import { fileGutterCss, findLineOrdinal } from "./generated/transcript-rows/rows-cc3bc2027-CqmDBxcX.mjs";
 import { highlightFileFind, highlightFileLines, revealFileLine } from "./generated/transcript-rows/rows-cd2efac6e-Be7wcc4w.mjs";
-import { copyableImage } from './local-media-url.mjs';
+import { copyableImage, localMediaRevision, subscribeLocalMedia } from './local-media-url.mjs';
 // W14-code r5 pierre: the rollback switch of the pierre File body (host-growthbook.mjs).
 export const PIERRE_FILE_VIEWER_SWITCH = "local_pierre_file_viewer";
 // Read once from the host table; a provider can pin either body (the rollback path stays testable under SSR).
@@ -813,6 +813,7 @@ export function SourceFileViewer({ file, presentation = "pane", displayPath, ful
     : invalidUtf8 && settings.autoSave !== false ? { ...settings, autoSave: false } : settings;
   const reason = fileTabReason(file);
   const media = FILE_MEDIA_KINDS.includes(reason) ? reason : null;
+  useSyncExternalStore(subscribeLocalMedia, localMediaRevision, localMediaRevision); // the media's URL moves on when its file changes
   // Xt (:2649): a file kind with a preview. en (:2655): the source shows first
   // when the file is opened at a line; [tn, sn] holds it, and hn (:2658-2667)
   // resets it whenever the preview kind, the line or the request changes.

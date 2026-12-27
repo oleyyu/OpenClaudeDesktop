@@ -146,9 +146,15 @@ function countsTokensCell() {
   }
   return `ee=/* U-BT-KEEP user customisation, not official 4.16336.0: agents + tokens replace the description (scripts/extract-workflow-card-v4.mjs REWRITES) */i&&i.total>0||t.usage?f("div",{className:s?FH:void 0,children:f("div",{className:st("flex min-h-5 min-w-0 items-center",RH),children:${span}})}):null`;
 }
+export const STARTING_STATUS_CELL = 'if(E=DU(i?tf(i):[],{nounOnFirst:!0}),(i?.total??0)===0&&!o&&(t.usage?.totalTokens??0)===0&&t.usageLimitResetsAt===void 0){let e=J0($,27)?K0($,27,f(Q,{defaultMessage:"Starting\\u2026",id:"gNl0nWcIK8"})):$[27];E.push({key:"starting",part:e})}';
+export const RUNNING_BETWEEN_AGENTS_CELL = 'if(E=DU(i?tf(i):[],{nounOnFirst:!0}),(i?.total??0)===0&&!o&&t.usageLimitResetsAt===void 0){let e=J0($,27)?K0($,27,f(Fe,{active:!0,variant:"secondary",children:f(Q,{defaultMessage:"Starting\\u2026",id:"gNl0nWcIK8"})})):$[27];E.push({key:"starting",part:e})}else if(!o&&t.usageLimitResetsAt===void 0&&(i?.total??0)>0&&(i?.running??0)===0&&(i?.pending??0)===0){E.push({key:"working",part:f(Fe,{active:!0,variant:"secondary",children:f(Q,{...tU.running})})})}';
 export const REWRITES = {
-  [`${C96}#CQe`]: [{ from: DESCRIPTION_CELL, to: countsTokensCell(),
-    why: 'User customisation U-BT-KEEP (2026-11-11), not official: the panel card\'s description line reads agents + tokens (the non-panels card\'s official counts / tokens cell, running branch) instead of task.description' }],
+  [`${C96}#CQe`]: [
+    { from: DESCRIPTION_CELL, to: countsTokensCell(),
+      why: 'User customisation U-BT-KEEP (2026-11-11), not official: the panel card\'s description line reads agents + tokens (the non-panels card\'s official counts / tokens cell, running branch) instead of task.description' },
+    { from: STARTING_STATUS_CELL, to: RUNNING_BETWEEN_AGENTS_CELL,
+      why: 'Host fix (2026-12-21): while a workflow is still running between agents or during script/shell steps (0 running, 0 queued), append shimmering Running beside completed agent counts so the card never looks stuck at "N agents done"' },
+  ],
 };
 
 // ── Raw call sites and the official data source (each feature occurs exactly once in the official chunk). ──────────

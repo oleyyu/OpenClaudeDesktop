@@ -20,12 +20,12 @@ export function reportHandledError() {}
 // for datadog. No telemetry (E59; 3.6556.2: shared-0 iO / B adapters): nothing is logged.
 export function logO11yInternals() {}
 
-// shared-123 PD (export eg): a source's favicon. The original looks the host up through the favicon service (shared-62 ta
-// after loading the public suffix list) and falls back to
-// `r || y(N, { name: "Globe", customSize: l + 2, className: "text-[color:var(--muted-as-secondary,var(--cds-text-muted))]" })`
-// with l = size ?? 12. This renderer's CSP allows no remote image, so it draws that fallback, as the 3.6556.2 adapter does.
+// shared-123 PD (export eg) / web-live-482626c0a9 shared-3-BeXJize-.js#Os: a source's favicon. The original looks the
+// host up through the favicon service and falls back to
+// `i || eK(w4, { name: "Globe", customSize: Math.max(t, 16), className: "text-secondary" })` with t = size ?? 12.
+// This renderer's CSP allows no remote image, so it draws that fallback.
 export function ChatSourceFavicon({ size = 12, fallbackSvg }) {
-  return fallbackSvg || <CdsIcon name="Globe" customSize={size + 2} className="text-[color:var(--muted-as-secondary,var(--cds-text-muted))]" />;
+  return fallbackSvg || <CdsIcon name="Globe" customSize={Math.max(size, 16)} className="text-secondary" />;
 }
 
 // vendor-intl q (useIntl) / Gt (FormattedMessage): the host i18n (electron/i18n t() + the official createIntl), the same

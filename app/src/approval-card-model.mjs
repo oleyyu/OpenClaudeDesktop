@@ -491,7 +491,17 @@ export function approvalCardModel(request, item) {
   const add = (key, text, value) => { if (nonempty(text)) context.push(value ? { key, text, value } : { key, text }); };
   // approval-current.js:15275-15284 decision reason: its own block, not context.
   // A bridge's fixed English reason ('Ask permissions mode is on.') reads in the UI language when the dictionary has it.
-  const reason = nonempty(params.reason) ? t(nonempty(params.reason)) : null;
+  // When a bridge sudo command carries a structured automated security review rejection (codeDesktop.sudoReview), show it as an
+  // unclipped, localized warning context block matching the run_sudo card instead of the 3-line clamped reason slot.
+  const sudoReview = kind === "command" && plainObject(params.codeDesktop?.sudoReview) ? params.codeDesktop.sudoReview : null;
+  const sudoCommand = kind === "command" && params.codeDesktop?.sudoCommand === true;
+  if (sudoReview?.rejected === true) {
+    const reviewReason = nonempty(sudoReview.reason);
+    add("warning", reviewReason
+      ? t("Automated security review did not approve this command: {reason}", { reason: reviewReason })
+      : t("Automated security review did not approve this command. Confirm manually before running."));
+  }
+  const reason = sudoReview?.rejected === true ? null : (nonempty(params.reason) ? t(nonempty(params.reason)) : null);
   // A terminal's stdin approval keeps its own copy; other command approvals name
   // the tool from the item. Its detail wins over params.command (for a non-bash
   // tool the DeepSeek core sends "<tool> <json>" there). The source card has no
@@ -571,7 +581,7 @@ export function approvalCardModel(request, item) {
   // Kk mcp__ branch: a core's command approval for an MCP tool call (the item names it) gates its arguments as the
   // elicitation's tool card does.
   const mcpRows = !!derived && item?.type === "mcpToolCall" && detail?.kind === "arguments";
-  return { kind, supported, title, ...(heading && { heading }), ...(clampTitle && { clampTitle }), reason, context, detail, ...(mcpRows && { rowsReadGate: rowsReadGate() }), deny, allows, ...(declineFeedback && { declineFeedback }) };
+  return { kind, supported, title, ...(heading && { heading }), ...(clampTitle && { clampTitle }), reason, context, detail, ...(mcpRows && { rowsReadGate: rowsReadGate() }), deny, allows, ...(declineFeedback && { declineFeedback }), ...(sudoCommand && { sudoCommand: true }) };
 }
 
 const byteSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : tn(bytes, "{count} byte", "{count} bytes");
@@ -710,6 +720,22 @@ function agentToolCard(params) {
     add("cwd", folder && tab ? t("In {folder}, in a tab named {title}", { folder, title: tab }) : folder ? t("In {folder}", { folder }) : null);
     add("note", tool.detail);
     return card({ action: t("run a command in your terminal"), meta: null }, { detail: exactCommandDetail(params.command), reason: t("It runs in your own shell, outside the sandbox, and keeps running after this turn. You can watch it and stop it in the Terminal pane.") });
+  }
+  if (tool.kind === "sudo-command") {
+    add("note", nonempty(tool.reason));
+    if (tool.reviewRejected === true) {
+      add("warning", nonempty(tool.reviewReason)
+        ? t("Automated security review did not approve this command: {reason}", { reason: tool.reviewReason })
+        : t("Automated security review did not approve this command. Confirm manually before running."));
+    }
+    return card(
+      { action: t("run a command with sudo"), meta: null },
+      {
+        detail: exactCommandDetail(params.command),
+        reason: t("This command runs with administrator (root) privileges outside the sandbox using your saved sudo password. Only allow commands you trust."),
+        allows: [{ key: "accept", label: t("Run with sudo"), primary: true }],
+      },
+    );
   }
   // An approved Chrome site or dev server stays approved for the rest of the session (chrome-bridge-service.cjs,
   // preview-service.cjs approvedServers), so the one allow button says so.

@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 // w10-curchat-composer (CC-01): the Chat / Cowork card is the 3.6556.2 CDS ChatComposer that the Code card already uses —
 // shared-5-Bg6ZMqvt vm (`ChatComposerShell`) with its parts Sm (`{ Header: Mp, Attachments: rs, Actions: hp, PrimaryAction:
 // sf, Chin: Ap, Overlay: jp, Tray: Pp }`), and shared-26-CGuBxVt9 io / lo / Qa (layout context, editorClass,
@@ -34,12 +35,13 @@ import { FolderPickerHostContext } from './source-composer-folder-picker-adapter
 import { COMPOSER_MARLIN_DESIGN, CHAT_CONVERSATION_EXTERNAL } from './composer-marlin.mjs';
 // chat-home r4-06: shared-19 kw's open-chin attribute name (picked next to the card block class that reads it).
 import { newPageCardSlot } from './generated/home-chat-cowork/new-page-card-slot.mjs';
+import { newPageLayoutVariant } from './source-chat-home.jsx';
 import { modelSelector, modelSelectorMessages, splitModelName } from './generated/chat-composer/model-selector.mjs';
 // 4.16336.0 (composer host cutover): the trigger is the Chin's `trailing` value (ChatComposerParts.Chin = shared-5 jp,
 // src/generated/code-composer-v4), rendered inside that Chin's cds-core CdsButtonIconSizeContext (shared-frame Ku) and the
 // shell's cds-core CdsSurfaceContext, so it is the cds-core Button / Icon / Spinner (one graph inside the shell). The
 // image-limit band's Banner is the cds-core graph's too (shared-frame-CJdE5Ria aj → Qa).
-import { CdsBanner, CdsButton, CdsDropdown, CdsIcon, CdsSpinner, CdsTooltip, cdsClassNames, useIsMacPlatform, ariaKeyShortcuts, useCdsPrefersReducedMotion } from './cds-core.mjs';
+import { CdsBanner, CdsButton, CdsDropdown, CdsIcon, CdsPortalRoot, CdsSpinner, CdsTooltip, cdsClassNames, useIsMacPlatform, ariaKeyShortcuts, useCdsOwnerWindow, useCdsPrefersReducedMotion } from './cds-core.mjs';
 // chat-home r1 (send action): shared-8 VR's idle / stop arms as picked literals (generated/chat-composer/send-action.mjs).
 import { chatSendAction, chatSendMessages } from './generated/chat-composer/send-action.mjs';
 import { SourceSettingsButton as Button } from './source-settings-button.jsx';
@@ -50,6 +52,7 @@ import { ChatAddMenu, ChatAddTrigger } from './source-chat-tools-menu.jsx';
 import { permissionLabel } from './source-permission-menu.jsx';
 // fix4 permission-capsule: the hub chin's permission slot / picker (shared-19 cw / ow, shared-8 kJ → wq → Tq).
 import { HubPermissionPicker, HubPermissionSizers } from './source-composer-hub-permission.jsx';
+import { ChatDisclaimerSurfaceContext } from './source-chat-messages-adapters.jsx';
 import { t } from '../electron/i18n/index.mjs';
 
 const { Actions, Attachments, Chin, Overlay } = ChatComposerParts;
@@ -62,8 +65,11 @@ const { Actions, Attachments, Chin, Overlay } = ChatComposerParts;
 // so it reads PT too: "Or reply directly…" while a question card waits (isAnsweringQuestion, both surfaces), then PT's
 // isAgentMode arm — shared-212 fO, the chat input bound to a conversation with a sessionId, which every Cowork session
 // is — "Reply at any time, even when Claude is working". 4.16336.0 has no reader of XI's replyToClaude left.
-const replyPlaceholder = (mode, answeringQuestion) => !COMPOSER_MARLIN_DESIGN ? t(chatComposerMessages.replyToClaude.defaultMessage)
-  : t((answeringQuestion ? chatComposerChinMessages.replyDirectly : mode === 'cowork' ? chatComposerChinMessages.agentMode
+// web-live-482626c0a9 shared-100-DoU6pOSf.js#Bu + #lA (modelUnderCard): idle Cowork/Chat reply boxes use "Reply";
+// "Reply at any time, even when Claude is working" is shown when Cowork is actively running (busy), and "Or reply directly…"
+// while a question card waits.
+const replyPlaceholder = (mode, answeringQuestion, busy = false) => !COMPOSER_MARLIN_DESIGN ? t(chatComposerMessages.replyToClaude.defaultMessage)
+  : t((answeringQuestion ? chatComposerChinMessages.replyDirectly : mode === 'cowork' && busy ? chatComposerChinMessages.agentMode
     : CHAT_CONVERSATION_EXTERNAL ? chatComposerChinMessages.reply : chatComposerChinMessages.writeMessage).defaultMessage);
 
 // composer fix2 (verifier #2): av's empty-editor placeholder — the editor box sits in `div.relative.min-w-0` after
@@ -73,13 +79,14 @@ const replyPlaceholder = (mode, answeringQuestion) => !COMPOSER_MARLIN_DESIGN ? 
 // box (Tr), and the editor box takes the stacked grid class (Wp). Same span / ghosts as the Code card's shell editor.
 // composer-06: 6.28899.6 shared-9-BGHwpAny.js gP passes Qa(minLines, maxHeight) the docked (placement "bottom") cap
 // `min(24rem, 100svh - 9rem)`; its 7rem / 10rem / 7lh branches belong to gates this host does not run.
-const DOCKED_EDITOR_MAX_HEIGHT = 'min(24rem, 100svh - 9rem)';
-function Editor({ node, measure, disabled, minLines, current, mode, preview, empty, rotating = false, phrases = null, dictationPlaceholder = null, answeringQuestion = false }) {
+// web-live-482626c0a9 shared-562-D9UCPkKT.js#aS: docked composer editor max-height tracks visual viewport height.
+const DOCKED_EDITOR_MAX_HEIGHT = 'min(24rem, max(3rem, var(--app-visual-viewport-height, 100dvh) * 0.6 - 7.25rem))';
+function Editor({ node, measure, disabled, minLines, size, current, mode, busy = false, preview, empty, rotating = false, phrases = null, dictationPlaceholder = null, answeringQuestion = false }) {
   const layout = useContext(Layout);
   const inputRef = useCallback(input => { node.props.inputRef?.(input); measure(input); }, [node.props.inputRef, measure]);
   // composer U-ALL-FIX-1126 new#4: on the new page the marlin card's placeholder is gO's `{ phrases }` (the non-typewriter
   // arm); av's Bm (useResolvedPlaceholder, the very shared-5 binding) rotates it while the editor is empty.
-  const placeholder = current ? dictationPlaceholder ?? replyPlaceholder(mode, answeringQuestion) : rotating ? { phrases } : node.props.placeholder ?? '';
+  const placeholder = current ? dictationPlaceholder ?? replyPlaceholder(mode, answeringQuestion, busy) : rotating ? { phrases } : node.props.placeholder ?? '';
   // av `Se` (the document is visually empty): the host draft holds no text (the card's draft; the node's value otherwise).
   const visuallyEmpty = empty ?? !node.props.value;
   const resolved = useResolvedPlaceholder(placeholder, visuallyEmpty && !preview);
@@ -87,13 +94,16 @@ function Editor({ node, measure, disabled, minLines, current, mode, preview, emp
   const ghosts = (fit === 'grow' ? placeholderGhostLines(placeholder) : [])
     .map(text => <span key={text} {...placeholderGhostProps({ text, multiline: layout.multiline, reserveTrailing: !layout.columnReservesTrailing })} />);
   // 3.6556.2 lo({startInset, disabled, settled, className}) and Qa(minLines, maxHeight, size = "md") keep the 2.31226.0
-  // za / Oa shapes (Qa only adds the "lg" size, which this card never passes).
-  return <div className="relative min-w-0">
+  // za / Oa shapes. web-live-482626c0a9 shared-562-D9UCPkKT.js#td: the new page's box is `data-composer-size="lg"` with
+  // `rows: "tall"`, whose editor is `--least: h-control + leading + 8u` (shared-styles `[data-composer-size=lg]
+  // {--box-roomier:8}`): Qa's "lg" arm. was: "md", 8px shorter.
+  // web-live-482626c0a9 c58c58a00-CGYNj8ur.js#Xe: editor wrapper uses "relative flow-root min-w-0".
+  return <div className="relative flow-root min-w-0">
     {visuallyEmpty && !preview && resolved.text ? <span data-composer-placeholder="" aria-hidden="true" {...placeholderElementTiming}
       {...placeholderProps({ multiline: layout.multiline, minLines, placeholderFit: fit, startInset: layout.startInset, disabled, settled: true, reserveTrailing: !layout.columnReservesTrailing })}>
       <PlaceholderMotion resolved={resolved} />
     </span> : null}
-    <div data-cds="ChatComposerEditor" className={editorClass({ startInset: layout.startInset, disabled, settled: true, className: cdsClassNames(`source-chat-editor${preview ? ' opacity-0' : ''}`, ghosts.length > 0 && stackedEditorClass) })} style={editorSizeStyle(minLines, current ? DOCKED_EDITOR_MAX_HEIGHT : undefined)}>
+    <div data-cds="ChatComposerEditor" className={editorClass({ startInset: layout.startInset, disabled, settled: true, className: cdsClassNames(`source-chat-editor${preview ? ' opacity-0' : ''}`, ghosts.length > 0 && stackedEditorClass) })} style={editorSizeStyle(minLines, current ? DOCKED_EDITOR_MAX_HEIGHT : undefined, size)}>
       {/* autoHeight off: this ChatComposerEditor box (min-h row-h, max-h-96, overflow-y-auto) sizes and scrolls the editor,
           as source-composer-shell.jsx does for Code; the editor's own 24px floor made a one-line reply card 47px, not 44. */}
       {React.cloneElement(node, { inputRef, 'data-cds': undefined, autoHeight: false, placeholder: undefined,
@@ -184,6 +194,7 @@ export function splitDisplayModelName(name) {
 export function ChatModelTrigger({ model, effortLabel, loading = false, disabled = false, busy = false, compact = true, showChevron, textSize,
   triggerClassName = modelSelector.trigger.callerClass, expanded, onClick, direction, menu, menuOpen = false, onMenuOpenChange, triggerRef }) {
   const { trigger, caret, label } = modelSelector;
+  const pill = !compact;
   const chevron = showChevron === undefined || showChevron;
   const typeOn = textSize !== trigger.typeClassRule.inherit && (compact || textSize === trigger.typeClassRule.footnote);
   const rootSize = textSize === trigger.typeClassRule.inherit ? '' : textSize === trigger.typeClassRule.footnote ? label.root.footnote : compact ? label.root.compact : label.root.regular.replace(/\bh-\[14px\]\b/, '').trim();
@@ -201,6 +212,10 @@ export function ChatModelTrigger({ model, effortLabel, loading = false, disabled
   // `dir` (re-renders when it changes); `direction` overrides it as SourceAppSwitch / SourceViewTabBar allow.
   const rootDirection = useDirection();
   const rtl = (direction ?? rootDirection) === 'rtl';
+  const rtlMatchParent = rtl ? '[text-align:-webkit-match-parent] supports-[text-align:match-parent]:[text-align:match-parent]' : undefined;
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#bi + shared-971-D55nihPN.js#aw: pill trigger separates model name and effort
+  // with a space (" ") inside flex h-[1lh] flex-wrap items-baseline overflow-clip justify-end min-w-0, and hides notes below 280px.
+  const pillNotes = [tail ? [' ', tail] : null, thinking ? [label.pillJoin, thinking] : null].filter(Boolean);
   const nameRow = rtl
     ? <div className={label.rtl.wrapperClass}>
       <span dir="auto" className={label.rtl.baseClass}>{base}</span>
@@ -210,13 +225,17 @@ export function ChatModelTrigger({ model, effortLabel, loading = false, disabled
     : <div className={label.name}>{base}{tailText && <span className={label.tail}>{` ${tailText}`}</span>}</div>;
   const children = loading
     ? <span className={modelSelector.loading.className}><CdsSpinner size={modelSelector.loading.spinnerSize} /><span className={modelSelector.loading.textClass}>{ariaLabel}</span></span>
-    : name ? <div className={`${label.root.prefix} ${rootSize} ${rootSuffix}`}>
-      {nameRow}
-    </div>
-      : <span className={trigger.emptyClass}>{ariaLabel}</span>;
-  const buttonProps = { variant: trigger.variant, 'data-testid': trigger.testId, 'aria-label': ariaLabel,
+    : name ? (pill
+      ? <span className="flex h-[1lh] flex-wrap items-baseline overflow-clip justify-end min-w-0">
+          <span dir={rtl ? 'auto' : undefined} className={cdsClassNames('truncate', rtlMatchParent)}>{base}</span>
+          {pillNotes.map(([sep, part], index) => <span key={index} className={label.tail}>{sep}{rtl ? <bdi className="[direction:inherit] [unicode-bidi:plaintext]">{part}</bdi> : part}</span>)}
+        </span>
+      : <div className={`${label.root.prefix} ${rootSize} ${rootSuffix}`}>{nameRow}</div>)
+      : <span dir={rtl ? 'auto' : undefined} className={cdsClassNames(trigger.emptyClass, rtlMatchParent)}>{ariaLabel}</span>;
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#bi: trigger button carries data-cds="ModelSelector" and pill adds whitespace-nowrap.
+  const buttonProps = { variant: trigger.variant, 'data-cds': 'ModelSelector', 'data-testid': trigger.testId, 'aria-label': ariaLabel,
     icon: chevron ? <CdsIcon name={caret.name} customSize={caret.customSize} className={caret.className} /> : undefined, iconPosition: trigger.iconPosition,
-    className: cdsClassNames(trigger.baseClass, typeOn && trigger.typeClass, compact && trigger.compactClass, triggerClassName, 'sc-model-trigger'),
+    className: cdsClassNames('min-w-0', trigger.baseClass, pill && 'whitespace-nowrap', typeOn && trigger.typeClass, compact && trigger.compactClass, triggerClassName, 'sc-model-trigger'),
     disabled: disabled || loading, 'aria-busy': busy || undefined };
   if (menu) return <CdsDropdown.Root open={menuOpen && !(disabled || loading)} onOpenChange={onMenuOpenChange}>
     <div className={trigger.tooltipWrapperClass}>
@@ -334,19 +353,25 @@ function useEnteringClass(className, skip, presenceInitial) {
   return on ? { ref, className, onAnimationEnd: event => { if (event.target === event.currentTarget) setOn(false); } } : { ref, className: undefined };
 }
 
-/** shared-8 tz: the Send button under its tooltip (skipInitialAnimation: VR's idle arm passes `!0`). */
-function ChatSendButton({ sending, canSend, replyLook, onSend, skipEntry = chatSendAction.sendSkipsEntry }) {
+/** shared-8 tz / web-live-482626c0a9 shared-562-D9UCPkKT.js#up + shared-971-D55nihPN.js#Co:
+ * always uses ArrowUp, uses ghost variant when disabled or replying on hub, and labels new Cowork tasks "Start task". */
+function ChatSendButton({ sending, canSend, replyLook, mode, onSend, skipEntry = chatSendAction.sendSkipsEntry }) {
   const { button, tooltip, enteringClass } = chatSendAction;
   const entering = useEnteringClass(enteringClass, skipEntry, true);
   const isMac = useIsMacPlatform();
-  const label = t(chatSendMessages.sendMessage.defaultMessage);
+  const label = !replyLook && mode === 'cowork'
+    ? t(chatSendMessages.startTask.defaultMessage)
+    : t(chatSendMessages.sendMessage.defaultMessage);
+  const disabled = !canSend && !sending;
+  // web-live-482626c0a9 shared-562-D9UCPkKT.js#up (sendFills / __gb__3584254717): enabled Send fills solid brand in both new and reply cards.
+  const filled = !disabled;
   // RR's sendShortcut: the host's Enter sends (composer-keys-model), so the shortcut stays "enter" (as before this round).
   const shortcut = 'enter';
   return <div {...entering}>
     <CdsTooltip multiline={false} content={label} shortcut={shortcut} side={tooltip.side}>
       <div className={button.frameClass}>
-        <CdsButton variant={replyLook ? button.replyVariant : button.variant} iconOnly icon={replyLook ? button.replyIcon : button.icon}
-          busy={sending} disabled={!canSend && !sending} onClick={onSend} aria-label={label}
+        <CdsButton variant={filled ? button.variant : button.replyVariant} iconOnly icon={button.icon}
+          busy={sending} disabled={disabled} onClick={onSend} aria-label={label}
           aria-keyshortcuts={ariaKeyShortcuts(shortcut, isMac)} data-testid={button.testId} />
       </div>
     </CdsTooltip>
@@ -381,7 +406,7 @@ function ChatStopButton({ onClick, isLoading = false, escapeHint = true }) {
  * replaces Stop (reason "send_double_click": the second click of a double-clicked Send hits the Stop that replaced it),
  * and stamps the stop time otherwise.
  */
-function ChatSendAction({ replyLook, sending, canSend, showStop, onStop, sampling = false, stopping = false, replacesStop = false,
+function ChatSendAction({ replyLook, mode, sending, canSend, showStop, onStop, sampling = false, stopping = false, replacesStop = false,
   hasContent = false, queueEnabled = false, isPrimaryComposer = true, escapeStops = true }) {
   const firstRender = useRef(true);
   const presenceInitial = firstRender.current;
@@ -406,27 +431,28 @@ function ChatSendAction({ replyLook, sending, canSend, showStop, onStop, samplin
   // route). Chat mid-turn: draft content that can go out → ZR keyed "send" > tz (skipping its entry); else ZR keyed
   // "stop" > $R (ghost). Cowork falls through to the PrimaryAction cluster below, whose midTurnSend is JR's
   // `canQueueMessages ? "collapsible" : "hidden"` (isLocalAgentRoute queues) — Stop and Send side by side.
+  // web-live-482626c0a9 shared-562-D9UCPkKT.js#uS: non-rest sampling wrapper carries data-stop-arm="".
   if (sampling && replacesStop) {
-    if (hasContent && canSend) return <div key={midTurn.sendKey} className={midTurn.wrapperClass}>
-      <ChatSendButton sending={sending} canSend={canSend} replyLook={replyLook} onSend={onSend} skipEntry={midTurn.sendSkipsEntry} />
+    if (hasContent && canSend) return <div key={midTurn.sendKey} className={midTurn.wrapperClass} data-stop-arm="">
+      <ChatSendButton sending={sending} canSend={canSend} replyLook={replyLook} mode={mode} onSend={onSend} skipEntry={midTurn.sendSkipsEntry} />
     </div>;
-    return <div key={midTurn.stopKey} className={midTurn.wrapperClass}><ChatStopButton onClick={pressStop} isLoading={stopping} escapeHint={escapeHint} /></div>;
+    return <div key={midTurn.stopKey} className={midTurn.wrapperClass} data-stop-arm=""><ChatStopButton onClick={pressStop} isLoading={stopping} escapeHint={escapeHint} /></div>;
   }
   if (sampling) {
     const label = t(chatSendMessages.sendMessage.defaultMessage);
-    return <div key={stop.key} className={stop.wrapperClass}>
+    return <div key={stop.key} className={stop.wrapperClass} data-stop-arm="">
       {/* composer-03: 6.28899.6 shared-8 c_ adds `"data-mid-turn-send": canQueueMessages ? "" : void 0` (generated/composer-v6/send.mjs). */}
       <ChatComposerParts.PrimaryAction state={stopping ? stop.states.stopping : stop.states.busy} midTurnSend={queueEnabled ? stop.states.collapsible : stop.states.hidden}
         {...{ [chatSend6.midTurnSendAttribute]: queueEnabled ? '' : undefined }} onStop={pressStop}
         onSend={onSend} sendLabel={label} stopLabel={t(chatSendMessages.stopResponse.defaultMessage)} stopShortcut={escapeHint ? stop.escapeHint : undefined}
-        sendShortcut="enter" sendDisabled={!canSend} sendBusy={sending} disabledSendVariant={chatSendAction.button.variant}
-        sendIcon={replyLook ? chatSendAction.button.replyIcon : chatSendAction.button.icon}
+        sendShortcut="enter" sendDisabled={!canSend} sendBusy={sending} disabledSendVariant={chatSendAction.button.replyVariant}
+        sendIcon={chatSendAction.button.icon}
         sendVariant={replyLook ? chatSendAction.button.replyVariant : chatSendAction.button.variant} />
     </div>;
   }
   return <ChatSendSlot key={chatSendAction.idleKey} presenceInitial={presenceInitial}>
     <div className={chatSendAction.shownClass}>
-      <ChatSendButton sending={sending} canSend={canSend} replyLook={replyLook} onSend={onSend} />
+      <ChatSendButton sending={sending} canSend={canSend} replyLook={replyLook} mode={mode} onSend={onSend} />
     </div>
   </ChatSendSlot>;
 }
@@ -453,74 +479,132 @@ function useNarrowViewport() {
 }
 
 /**
- * marlin-chin (U-MARLIN): shared-36 mC, the centred chin band KQ renders around its children when `centred`. It measures
- * the band text against the chin (`[data-cds="ChatComposerChin"]`) and the leading / trailing clusters: centred in the chin
- * when it fits with gapPx on each side, else shifted to the middle of the free span when that is wide enough, else hidden
- * (invisible, aria-hidden, inert). mC also reports the placement ("chin" / "above") to shared-36 dC's context, which no
- * host page provides (the official `a?.(…)` is then a no-op too).
+ * marlin-chin (U-MARLIN) + web-live-482626c0a9 shared-100-DoU6pOSf.js#lA (modelUnderCard / __gb__3584254717):
+ * "+" and dictation stay inside the card; the chin places the short left-aligned disclaimer on the left (data-carded)
+ * and the ModelSelector + permission control ("Opus …  Auto") on the right (end).
  */
-function ChatChinBand({ leading, trailing, className, children }) {
-  const { band } = chatComposerChin;
-  const [text, setText] = useState(null);
-  const [{ fits, shift }, setFit] = useState({ fits: true, shift: 0 });
-  useLayoutEffect(() => {
-    const chin = text?.closest('[data-cds="ChatComposerChin"]');
-    if (!text || !chin) return undefined;
-    const apply = (ok, dx) => setFit(prev => (prev.fits === ok && prev.shift === dx ? prev : { fits: ok, shift: dx }));
-    const measure = () => {
-      const box = chin.getBoundingClientRect();
-      if (box.width === 0) { apply(true, 0); return; }
-      const half = text.getBoundingClientRect().width / 2;
-      const middle = box.left + box.width / 2;
-      const lead = leading?.getBoundingClientRect();
-      const before = lead && lead.width > 0 ? lead : null;
-      const after = trailing?.getBoundingClientRect() ?? null;
-      const rtl = chin.ownerDocument.documentElement.dir === 'rtl';
-      const start = rtl ? after : before, end = rtl ? before : after;
-      const from = start ? start.right + band.gapPx : box.left;
-      const to = end ? end.left - band.gapPx : box.right;
-      if (middle - half >= from && middle + half <= to) apply(true, 0);
-      else if (to - from >= 2 * half) apply(true, Math.round((from + to) / 2 - middle));
-      else apply(false, 0);
-    };
-    measure();
-    const Observer = chin.ownerDocument.defaultView?.ResizeObserver;
-    if (typeof Observer !== 'function') return undefined;
-    const observer = new Observer(measure);
-    for (const element of [chin, text, leading, trailing]) if (element) observer.observe(element);
-    return () => observer.disconnect();
-  }, [text, leading, trailing, band.gapPx]);
-  return <div className={cdsClassNames(band.frameClass, className)} aria-hidden={!fits || undefined} inert={!fits ? true : undefined}>
-    <div ref={setText} className={cdsClassNames(band.textClass, fits ? band.shownClass : band.hiddenClass)}
-      style={shift === 0 ? undefined : { transform: `translateX(${shift}px)` }}>{children}</div>
-  </div>;
-}
-
-/**
- * marlin-chin (U-MARLIN): the Chat conversation's chin, ca2ef848d Zle's `chin: u(eee, {…, children: H9 inline})` with eee =
- * shared-8 GQ → KQ. Here GQ has no session picker (no local agent route), no mode picker (no permission binding on a Chat
- * conversation) and no design-system chip; `centred` is shared-36 lC (an external conversation, src/composer-marlin.mjs) and
- * modelControlsInChin is zQ("bottom") (the shared-153 jC default). So KQ draws the shell's Chin {masked (GQ: not seated),
- * leading: div leadingClass [UM: the controls fO relocated (tO: hubChinControls = lC), the HM anchor span], trailing: div
- * trailingClass [FQ: div end.className + gap {the AK model control, the usage ring's rest div}], children: mC's band around
- * the disclaimer}. HQ's fade needs a handoff layout id, which the host never has.
- */
-function ChatMarlinChin({ controls, modelControl, disclaimer }) {
-  const { leadingClass, trailingClass, end, relocated } = chatComposerChin;
-  const [leading, setLeading] = useState(null);
-  const [trailing, setTrailing] = useState(null);
-  return <Chin masked leading={<div ref={setLeading} className={leadingClass}>
-      <div className={relocated.wrapperClass}>{controls}</div>
-      <span className="contents" />
-    </div>}
-    trailing={<div ref={setTrailing} className={trailingClass}>
-      <div className={cdsClassNames(end.className, end.gap)}>{modelControl}<div className={end.ring.rest} /></div>
+function ChatMarlinChin({ mode = 'chat', modelControl, extraTrailing = null, disclaimer }) {
+  const { trailingClass, end, trail } = chatComposerChin;
+  const surfaceDisclaimer = disclaimer
+    ? <ChatDisclaimerSurfaceContext.Provider value={mode}>{disclaimer}</ChatDisclaimerSurfaceContext.Provider>
+    : null;
+  return <Chin masked data-carded="" style={{ '--cmp-chin-start': '8px', '--cmp-chin-end': '8px' }}
+    leading={null}
+    trailing={<div className={trailingClass}>
+      <div className={cdsClassNames(end.className, end.gap)} data-chin-no-leading="">{modelControl}{extraTrailing}<div className={end.ring.rest} /></div>
     </div>}>
-    <ChatChinBand leading={leading} trailing={trailing}>{disclaimer}</ChatChinBand>
+    <div className={cdsClassNames(trail.className, trail.flexClass)} data-short-line="" data-wraps="">{surfaceDisclaimer}</div>
   </Chin>;
 }
 // shared-8 `Df(GQ)` (Df = shared-5 Bp): the wrapper is the shell's Chin part, so the shell puts it in the chin slot.
 markChatComposerChin(ChatMarlinChin);
+
+/**
+ * C-10 (web-live-482626c0a9 shared-41#_ + shared-100#je7 + shared-38#k5 + shared-25#PT):
+ * Window-level file drag tracker & fullscreen drop cover (`data-drop-cover`, fixed inset-0, z-index 9000)
+ * for Chat and Cowork composers (never mounted on Code).
+ */
+function hasFilesTransfer(event) {
+  const types = event?.dataTransfer?.types;
+  if (!types) return false;
+  return typeof types.includes === 'function' ? types.includes('Files') : Array.from(types).includes('Files');
+}
+
+function useWindowFileDrop({ enabled, containerRef, onDrop }) {
+  const [dragging, setDragging] = useState(false);
+  const ownerWindow = useCdsOwnerWindow();
+  const onDropRef = useRef(onDrop);
+  onDropRef.current = onDrop;
+  useEffect(() => {
+    if (!enabled) {
+      setDragging(false);
+      return undefined;
+    }
+    const win = containerRef.current?.ownerDocument?.defaultView ?? ownerWindow;
+    const doc = win?.document;
+    const body = doc?.body;
+    if (!win || !doc || !body) return undefined;
+    const isActive = () => {
+      const node = containerRef.current;
+      return !!node?.isConnected && !node.closest('[inert], [data-split-inactive]');
+    };
+    const onDragEnter = (event) => {
+      if (!isActive() || !hasFilesTransfer(event)) return;
+      event.preventDefault();
+      setDragging(true);
+    };
+    const onDragOver = (event) => {
+      if (!isActive() || !hasFilesTransfer(event)) return;
+      event.preventDefault();
+      setDragging(true);
+    };
+    const onDragLeave = (event) => {
+      if (!hasFilesTransfer(event)) return;
+      if (event.relatedTarget === null || event.target === body || event.target === doc.documentElement) {
+        setDragging(false);
+      }
+    };
+    const reset = () => setDragging(false);
+    const onWindowDrop = (event) => {
+      setDragging(false);
+      if (!isActive() || !hasFilesTransfer(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      onDropRef.current?.(event);
+    };
+    body.addEventListener('dragenter', onDragEnter, true);
+    body.addEventListener('dragover', onDragOver, true);
+    body.addEventListener('dragleave', onDragLeave, true);
+    body.addEventListener('dragend', reset, true);
+    body.addEventListener('pointerdown', reset, true);
+    body.addEventListener('drop', onWindowDrop);
+    win.addEventListener('blur', reset);
+    return () => {
+      body.removeEventListener('dragenter', onDragEnter, true);
+      body.removeEventListener('dragover', onDragOver, true);
+      body.removeEventListener('dragleave', onDragLeave, true);
+      body.removeEventListener('dragend', reset, true);
+      body.removeEventListener('pointerdown', reset, true);
+      body.removeEventListener('drop', onWindowDrop);
+      win.removeEventListener('blur', reset);
+    };
+  }, [enabled, containerRef, ownerWindow]);
+  return { dragging: enabled && dragging, ownerWindow };
+}
+
+function ChatDropCover({ visible, ownerWindow }) {
+  if (!visible || !ownerWindow?.document?.body) return null;
+  const fadeIn = 'motion-safe:animate-[cds-fade-in_0.15s_cubic-bezier(0.215,0.61,0.355,1)]';
+  const iconRise = 'motion-safe:animate-[cds-drop-icon-rise_0.22s_cubic-bezier(0.215,0.61,0.355,1)_var(--rise-delay,0ms)_backwards]';
+  const label = t('Drop files here');
+  return createPortal(
+    <CdsPortalRoot>
+      <div data-drop-cover="" className="cds-reset fixed inset-0 pointer-events-none" style={{ zIndex: 9000 }}>
+        <div className="contents" data-cds-surface="surface-1">
+          <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
+            <div className={cdsClassNames('absolute inset-0 backdrop-blur-[12px]', fadeIn)} />
+            <div className={cdsClassNames('absolute inset-0 bg-page opacity-60', fadeIn)} />
+            <div className="absolute inset-3.5 flex flex-col items-center justify-center gap-sm rounded-card shadow-[inset_0_0_0_2px_var(--cds-fill-accent)] motion-safe:animate-[cds-drop-ring-in_0.15s_cubic-bezier(0.215,0.61,0.355,1)]">
+              <div className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_24px_0_color-mix(in_srgb,var(--cds-fill-accent)_20%,transparent)] motion-safe:animate-[cds-fade-in_0.2s_cubic-bezier(0.215,0.61,0.355,1)_0.08s_backwards]" />
+              <div className="flex items-end gap-md" style={{ color: 'var(--cds-fill-accent)' }}>
+                <span className="-rotate-[14deg]">
+                  <CdsIcon name="Image" size="xl" className={iconRise} style={{ '--rise-delay': '60ms' }} />
+                </span>
+                <span className="-translate-y-3">
+                  <CdsIcon name="Files" size="xl" className={iconRise} style={{ '--rise-delay': '0ms' }} />
+                </span>
+                <span className="rotate-[14deg]">
+                  <CdsIcon name="Folder" size="xl" className={iconRise} style={{ '--rise-delay': '120ms' }} />
+                </span>
+              </div>
+              <span className="text-body font-medium text-accent">{label}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </CdsPortalRoot>,
+    ownerWindow.document.body,
+  );
+}
 
 const NO_FOLDERS = Object.freeze([]);
 /**
@@ -559,51 +643,40 @@ function HubFolderPicker({ workdir, onFolder, projectPicker, placeholder, hideCa
  * the host's effective permission, which every Chat / Cowork turn carries (main.jsx turnOptions) — the host's
  * hubConversationPermissionBinding.
  */
-// composer-01 (6.28899.6 shared-19 Vy = Hy, called by hb): the slot class is `k(base, yields ? "shrink-[999] overflow-hidden"
-// : "shrink-0")` with hb's `yields: binding === void 0 && engine.newChatAutoArms !== void 0`. The host always passes its
-// effective permission as the binding (Ry {binding} arm), so the slot never yields here.
+// web-live-482626c0a9 shared-160-Dzkxqkyf.js#Ct: slot uses "grid shrink-0 place-items-center *:col-start-1 *:row-start-1"
+// directly and drops the yields branch.
 function HubPermissionSlot({ permission, disabled, onChange }) {
   const permissionSlot = hubChin6.permissionSlot;
-  const yields = permission === undefined && false;
-  return <div {...{ [permissionSlot.attribute]: '' }} className={cdsClassNames(permissionSlot.className, yields ? permissionSlot.yieldsClass : permissionSlot.restClass)}>
+  return <div {...{ [permissionSlot.attribute]: '' }} className={permissionSlot.className}>
     <HubPermissionSizers />
     <HubPermissionPicker variant={chatHubChin.sessionTrigger.variant} permission={permission} disabled={disabled} onChange={onChange} />
   </div>;
 }
 
-/** shared-8 FQ / 6.28899.6 shared-49-Ucjo_u1E.js#Vy on the page (`placement "onpage"`): div "group/chin-end ms-auto flex
- * min-w-0 items-center" + gap {AK/Wh (the model control), beforeRing, div ring.rest around #jy usage ring (returns null
- * when local usage gate Dy()/Xv() is off, even with reserveWhenEmpty)}. */
-function HubChinEnd({ modelControl, beforeRing = null }) {
+/** shared-8 FQ / web-live-482626c0a9 shared-100-DoU6pOSf.js#oA: div "group/chin-end ms-auto flex min-w-0 items-center" +
+ * gap with optional data-chin-no-leading="" when the chin has no leading controls. */
+// `unifiedComposerSpacing` (shared-160 #en: the "home" layouts) narrows the gap: "gap-0.5", else "gap-1".
+function HubChinEnd({ modelControl, beforeRing = null, noLeadingControls = false }) {
   const { end } = chatComposerChin;
-  return <div className={cdsClassNames(end.className, end.gap)}>{modelControl}{beforeRing}<div className={end.ring.rest} /></div>;
+  return <div className={cdsClassNames(end.className, newPageLayoutVariant === 'home' ? 'gap-0.5' : end.gap)} data-chin-no-leading={noLeadingControls ? '' : undefined}>{modelControl}{beforeRing}<div className={end.ring.rest} /></div>;
 }
 
 /**
  * composer fix2 (U-ALL-FIX-1126 新增第 2 题): shared-19 kw "unified" on the new page. Chat (a target with an engine) → Mw →
  * Aw: `Chin {ref, open: true, data-chorus-chin-open: ""} > div row > [div pickers (pickersClass; iconsPad in icons mode)
  * > [jw's project slot div[data-home-project-slot] > nw, the measuring spacer span], div end > FQ {placement "onpage",
- * beforeRing: Mw's permission slot}]`. Cowork: `Chin {open, data-chorus-chin-open: "", leading: [div.min-w-0 > nw,
- * dl "new-task"], trailing: FQ}`. Dw's measured collapse (words → words without carets → icons) is not transcribed: the
- * host keeps "words-and-carets" (no hideCaret on the Chat slot, kw's Cowork picker hides its caret itself).
+ * beforeRing: Mw's permission slot}]`. Dw's measured collapse (words → words without carets → icons) is not transcribed:
+ * the host keeps "words-and-carets".
+ * web-live-482626c0a9 shared-160-Dzkxqkyf.js#fn: "New" (`/new`) targets `kind: "chat"` on the local engine whether or not
+ * Cowork is offered, so the merged home draws this one row: project ⌄ on the left, model then permission on the right.
+ * was: the `kind: "cowork"` arm (folder without a caret and the permission leading), which only `/task/new` still uses.
  */
-function HubHomeChin({ mode, modelControl, permission, permissionDisabled, onPermission, workdir, onFolder, projectPicker, disabled, focusInput }) {
+function HubHomeChin({ modelControl, permission, permissionDisabled, onPermission, workdir, onFolder, projectPicker, disabled, focusInput }) {
   const hub = chatHubChin;
   const chinOpen = { [hub.chin.attribute]: hub.chin.value };
   const projectLabel = t(chatHubChinMessages.projectOrFolder.defaultMessage);
-  if (mode === 'cowork') return <Chin open={hub.chin.open} {...chinOpen}
-    leading={<>
-      <div className={hub.cowork.wrapperClass}>
-        <HubFolderPicker workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} placeholder={projectLabel}
-          hideCaret={hub.cowork.hideCaret} disabled={disabled} focusInput={focusInput} />
-      </div>
-      {permission !== undefined && <HubPermissionPicker variant={hub.cowork.permission.variant} permission={permission} disabled={permissionDisabled} onChange={onPermission} />}
-    </>}
-    trailing={<HubChinEnd modelControl={modelControl} />} />;
-  // composer-01 (6.28899.6 shared-19 db, generated/composer-v6/hub-chin.mjs): div row > [ub (no pickers cover here: two
-  // "contents" wrappers) > div pickers (`… ${iconsOnly ? "min-w-min ps-[3px]" : "min-w-0"}`; the host keeps
-  // "words-and-carets") > [the project slot, the create-menu slot (ay: gate-off → nothing), the spacer], div end
-  // ("flex min-w-0 items-center [&_[data-chorus-callout=model-selector]]:min-w-12": the end may shrink now)].
+  // composer-01 / web-live-482626c0a9 shared-160-Dzkxqkyf.js#mt: div row > [ub > ub > div pickers > [project slot]
+  // (dead measuring spacer span removed in live #mt), div end > oA {onpage, beforeRing: permission slot}].
   const six = hubChin6;
   return <Chin open={hub.chin.open} {...chinOpen}>
     <div className={six.row}>
@@ -613,7 +686,6 @@ function HubHomeChin({ mode, modelControl, permission, permissionDisabled, onPer
           <HubFolderPicker workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} placeholder={projectLabel}
             hideCaret={false} disabled={disabled} focusInput={focusInput} />
         </div>
-        <span aria-hidden className={six.spacer} />
       </div>
       </div></div>
       <div className={six.end}>
@@ -639,24 +711,30 @@ markChatComposerChin(HubHomeChin);
 // w13-close-chat-composer: the folder menu's host "Effort: …" row is gone — the model menu carries shared-28 wE's Effort
 // submenu (KH Te) now; `incognito` is shared-9 wD's `Ae = A ? "incognito" : void 0` (vm's variant: shared-5
 // `E === "incognito" ? p(rm, im, am)`); a new chat's empty editor rotates lD's placeholders (dD, below).
-export function SourceChatComposer({ editorNode, attachments, draft, scope, current, mode, incognito = false,
+export function SourceChatComposer({ editorNode, suggestionGhost, attachments, draft, scope, current, mode, incognito = false,
   previewPrompt, onClearPreview,
   disabled, busy, sending, canSend, showStop, onStop, sampling = showStop, stopping = false, queueEnabled = false, submit, onMenu, model, effort, effortLabel,
   modelsLoading, permission, workdir, folderLabel, onFolder, onDrop, canAttach, addMenuOpen = false, modelMenuOpen = false, modelMenu, addMenu,
-  disclaimer = null, dictationControl = null, dictationPlaceholder = null, answeringQuestion = false, projectPicker = null, onPermissionChange }) {
+  disclaimer = null, dictationControl = null, dictationBar = null, dictationPlaceholder = null, answeringQuestion = false, projectPicker = null, onPermissionChange }) {
   const input = useRef(null);
+  const rootRef = useRef(null);
   const focusInput = useCallback(() => input.current?.focus(), []);
+  const { dragging: draggingFiles, ownerWindow } = useWindowFileDrop({
+    enabled: !!canAttach && !disabled && typeof onDrop === 'function',
+    containerRef: rootRef,
+    onDrop,
+  });
   const minLines = current ? 1 : chatComposerCard.editorMinLines;
   const open = kind => event => onMenu(kind, event.currentTarget);
   const modelAnchor = useRef(null);
   const narrowViewport = useNarrowViewport();
-  const sendAction = <ChatSendAction replyLook={current} sending={sending} canSend={canSend} showStop={showStop} onStop={onStop}
+  const cardSize = !current && COMPOSER_MARLIN_DESIGN && !narrowViewport ? chatComposerCard.size : undefined;
+  const sendAction = <ChatSendAction replyLook={current} mode={mode} sending={sending} canSend={canSend} showStop={showStop} onStop={onStop}
     sampling={sampling} stopping={stopping} replacesStop={mode === 'chat'} hasContent={!!draft?.trim()} queueEnabled={queueEnabled} />;
   // marlin-chin fix2: shared-9 n_'s frame `p = d || disabled || $g(…)` → "opacity-40" + inert. The caller's disabled is fO's
   // `disabled` (the host's composer disabled) and $g's `isSending && !conversation.isSampling && !sawSamplingThisSend` is
   // the host's `sending` (main.jsx: the send request in flight; the running turn is `busy`). n_'s d ("invisible": tap
-  // recording, voice, Qg) and $g's isDictationNotIdle are left out: official moves the dictation controls into the send
-  // cell then (shared-9 A_ → b_ / zg), which the host has not sliced, so the chin mic stays the visible stop control.
+  // recording): while dictating the dictation bar (waveform + stop) stands in the send cell and the chin mic is hidden.
   const micDimmed = !!(disabled || sending);
   // R4g-composer CP7 (cov0-03): 2.42304.0 c227f4d5e CQ returns null for hideDictation and Code passes
   // hideDictation:!Lf (cc43287c9); shared-8's voice control returns only its portal host when neither dictation
@@ -664,7 +742,7 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   // marlin-chin (U-MARLIN): the marlin Chat conversation's chin is the exception — shared-9 n_ (the relocated cluster's
   // "chin-mic" slot) renders when t_ holds (gO's marlin card passes hideAddMenu: !0, so: dictation or voice is available).
   // The host has dictation (use-composer-dictation.js, source-composer.jsx passes its button as dictationControl) and no
-  // voice mode, so shared-8 BL draws Dictate + caret and no voice entry (BL S = voiceModeEnabled && !isAgentMode).
+  // voice mode, so BL draws Dictate (settings on right-click) and no voice entry (BL S = voiceModeEnabled && !isAgentMode).
   // Host: with no model the host menu has nothing to pick, so the trigger stays disabled (official Pe is the caller's
   // disabled or loading only).
   // integration-3 review-0 P1: the chin end's call (modelSelector.chin: FQ → AK on the page).
@@ -678,6 +756,14 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
     }} />;
   const permissionControl = mode === 'cowork' && <Button variant="ghost" size="xs" aria-label={t('Permission mode')}
     aria-haspopup="menu" disabled={sending || !permission} onClick={open('permission')}>{permissionLabel(permission)}</Button>;
+  // Cowork C24 (web-live-482626c0a9 shared-100#lA / shared-36#z0): plain ghost permission control (no icon, no caret)
+  // in the Cowork conversation chin leading cluster.
+  const coworkPermissionControl = mode === 'cowork' && permission !== undefined
+    ? (onPermissionChange
+      ? <HubPermissionPicker variant="new-task" align="end" permission={permission} disabled={sending || !permission} onChange={onPermissionChange} />
+      : <CdsButton variant="ghost" type="button" aria-label={t('Permission mode')} aria-haspopup="menu"
+          disabled={sending || !permission} onClick={open('permission')}><span className="truncate">{permissionLabel(permission)}</span></CdsButton>)
+    : null;
   // w13-chatui-composer-tools (K2): shared-8 kF, the "Add files, connectors, and more" trigger (source-chat-tools-menu.jsx).
   // The popup is the host Add menu (onMenu('add')); addMenuOpen (source-composer.jsx `menuKind === "add"`) is kF's
   // isMenuOpen, which drops the tooltip while the menu is open, and the host's aria-expanded.
@@ -712,7 +798,7 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
   // (generated/chat-composer/card.mjs chatComposerRootChain). The host's notices stay above, in its form.
   const { root: rootChain, fieldset: fieldsetChain, group: groupChain } = chatComposerRootChain;
   return <>
-    <div role={rootChain.role} {...{ [rootChain.dockGroupAttribute]: '' }}>
+    <div ref={rootRef} role={rootChain.role} {...{ [rootChain.dockGroupAttribute]: '' }}>
     <fieldset className={fieldsetChain.className} {...{ [fieldsetChain.regionAttribute]: fieldsetChain.region, [fieldsetChain.dockGroupAttribute]: '' }}>
     <div className={groupChain.className} {...{ [groupChain.dockGroupAttribute]: '' }}>
     <div className={chatComposerCard.holderClass} data-composer-card-holder="">
@@ -720,38 +806,41 @@ export function SourceChatComposer({ editorNode, attachments, draft, scope, curr
         value: Rk(Ga())`: the marlin gate and not shared-frame Zt "(width < 40rem)"), so U-MARLIN's home card is "lg" and a
         conversation's is not. */}
     <Composer variant={incognito ? chatComposerCard.variant : undefined} form={current ? chatComposerCard.form.reply : chatComposerCard.form.new} busy={busy} disabled={disabled}
-      size={!current && COMPOSER_MARLIN_DESIGN && !narrowViewport ? chatComposerCard.size : undefined}
+      size={cardSize} multiline={dictationBar ? true : undefined}
       onPointerDownCapture={onClearPreview} onKeyDownCapture={onClearPreview} onBeforeInputCapture={onClearPreview}
-      className={cdsClassNames(chatComposerCard.className, 'source-chat-composer cds-root')} cardClassName={chatComposerCard.cardFontClass}
-      data-density="comfortable" dropScope={chatComposerCard.dropScope.card} onFileDrop={canAttach ? onDrop : undefined}
+      className={cdsClassNames(chatComposerCard.className, 'source-chat-composer cds-root')} cardClassName={chatComposerCard.cardFontClass || undefined}
+      data-density="comfortable" dropScope={chatComposerCard.dropScope.page} onFileDrop={undefined}
       editor={{ draftStoreKey: scope, minLines, hasDraftText: () => !!draft.trim(), contentKey: draft,
         focus: () => input.current?.focus(), trailingNotch: 'float',
-        render: ({ onMeasureTarget, disabled }) => <Editor current={current} mode={mode} preview={!!previewPrompt} rotating={rotating} phrases={newChatPlaceholders()} empty={!draft} node={editorNode} dictationPlaceholder={dictationPlaceholder} answeringQuestion={answeringQuestion} measure={element => { input.current = element; onMeasureTarget(element); }} disabled={disabled} minLines={minLines} /> }}>
-      {previewPrompt && <Overlay><p className={ideaPreviewClass}>{previewPrompt}</p></Overlay>}
+        render: ({ onMeasureTarget, disabled }) => <Editor current={current} mode={mode} busy={busy} preview={!!previewPrompt} rotating={rotating} phrases={newChatPlaceholders()} empty={!draft} node={editorNode} dictationPlaceholder={suggestionGhost ? '' : dictationPlaceholder} answeringQuestion={answeringQuestion} measure={element => { input.current = element; onMeasureTarget(element); }} disabled={disabled} minLines={minLines} size={cardSize} /> }}>
+      {/* web-live-482626c0a9 shared-562-D9UCPkKT.js#aS: preview prompt adds whitespace-normal and text-secondary (ideaPreviewClass still carries text-muted-as-secondary until chat lane updates it). */}
+      {suggestionGhost && !previewPrompt && <Overlay>{suggestionGhost}</Overlay>}
+      {previewPrompt && <Overlay><p className={cdsClassNames(ideaPreviewClass.replace('text-muted-as-secondary', 'text-secondary'), 'whitespace-normal')}>{previewPrompt}</p></Overlay>}
       {attachments && <Attachments>{attachments}</Attachments>}
-      <Actions gap={current ? undefined : chatComposerCard.actionsGap} leading={current ? null : addControl}
-        send={sendAction}
+      {/* web-live-482626c0a9 shared-562-D9UCPkKT.js#oa + #my (modelUnderCard / hubControlsInCard):
+          both Home and conversations keep "+" in leading and dictation in trailing inside the card. */}
+      <Actions gap={current ? undefined : chatComposerCard.actionsGap} leading={<div className="flex items-center [&_button]:!ms-0">{addControl}</div>}
+        trailing={dictationControl && !dictationBar
+          ? <div className={cdsClassNames('flex items-center', micDimmed && chatComposerChin.mic.dimmedClass)} data-testid="composer-dictate" inert={micDimmed ? true : undefined}>
+            <div className={chatComposerChin.mic.splitClass}>{dictationControl}</div>
+          </div> : null}
+        send={dictationBar ?? sendAction}
         idle={null} />
-      {current && COMPOSER_MARLIN_DESIGN && mode === 'chat'
-        ? <ChatMarlinChin controls={<>
-            <div className={chatComposerChin.relocated.addMenuClass}>{addControl}</div>
-            {dictationControl && <div className={cdsClassNames(chatComposerChin.mic.frameClass, micDimmed && chatComposerChin.mic.dimmedClass)}
-              data-testid={chatComposerChin.mic.testId} inert={micDimmed ? true : undefined}>
-              <div className={chatComposerChin.mic.splitClass}>{dictationControl}</div>
-            </div>}
-          </>} modelControl={modelControl} disclaimer={disclaimer} />
+      {current && COMPOSER_MARLIN_DESIGN && (mode === 'chat' || mode === 'cowork')
+        ? <ChatMarlinChin mode={mode} modelControl={modelControl} extraTrailing={coworkPermissionControl} disclaimer={disclaimer} />
         // chat-home r4-06: the new page's chin is shared-19 kw "unified" — `Chin { open: n, "data-chorus-chin-open": n ? "" :
         // void 0 }`; this host's new-page chin always holds the model control (n true), so the mark is always set there. The
         // new page's card block reads it below 40rem (`dock:has-[[data-chorus-chin-open]]:pb-…`).
-        // composer fix2 (新增第 2 / 8 题): the new page draws kw's hub arms (HubHomeChin: Chat Mw / Aw / jw + the Auto slot,
-        // Cowork nw + dl "new-task" leading, FQ trailing); a Cowork session keeps the host reply chin.
+        // composer fix2 (新增第 2 / 8 题): the new page draws the hub home chin (HubHomeChin); non-marlin sessions fall back
+        // to the host reply chin.
         : current ? <Chin leading={replyLeading} trailing={<>{modelControl}{permissionControl}</>} />
-        : <HubHomeChin mode={mode} modelControl={modelControl} permission={permission} permissionDisabled={sending || !permission}
+        : <HubHomeChin modelControl={modelControl} permission={permission} permissionDisabled={sending || !permission}
             onPermission={onPermissionChange} workdir={workdir} onFolder={onFolder} projectPicker={projectPicker} disabled={sending} focusInput={focusInput} />}
     </Composer>
     </div>
     </div>
     </fieldset>
     </div>
+    <ChatDropCover visible={draggingFiles} ownerWindow={ownerWindow} />
   </>;
 }

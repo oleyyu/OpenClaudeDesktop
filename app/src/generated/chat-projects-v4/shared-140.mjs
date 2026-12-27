@@ -95,6 +95,7 @@ function ts(e) {
             "data-testid": "name-chat",
             dir: "auto",
             "aria-label": P,
+            autoComplete: "off",
             ref: h,
             defaultValue: y,
             onChange: F,

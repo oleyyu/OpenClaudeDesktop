@@ -160,7 +160,7 @@ function createBtwSessions({ getClient, getConfig, save, decorateThread = (_meth
     const name = btwTitle(typeof payload.titleWords === 'string' ? payload.titleWords : '', defaultTitle());
     record.name = name;
     const inherited = {};
-    for (const key of ['surface', 'projectId', 'environmentId', 'model', 'effort', 'serviceTier', 'originCwd', 'baseBranch'])
+    for (const key of ['surface', 'projectId', 'environmentId', 'model', 'effort', 'serviceTier', 'originCwd', 'baseBranch', 'incognito'])
       if (Object.hasOwn(metadata, key)) inherited[key] = metadata[key];
     // Native fork reports the effective inherited model even when the parent
     // never stored an explicit picker override in local metadata.

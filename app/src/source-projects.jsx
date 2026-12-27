@@ -236,7 +236,8 @@ export function ProjectCardMenu({ space, isStarred, onToggleStarred, onEdit, arc
         : onArchive && <CoreDropdown.Item data-testid="archive-space-trigger" variant="danger" onClick={() => afterClose(() => setConfirming(true))}>{t(C.confirm)}</CoreDropdown.Item>}
     </CoreDropdown.Popup>
   </CoreDropdown.Root>
-  {onArchive && <CdsConfirmationDialog open={confirming} onOpenChange={setConfirming} confirmVariant="danger" title={t(C.title)}
+  {/* web-live-482626c0a9 shared-27-DL5ZeG7Y.js#wd: Archive confirmation dialog uses default primary confirmVariant (not danger) */}
+  {onArchive && <CdsConfirmationDialog open={confirming} onOpenChange={setConfirming} title={t(C.title)}
     description={t(C.description, { spaceName: space.name })} confirmLabel={t(C.confirm)} onConfirm={async () => { if (await onArchive()) setConfirming(false); }} />}
   </>;
 }
@@ -428,9 +429,9 @@ export function ProjectDetail({ project, call, lifecycle, onRemoved, composer, c
             <div className="col-span-7 flex flex-col mt-2 gap-4">
               <div className="pb-20">
                 {empty ? <div className="flex flex-col items-center justify-center gap-sm py-16 text-center">
-                  <CdsIcon name="Chat" size="xxl" className="text-muted-as-secondary" />
-                  {/* library-17: 6.28899.6 c71dee58b#Bl's empty state (emptyState du / uu from #Mu) is text-body. */}
-                  <p className="text-body text-muted-as-secondary">{archived ? t('This project is archived. No new chats can be created.') : t('Claude references the same knowledge every time you talk to it in this project.')}</p>
+                  {/* web-live-482626c0a9 shared-946-DzGm8up2.js#cb: empty state icon/copy use text-secondary */}
+                  <CdsIcon name="Chat" size="xxl" className="text-secondary" />
+                  <p className="text-body text-secondary">{archived ? t('This project is archived. No new chats can be created.') : t('Claude references the same knowledge every time you talk to it in this project.')}</p>
                 </div> : <>
                   {pinned.length > 0 && <section className="flex flex-col gap-2">
                     <ProjectSessionsHeading isCollapsible isCollapsed={collapsed} onToggleCollapse={() => setCollapsed(!collapsed)}>{t('Pinned')}</ProjectSessionsHeading>
@@ -439,8 +440,8 @@ export function ProjectDetail({ project, call, lifecycle, onRemoved, composer, c
                   {recents.length > 0 && <section className="flex flex-col gap-2">
                     <ProjectSessionsHeading>{t('Recents')}</ProjectSessionsHeading>
                     <ProjectSessionTable items={items(recents.slice(0, shown))} />
-                    {recents.length > shown && <button type="button" onClick={() => setShown(value => value + ZL_PAGE)}
-                      className="self-center text-sm text-muted-as-secondary hover:text-secondary enabled:hover:text-secondary-control transition-colors py-2 disabled:opacity-50">{t('Show more')}</button>}
+                    {/* web-live-482626c0a9 shared-946-DzGm8up2.js#cb: Show more uses ghost CdsButton */}
+                    {recents.length > shown && <CoreButton variant="ghost" className="self-center" onClick={() => setShown(value => value + ZL_PAGE)}>{t('Show more')}</CoreButton>}
                   </section>}
                 </>}
               </div>

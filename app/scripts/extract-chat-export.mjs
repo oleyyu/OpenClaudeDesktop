@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import * as v3 from './official-3.6556.2.mjs';
 import * as v4 from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive } from './official-live-ports.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -272,10 +273,40 @@ async function heldStateV4(manifest) {
   }
   return found;
 }
+// chat-cowork-live-482626-20261219 (scripts/official-live-ports.mjs): live 482626c0a9 adds a four-digit year guard
+// (cdc69f621#l/#u: e < "1000"), error message ("Enter a four-digit year.", c71ba149d#f OPcq04), and only passes
+// in-range peer dates as cross-field min/max bounds.
+export const PORTS_LIVE_V4 = [
+  { item: 'tr-15', official: 'cdc69f621-CTFubEX-.js#u', binding: `${V4.C175}#i`,
+    from: 'function i(e,t,n){return e?!!(t&&e<t||n&&e>n):!1}',
+    to: 'function i(e,t,n){return e?!!(e<"1000"||t&&e<t||n&&e>n):!1}',
+    evidence: ['function u(e,t,n){return e?!!(l(e)||t&&e<t||n&&e>n):!1}'],
+    why: 'reject years before 1000 in isOutOfRange / isValidDateRange (cdc69f621#l: e<"1000")' },
+  { item: 'tr-16', official: 'c71ba149d-mMi5e3iK.js#f', binding: `${V4.C71B}#u`,
+    from: 'w=b?void 0:d,T=S?void 0:f,E=J2($,0,w,T)?K2($,0,w,T,s(w,T)):$[2]',
+    to: 'w=b?void 0:d,T=S?void 0:f,_j=o(w,h,g),_M=o(T,h,g),_N=_j?void 0:w,_P=_M?void 0:T,E=s(_N,_P)',
+    evidence: ['N=j?void 0:k,P=M?void 0:A,F=J2($,8,N,P)?K2($,8,N,P,l(N,P)):$[10]'],
+    why: 'ignore out-of-range peer dates when checking inverted range' },
+  { item: 'tr-16', official: 'c71ba149d-mMi5e3iK.js#f', binding: `${V4.C71B}#u`,
+    from: 'e=>e&&h&&e<h?_??k:e&&g&&e>g?v??k:k',
+    to: 't=>t&&t<"1000"?e(r,{defaultMessage:"Enter a four-digit year.",id:"OPcq04"}):t&&h&&t<h?_??k:t&&g&&t>g?v??k:k',
+    evidence: ['"Enter a four-digit year.","OPcq04"'],
+    why: 'show four-digit year validation error before min/max messages' },
+  { item: 'tr-16', official: 'c71ba149d-mMi5e3iK.js#f', binding: `${V4.C71B}#u`,
+    from: 'I=J2($,31,g,T)?K2($,31,g,T,c(T,g)):$[33]',
+    to: 'I=_P||g',
+    evidence: ['maxDate:P||b'],
+    why: 'From maxDate uses in-range To date or maxDate without clamping out-of-range peer' },
+  { item: 'tr-16', official: 'c71ba149d-mMi5e3iK.js#f', binding: `${V4.C71B}#u`,
+    from: 'U=J2($,51,h,w)?K2($,51,h,w,l(w,h)):$[53]',
+    to: 'U=_N||h',
+    evidence: ['minDate:N||y'],
+    why: 'To minDate uses in-range From date or minDate without clamping out-of-range peer' },
+];
 const quiet = async run => { const log = console.log; console.log = () => {}; try { return await run(); } finally { console.log = log; } };
 export async function extractChatExportV4({ check = false, dryRun = false } = {}) {
   const located = await locateRootsV4();
-  const cfg = { ...CHAT_EXPORT_V4, artifacts: () => ({ 'roots.json': rootsJson(located) }) };
+  const cfg = { ...CHAT_EXPORT_V4, rewrites: await portsLive(PORTS_LIVE_V4), artifacts: () => ({ 'roots.json': rootsJson(located) }) };
   // The engine stops on the state it sees (D46); the closure it would emit is then checked for the state it does not.
   const planned = await quiet(() => runSlicer(cfg, { dryRun: true }));
   const unseen = await heldStateV4(planned);

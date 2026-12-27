@@ -122,6 +122,10 @@ export function settingsPatch(config, patch, models = []) {
     if (typeof patch.allowBypassPermissions !== 'boolean') throw new Error('Invalid bypass permissions setting.');
     next.allowBypassPermissions = patch.allowBypassPermissions;
   }
+  if ('allowModelSudo' in patch) {
+    if (typeof patch.allowModelSudo !== 'boolean') throw new Error('Invalid sudo commands setting.');
+    next.allowModelSudo = patch.allowModelSudo;
+  }
   // Bypass can be the remembered mode only while the opt-in is on (main also checks the core's requirements before
   // saving it, and validates every Bypass turn); turning the opt-in off drops a remembered Bypass back to Auto.
   if (patch.permission === 'bypass' && next.allowBypassPermissions !== true) throw new Error('Turn on Allow bypass permissions mode in Settings first.');

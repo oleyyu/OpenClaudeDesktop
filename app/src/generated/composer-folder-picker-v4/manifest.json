@@ -277,7 +277,7 @@
       "target": "cowork-folder-picker.mjs",
       "source": "shared-8-BqfCbkJd.js",
       "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
-      "sha256": "95fec669e1cfa73503a6c315def89e65568820ca1bb29474025d4ae632c4e855",
+      "sha256": "3198518b082ac7afeb831282c84c3587f0adf9f34a651f1b3c350e429d26102d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -660,6 +660,22 @@
       "toSha256": "f2b7066d7b815ea6fecb8137e4f8aeaf82b742ef306bb5514ecd329e775e77d0",
       "from": "menuOpen:pe,onClose:we}",
       "to": "menuOpen:pe,focusAfterProjectPick:e=>{let t=Z.formatMessage({defaultMessage:\"Added {name}\",id:\"u1vrTXK3EB\"},{name:e});ot(e=>e===t?`${t}\\u00a0`:t)},onClose:we}"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#gi (CMP-09-caret-inline): live menu-caret gi on a base-size button is the sm glyph with shrink-0 opacity-60 -me-0.75 (xs / -me-0.5 is for small buttons)",
+      "fromSha256": "320cc9f37745a3c554c837d8d767e4bb62fc428201f0939538c692a1bc44b687",
+      "toSha256": "22dedce65bd92f7e93c77f30f5b2764b032148f3c0523c376012416d8ee70ddd",
+      "from": "name:\"CaretDown\",customSize:12,className:\"text-muted-as-secondary\"",
+      "to": "name:\"CaretDown\",size:\"sm\",className:\"shrink-0 opacity-60 -me-0.75\""
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#LY",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#gi (CMP-09-caret-trailing): live menu-caret gi uses shrink-0 opacity-60 instead of removed text-muted-as-secondary",
+      "fromSha256": "3960f9c20346b095eb81c13bfee71e21770d11cbbae6891d7463fafc2d75cda0",
+      "toSha256": "1890f0c48d76fd3b162a675bac198d612ce3bce174a1c36ca0c308e13f5274bd",
+      "from": "name:\"CaretDown\",customSize:12,className:\"ms-1 me-1 text-muted-as-secondary\"",
+      "to": "name:\"CaretDown\",customSize:12,className:\"ms-1 me-1 shrink-0 opacity-60\""
     }
   ],
   "publicAssets": []

@@ -110,12 +110,15 @@ test('KH render: WH rows (radio, descriptions in the main group only, muted vers
   assert.ok(all.every(r => r.props.checkedRole === 'radio'));
   assert.deepEqual(all.map(r => r.props.description ?? null), ['About a', 'About b', 'About c', 'About d', null, null], 'GH showDescription: true in Ce, false in Ee');
   const name = all[0].props.children;
-  assert.equal(name.props.className, 'inline-flex items-center gap-2 font-sans');
-  const tail = findAll(name, node => node.props.className === 'text-muted-as-secondary');
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ / #wM: rowNameClass uses flex min-w-0 items-center gap-xs (was: 'inline-flex items-center gap-2 font-sans')
+  // and mutedTailClass uses text-secondary (was: 'text-muted-as-secondary').
+  assert.equal(name.props.className, 'flex min-w-0 items-center gap-xs');
+  const tail = findAll(name, node => node.props.className === 'text-secondary');
   assert.equal(textOf(tail[0]), ' Fast', 'kH: the words after the version number');
   const [more] = findAll(tree, node => node.props['data-testid'] === 'model-selector-more-models');
   assert.equal(textOf(more), 'More models');
-  const [submenuPopup] = findAll(tree, node => typeof node.props.className === 'string' && node.props.className.includes('max-h-[min(50vh,var(--available-height))]'));
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#to: submenu popup adds max-w-[26rem] (was: max-h-[min(50vh,var(--available-height))] alone).
+  const [submenuPopup] = findAll(tree, node => typeof node.props.className === 'string' && node.props.className === 'max-w-[26rem] max-h-[min(50vh,var(--available-height))]');
   assert.ok(submenuPopup, 'QH on the More models popup');
   assert.equal(findAll(submenuPopup, node => node.props.placeholder !== undefined || node.props['aria-label'] === 'Search models').length, 0, 'no search (ue is false)');
   const picks = [];
@@ -146,7 +149,10 @@ test('wE: the Effort submenu with its header, TE level rows (effort-option-*, De
   const [thinking] = findAll(tree, node => node.props['data-testid'] === 'thinking-mode-toggle');
   assert.equal(thinking.props['data-thinking-mode'], 'extended');
   assert.equal(thinking.props.keepOpen, true);
-  assert.equal(thinking.props.children.props.className, 'block whitespace-normal');
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ / #kM: thinking copyClass adds min-w-0 (was: 'block whitespace-normal') and item carries menuitemcheckbox.
+  assert.equal(thinking.props.role, 'menuitemcheckbox');
+  assert.equal(thinking.props['aria-checked'], false);
+  assert.equal(thinking.props.children.props.className, 'block min-w-0 whitespace-normal');
   assert.equal(textOf(thinking), 'Extended thinkingThink longer for complex tasks');
   thinking.props.onClick();
   assert.deepEqual(toggles, ['extended']);
@@ -231,7 +237,7 @@ test('closed without code: kF\'s "/" hint, K6\'s chin, the incognito file restri
   // slash menu in every mode (onCommand is passed whatever the mode; showCommands has no mode condition).
   assert.match(s8, /\w+=\w+\?void 0:"\/"/);
   assert.ok(s9.includes('defaultMessage:"Type / for skills",id:"uSmGqlwE3c"'));
-  assert.ok(local('src/main.jsx').includes('commandContext={commandContext} onCommand={executeCommand} commandScope={current}'));
+  assert.ok(local('src/main.jsx').includes('commandContext={cloudHomeSelected ? cloudHomeCommandContext : commandContext} onCommand={cloudHomeSelected ? undefined : executeCommand} commandScope={current}'));
   assert.doesNotMatch(local('src/source-composer.jsx').match(/const showCommands=[^;]*;/)[0], /mode/);
   // composer-shell-04 (K6): yP's "projects" branch needs the unified composer design — WC's h = To() (shared-78 dS = Fy,
   // the GrowthBook gate "voyage_composer_marlin", off here per D29/D31) — besides shared-23's remote-only chinProjectPicker.

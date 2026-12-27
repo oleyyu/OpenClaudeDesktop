@@ -57,6 +57,7 @@ import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle.js';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -196,8 +197,37 @@ const target4 = (() => {
       evidence: ['"relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0.5 focus-visible:after:rounded-[calc(theme(--radius-card)-var(--spacing)*0.5)] focus-visible:after:shadow-focus focus-visible:after:outline-hidden focus-visible:after:-outline-offset-2"', 'e.matches(":focus-visible")&&e.scrollIntoView({block:"nearest"})'],
       why: 'citation of #dy focus-visible:after ring classes and scrollIntoView handoff (6 c21f11e6d#dy)' },
   ];
+  const livePorts = [
+    {
+      item: 'cowork-session-states-1',
+      official: 'c21f11e6d-RzrwxPHq.js#Ck',
+      binding: SN,
+      from: 'className:"flex flex-col gap-4 rounded-t-xl border-0.5 bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between"',
+      to: 'className:"flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between"',
+      evidence: ['className:"flex flex-col gap-4 rounded-t-xl border bg-surface-1 p-6 font-sans text-secondary sm:flex-row sm:items-center sm:justify-between"'],
+      why: 'use border instead of border-0.5 on CoworkSessionEndedNotice container',
+    },
+    {
+      item: 'cowork-session-states-2',
+      official: 'c21f11e6d-RzrwxPHq.js#Ck',
+      binding: SN,
+      from: 'className:"flex flex-col gap-1"',
+      to: 'className:"flex min-w-0 flex-col gap-1"',
+      evidence: ['"flex min-w-0 flex-col gap-1"'],
+      why: 'add min-w-0 to CoworkSessionEndedNotice copy column',
+    },
+    {
+      item: 'cowork-session-states-3',
+      official: 'c21f11e6d-RzrwxPHq.js#Ck',
+      binding: SN,
+      from: 'className:"text-pretty","data-question-stop-name":""',
+      to: 'className:"text-pretty break-words","data-question-stop-name":""',
+      evidence: ['className:"text-pretty break-words"'],
+      why: 'add break-words to CoworkSessionEndedNotice body copy',
+    },
+  ];
   return { official, output: path.join(root, 'src/generated/cowork-session-states-v4'), sharedGraph: 'cds-core', uniqueRoots: true,
-    dependencyGraph: 'routines-shared-v4', ports,
+    dependencyGraph: 'routines-shared-v4', ports, livePorts,
     isolatedGraph: { productionOutput: 'src/generated/cowork-session-states', productionSwitchNotBeforeBatch: 6, heldBy: legacyConsumers },
     roots, namespaceImports: {}, vendorCopies, copyableVendors: [], adapters, rawCallSites, allowedGlobals: legacy.allowedGlobals };
 })();
@@ -475,7 +505,10 @@ export async function extractCoworkSessionStates({ check = false, survey = false
   const contract = variant ?? contracts[version];
   if (!contract) throw Error(`extract-cowork-session-states has no ${version} source contract`);
   const { official, output, roots, namespaceImports, vendorCopies, copyableVendors, adapters, rawCallSites, allowedGlobals } = contract;
-  const rewrites = contract.ports ? await ports6(contract.ports) : {}, appliedRewrites = [];
+  const rewrites = mergeRewrites(
+    contract.ports ? await ports6(contract.ports) : {},
+    contract.livePorts ? await portsLive(contract.livePorts) : {},
+  ), appliedRewrites = [];
   const rewritten = (file, local, text) => {
     for (const r of rewrites[`${file}#${local}`] ?? []) {
       const at = text.indexOf(r.from);

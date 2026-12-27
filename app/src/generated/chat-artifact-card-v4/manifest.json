@@ -500,7 +500,7 @@
       "target": "cc1aae219.mjs",
       "source": "cc1aae219-BbSf__8R.js",
       "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
-      "sha256": "22721a6bdeee2138f7a13c6d42356abc88d8515bbcbb66d3e26efe7d56585eb4",
+      "sha256": "320bb9c14fd1425beb380b30a8f148146960c100e84d3d632c7b934168df52df",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -831,6 +831,30 @@
       "toSha256": "d594444a1c544104c52f617327000d49aa62c1ed0e98591bbb56085bb8b602c6",
       "from": "re=c===\"multi_edit_not_last\"&&(te?\"hidden\":\"h-0\")",
       "to": "re=c===\"multi_edit_not_last\"&&(te?\"hidden\":\"invisible h-0\")"
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#c1",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf (lib-card-01a): live drops classic pt-3/pb-3; universal pt-4/pb-4 (pt-2/pb-2 when first/last)",
+      "fromSha256": "c2b55a6665c8622d1edbc7b310386464083e456648cc09e0369b7bbb1af6d36c",
+      "toSha256": "e1830675f34e14605682a0cea8b4099c11e3d8107b2a3b8bc803a28682cf94cb",
+      "from": "W=H&&(l?\"pt-2\":U?\"pt-4\":\"pt-3\"),ne=H&&(d?\"pb-2\":U?\"pb-4\":\"pb-3\")",
+      "to": "W=H&&(l?\"pt-2\":\"pt-4\"),ne=H&&(d?\"pb-2\":\"pb-4\")"
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#c1",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf (lib-card-01b): unconditional msg-block-inset padding",
+      "fromSha256": "f08954520c3d80eb6d6a1684c1c456cca2e6a3910a16f2491f2e45ff8ad5e81c",
+      "toSha256": "01bec4ae6ffb0a09c88b22c008d0d192767efdc521fc07413c81196b215945d0",
+      "from": "G=U&&\"ps-[var(--msg-block-inset,0.5rem)]\"",
+      "to": "G=\"ps-[var(--msg-block-inset,0.5rem)]\""
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#c1",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yf (lib-card-01c): click always delegates to onOpenArtifact without custom-layout closeDrawer toggle",
+      "fromSha256": "89ec5368cacd9952fb4e9b75464d199be2c792bb67437f816a4206c4a5e8acbf",
+      "toSha256": "5bd9894991677ccad75c763c707f70e860696823bee191783e60a0145c08c08d",
+      "from": "if(F){S(\"user\");return}a?.(e,o.uuid,g.version_uuid,{toolUseId:s})",
+      "to": "a?.(e,o.uuid,g.version_uuid,{toolUseId:s})"
     }
   ],
   "publicAssets": []

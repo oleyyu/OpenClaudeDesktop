@@ -214,7 +214,9 @@ test('CSS: the main window\'s switch is the 4.16336.0 x_ slice; its df-app-switc
   const from = page.indexOf('<div data-compact-mode-switcher="true"'), to = page.indexOf('id="frame-peek-popover"');
   assert.ok(from > 0 && to > from);
   const html = page.slice(from, to);
-  assert.match(html, /^<div data-compact-mode-switcher="true" data-chorus-callout="pills" class="df-app-switch flex">/);
+  // was: assert.match(html, /^<div data-compact-mode-switcher="true" data-chorus-callout="pills" class="df-app-switch flex">/);
+  // web-live-482626c0a9 shared-62-CUnRpVYC.js#gk (SH-04): ModeSwitcher drops retired data-chorus-callout="pills".
+  assert.match(html, /^<div data-compact-mode-switcher="true" class="df-app-switch flex">/);
   assert.equal(radios(html).length, 2);
   const css = loadedOfficialCss();
   const classes = new Set([...html.matchAll(/class="([^"]*)"/g)].flatMap(m => m[1].replace(/&amp;/g, '&').split(/\s+/)).filter(Boolean));

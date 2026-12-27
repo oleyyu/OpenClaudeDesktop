@@ -319,6 +319,10 @@ function di(e) {
                 variant: C ? "primary" : "ghost",
                 icon: C ? "Add" : void 0,
                 busy: m,
+                busyLabel: R.formatMessage({
+                  defaultMessage: "Working\u2026",
+                  id: "hsvAwBKpgC",
+                }),
                 disabled: B,
                 "data-testid": "project-doc-uploader-dropdown-trigger",
                 children: v,
@@ -330,6 +334,10 @@ function di(e) {
                 variant: "ghost",
                 icon: i(L, { name: "Add", size: "sm" }),
                 busy: m,
+                busyLabel: R.formatMessage({
+                  defaultMessage: "Working\u2026",
+                  id: "hsvAwBKpgC",
+                }),
                 disabled: B,
                 "data-testid": "project-doc-uploader-dropdown-trigger",
                 "aria-label": V,

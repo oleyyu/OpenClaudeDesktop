@@ -64,7 +64,7 @@ function setup({ grants = [{ bundleId: TEXTEDIT, displayName: 'TextEdit' }], fla
     wait: async (ms) => { waits.push(ms); await onWait?.(ms, fullControl); }, selfBundleIds: ['com.openclaude.desktop'], clipboard: clip, ...(subGates ? { subGates } : {}) });
   service.grantsFor('a').grant(grants, flags);
   if (approve) service.requestFullControl('a', { approved: true });
-  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-clip-')), logger: { warn() {}, log() {} }, modules: [cu],
+  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-clip-')), logger: { warn() {}, log() {} }, modules: [cu], requestApproval: async () => true,
     isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   host.provide('computerUse', () => ({ service, resolveApps: async (names) => names.map((name) => ({ requested: name, bundleId: name === 'TextEdit' ? TEXTEDIT : name, displayName: name, installed: true })),
     listApps: async () => ({ apps: [] }), ask: async (access) => { cards.push(access); return answer; }, askTakeover: async () => answer }));

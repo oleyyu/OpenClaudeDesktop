@@ -68,9 +68,11 @@ test("no-key home: Lw outline key card with sm CDS Buttons, composer warning and
   assert.match(card, /<CdsButton size="sm" variant="primary" onClick=\{\(\) => setOnboarding\("connect"\)\}>\{t\("Add key"\)\}<\/CdsButton>/);
   assert.doesNotMatch(card, /<button|<strong>|<Icon/);
   assert.doesNotMatch(main, /<strong>Set up DeepSeek<\/strong>/, "the Codex card no longer says Set up DeepSeek above ChatGPT copy");
-  assert.match(main, /warning=\{boot !== null && boot\?\.connected === false && !loading \? t\("Connection to \{core\} lost\.", \{ core: coreName\(boot\?\.core \?\? bootEngine\(boot\)\) \}\)\s*: boot\?\.connected && boot\.account\?\.deepseek && !boot\.account\.account \? t\("Add a DeepSeek API key to start a session\."\)\s*: signInRequired \? t\("Sign in to \{name\} to start a session\.", \{ name: signInPrompt\.name \}\) : undefined\}/);
-  const send = main.slice(main.indexOf("async function send({ priority, title } = {}) {"));
-  assert.match(send, /^async function send\(\{ priority, title \} = \{\}\) \{\n\s+if \(boot\?\.account\?\.deepseek && !boot\.account\.account\) return;/, "the guard is the first line of send()");
+  assert.match(main, /warning=\{!cloudHomeSelected && boot !== null && boot\?\.connected === false && !loading \? t\("Connection to \{core\} lost\.", \{ core: coreName\(boot\?\.core \?\? bootEngine\(boot\)\) \}\)\s*: !cloudHomeSelected && boot\?\.connected && boot\.account\?\.deepseek && !boot\.account\.account \? t\("Add a DeepSeek API key to start a session\."\)\s*: signInRequired && !cloudHomeSelected \? t\("Sign in to \{name\} to start a session\.", \{ name: signInPrompt\.name \}\) : undefined\}/);
+  const sendIdx = main.indexOf("async function send({ priority, title, text } = {}) {");
+  assert.ok(sendIdx > 0, "send() accepts { priority, title, text }");
+  const send = main.slice(sendIdx, main.indexOf("const parsed = parseSessionCommand(", sendIdx));
+  assert.match(send, /\n\s+if \(boot\?\.account\?\.deepseek && !boot\.account\.account\) return;/, "the DeepSeek key guard runs before local command parsing / thread/start");
   const style = await fs.readFile(path.join(app, "src/style.css"), "utf8");
   const start = style.indexOf(".connection-card {"), actions = style.indexOf(".connection-card-actions {");
   assert.ok(start > 0 && actions > start, "the card rules are one block");
@@ -87,5 +89,5 @@ test("main.jsx resolves repo identities for cwd and every session cwd; the Actio
   const main = await fs.readFile(path.join(app, "src/main.jsx"), "utf8");
   assert.match(main, /const repoFolderKey = \[\.\.\.new Set\(\[cwd, \.\.\.sessions\.map\(\(thread\) => thread\.cwd\)\]/, "identities for cwd and every session cwd, whatever the grouping");
   assert.doesNotMatch(main, /groupBy === "project"\s*\n?\s*\? \[\.\.\.new Set\(\[cwd/);
-  assert.match(main, /sessions=\{startCardSessions\} onOpenSession=\{navigate\}/, "presets receives real awaiting sessions, including pinned sessions");
+  assert.match(main, /sessions=\{startCardSessions\}\s+onOpenSession=\{navigate\}/, "presets receives real awaiting sessions, including pinned sessions");
 });

@@ -37,6 +37,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -287,7 +288,7 @@ export async function extractCoworkLiveV4({ check = false, dryRun = false } = {}
       };
     },
   };
-  return runSlicer({ ...cfg, rewrites: await ports6(PORTS_6) }, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: mergeRewrites(await ports6(PORTS_6), await portsLive(PORTS_LIVE)) }, { check, dryRun });
 }
 
 // Cited 6.28899.6 ports (claude-6.28899.6-1to1-20261130, lane cowork; FIDELITY POLICY 3, scripts/official-6-ports.mjs ->
@@ -313,6 +314,222 @@ export const PORTS_6 = [
     from: 'className:"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-0 transition-colors"',
     to: 'className:"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-fill-ghost-hover transition-colors"',
     why: 'the Choose in Chrome row hovers with the ghost fill' },
+];
+
+// Cited live 482626c0a9 ports (chat-cowork-live-482626-20261219, lane cowork-session; scripts/official-live-ports.mjs).
+export const PORTS_LIVE = [
+  // Browser switcher Sb (live c78a6fb39#_c): return null when !isSupported && switchBrowser === undefined; text-secondary
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: '{browsers:l,isLoading:u,isSupported:d,refresh:m,select:g}=b_(),',
+    to: '{browsers:l,isLoading:u,isSupported:d,refresh:m,select:g}=b_();if(!d&&s===void 0)return null;let ',
+    evidence: ['f=u||o!==void 0', 'if(!Xe(f,g))return null'],
+    why: 'hide dead Shuffle browser switcher popover when neither browser listing nor switchBrowser is supported',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'icon:"Shuffle",variant:"ghost",size:"xs",className:"text-muted-as-secondary"',
+    to: 'icon:"Shuffle",variant:"ghost",size:"xs",className:"text-secondary"',
+    evidence: ['icon:"Shuffle",variant:"ghost",size:"xs",className:"text-secondary"'],
+    why: 'use text-secondary on browser switcher trigger button',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"text-xs text-muted-as-secondary uppercase tracking-wide"',
+    to: 'className:"text-xs text-secondary uppercase tracking-wide"',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on Connected browsers menu header',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'variant:"ghost",size:"xs",className:"text-muted-as-secondary",onClick:D',
+    to: 'variant:"ghost",size:"xs",className:"text-secondary",onClick:D',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on refresh browsers button',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"px-2 py-2 text-xs text-muted-as-secondary",children:r.formatMessage({defaultMessage:"No browsers',
+    to: 'className:"px-2 py-2 text-xs text-secondary",children:r.formatMessage({defaultMessage:"No browsers',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on No browsers connected empty text',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"text-xs text-muted-as-secondary truncate"',
+    to: 'className:"text-xs text-secondary truncate"',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on browser device subtitle',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"text-xs text-muted-as-secondary font-mono flex-shrink-0"',
+    to: 'className:"text-xs text-secondary font-mono flex-shrink-0"',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on browser device id badge',
+  },
+  {
+    item: 'cowork-session-live-1',
+    official: 'c78a6fb39-C2kdf7MW.js#_c',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Sb',
+    from: 'className:"px-2 py-2 text-xs text-muted-as-secondary",children:r.formatMessage({defaultMessage:"Browser listing',
+    to: 'className:"px-2 py-2 text-xs text-secondary",children:r.formatMessage({defaultMessage:"Browser listing',
+    evidence: ['className:"text-secondary"'],
+    why: 'use text-secondary on unsupported browser listing message',
+  },
+  // CoworkBrowserSection jb (live c78a6fb39#Ac): un-gated Go to tab, text-secondary
+  {
+    item: 'cowork-session-live-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Ac',
+    binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: 'Rr({id:"37xy93",intl:m})',
+    to: 'm.formatMessage({defaultMessage:"Go to tab",id:"1wnRVH"})',
+    evidence: ['"Go to tab","1wnRVH"'],
+    why: 'use un-gated "Go to tab" label (1wnRVH) for browser jump button',
+  },
+  {
+    item: 'cowork-session-live-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Ac',
+    binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: '"block py-1.5 text-caption text-muted-as-secondary"',
+    to: '"block py-1.5 text-caption text-secondary"',
+    evidence: ['"block py-1.5 text-caption text-secondary"'],
+    why: 'use text-secondary on flat Claude in Chrome empty caption',
+  },
+  {
+    item: 'cowork-session-live-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Ac',
+    binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: '"text-muted-as-secondary text-caption-regular font-sans truncate"',
+    to: '"text-secondary text-caption-regular font-sans truncate"',
+    evidence: ['text-secondary'],
+    why: 'use text-secondary on browser latest action text',
+  },
+  {
+    item: 'cowork-session-live-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Ac',
+    binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: '"text-muted-as-secondary text-caption-regular font-sans"',
+    to: '"text-secondary text-caption-regular font-sans"',
+    evidence: ['text-secondary'],
+    why: 'use text-secondary on browser empty status text',
+  },
+  {
+    item: 'cowork-session-live-2',
+    official: 'c78a6fb39-C2kdf7MW.js#Ac',
+    binding: 'c21f11e6d-Cyj5xu_D.js#jb',
+    from: 'icon:"ArrowUpRight",variant:"ghost",size:"xs",className:"text-muted-as-secondary"',
+    to: 'icon:"ArrowUpRight",variant:"ghost",size:"xs",className:"text-secondary"',
+    evidence: ['"block py-1.5 text-caption text-secondary"'],
+    why: 'use text-secondary on Go to tab button',
+  },
+  // CoworkComputerUseCard Lb / Fb / Pb / qb (live c78a6fb39#Pc / #Mc): drop Open computer use activity, pass isFramePrivate:!0, text-secondary
+  {
+    item: 'cowork-session-live-3',
+    official: 'c78a6fb39-C2kdf7MW.js#Pc',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Lb',
+    from: 'onOpenDetail:c,openDetailLabel:E,collapsible:d,panelShown:u,livePreviewSessionId:r,wantsCapture:!0',
+    to: 'collapsible:d,panelShown:u,livePreviewSessionId:r,wantsCapture:!0,isFramePrivate:!0',
+    evidence: ['wantsCapture:!0,isFramePrivate:!0'],
+    why: 'drop Open computer use activity detail trigger and mark computer-use frame private',
+  },
+  {
+    item: 'cowork-session-live-3',
+    official: 'c78a6fb39-C2kdf7MW.js#Mc',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Fb',
+    from: 'className:"block py-1.5 text-caption text-muted-as-secondary"',
+    to: 'className:"block py-1.5 text-caption text-secondary"',
+    evidence: ['className:"block py-1.5 text-caption text-secondary"'],
+    why: 'use text-secondary on flat Computer use empty caption',
+  },
+  {
+    item: 'cowork-session-live-3',
+    official: 'c78a6fb39-C2kdf7MW.js#Mc',
+    binding: 'c21f11e6d-Cyj5xu_D.js#Pb',
+    from: 'className:"text-muted-as-secondary text-caption-regular font-sans"',
+    to: 'className:"text-secondary text-caption-regular font-sans"',
+    evidence: ['text-secondary'],
+    why: 'use text-secondary on Computer use empty caption',
+  },
+  {
+    item: 'cowork-session-live-3',
+    official: 'c78a6fb39-C2kdf7MW.js#Mc',
+    binding: 'c21f11e6d-Cyj5xu_D.js#qb',
+    from: 'className:"text-muted-as-secondary text-caption-regular font-sans truncate"',
+    to: 'className:"text-secondary text-caption-regular font-sans truncate"',
+    evidence: ['text-secondary'],
+    why: 'use text-secondary on in-app browser subtitle',
+  },
+  // Live frame card cb34f9f5d#m/#me/#he/#_e (live cb34f9f5d-MK1zSVuu.js#O/#k/#A/#j)
+  {
+    item: 'cowork-session-live-4',
+    official: 'cb34f9f5d-MK1zSVuu.js#O',
+    binding: 'cb34f9f5d-WTLKHZrY.js#m',
+    from: 'className:"text-muted-as-secondary font-normal"',
+    to: 'className:"text-secondary font-normal"',
+    evidence: ['"text-secondary font-normal"'],
+    why: 'use text-secondary on live frame card title suffix',
+  },
+  {
+    item: 'cowork-session-live-4',
+    official: 'cb34f9f5d-MK1zSVuu.js#O',
+    binding: 'cb34f9f5d-WTLKHZrY.js#m',
+    from: '"py-1.5 text-caption text-muted-as-secondary"',
+    to: '"py-1.5 text-caption text-secondary"',
+    evidence: ['"py-1.5 text-caption text-secondary"'],
+    why: 'use text-secondary on live frame card flat caption',
+  },
+  {
+    item: 'cowork-session-live-4',
+    official: 'cb34f9f5d-MK1zSVuu.js#k',
+    binding: 'cb34f9f5d-WTLKHZrY.js#me',
+    from: '"block w-full overflow-hidden rounded-md border-0.5 bg-surface-3"',
+    to: '"block w-full overflow-hidden rounded-md border bg-ground"',
+    evidence: ['"block w-full overflow-hidden rounded-md border bg-ground"'],
+    why: 'align inactive live frame chrome to border bg-ground',
+  },
+  {
+    item: 'cowork-session-live-4',
+    official: 'cb34f9f5d-MK1zSVuu.js#A',
+    binding: 'cb34f9f5d-WTLKHZrY.js#he',
+    from: '"block w-full overflow-hidden rounded-md border-0.5 my-1.5"',
+    to: '"block w-full overflow-hidden rounded-md border my-1.5"',
+    evidence: ['"block w-full overflow-hidden rounded-md border my-1.5"'],
+    why: 'align active live frame chrome border-0.5 to border',
+  },
+  {
+    item: 'cowork-session-live-4',
+    official: 'cb34f9f5d-MK1zSVuu.js#j',
+    binding: 'cb34f9f5d-WTLKHZrY.js#_e',
+    from: '"can-focus -mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover"',
+    to: '"-mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover"',
+    evidence: ['"-mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover"'],
+    why: 'drop legacy can-focus prefix from live frame trigger chrome',
+  },
+  // c83ff2dc8#Pt site picture thumb fallback icon
+  {
+    item: 'cowork-session-live-5',
+    official: 'cc20c35ef-D7tV3CdI.js#ft',
+    binding: 'c83ff2dc8-3fRg4SBd.js#Pt',
+    from: 'text-muted-as-secondary shadow-card-ring',
+    to: 'text-secondary shadow-card-ring',
+    evidence: ['text-secondary shadow-card-ring'],
+    why: 'use text-secondary instead of text-muted-as-secondary on site picture thumb container',
+  },
 ];
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

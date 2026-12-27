@@ -1497,7 +1497,7 @@
       "target": "c33ae67d6-D8ma6JPd.mjs",
       "source": "c33ae67d6-D8ma6JPd.js",
       "sourceSha256": "571e35a6a66b5c0f49af8ac6e97d35fde770ae5075d40bb7def60fb58f8364b3",
-      "sha256": "20b0354a8ded6fab47e022c6f9ad295dd7acce6a9dc6e9de56275d0d58e98da5",
+      "sha256": "d6e6de459723e9fd1322184e6dd83256254a2dd94986b06d79994ff40224df37",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2883,7 +2883,7 @@
       "target": "c230724a2-qhV7Crzy.mjs",
       "source": "c230724a2-qhV7Crzy.js",
       "sourceSha256": "541e37ad6e76318758b0765fbacbe534cf6b5dd47724646541f08ca07ba7646a",
-      "sha256": "78e6b8bb6477c2a2114e67218277b65bb85f1cb74a8df43c770bd51af980f821",
+      "sha256": "cd1a17cec9fb3b492cf59011b036426c4516d5da5b404a55cd9bc83aaad26639",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3843,7 +3843,7 @@
       "target": "shared-38-DyF0_Fim.mjs",
       "source": "shared-38-DyF0_Fim.js",
       "sourceSha256": "7e4b9829ff53d9a2e0917de5fd1c2590bb54bca631c955f72b79905203f99f39",
-      "sha256": "bc0f7d2062fd3af57377637457861c3f040e7fc61f5d0c39df67f92481fa11ab",
+      "sha256": "a5ced46927c8a6f52778a4680181410ebe5df4c047208e8093af0e8220f1dfab",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4217,7 +4217,7 @@
       "target": "c2bb74286-pk_O67sD.mjs",
       "source": "c2bb74286-pk_O67sD.js",
       "sourceSha256": "99f9f6f6b0be83a32459c4de619f844fdcec277ffe332bf4d62de7c48cf12b9c",
-      "sha256": "963903f9061a77ee852b438dc58b332dbcd5f4ecb4bbbd81f94248cc3d1ab088",
+      "sha256": "e86263675ef1cdc5620bcb9fc8885ea04e3c6fb09a5cad622e850a12873671c1",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4460,6 +4460,22 @@
       "to": "cm={grid:\"grid contain-inline-size gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,30%)),1fr))]\",withSlots:\"@container\",slotCap:\"@max-3xl:nth-[n+5]:hidden @max-[31.5rem]:nth-[n+3]:hidden\"}"
     },
     {
+      "binding": "c33ae67d6-D8ma6JPd.js#P",
+      "why": "web-live-482626c0a9 cfcabf2fa-CbQfxvs7.js#O (lib-art-01): ArtifactGlyph bare tone uses text-secondary",
+      "fromSha256": "b655079d5ecfae75a6a25274360a9f04b0886d36b528f40a9c199f4ce0202eda",
+      "toSha256": "6f8142e7266b487b00b53ed4c301bdcba6d123f0b6968f74bd77c9c5a087312f",
+      "from": "l?\"text-muted-as-secondary\":b(void 0)",
+      "to": "l?\"text-secondary\":b(void 0)"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Ms",
+      "why": "web-live-482626c0a9 cabf52553-DHAPVAay.js#rn (lib-art-03a): card status line uses text-secondary",
+      "fromSha256": "92270d974df9d1a8131f93ddcec2befb7498868536d3f14b4999e58d28413ff0",
+      "toSha256": "d38db4dafc64758164b7f02c0cbd72fc465dff1cefd3778d4e72990d5a5492b3",
+      "from": "\"mt-auto text-start text-muted-as-secondary\"",
+      "to": "\"mt-auto text-start text-secondary\""
+    },
+    {
       "binding": "c230724a2-qhV7Crzy.js#Fs",
       "why": "6.28899.6 cce84abcc#Xu: onMouseDown only stops propagation (library-27).",
       "fromSha256": "fc8a8f485f01fc0f964fa18b792ffb60cd8da7133b95236d02b56ffe06e79efc",
@@ -4474,6 +4490,46 @@
       "toSha256": "61ba8b9d4a9f6793f510c39f1758fa130201a70770f8d572dd2bdcb5dc68f981",
       "from": "\"aria-label\":p,onClick:m",
       "to": "busyLabel:u.formatMessage({defaultMessage:\"Working…\",id:\"hsvAwBKpgC\"}),\"aria-label\":p,onClick:m"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Ls",
+      "why": "web-live-482626c0a9 c6497e986-D0eJOY8l.js#Ae (lib-art-03b): card pin button tone uses text-secondary",
+      "fromSha256": "a2fb556a74902bf03f1ff819c7f1d9e5cf65b9481b36c10e035897c551cc27e0",
+      "toSha256": "77b92adb2dd588c5cacc62c52d1cbbbf14ffc73397fc63983fc06e8b51d7a586",
+      "from": "h?\"text-muted-as-secondary hover:text-primary\":\"text-accent\":\"text-muted-as-secondary opacity-0 hover:text-primary",
+      "to": "h?\"text-secondary hover:text-primary\":\"text-accent\":\"text-secondary opacity-0 hover:text-primary"
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Ls",
+      "why": "web-live-482626c0a9 c6497e986-D0eJOY8l.js#Ae (lib-art-03c): card footer metadata uses text-secondary",
+      "fromSha256": "efb6802f12bf602737b0d5081fc0659656131354e9c93b0dceaf7facc8e2269d",
+      "toSha256": "b362a2609283fd31b0b05fb278c28ebb7a3e2fd5aa46673cb8ae0a11aba2ea3e",
+      "from": "\"flex items-center gap-1 text-caption text-muted-as-secondary\"",
+      "to": "\"flex items-center gap-1 text-caption text-secondary\""
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#rc",
+      "why": "web-live-482626c0a9 cabf52553-DHAPVAay.js#hn (lib-art-03d): list row subtitle meta uses text-secondary",
+      "fromSha256": "6200ccb34beb30cd9410378d11028a6aa96435f65211f7fbadb872d84df117e8",
+      "toSha256": "18f9c4faf3d26d0318b51c3e08cfd9209f833158fab5a1838ad078f1461fa778",
+      "from": "\"flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-muted-as-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2\"",
+      "to": "\"flex min-w-0 items-center gap-1 overflow-x-clip text-caption text-secondary has-[:focus-visible]:-mx-2 has-[:focus-visible]:px-2\""
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#rc",
+      "why": "web-live-482626c0a9 cabf52553-DHAPVAay.js#hn (lib-art-03e): list row plain subtitle uses text-secondary",
+      "fromSha256": "68f5a23cd8023f0882f19cfd6ea1a18409a4ed36736dfd248b055c16f4892098",
+      "toSha256": "9b8db99a6d32bb5ac63084a6d5c0332452c91389416e07bfc345a579cdfe2d62",
+      "from": "\"min-w-0 truncate text-caption text-muted-as-secondary\"",
+      "to": "\"min-w-0 truncate text-caption text-secondary\""
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#rc",
+      "why": "web-live-482626c0a9 cabf52553-DHAPVAay.js#hn (lib-art-03f): list row menu slot uses text-secondary",
+      "fromSha256": "9b5e68d64bfe122359571726080cc023c1372d2e5e47b85e963e62acd20ea827",
+      "toSha256": "1ea7da42593e93f6a3508b4920088c90e8f8ba2aea32b260501c21a9d8b8b673",
+      "from": "\"pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-muted-as-secondary\"",
+      "to": "\"pointer-events-auto relative flex w-8 shrink-0 items-center justify-center text-secondary\""
     },
     {
       "binding": "c230724a2-qhV7Crzy.js#vc",
@@ -4572,6 +4628,22 @@
       "to": "return o(Qo,{listing:_listingKey,listingTopRef:_listingTopRef,contentGap:te,header:_header,title:t,tabs:n,search:a,iconActions:u,viewToggle:d,actions:f,primaryAction:p,primaryActionCompactIcon:\"Add\",banner:pe&&o(\"div\",{className:\"[&_:is(a[href],button,input,select,textarea,[contenteditable],[tabindex])]:scroll-mt-(--cds-page-header-scroll-offset)\",children:pe}),status:Re,children:Be})"
     },
     {
+      "binding": "c230724a2-qhV7Crzy.js#vc",
+      "why": "web-live-482626c0a9 cabf52553-DHAPVAay.js#En (lib-art-02): hero container adds flex flex-col gap-6",
+      "fromSha256": "c14211526d786ff1dd977f40ace925e4c4039c00a5a227f6601fac0fb8bd212f",
+      "toSha256": "7239a4a64db86ac7f8cf29fb68c9e08e427df506f8ce7f9c95375dfe4efb263c",
+      "from": "className:\"mb-10 empty:hidden\"",
+      "to": "className:\"mb-10 flex flex-col gap-6 empty:hidden\""
+    },
+    {
+      "binding": "c230724a2-qhV7Crzy.js#Sc",
+      "why": "web-live-482626c0a9 shared-frame-CnPzUlNh.js#og (lib-art-03g): empty library copy uses text-secondary",
+      "fromSha256": "ac1ade01b5d324f8bc6ba4dce7cb8fc2a2717eafeb883b9e2e1bba2b88cdd208",
+      "toSha256": "a43d08ce2a0cb07a923f1252aff87c2995d7b8e4f6071c429b19cfef09025f07",
+      "from": "e=cc()?\"text-body text-muted-as-secondary\":\"mt-10 text-center text-body text-muted-as-secondary\"",
+      "to": "e=cc()?\"text-body text-secondary\":\"mt-10 text-center text-body text-secondary\""
+    },
+    {
       "binding": "c230724a2-qhV7Crzy.js#Tc",
       "why": "6.28899.6 cce84abcc-CK7PKxif.js#Fd: grid accepts tail prop (library-26).",
       "fromSha256": "3a5609235d91897b61a89b1fa870a23b7d9bcce2af7af515eca722d57a86a5b9",
@@ -4596,12 +4668,36 @@
       "to": "return s(\"ul\",{role:\"list\",\"aria-hidden\":w,\"aria-label\":T,className:u>0?`${so.grid} ${so.withSlots}`:so.grid,children:[E,_tail,O,A]})"
     },
     {
+      "binding": "shared-38-DyF0_Fim.js#Sa",
+      "why": "web-live-482626c0a9 cca654f75-CDEx0FEB.js#mu (lib-art-05): artifactHeaderClass uses bg-ground",
+      "fromSha256": "c7e6fd7c83e9f53fb4f0bc908816b2e0890141371f5d9aeb512026b3d6ca3cf2",
+      "toSha256": "68cd3d11b406022d05394501b2e06447fc34f6023cdb32237ef21d7fa46b1360",
+      "from": "bg-surface-3",
+      "to": "bg-ground"
+    },
+    {
+      "binding": "shared-38-DyF0_Fim.js#Ca",
+      "why": "web-live-482626c0a9 cca654f75-CDEx0FEB.js#xf (lib-art-04): artifactBodyClass uses bg-ground, after:border-divider, and print:after:hidden",
+      "fromSha256": "8e9dbdae5dd532a42578cd993d06299187cbf57bfd2847ce1c9f918853401595",
+      "toSha256": "b025b4cb5eb49aaf8714f3efcfcb6027d52d9358b686c58100f172f27b46bbeb",
+      "from": "Ca=\"relative min-h-0 flex-1 bg-surface-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-[color:var(--cds-border-line,var(--cds-alpha-1))] after:content-['']\"",
+      "to": "Ca=\"relative min-h-0 flex-1 bg-ground after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:border-t after:border-divider after:content-[''] print:after:hidden\""
+    },
+    {
       "binding": "c2bb74286-pk_O67sD.js#pt",
       "why": "6.28899.6 c2bb74286-BRDvOrXl.js#U: outer title no longer sets dir, so first:ps-3 is unconditional (library-28).",
       "fromSha256": "b185e3f4dbcc65119d918849047befe281dfcb201f8db62784bb1a833fd6782f",
       "toSha256": "8eeaa42f523740190f00a635b01fd2eb92edc2e86b2fc4482fd41454f2aa8106",
       "from": "r?\"px-1 rtl:first:pr-3\":\"px-1 first:ps-3\"",
       "to": "\"px-1 first:ps-3\""
+    },
+    {
+      "binding": "c2bb74286-pk_O67sD.js#pt",
+      "why": "web-live-482626c0a9 cb3103871-CQkLUCmz.js#fe (lib-art-06): ArtifactTitle drops non-pending px-1 and switches first:ps-3 to live calc first:ms-[...]",
+      "fromSha256": "8eeaa42f523740190f00a635b01fd2eb92edc2e86b2fc4482fd41454f2aa8106",
+      "toSha256": "600b60f4eb0798b47f890000b9f13e5daa4e098be171787b8ed3a80967c0f40e",
+      "from": "\"px-1 first:ps-3\"",
+      "to": "n?\"px-1 first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]\":\"first:ms-[calc(min(var(--cds-pad-md),var(--cds-button-pad-max,var(--cds-pad-md)))-var(--spacing))]\""
     },
     {
       "binding": "c2bb74286-pk_O67sD.js#mt",

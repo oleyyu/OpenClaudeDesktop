@@ -586,7 +586,7 @@
       "target": "titlebar-frame.mjs",
       "source": "shared-20-DUEo90UF.js",
       "sourceSha256": "28c50cf76aa77031056343ebb0dcd4505ffe22671779d25852ebc47ff0cbfccc",
-      "sha256": "98c5b8cd9a65768de4b77cafb9fee123645dbcdc2841d2bd08bae6bb6f361a52",
+      "sha256": "b705cb3c001d79b6436fa14a519905f11c5fba1ddee2032b11beb5c5a78b3f11",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -967,5 +967,15 @@
     }
   ],
   "callSites": [],
+  "rewrites": [
+    {
+      "binding": "shared-20-DUEo90UF.js#s_",
+      "why": "web-live-482626c0a9 shared-62-CUnRpVYC.js#Le8 (SH-14): TitlebarRow staticTitle wrapper carries data-static-title attribute",
+      "fromSha256": "869fcffa251c862d33aac5034ad86dfc8d1fceeda297607dae9af02a3d8b78c7",
+      "toSha256": "c0210dbe4f98bd850b9716228363750733a8c87a601bce1c4c71eabde5325046",
+      "from": "i(\"div\",{className:v?\"flex min-w-0 items-center ps-md\":\"contents\",children:f})",
+      "to": "i(\"div\",{\"data-static-title\":\"\",className:v?\"flex min-w-0 items-center ps-md\":\"contents\",children:f})"
+    }
+  ],
   "publicAssets": []
 }

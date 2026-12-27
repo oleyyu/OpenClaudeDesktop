@@ -72,7 +72,7 @@ const posted = (native, method) => native.calls.filter(([m]) => m === method).ma
 function tools({ answer = 'accept', approve = false, ...options } = {}) {
   const made = svc({ approve, ...options });
   const takeovers = [];
-  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu],
+  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu], requestApproval: async () => true,
     isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   host.provide('computerUse', () => ({ service: made.service, resolveApps: async () => [], listApps: async () => ({ apps: [] }), ask: async () => answer,
     askTakeover: async (opts) => { takeovers.push(opts); return answer; } }));
@@ -322,7 +322,7 @@ test('wait (official ji()): seconds, no takeover, needs a grant; a cancel ends i
   assert.equal(body(await tools({ grants: [] }).call('wait', { duration: 0 })).reasonCode, 'allowlist_empty');
   const controller = new AbortController();
   const made = svc();
-  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu],
+  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu], requestApproval: async () => true,
     isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   host.provide('computerUse', () => ({ service: made.service, askTakeover: async () => 'accept' }));
   setTimeout(() => controller.abort(), 30);
@@ -410,7 +410,7 @@ test('computer_batch of waits only takes nothing over (official Ar()); a cancel 
   assert.equal(takeovers.length, 0);
   assert.equal(fullControl.holder(), null);
   const made = svc();
-  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu],
+  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-keys-')), logger: { warn() {}, log() {} }, modules: [cu], requestApproval: async () => true,
     isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   host.provide('computerUse', () => ({ service: made.service, askTakeover: async () => 'accept' }));
   const controller = new AbortController();

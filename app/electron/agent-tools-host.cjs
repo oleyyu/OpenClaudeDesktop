@@ -513,10 +513,22 @@ function createAgentToolsHost({
     const controller = new AbortController();
     const forward = () => controller.abort(signal?.reason);
     if (signal?.aborted) controller.abort(signal.reason); else signal?.addEventListener?.("abort", forward, { once: true });
-    const record = { controller, session: session.id, caller, subAgent };
+    const record = { controller, session: session.id, caller, subAgent, group: entry.group };
     pendingCalls.add(record);
     try {
-      const result = toolResult(await entry.tool.handler(args && typeof args === "object" ? args : {}, context(session, controller.signal, meta, connection)));
+      const ctx = context(session, controller.signal, meta, connection);
+      let input = args && typeof args === "object" ? args : {};
+      // Gate the resolved group, including shared names (screenshot/type/scroll) and batches.
+      // Returning control must never wait on a permission sheet.
+      if (entry.group === "computer-use" && name !== "app_release" && name !== "release_full_control") {
+        input = structuredClone(input);
+        const request = require("./computer-use/consent.cjs").consentRequest(name, input);
+        if (ctx.signal.aborted || await ctx.requestApproval(request) !== true ||
+            ctx.signal.aborted || !isGroupEnabled(entry.group)) {
+          throw new Error("Computer Use was not approved. Do not retry without the user's permission.");
+        }
+      }
+      const result = toolResult(await entry.tool.handler(input, ctx));
       rememberImages(session.id, name, result);
       return result;
     } catch (error) {
@@ -988,6 +1000,7 @@ function createAgentToolsHost({
     for (const entry of httpConnections.values()) entry.send({ type: "list_changed" });
   }
   return {
+    cancelComputerUse: () => cancelWhere(record => record.group === "computer-use", "Computer Use disabled."),
     start, stop, ready, provide, call, cancelSession, cancelThread, recentImages, listTools, sessionToolLists, launchEnv, codexArgs, sessionIdentity, bindThread, sessionConfig, sessionToken, notifyListChanged,
     serverCommand, get socketPath() { return socketPath; }, get httpUrl() { return httpUrl; }, get connectionCount() { return connections.size + httpConnections.size; }, get revision() { return revision; }, SERVER_NAME,
   };

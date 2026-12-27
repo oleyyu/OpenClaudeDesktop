@@ -33,6 +33,8 @@ import { fileURLToPath } from 'node:url';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import * as official from './official-4.16336.0.mjs';
 import { boundaries as frameSidebarBoundaries } from './extract-frame-sidebar-v4.mjs';
+import { portVersion as livePortVersion } from './official-live-ports.mjs';
+import { titlebarFrameLivePorts } from './shell-live-ports.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -220,9 +222,10 @@ export async function extractTitlebarFrame(options = {}) {
   const adapter = adapterSource();
   if (options.check) { if (await fs.readFile(adapterPath, 'utf8').catch(() => null) !== adapter) throw Error('src/titlebar-frame-adapter.mjs differs from the generator boundaries'); }
   else if (!options.dryRun) await fs.writeFile(adapterPath, adapter);
-  return runSlicer({ ...sliceConfig(pins),
+  return runSlicer({ ...sliceConfig(pins), rewrites: titlebarFrameLivePorts,
     artifacts: async m => ({ 'provenance.json': JSON.stringify({
       referenceVersion: official.referenceVersion, referenceSnapshot: official.referenceSnapshot,
+      portedFrom: { live: { version: livePortVersion, module: 'scripts/shell-live-ports.mjs', bindings: Object.keys(titlebarFrameLivePorts) } },
       pins: 'scripts/titlebar-frame-v4.pins.json', roots: pins.roots, also: pins.also, boundaries: pins.boundaries, reexportFrom,
       cdsCore: pins.cdsCore, adapterSha256: sha(adapter), linkedAreas, linkedCopies,
       sharedGraphImports: [...new Set(m.modules.flatMap(x => x.imports.filter(i => i.kind === 'shared-graph').map(i => `${i.name} <- ${i.via}`)))].sort(),

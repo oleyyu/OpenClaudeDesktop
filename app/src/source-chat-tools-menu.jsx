@@ -113,8 +113,9 @@ export function chatAddMenuSlots({ attach, attachShortcut, screenshot, project, 
     plugins: element('plugins'),
     uploadFile: attach ? { ...items.uploadFile, label: message(m.addFilesOrPhotos), onAction: attach, shortcut: attachShortcut } : null,
     screenshot: screenshot ? { ...items.screenshot, label: message(m.takeAScreenshot), onAction: screenshot } : null,
-    project: !project ? null : project.renderPopup ? { ...items.project, label: message(m.addToProject), renderPopup: project.renderPopup }
-      : { ...items.project, label: message(m.addToProject), popup: project.popup, onOpenChange: project.onOpenChange },
+    // web-live-482626c0a9 shared-27-DL5ZeG7Y.js#fi: preserve submenuClassName ("min-w-60") on project slot.
+    project: !project ? null : project.renderPopup ? { ...items.project, label: message(m.addToProject), renderPopup: project.renderPopup, submenuClassName: project.submenuClassName }
+      : { ...items.project, label: message(m.addToProject), popup: project.popup, onOpenChange: project.onOpenChange, submenuClassName: project.submenuClassName },
     connectors: !connectors ? null : !React.isValidElement(connectors) && typeof connectors.type === 'string' ? connectors : { type: 'element', label: 'connectors', element: connectors },
     research: research ? { ...items.research, label: message(m.research), checked: !!research.checked, disabled: !!research.disabled,
       tooltip: research.tooltip, onAction: research.onToggle } : null,
@@ -168,22 +169,29 @@ function RowText({ text }) {
   const { labelTooltip } = ROWS;
   return <CdsTooltip multiline className={labelTooltip.className} content={text} side={inlineSide(labelTooltip.side, direction)} align={labelTooltip.align}>{span}</CdsTooltip>;
 }
-/** c752b32f8 Aa: the label, and the subtitle (ka) under it. */
+/** c752b32f8 Aa / web-live-482626c0a9 shared-974-Cd4SWtBq.js#O0: flat fragment with RowText around both label and subtitle. */
 function RowLabel({ label, subtitle }) {
   const text = label ?? '';
-  return subtitle ? <span className={ROWS.subtitleStackClass}><RowText text={text} /><span className={ROWS.subtitleClass}>{subtitle}</span></span> : <RowText text={text} />;
+  return subtitle ? <><RowText text={text} /><span className={ROWS.subtitleClass}><RowText text={subtitle} /></span></> : <RowText text={text} />;
 }
 
-/** c752b32f8 ja: a skill row; hovering one with a description, plugin or repo shows c17e03edc's tooltip. */
+/** c752b32f8 ja / web-live-482626c0a9 shared-974-Cd4SWtBq.js#ha: skill row with hidden description span (aria-describedby)
+ * and hover / :focus-visible tooltip trigger. */
 function SkillRow({ item }) {
   const ref = useRef(null);
+  const tipId = useId();
   const [hovered, setHovered] = useState(false);
   const { skillDescription, sourcePluginName, sourceRepo } = item;
+  const hasTip = !!(skillDescription || sourcePluginName || sourceRepo);
   return <>
     <CdsDropdown.Item labelDir={ROWS.skill.labelDir} ref={ref} icon={item.icon} hint={item.pluginLabel} hintDir={ROWS.skill.hintDir} disabled={item.disabled}
+      aria-describedby={skillDescription ? tipId : undefined}
       onClick={item.onAction ? () => item.onAction({ isExplicitSelection: true }) : undefined}
-      onMouseEnter={() => { if (skillDescription || sourcePluginName || sourceRepo) setHovered(true); }} onMouseLeave={() => setHovered(false)}
+      onFocus={event => { if (hasTip && event.target.matches?.(':focus-visible')) setHovered(true); }}
+      onBlur={() => setHovered(false)}
+      onMouseEnter={() => { if (hasTip) setHovered(true); }} onMouseLeave={() => setHovered(false)}
       className={groupClass(item.className)} data-skill-path={item.path}>{item.label}</CdsDropdown.Item>
+    {skillDescription && <span id={tipId} hidden>{skillDescription}</span>}
     {hovered && <SkillDescriptionTooltip anchor={ref} description={skillDescription || undefined} sourcePluginName={sourcePluginName || undefined} sourceRepo={sourceRepo || undefined} />}
   </>;
 }
@@ -328,7 +336,9 @@ export function ChatAddMenuRow({ entry }) {
   const textTip = plain && typeof tooltip === 'string';
   const disabledTip = textTip && item.disabled === true;
   const describedBy = disabledTip ? undefined : describedById;
-  return <CdsTooltip hoverable={ROWS.tooltip.hoverable} content={disabledTip ? undefined : tooltip} side={inlineSide(ROWS.tooltip.side, direction)} sideOffset={ROWS.tooltip.sideOffset}>
+  // web-live-482626c0a9 shared-974-Cd4SWtBq.js#lq: disabled toggle row tooltips enable multiline.
+  const multilineTip = item.type === 'toggle' && !!(item.disabled || item.toggleDisabled);
+  return <CdsTooltip hoverable={ROWS.tooltip.hoverable} multiline={multilineTip || undefined} content={disabledTip ? undefined : tooltip} side={inlineSide(ROWS.tooltip.side, direction)} sideOffset={ROWS.tooltip.sideOffset}>
     <div>
       {textTip ? <RowBody entry={{ ...item, disabledReason: disabledTip ? tooltip : null }} describedBy={describedBy} /> : <RowBody entry={item} describedBy={describedBy} />}
       {describedBy && <span id={describedBy} hidden>{tooltip}</span>}
@@ -362,7 +372,8 @@ export function ChatAddMenu({ open = false, onOpenChange, trigger, children }) {
   }, [open, onOpenChange]);
   return <CdsDropdown.Root open={open} onOpenChange={onOpenChange} sheetTitle={message(chatAddMenuMessages.add)}>
     <CdsDropdown.Trigger render={trigger} />
+    {/* web-live-482626c0a9 shared-984-DsbUuEVo.js#rg: popup marks data-counted-menu="plus". */}
     <CdsDropdown.Popup align={popup.align} side={popup.side} sideOffset={popup.sideOffset} collisionPadding={popup.collisionPadding}
-      className={popup.className} {...perfProps(popup.perfAttribute)}>{children}</CdsDropdown.Popup>
+      className={popup.className} {...perfProps(popup.perfAttribute)} data-counted-menu={popup.countedMenu}>{children}</CdsDropdown.Popup>
   </CdsDropdown.Root>;
 }

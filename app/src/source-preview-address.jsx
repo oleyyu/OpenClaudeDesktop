@@ -20,7 +20,7 @@ const AddressField = createPreviewAddressField({ Button: AddressButton, Spinner:
 
 // 3.6556.2: the field has no reload button any more (oe has no `reload`, pe reads no onReload); Reload lives in the
 // navigation row (c224804cc P), which SourcePreviewNavigation renders.
-export function SourcePreviewAddress({ state, sessionId, focusRequest, pendingNewTabRef, onNavigate, onOpenExternal, pendingValue }) {
+export function SourcePreviewAddress({ state, sessionId, focusRequest, pendingNewTabRef, onNavigate, onOpenExternal, pendingValue, autoFocusWhenEmpty = false }) {
   const url = state?.url ?? '';
   // V3-w12b-settings-dialogs: 3.6556.2 cf580efe9 On() (c8ae173c6 p) names the default browser once known.
   const openExternal = useDefaultBrowserLabel();
@@ -35,6 +35,7 @@ export function SourcePreviewAddress({ state, sessionId, focusRequest, pendingNe
       loading: t('Loading page'),
     }} placeholder={t('Type a URL')} onNavigate={onNavigate}
     onOpenExternal={onOpenExternal} pendingValue={pendingValue}
+    autoFocusWhenEmpty={autoFocusWhenEmpty}
     draftKey={`${sessionId}:${state?.activeTabId ?? 'seed'}`}
     liveDraftKeys={(state?.tabs ?? []).map(tab => `${sessionId}:${tab.id}`)}
     pendingNewTabRef={pendingNewTabRef} focusRequest={focusRequest} />;

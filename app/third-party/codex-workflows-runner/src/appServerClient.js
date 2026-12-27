@@ -17,6 +17,7 @@ export class AppServerClient extends EventEmitter {
   #pending = new Map();
   #completed = [];
   #toolHandlers = new Map();
+  #probing = null;
   get pid() { return this.#child?.pid; }
   #state = "disconnected";
   #generation = 0;
@@ -186,6 +187,55 @@ export class AppServerClient extends EventEmitter {
 
   interruptTurn(threadId, turnId) {
     return this.request("turn/interrupt", { threadId, turnId }, 15_000);
+  }
+
+  /**
+   * Notify in-flight turns/sessions/harnesses that the host OS woke from sleep or lid close.
+   * Listeners arm a tight post-wake grace window so half-open sockets fail fast and retry.
+   */
+  notifyWake(info = {}) {
+    const payload = { at: Date.now(), ...info };
+    this.emit("wake", payload);
+    return payload;
+  }
+
+  /**
+   * Lightweight liveness probe after system wake / clock jump. If the app-server stdio pipe
+   * is wedged or unresponsive within `timeoutMs`, tear down the wedged transport as a
+   * retryable disconnect (`app-server disconnected`, NOT intentional `client shut down`)
+   * so in-flight workflow agents immediately retry on a fresh live app-server.
+   */
+  async probeHealth(timeoutMs = 15_000) {
+    if (this.#shutdown || this.#state !== "ready") return false;
+    if (this.#probing) return this.#probing;
+    const generation = this.#generation;
+    this.#probing = (async () => {
+      try {
+        await this.request("model/list", { limit: 1 }, timeoutMs);
+        return true;
+      } catch (err) {
+        // Method unsupported / protocol error still proves the JSON-RPC loop is alive and answering.
+        if (typeof err?.code === "number") return true;
+        if (generation === this.#generation && !this.#shutdown && this.#state === "ready") {
+          const disconnectErr = new Error("app-server disconnected (health probe timed out after wake)");
+          this.#generation += 1;
+          this.#state = "disconnected";
+          this.#closePending(disconnectErr);
+          this.emit("transport", { stage: "error", error: disconnectErr });
+          const child = this.#child;
+          this.#child = undefined;
+          try { child?.stdin?.end(); } catch {}
+          if (child?.pid && child.exitCode === null && child.signalCode === null) {
+            try { child.kill("SIGTERM"); } catch {}
+            setTimeout(() => { try { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); } catch {} }, 1000).unref?.();
+          }
+        }
+        return false;
+      } finally {
+        this.#probing = null;
+      }
+    })();
+    return this.#probing;
   }
 
   // A structured agent owns its handler until its thread settles. Concurrent

@@ -75,11 +75,13 @@ test('panel: fr’s region and body classes, Sr’s Mac-app header row, v{n} · 
     '`v${e}`', 'children:"\\u00B7"', '"data-testid":"artifact-version-trigger"', 'defaultMessage:"Latest",id:"adThp5MDl0"', 'defaultMessage:"Copy options",id:"2kvXTlOKnF"', 'defaultMessage:"Close artifact",id:"92qI2JZM2l"'])
     assert.ok(cba.includes(copy), copy);
   const html = renderToStaticMarkup(h(panel.SourceChatArtifactPanel, { call: pending, threadId: 't1', artifactId: 'report', initialData: artifact() }));
-  assert.ok(html.startsWith('<div role="region" tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text/markdown" class="chat-artifact-panel own-scroll-layer-host bg-surface-3 flex h-full flex-col relative outline-none relative after:pointer-events-none'), html.slice(0, 300)); // claude-6.28899.6-1to1 chat-21: cbaae0d6d-DDAoi368.js#Nr
-  assert.doesNotMatch(html, /<h2 /, 'Sr’s classic row draws no title');
-  assert.match(html, /aria-label="Switch artifact version, currently version 2"/);
+  // web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: bg-ground + sr-only data-panel-heading (was: bg-surface-3 and no <h2>)
+  assert.ok(html.startsWith('<div role="region" tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text/markdown" class="chat-artifact-panel own-scroll-layer-host bg-ground flex h-full flex-col relative outline-none relative after:pointer-events-none'), html.slice(0, 300));
+  assert.match(html, /<h2 class="sr-only outline-none" tabindex="-1" data-panel-heading="">Artifact panel<\/h2>/);
+  // web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Xr: composed aria-label & text-secondary dot (was: currently version 2 & text-muted-as-secondary)
+  assert.match(html, /aria-label="Switch artifact version, v2, Latest"/);
   assert.match(html, /data-testid="artifact-version-trigger"/);
-  assert.match(html, />v2<span class="text-muted-as-secondary">·<\/span>Latest</);
+  assert.match(html, />v2<span class="text-secondary">·<\/span>Latest</);
   assert.match(html, /<div data-pane-corner-row="" class="pe-2 ps-3 flex items-center justify-between gap-2 select-none shadow-\[0px_1px_0px_0px_theme\(colors\.border-300\)\] draggable" style="height:52px">/);
   assert.match(html, />Copy</);
   assert.match(html, /aria-label="Copy options"/, 'the split button’s menu half (cbaae0d6d menuLabel)');
@@ -136,7 +138,8 @@ test('library: a Chat item (source "chat", markdown text) draws c69e9937a’s te
 
 test('main.jsx: the chip replaces an artifacts call’s row in a Chat, and the panel mounts beside the conversation', () => {
   const main = local('src/main.jsx');
-  assert.ok(main.includes('transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));'));
+  // was: assert.ok(main.includes('transcriptView).flatMap((row) => (mode === "chat" ? withArtifactChips([row]) : [row]));')) before multi-line formatting in main.jsx
+  assert.match(main, /transcriptView,?\s*\)\s*\.flatMap\(\(row\) => \(mode === "chat" \? withArtifactChips\(\[row\]\) : \[row\]\)\)/);
   assert.match(main, /artifactChip && !artifactChip\.failed \? <SourceTranscriptRowBoundary sessionId=\{current\} item=\{item\} kind="row">/);
   // w13-chatui-artifact-inline: the row is the official artifact block (tests/w13-chat-artifact-card.test.mjs), opening the panel.
   assert.match(main, /<SourceChatArtifactCard rows=\{displayedItems\} index=\{index\} threadId=\{current\}/);

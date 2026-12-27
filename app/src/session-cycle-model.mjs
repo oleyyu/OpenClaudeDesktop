@@ -21,7 +21,7 @@
 // R4i-sidebar SI1: a folded bucket's rows stay in bC's `hidden` container (source-sidebar-sections.jsx BucketRows), so
 // tm lists them and a step can enter a folded group: rm unfolds a drawsOpenRows one, the sidebar's yS the others.
 import { sessionCycleRepeatMs, isCycleModifierKey, cycleBlockedByFocus, sessionCycleChord } from './generated/code-current/session-cycle-chords.mjs';
-import { cycleRowKey, expandCycleGroup, openCycleButton, rowAliasAttribute } from './generated/code-current/session-cycle-rows.mjs';
+import { cycleExpandsGroupAttribute, cycleRowKey, expandCycleGroup, openCycleButton, rowAliasAttribute } from './generated/code-current/session-cycle-rows.mjs';
 import { sessionCycleStep } from './generated/code-current/session-cycle-step.mjs';
 import { hostGrowthBookFlag } from './host-growthbook.mjs';
 
@@ -32,16 +32,72 @@ export const SESSION_CYCLE_ALT_ARROW = hostGrowthBookFlag("__gb__1817753866");
 
 /** The host list tm walks (`.dframe-recents-by-mode [data-kind="<mode>"]` officially). */
 export const SIDEBAR_CYCLE_LIST = ".source-sidebar .df-session-list";
+export const V4_SIDEBAR_CYCLE_ROOT = "aside.dframe-sidebar .dframe-recents-by-mode";
 
 // A Code row's main button carries data-selected itself (generated sidebar-row-view KT, as officially); the Home rows'
 // host JSX keeps it on the row, so the row is read when the button has none.
 const selectedOf = (button) => button.getAttribute("data-selected") ?? button.closest?.("[data-row-key]")?.getAttribute("data-selected") ?? null;
 
-/** tm (shared-16) over the host list: {buttons, selectedIdx}; alias rows left out, focused first, else open. */
-export function sidebarCycleButtons(root = globalThis.document) {
-  const list = root?.querySelector?.(SIDEBAR_CYCLE_LIST);
-  const buttons = list ? Array.from(list.querySelectorAll(`[data-row-main-button]:not([${rowAliasAttribute}])`)) : [];
+function isVisiblePane(node) {
+  if (!node) return false;
+  if (node.hasAttribute?.("hidden")) return false;
+  if (node.style?.display === "none") return false;
+  const inlineStyle = node.getAttribute?.("style");
+  if (typeof inlineStyle === "string" && /(?:^|;)\s*display\s*:\s*none\b/i.test(inlineStyle)) return false;
+  if (typeof globalThis.getComputedStyle === "function") {
+    try {
+      if (globalThis.getComputedStyle(node)?.display === "none") return false;
+    } catch {}
+  }
+  return true;
+}
+
+function directKindPanes(container) {
+  if (!container) return [];
+  const children = container.children ? Array.from(container.children) : [];
+  return children.filter((node) => typeof node?.getAttribute === "function" && node.getAttribute("data-kind"));
+}
+
+function resolveCycleList(root, mode) {
+  if (!root?.querySelector) return null;
+  const tryQuery = (selector, scope = root) => { try { return scope?.querySelector?.(selector) ?? null; } catch { return null; } };
+  const tryQueryAll = (selector, scope = root) => { try { return typeof scope?.querySelectorAll === "function" ? Array.from(scope.querySelectorAll(selector)) : []; } catch { return []; } };
+
+  const container = tryQuery(V4_SIDEBAR_CYCLE_ROOT) ?? tryQuery(".dframe-recents-by-mode");
+  if (container) {
+    const directPanes = directKindPanes(container);
+    const effectiveMode = (typeof mode === "string" && mode) ? mode : (container.getAttribute?.("data-mode") || "");
+    const findKind = (kind) => (
+      directPanes.length > 0
+        ? directPanes.find((node) => node.getAttribute("data-kind") === kind) ?? null
+        : tryQuery(`[data-kind="${kind}"]`, container)
+    );
+    if (effectiveMode) {
+      const direct = findKind(effectiveMode);
+      if (isVisiblePane(direct)) return direct;
+      if (effectiveMode === "chat") {
+        const cowork = findKind("cowork");
+        if (isVisiblePane(cowork)) return cowork;
+      }
+    }
+    const visible = (directPanes.length > 0 ? directPanes : tryQueryAll("[data-kind]", container)).find(isVisiblePane);
+    if (visible) return visible;
+  }
+
+  return tryQuery(SIDEBAR_CYCLE_LIST);
+}
+
+/** tm (shared-16) over the v4 sidebar (with legacy `.source-sidebar .df-session-list` fallback): {buttons, selectedIdx}; alias rows left out, focused first, else aria-current="page", else open. */
+export function sidebarCycleButtons(root = globalThis.document, mode = null) {
+  const list = resolveCycleList(root, mode);
+  const rawButtons = list ? Array.from(list.querySelectorAll(`[data-row-main-button]:not([${rowAliasAttribute}])`)) : [];
+  const buttons = rawButtons.filter((button) => {
+    const hiddenAncestor = button.closest?.("[hidden]");
+    if (!hiddenAncestor) return true;
+    return !!button.closest?.(`[${cycleExpandsGroupAttribute}]`);
+  });
   let selectedIdx = buttons.findIndex((button) => selectedOf(button) === "focused");
+  if (selectedIdx === -1) selectedIdx = buttons.findIndex((button) => button.getAttribute("aria-current") === "page");
   if (selectedIdx === -1) selectedIdx = buttons.findIndex((button) => selectedOf(button) === "open");
   return { buttons, selectedIdx };
 }
@@ -53,7 +109,7 @@ export function sidebarCycleButtons(root = globalThis.document) {
  * consumed (the caller then preventDefaults); step(delta) is the Go menu's onCycleSession.
  */
 export function createSessionCycler({
-  rows = () => sidebarCycleButtons(), open = openCycleButton, home = () => {}, atHome = () => false, mode = () => "code",
+  rows = (c) => sidebarCycleButtons(globalThis.document, c), open = openCycleButton, home = () => {}, atHome = () => false, mode = () => "code",
   blocked = () => false, altArrow = SESSION_CYCLE_ALT_ARROW, now = () => performance.now(),
 } = {}) {
   let last = null;

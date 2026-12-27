@@ -67,7 +67,7 @@ const RELAY_OPTION=Object.freeze({template:RELAY_TEMPLATE,label:'Third-party rel
 // onModelSettings: main's model-settings ops (providers-read / provider-save / provider-remove), for a core that reads
 // Settings › Models' custom providers (capabilities.customProviders: OpenCode, MiMo): its key type select then offers
 // "Third-party relay", saved as such a provider; onReconnect restarts the core so its models load.
-export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,onAccountAction,onRefreshAccount,onOpenExternal,onModelSettings,onReconnect}) {
+export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,onAccountAction,onRefreshAccount,onOpenExternal,onModelSettings,onReconnect,cloudStatus=null,onRefreshCloudStatus=null}) {
   const [working,setWorking]=useState(null),[error,setError]=useState(''),[confirm,setConfirm]=useState(false);
   // An API key form (descriptor login.apiKey): the chosen key type and the typed key.
   const [keyTemplate,setKeyTemplate]=useState(null),[keyValue,setKeyValue]=useState('');
@@ -185,11 +185,13 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
   if(plan.kind==='bridge'){
     // Bridge core (e.g. ZCode, OpenCode, the ACP agents): who is signed in, its plan, browser sign-ins, device codes and API keys.
     // A key's detail (ACP codeDesktop.detail: "From GEMINI_API_KEY") says where it is set.
+    const supportsCloud=coreSupports(engine,'remoteAgents');
     const detail=account?.type==='apiKey'&&typeof snapshot?.codeDesktop?.detail==='string'&&snapshot.codeDesktop.detail.trim()?snapshot.codeDesktop.detail.trim():null;
+    const cloudEmail=supportsCloud&&cloudStatus?.signedIn===true&&typeof cloudStatus.account==='string'&&cloudStatus.account.trim()?cloudStatus.account.trim():null;
     // Nothing to sign out of: only providers set elsewhere (Settings › Models, a config file, an environment variable).
     const using=nothingToSignOut?[...new Set(signIns.providers.filter(entry=>entry.removable!==true&&entry.needsAuth!==true).map(entry=>entry.name||entry.id))]:[];
     const who=nothingToSignOut?(using.length?t('Not signed in · using {providers}',{providers:using.join(', ')}):t('Not signed in'))
-      :account?.email||(account?.type==='apiKey'?(detail?t('Signed in with an API key ({detail})',{detail}):t('Signed in with an API key')):account?t('Signed in'):snapshot==null?t('Account unavailable'):t('Not signed in'));
+      :account?.email||(account?.type==='apiKey'?(detail?t('Signed in with an API key ({detail})',{detail}):t('Signed in with an API key')):(cloudEmail&&account?cloudEmail:account?t('Signed in'):cloudEmail?cloudEmail:snapshot==null?t('Account unavailable'):t('Not signed in')));
     // Every row leads with a logo: the core's own on the account row, each sign-in's vendor on its row.
     const coreBrand=coreForEngine(typeof engine==='string'?engine:engine?.engine).brand??null;
     const rows=[accountRow(who,`${name} account Sign out Refresh`,true,<Mark brand={coreBrand} glyph="User"/>)];
@@ -197,12 +199,43 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
     if(!account&&typeof snapshot?.codeDesktop?.hint==='string'&&snapshot.codeDesktop.hint.trim())rows.push({id:'hint',leading:NO_MARK,label:t('How to sign in'),description:t(snapshot.codeDesktop.hint.trim())});
     // planLabel: a Codex PlanType id reads as its product name, 'unknown' (an ACP sign-in without a plan) is no row; a
     // bridge's list of sign-in providers (OpenCode: 'OpenAI, GitHub Copilot') isn't a plan.
-    if(planLabel(account?.planType))rows.push({id:'plan',leading:NO_MARK,label:/,\s/.test(account.planType)?t('Signed in with'):t('Plan'),description:planLabel(account.planType)});
+    if(planLabel(account?.planType))rows.push({id:'plan',leading:NO_MARK,label:/,\s/.test(account.planType)?t('Signed in with'):t('Subscription plan'),description:planLabel(account.planType)});
+    else if(supportsCloud&&typeof cloudStatus?.planTier==='string'&&cloudStatus.planTier.trim())rows.push({id:'plan',leading:NO_MARK,label:t('Subscription plan'),description:cloudStatus.planTier.trim()});
     // While a sign-in is pending, the row that started it shows its next step: the one clicked here, else the one
     // account-operations names (login.provider, e.g. a sign-in started from setup); with neither, every row does.
     const startedRow=pendingRow||(login?.provider?`${login.type==='chatgptDeviceCode'?'device':'browser'}-${login.provider}`:null);
     const mine=row=>waiting&&(!startedRow||startedRow===row);
     const start=(row,type,provider)=>{setPendingRow(row);return run(()=>onLogin(type,provider?{codeDesktop:{provider}}:{}),row);};
+    if(supportsCloud){
+      const isApiKey=account?.type==='apiKey';
+      const personalReady=cloudStatus?.signedIn===true&&cloudStatus?.isPersonalGoogle===true;
+      const cloudDescription=!cloudStatus
+        ? t('Checking Antigravity Cloud status…')
+        : cloudStatus.available===false
+          ? t('Install Antigravity CLI (agy) to use Remote Agents cloud sessions.')
+          : personalReady&&isApiKey
+            ? t('Ready · signed in as {email} (Google OAuth). Local sessions use your API key; cloud sessions use your Google account.',{email:cloudEmail||t('Google account')})
+            : personalReady
+              ? (cloudEmail?t('Ready · signed in as {email}',{email:cloudEmail}):t('Ready · signed in with a personal Google account'))
+              : cloudStatus.signedIn&&!cloudStatus.isPersonalGoogle
+                ? t('Signed in as {email}, which isn’t a personal Google account. Remote Agents requires a personal Google account.',{email:cloudEmail||t('Google account')})
+                : isApiKey
+                  ? t('Remote Agents requires a personal Google account sign-in. Your Gemini API key is only used for local sessions.')
+                  : t('Sign in with a personal Google account to use Antigravity Cloud.');
+      const googleOption=options.browser[0]??null;
+      const cloudRefreshBusy=working==='cloud-refresh';
+      rows.push({
+        id:'antigravity-cloud',
+        leading:<Mark brand={null} glyph="Cloud"/>,
+        label:t('Antigravity Cloud'),
+        searchText:'Antigravity Cloud remote agent Google OAuth email eligibility sign in API key',
+        description:cloudDescription,
+        control:<div className="ss-account-controls">
+          {typeof onRefreshCloudStatus==='function'&&<Button size="sm" busy={cloudRefreshBusy} disabled={!!((working||active)&&!cloudRefreshBusy)} onClick={()=>run(onRefreshCloudStatus,'cloud-refresh')}>{t('Refresh')}</Button>}
+          {!personalReady&&cloudStatus?.available!==false&&googleOption&&onLogin&&<Button size="sm" variant="secondary" busy={working==='browser-google'} disabled={!connected||!!(working||active)} onClick={()=>start('browser-google',googleOption.type||'chatgpt',googleOption.provider)}>{t('Sign in with Google')}</Button>}
+        </div>,
+      });
+    }
     const next=pendingSignIn(login,name);
     const waitingControls=<>{next.reopen&&<Button size="sm" disabled={!connected||!login?.url} onClick={()=>action('open')}>{next.reopen}</Button>}<Button size="sm" busy={cancelling} onClick={()=>action('cancel')}>{t('Cancel sign-in')}</Button></>;
     const pasteCode=login?.acceptsCode?<form className="ss-account-key ss-account-paste" onSubmit={async event=>{event.preventDefault();if(codeValue.trim()&&await run(()=>onAccountAction({operation:'code',code:codeValue.trim()}),'code'))setCodeValue('');}}>
@@ -283,7 +316,7 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
   </div>,below:alert}];
   const accountLabel=account?.email || ({chatgpt:t('Connected with ChatGPT'),chatgptAuthTokens:t('Connected with ChatGPT'),apiKey:t('API key authentication'),amazonBedrock:'Amazon Bedrock'})[account?.type] || (account?t('Connected'):snapshot==null?t('Account unavailable'):t('Not signed in'));
   const rows=[accountRow(accountLabel,`${name} account Sign out Refresh`,!!account)];
-  if(planLabel(account?.planType))rows.push({id:'plan',label:t('Plan'),description:planLabel(account.planType)});
+  if(planLabel(account?.planType))rows.push({id:'plan',label:t('Subscription plan'),description:planLabel(account.planType)});
   if(!account||PENDING_PHASES.includes(phase))rows.push({id:'signin',label:t('Sign in with ChatGPT'),searchText:'Sign in with ChatGPT device code Cancel login',description:phase==='starting'?t('Starting sign-in…'):phase==='cancelling'?t('Cancelling sign-in…'):phase==='refreshing'?t('Checking account…'):waiting?(login?.userCode?t('Enter this code on the sign-in page.'):t('Complete sign-in in your browser.')):t('Sign in through your browser, or use a device code.'),control:<div className="ss-account-controls">
     {waiting||phase==='cancelling'?<><Button size="sm" busy={working==='open'} disabled={!connected||!!(working&&working!=='open')||!waiting||!onAccountAction||!login?.url} onClick={()=>action('open')}>{t('Open browser')}</Button><Button size="sm" busy={cancelling} disabled={!connected||!!(working&&!cancelling)||(!waiting&&!cancelling)||!onAccountAction} onClick={()=>action('cancel')}>{t('Cancel sign-in')}</Button></>:<><Button size="sm" variant="primary" busy={signInBusy} disabled={!connected||!onLogin||!!((working||active)&&!signInBusy)} onClick={()=>run(()=>onLogin('chatgpt'),'chatgpt')}>{t('Sign in')}</Button><Button size="sm" busy={deviceBusy} disabled={!connected||!onLogin||!!((working||active)&&!deviceBusy)} onClick={()=>run(()=>onLogin('chatgptDeviceCode'),'chatgptDeviceCode')}>{t('Use device code')}</Button></>}
   </div>,below:<>{login?.userCode&&<code className="ss-account-code" aria-label={t('Sign-in code')}>{login.userCode}</code>}{!account&&alert}</>});

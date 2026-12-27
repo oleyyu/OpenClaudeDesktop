@@ -1164,7 +1164,7 @@ function ap(e) {
   };
 }
 var op =
-  "sessionId.cwd.originCwd.harnessCwd.worktreePath.worktreeName.isRunning.starting.awaitingBrief.title.createdAt.lastActivityAt.lastTurnEdgeAt.isArchived.branch.sourceBranch.homePath.scheduledTaskId.prs.promptSuggestion.isScratchWorkspace.startedFromEnvironmentId.remoteTarget.sshConfig.model.taskSummary.lastUserMessage.postTurnSummary.pendingToolPermissions.pendingRefusalFallbackPrompt.pendingAutoModeServerFallbackPrompt.pendingLanyardConsent.pendingViolinBowPrompt.pendingCwdTrustPrompt.hasBackgroundActivity.hasBackgroundWork.wakesSoon.error.errorCategory.errorAt.forkedFromSessionId.lineage.lineageDetached.spawnedFrom.cloudSpawnedTasks.remoteControlConnecting.bridgeSessionId.projectThreadStarted".split(
+  "sessionId.cwd.originCwd.harnessCwd.worktreePath.worktreeName.isRunning.starting.awaitingBrief.title.createdAt.lastActivityAt.lastTurnEdgeAt.isArchived.branch.sourceBranch.homePath.scheduledTaskId.prs.promptSuggestion.isScratchWorkspace.startedFromEnvironmentId.remoteTarget.sshConfig.model.taskSummary.lastUserMessage.postTurnSummary.pendingToolPermissions.pendingRefusalFallbackPrompt.pendingAutoModeServerFallbackPrompt.pendingLanyardConsent.pendingViolinBowPrompt.pendingCwdTrustPrompt.hasBackgroundActivity.hasBackgroundWork.wakesSoon.error.errorCategory.errorAt.forkedFromSessionId.lineage.lineageDetached.spawnedFrom.cloudSpawnedTasks.remoteControlConnecting.bridgeSessionId.projectThreadStarted.sessionType.repoInfo.environmentName.pendingAction.external_metadata".split(
     ".",
   );
 function sp(e) {
@@ -1262,6 +1262,15 @@ function vp(e) {
             : void 0,
       },
       metadata: {},
+      ...(e.pendingAction || e.external_metadata?.pending_action
+        ? {
+            external_metadata: {
+              ...(e.external_metadata ?? {}),
+              pending_action:
+                e.pendingAction ?? e.external_metadata.pending_action,
+            },
+          }
+        : {}),
       task_summary: e.taskSummary,
       post_turn_summary: e.postTurnSummary
         ? {
@@ -4898,15 +4907,22 @@ function mC(e) {
               timestamp: o.updated_at,
               lastWorkAtMs: jn(e.lastActivityAt, void 0),
               createdAt: o.created_at,
-              type: "local",
+              type:
+                e.sessionType === "remote" || e.sessionId?.startsWith("cloud:")
+                  ? "remote"
+                  : "local",
               repoInfo:
-                a && a.owner
+                e.repoInfo ??
+                (a && a.owner
                   ? { owner: a.owner, name: a.name, branch: l }
                   : s?.owner && e.branch
                     ? { owner: s.owner, name: s.name, branch: e.branch }
                     : r
                       ? { owner: "", name: r, branch: "" }
-                      : void 0,
+                      : void 0),
+              ...(e.environmentName
+                ? { environmentName: e.environmentName }
+                : {}),
               cwd: n,
               isScratchWorkspace: e.isScratchWorkspace,
               startedFromEnvironmentId: e.startedFromEnvironmentId,

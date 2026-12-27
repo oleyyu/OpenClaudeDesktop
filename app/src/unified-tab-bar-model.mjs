@@ -38,12 +38,17 @@ export function buildUnifiedTabs({
   cwd = null,
   previewTabs = true,
   includeNewTab = false,
+  includeEmptyFilesTab = false,
+  allowedPanes = null,
 } = {}) {
   const paneSet = openPanes instanceof Set ? openPanes : new Set(Array.isArray(openPanes) ? openPanes : []);
+  const allowed = allowedPanes == null
+    ? null
+    : (allowedPanes instanceof Set ? allowedPanes : new Set(Array.isArray(allowedPanes) ? allowedPanes : []));
   const byId = new Map();
   const defaultOrder = [];
 
-  if (includeNewTab && !paneSet.has("preview")) {
+  if (includeNewTab && (!allowed || allowed.has("preview")) && !paneSet.has("preview")) {
     const id = "pane:new-tab";
     byId.set(id, {
       id,
@@ -57,7 +62,7 @@ export function buildUnifiedTabs({
   }
 
   for (const paneKey of ["preview", "tasks", "changes", "terminal", "plan"]) {
-    if (!paneSet.has(paneKey)) continue;
+    if (!paneSet.has(paneKey) || (allowed && !allowed.has(paneKey))) continue;
     const def = PANE_TAB_DEFS[paneKey];
     const id = `pane:${paneKey}`;
     byId.set(id, {
@@ -72,8 +77,21 @@ export function buildUnifiedTabs({
   }
 
   const files = Array.isArray(fileTabs) ? fileTabs : [];
+  if (includeEmptyFilesTab && files.length === 0 && (!allowed || allowed.has("files"))) {
+    const id = "pane:files";
+    byId.set(id, {
+      id,
+      kind: "files",
+      pane: "files",
+      label: t("Files"),
+      icon: "Folder",
+      closable: true,
+    });
+    defaultOrder.push(id);
+  }
   for (const file of files) {
     if (!file?.path) continue;
+    if (allowed && !allowed.has("files")) continue;
     const id = fileTabId(file.path);
     byId.set(id, {
       id,
@@ -213,6 +231,39 @@ export function unifiedTabContextMenuItems({
   return entries;
 }
 
+/**
+ * Scopes the `+` tab-creation menu options to capabilities supported by the active session.
+ * Cloud sessions only allow opening the Cloud Terminal pane (never local-only Browser, Tasks, Files, Changes, or Plan).
+ */
+export function scopedUnifiedCreateOptions({
+  cloud = false,
+  terminalAvailable = true,
+  previewAvailable = true,
+  filesAvailable = true,
+  changesAvailable = true,
+  tasksAvailable = true,
+  canOpenPlan = false,
+} = {}) {
+  if (cloud) {
+    return {
+      canOpenBrowser: false,
+      canOpenTasks: false,
+      canOpenFiles: false,
+      canOpenChanges: false,
+      canOpenTerminal: !!terminalAvailable,
+      canOpenPlan: false,
+    };
+  }
+  return {
+    canOpenBrowser: !!previewAvailable,
+    canOpenTasks: !!tasksAvailable,
+    canOpenFiles: !!filesAvailable,
+    canOpenChanges: !!changesAvailable,
+    canOpenTerminal: !!terminalAvailable,
+    canOpenPlan: !!canOpenPlan,
+  };
+}
+
 /** Items for the `+` button menu in the unified tab bar. */
 export function unifiedCreateMenuItems({
   canOpenBrowser = true,
@@ -221,13 +272,18 @@ export function unifiedCreateMenuItems({
   canOpenChanges = true,
   canOpenTerminal = true,
   canOpenPlan = false,
+  allowedPanes = null,
 } = {}) {
+  const allowed = allowedPanes == null
+    ? null
+    : (allowedPanes instanceof Set ? allowedPanes : new Set(Array.isArray(allowedPanes) ? allowedPanes : []));
+  const allow = (pane) => !allowed || allowed.has(pane);
   return [
-    canOpenBrowser && { kind: "preview", label: t("New tab"), icon: UNIFIED_TAB_ICONS.preview },
-    canOpenTasks && { kind: "tasks", label: t("Background tasks"), icon: UNIFIED_TAB_ICONS.tasks },
-    canOpenFiles && { kind: "files", label: t("Open file…"), icon: UNIFIED_TAB_ICONS.file },
-    canOpenChanges && { kind: "changes", label: t("Changes"), icon: UNIFIED_TAB_ICONS.changes },
-    canOpenTerminal && { kind: "terminal", label: t("Terminal"), icon: UNIFIED_TAB_ICONS.terminal },
-    canOpenPlan && { kind: "plan", label: t("Plan"), icon: UNIFIED_TAB_ICONS.plan },
+    canOpenBrowser && allow("preview") && { kind: "preview", label: t("New tab"), icon: UNIFIED_TAB_ICONS.preview },
+    canOpenTasks && allow("tasks") && { kind: "tasks", label: t("Background tasks"), icon: UNIFIED_TAB_ICONS.tasks },
+    canOpenFiles && allow("files") && { kind: "files", label: t("Open file…"), icon: UNIFIED_TAB_ICONS.file },
+    canOpenChanges && allow("changes") && { kind: "changes", label: t("Changes"), icon: UNIFIED_TAB_ICONS.changes },
+    canOpenTerminal && allow("terminal") && { kind: "terminal", label: t("Terminal"), icon: UNIFIED_TAB_ICONS.terminal },
+    canOpenPlan && allow("plan") && { kind: "plan", label: t("Plan"), icon: UNIFIED_TAB_ICONS.plan },
   ].filter(Boolean);
 }

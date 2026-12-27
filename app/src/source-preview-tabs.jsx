@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { SourceViewTabBar } from './source-view-tabs.jsx';
+import { Icon } from './icons';
 import { CdsRoot } from './generated/view-tabs/index.js';
 import { codePaneExperimental } from './generated/code-composer/code-pane-experimental.mjs';
 import { PreviewTabFavicon, PreviewTabOpenInBrowserItem, createPreviewCloseTabsDialog, createPreviewTabStripLabels, isWebOrigin, previewSeedTabId,
@@ -49,13 +50,15 @@ export function SourcePreviewTabs({ tabs = [], activeId, onSelect, onCreate, onC
   const openInBrowser = useDefaultBrowserLabel();
   const newTab = base.newTab;
   // Oa I: the placeholder row while there are no tabs, else each tab's title (or Ca of its origin), its origin as the
-  // detail, the favicon (gr) and closable; a tab without an origin is just "New tab".
-  const stripTabs = useMemo(() => (tabs.length === 0 ? [{ id: previewSeedTabId, label: newTab, closable: false }] : tabs.map((tab) => {
+  // detail, the favicon (gr) and closable; latest Claude Desktop web bundle renders a leading Globe icon and close X
+  // on blank/new tabs too (code-pack-73877 nm `icon: "Globe"` + cfe7c4b3b ViewTabBar).
+  const blankTabIcon = useMemo(() => <Icon name="Globe" size={16} className="shrink-0 text-primary" />, []);
+  const stripTabs = useMemo(() => (tabs.length === 0 ? [{ id: previewSeedTabId, label: newTab, icon: blankTabIcon, closable: true }] : tabs.map((tab) => {
     const origin = originOf(tab);
     return origin ? { id: tab.id, label: tab.title?.trim() || previewTabLabel(origin), detail: origin,
       icon: <PreviewTabFavicon key={tab.faviconUrl ?? undefined} src={tab.faviconUrl ?? undefined} busy={tab.loading === true} />, closable: true }
-      : { id: tab.id, label: newTab };
-  })), [tabs, newTab]);
+      : { id: tab.id, label: newTab, icon: blankTabIcon, closable: true };
+  })), [tabs, newTab, blankTabIcon]);
   // Oa It: c62dc633f's labels and "Close other tabs".
   const labels = useMemo(() => ({ ...base, closeOtherTabs: intl.formatMessage({ defaultMessage: 'Close other tabs', id: 'kcQzEk8MkX' }) }), [base, intl]);
   // Oa kt: the tab menu's "Open in {browserName}" (Ta), only for a website.
@@ -71,8 +74,8 @@ export function SourcePreviewTabs({ tabs = [], activeId, onSelect, onCreate, onC
     if (!node || !focused || !node.contains(focused) || focusVisible(focused) || !onFocusPage) return;
     if (id === activeId && originOf(tabs.find((tab) => tab.id === id))) onFocusPage();
   };
-  return <SourceViewTabBar ref={strip} className="min-w-0 flex-1 outline-none focus-visible:shadow-focus focus-visible:outline-hidden"
-    aria-label={intl.formatMessage({ defaultMessage: 'Preview tabs', id: 'QU/W+eha/0' })} tabs={stripTabs}
+  return <SourceViewTabBar ref={strip} className="spv-tab-bar min-w-0 flex-1 outline-none focus-visible:shadow-focus focus-visible:outline-hidden"
+    aria-label={intl.formatMessage({ defaultMessage: 'Browser tabs', id: 'PWNKw3' })} tabs={stripTabs}
     activeId={tabs.length === 0 ? previewSeedTabId : activeId} onActivate={activate} onReselect={reselect} onClose={onClose}
     onCreate={onCreate} newTabShortcut="cmd+t" createDisabled={previewTabsAtCap(tabs.length)} renderTabMenuItems={openInBrowserItem}
     onCloseOthers={onCloseOthers} onReorder={onReorder} labels={labels} />;

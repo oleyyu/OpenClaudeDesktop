@@ -448,13 +448,17 @@ test('SSR: the group / section label row is oA over lA, lA ported to 6.28899.6 C
   assert.equal(sidebarGroupToggleHitClass, `${hit} hit-row-main`);
   // shell-30 (scripts/shell-6-ports.mjs sidebarSectionsPorts): lA is 6.28899.6 shared-18-D9aEQHpt.js#Cj (own-pt, rem-scale
   // pe, [:where(.dframe-sidebar)_&]:text-primary, Cj's min-h), h3 wrappers, ring-focus-width toggle, hover:text-primary.
-  const rowClass = 'group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-muted [:where(.dframe-sidebar)_&amp;]:text-primary min-h-[calc(var(--df-own-pt,var(--df-group-pt))+var(--df-row-h)-4px)]';
+  // was: '... font-normal font-header text-muted [:where(.dframe-sidebar)_&amp;]:text-primary ...'
+  // web-live-482626c0a9 shared-140-DfwBEzO_.js#jO (SH-12): SidebarGroupLabel uses text-secondary token.
+  const rowClass = 'group/labelrow df-label-inset flex w-full items-center gap-[var(--df-row-gap)] pt-[var(--df-own-pt,var(--df-group-pt))] pe-[calc((var(--df-row-h)-1.5rem*var(--cds-rem-scale,1))/2)] pb-1 text-[length:var(--df-group-font)] leading-4 font-normal font-header text-secondary [:where(.dframe-sidebar)_&amp;]:text-primary min-h-[calc(var(--df-own-pt,var(--df-group-pt))+var(--df-row-h)-4px)]';
   const open = html(h(SidebarGroupLabel, { onToggle() {}, collapsed: false, kind: 'group', rowless: true, badge: h('i', { id: 'badge' }), nameMark: h('i', { id: 'mark' }),
     leading: h('i', { id: 'leading' }), trailing: h('i', { id: 'trailing' }) }, 'Alpha'));
   assert.ok(open.startsWith(`<div data-sidebar-group-label="" data-kind="group" data-rowless="" class="${rowClass}"><i id="leading"></i><h3 class="flex min-w-0 flex-1"><button type="button" data-group-toggle="" aria-expanded="true" class="`), open);
   // Cj: the name mark span has no data-group-mark and is muted-as-secondary through the color var.
   assert.match(open, /<span data-group-name="" class="min-w-0 truncate">Alpha<\/span><span class="flex shrink-0 text-\[color:var\(--muted-as-secondary,var\(--cds-text-muted\)\)\]"><i id="mark"><\/i><\/span>/);
-  const caret = open.match(/<span data-cds="Icon"[^>]*data-group-caret="stays"[^>]*>/)?.[0];
+  // was: const caret = open.match(/<span data-cds="Icon"[^>]*data-group-caret="stays"[^>]*>/)?.[0];
+  // web-live-482626c0a9 shared-140-DfwBEzO_.js#jO (SH-12): DisclosureCaret uses empty string data-group-caret="".
+  const caret = open.match(/<span data-cds="Icon"[^>]*data-group-caret=""[^>]*>/)?.[0];
   assert.ok(caret, 'the caret is the view-tabs CdsIcon drawing the 6 DisclosureCaret');
   assert.ok(caret.includes('class="transition-transform duration-fast motion-reduce:transition-none group-data-[hover-within]/section:opacity-100 group-focus-visible/label:opacity-100 opacity-100"'), caret);
   assert.ok(caret.includes('data-open=""'), 'open: data-open, no -rotate-90');

@@ -183,7 +183,9 @@ function question(extra = {}) {
 }
 // W12: the footer is c9ed5627b dt's — CdsButton secondary Skip, then je (c30607cef i: CdsButton primary, `shortcut: w ?
 // "cmd+enter"`); the CDS Button keeps the cap inside its content span, which fades (opacity-0) while busy.
-const footerButtons = html => buttons(html.slice(html.lastIndexOf('<div class="flex items-center justify-end gap-[8px]">')));
+// ask-ui-live-482626-20261220: the footer is shared-904 oz's decision row (shared-55 l0 merged with
+// `flex-nowrap items-center justify-end gap-xs`); was: `flex items-center justify-end gap-[8px]`.
+const footerButtons = html => buttons(html.slice(html.lastIndexOf('<div class="flex flex-nowrap items-center justify-end gap-xs">')));
 const submitButton = html => footerButtons(html).at(-1);
 
 test('question card: active primary Submit carries the keycap after its label; inactive or menu-open does not', () => {
@@ -215,7 +217,8 @@ test('question card: secondary Skip precedes the primary, has no keycap, and fol
   assert.doesNotMatch(submit.slice(0, submit.indexOf('>')), /\sdisabled=""/);
   // The runtime preselects options[0]: its row wears st (mt in 4.16336.0). chat-cowork-1to1 r2 (cowork-r2-02): the row is
   // c9ed5627b _t over c2f6611a3 hr, whose text column is `relative flex min-w-0 flex-1 flex-col select-text gap-0.5` with an id.
-  assert.match(html(), /bg-\[light-dark\(var\(--cds-surface-popover\),var\(--cds-alpha-2\)\)\][^"]*"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col select-text gap-0\.5"><div class="text-body text-primary[^"]*">Alpha</);
+  // ask-ui-live-482626-20261220: c2f6611a3 Pr adds break-words to the text column (was: `flex-col select-text gap-0.5`).
+  assert.match(html(), /bg-\[light-dark\(var\(--cds-surface-popover\),var\(--cds-alpha-2\)\)\][^"]*"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col break-words select-text gap-0\.5"><div class="text-body text-primary[^"]*">Alpha</);
   assert.match(footerButtons(html({ isActive: false })).at(-2), /^ type="button" disabled=""/);
   assert.match(footerButtons(html({ menuOpen: true })).at(-2), /^ type="button" disabled=""/);
   void runtime.submit(ticket, null, () => new Promise(() => {}), { getVisibleThreadId: () => 'T' });

@@ -145,7 +145,8 @@ test('a multiSelect question draws checkbox marks with nothing preselected; a to
   const CHECKBOX = '<span data-size="sm" class="flex shrink-0">';
   const initial = card();
   assert.equal(count(initial, CHECKBOX), 4, 'three options + Other');
-  assert.equal(count(initial, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 0);
+  // ask-ui-live-482626-20261220: the digit hint gains the F1 invisible variant (was: `pointer-events-none flex pointer-coarse:hidden`).
+  assert.equal(count(initial, '<span class="pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&amp;]:invisible">'), 0);
   assert.equal(count(initial, 'aria-pressed="false"'), 4);
   assert.equal(count(initial, 'aria-pressed="true"'), 0);
   const ticket = runtime.ticketFor(request);
@@ -153,7 +154,8 @@ test('a multiSelect question draws checkbox marks with nothing preselected; a to
   runtime.selectOption(ticket, 'kinds', 'Live');
   const toggled = card();
   // chat-cowork-1to1 r2 (cowork-r2-02): 4.16336.0 hr spreads data-question-answer after aria-pressed.
-  assert.deepEqual([...toggled.matchAll(/<button type="button" aria-pressed="(true|false)" data-question-answer="" class="flex items-center gap-sm rounded-\[5px\]/g)].map(match => match[1]), ['false', 'true', 'true']);
+  // ask-ui-live-482626-20261220: shared-904 _u rows are rounded-md (was: rounded-[5px], c9ed5627b _t).
+  assert.deepEqual([...toggled.matchAll(/<button type="button" aria-pressed="(true|false)" data-question-answer="" class="flex items-center gap-sm rounded-md/g)].map(match => match[1]), ['false', 'true', 'true']);
   // A single-select question keeps the options[0] preselection and draws keycaps, not checkboxes.
   const single = structuredClone(request);
   single.bridgeApproval.instanceId = 'f07-single';
@@ -162,9 +164,14 @@ test('a multiSelect question draws checkbox marks with nothing preselected; a to
   other.reconcile([single]);
   const radios = render(SourceQuestionCard, { runtime: other, request: single, respond: async () => ({}), getVisibleThreadId: () => 'T' });
   assert.equal(count(radios, CHECKBOX), 0);
-  assert.equal(count(radios, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 4);
+  // ask-ui-live-482626-20261220: shared-904 F1 hides the digit until the card holds focus
+  // (was: `pointer-events-none flex pointer-coarse:hidden`).
+  assert.equal(count(radios, '<span class="pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&amp;]:invisible">'), 4);
   // chat-cowork-1to1 r2 (cowork-r2-02): 4.16336.0 hr's text column (`relative … select-text gap-0.5`, with its id).
-  assert.match(radios, /var\(--cds-fill-secondary-ring\)\] focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col select-text gap-0\.5"><div [^>]*>Unit</);
+  // ask-ui-live-482626-20261220: shared-904 oo rings the chosen row with light-dark(var(--cds-border),transparent) and YM adds
+  // current-nav-row; c2f6611a3 Ar drops hide-focus-ring and Pr adds break-words (was: `…var(--cds-fill-secondary-ring)]
+  // focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"><div … class="relative flex min-w-0 flex-1 flex-col select-text gap-0.5"`).
+  assert.match(radios, /light-dark\(var\(--cds-border\),transparent\)\] current-nav-row forced-colors:relative focus-visible:outline-hidden focus-visible:shadow-focus"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col break-words select-text gap-0\.5"><div [^>]*>Unit</);
 });
 
 test('the Mode list follows nE/aE: Auto, Manual, Accept edits, Plan, Bypass permissions; the trigger shows the full label', () => {
@@ -253,9 +260,11 @@ test('R07 question card: choosing Other with an empty field enables Submit (uk)'
   runtime.reconcile([request]);
   runtime.selectOther(runtime.ticketFor(request), 'q');
   const html = render(SourceQuestionCard, { runtime, request, respond: async () => ({}), getVisibleThreadId: () => 'T' });
-  // dt qn: Other chosen wears st; the Other button has no aria-pressed on a single-select question (`J ? Y : void 0`).
-  assert.match(html, /<div class="flex flex-col gap-\[12px\] rounded-\[5px\] px-md py-md bg-\[light-dark[^"]*"><button type="button" class="flex items-center gap-sm text-body/);
-  const footer = html.slice(html.lastIndexOf('<div class="flex items-center justify-end gap-[8px]">'));
+  // ask-ui-live-482626-20261220: shared-904 oz — Other chosen wears oo + YM current-nav-row in `flex flex-col gap-sm rounded-md`,
+  // and the Other button always carries `"aria-pressed": i` (was: dt qn `gap-[12px] rounded-[5px]`, no aria-pressed on a
+  // single-select question via `J ? Y : void 0`; footer `flex items-center justify-end gap-[8px]`).
+  assert.match(html, /<div class="flex flex-col gap-sm rounded-md px-md py-md bg-\[light-dark[^"]*current-nav-row forced-colors:relative"><button type="button" aria-pressed="true" class="flex items-center gap-sm text-body/);
+  const footer = html.slice(html.lastIndexOf('<div class="flex flex-nowrap items-center justify-end gap-xs">'));
   const primary = footer.split('<button').at(-1);
   assert.doesNotMatch(primary.slice(0, primary.indexOf('>')), /\sdisabled=""/);
 });

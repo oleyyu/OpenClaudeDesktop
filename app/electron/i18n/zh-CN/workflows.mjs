@@ -1,6 +1,8 @@
 // zh-CN: dynamic workflows (Settings › Code › Dynamic workflows, the Workflow tool, ultracode, /workflows).
 // Keys are the exact English source strings.
 export default {
+  'Some steps did not finish': '部分步骤未完成',
+  'No result returned': '未返回结果',
   'Compatibility differences ({count})': '兼容差异（{count}）',
   'This run uses model, output or permission mappings. Its behavior may differ from Claude.': '本次运行使用了模型、输出或权限映射，行为可能与 Claude 不同。',
   // Settings › Code › Dynamic workflows
@@ -15,6 +17,8 @@ export default {
   'Built-in (default)': '自带（默认）',
   'OpenClaude Desktop': 'OpenClaude Desktop',
   '{core} has no workflow engine of its own, so OpenClaude Desktop runs its workflows.': '{core} 没有自己的工作流引擎，因此由 OpenClaude Desktop 运行它的工作流。',
+  'Ask before running workflows': '运行工作流前先询问',
+  'Approve each workflow before it starts, even in Bypass permissions. Ultracode runs them without asking.': '每次启动工作流前都需要你同意，绕过权限模式下也一样。Ultracode 会直接运行，不再询问。',
   'Ultracode keyword trigger': 'Ultracode 关键词触发',
   'Including the keyword “ultracode” in a message opts that turn into a dynamic workflow.': '消息中包含关键词“ultracode”时，该轮对话会使用动态工作流。',
   'Dynamic workflow size': '动态工作流规模',
@@ -41,6 +45,14 @@ export default {
   'The Tasks pane warns when a run schedules more agents than this.': '一次运行安排的智能体超过此数量时，任务面板会提醒。',
   'Large workflow warning: tokens': '大型工作流提醒：token 数',
   '…or when its tokens pass this.': '……或其 token 用量超过此数量时。',
+  'Workflow stall protection': '工作流防卡死保护',
+  'Recover workflows automatically after sleep, screen lock, or hung agents — probes connections on wake, bounds tool timeouts, and resumes from journal.': '在休眠、锁屏灭屏或子智能体卡死后自动恢复：唤醒时探测连接、限制工具静默超时，并在必要时从日志自动续跑。',
+  'Keep Mac awake with lid closed during workflows': '工作流运行时合盖防休眠',
+  'Prevent macOS system sleep when the lid is closed while any dynamic workflow is running. Automatically turns off if your Mac overheats.': '在动态工作流运行期间阻止 Mac 合盖休眠；设备过热时会自动关闭。',
+  'Agent stall timeout (s)': '智能体静默超时（秒）',
+  'Restart a workflow agent that makes no progress for this long.': '工作流智能体超过此时长无进展时自动重启重试。',
+  'Post-wake grace period (s)': '唤醒后检测宽限期（秒）',
+  'After sleep or screen lock, restart agents that stay silent for this long.': '系统从休眠或锁屏唤醒后，若智能体在此时长内仍无进展则自动重启恢复。',
   'Workflow agents’ model': '工作流智能体模型',
   'Used unless a script picks a model for an agent.': '脚本没有为智能体指定模型时使用。',
   '{model} isn’t available on {core}, so workflow agents use the session model.': '{core} 上没有 {model}，所以工作流智能体使用会话模型。',

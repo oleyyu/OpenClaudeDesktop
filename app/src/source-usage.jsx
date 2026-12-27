@@ -1,12 +1,12 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {SourceSettingsButton} from './source-settings-button.jsx';
-import {localUsagePresentation,resetIneligibleText,usageEmptyText,usageHeadsUp,usagePresentation,usageResetCountdown} from './usage-model.mjs';
+import {localUsagePresentation,resetIneligibleText,usageEmptyText,usagePresentation,usageResetCountdown,usageResetLabel,usageTimePassed,usageWeekLine} from './usage-model.mjs';
 import {CdsIcon} from './cds-core.mjs';
 // W12b: the minute clock the desktop's usage meters read (shared-156 fK, exported Rr; session-rail-sections slices it).
 import {useMinuteNow} from './generated/session-rail-sections/minute-clock.mjs';
 import {SourceTimestamp} from './source-timestamp.jsx';
 import {formatDayKey,localDayKey} from './home-model.mjs';
-import {COST_FOOTNOTE,CUSTOM_COST_FOOTNOTE,USAGE_RANGE_DAYS,compactTokens,formatMoney,formatTokenCount,usageCostPresentation,usageSpendPresentation} from './usage-cost-model.mjs';
+import {COST_FOOTNOTE,CUSTOM_COST_FOOTNOTE,USAGE_RANGE_DAYS,compactTokens,formatMoney,formatTokenCount,formatUsageModelName,usageCostPresentation,usageFallbackBreakdownPresentation,usageSpendPresentation} from './usage-cost-model.mjs';
 import {SourceSegments} from './source-segments.jsx';
 import {coreForEngine,coreName} from '../electron/core-registry.mjs';
 import './source-usage.css';
@@ -15,40 +15,46 @@ import {t,tn,getLocale} from '../electron/i18n/index.mjs';
 // Keep the server reason, omitting only Electron's known transport wrapper.
 const usageErrorText = value => String(value).replace(/^Error invoking remote method 'desktop:call': (?:Error: )?/gm, '');
 
-// claude.ai Settings › Usage meter row (live page 2026-11-27): `flex w-full flex-wrap items-center justify-between
-// gap-x-lg gap-y-sm` — the label and its reset line in a w-52 column (text-body over text-footnote text-secondary), then
-// a 4px rounded-full track (its fill at 12%) and the value, min-w-20 text-end text-footnote tabular-nums text-secondary.
-// The reset caption keeps lU over the minute clock (c51de9054 / c71860c77 J): 'Resets in {minutes} min' within the
-// hour, 'Resets in {hours} hr {minutes} min' within the day, else the weekday in full ('Resets Saturday 6:00 AM').
-// value: the visible text when it isn't the percent (the credit limit's '13 of 500 credits used').
-// The detail lines stack (claude.ai's `span.block` per line): a separate limit's note, then its reset.
-// subRows: separate limits that share this window (usage-model row.parent). As claude.ai's 'This week ⌄'
-// (data-testid pace-week-toggle), the label becomes a disclosure: the caret turns over in 150ms, and a panel (pt 16px, rows
-// gap-lg) opens in 200ms. It starts closed, and each folded row is named for its model alone ('Fable').
-export function UsageRow({row,value:shown,subRows=[],folded=false}) {
+// The 'now' mark over a plan meter (19.39161.7 c54f6d7ff Li): a 2px bar on a 4px page-coloured gap, standing 4px past the
+// track on both sides, with its caption centred under it. The two flex spacers let the caption slide along the bar and
+// stop at its ends.
+function TimeMark({passed}) {
+ const at=`${passed.percent}%`;
+ return <><span className="su-now" aria-hidden="true" style={{insetInlineStart:at}}><i/></span>
+  <span className="su-now-line"><span style={{flex:`0 ${Math.max(1,100-passed.percent)} ${at}`}}/><span className="su-now-label">{passed.text}</span><span style={{flex:`0 ${passed.percent} ${100-passed.percent}%`}}/></span></>;
+}
+// claude.ai Settings › Usage meter row (Claude 19.39161.7 c54f6d7ff dl, in the page's `wigglyLyre` layout): the label over
+// its reset line in a w-52 column (gap-1), then an 8px track with the 'now' mark and the bare percent at the end.
+// The reset line is hp (usageResetLabel): 'Resets at 4:50 AM' today, else the weekday, in full on a weekly row.
+// subRows: separate limits that share this window (usage-model row.parent). As claude.ai's 'This week ›', the whole row is
+// the disclosure (KW + vI: a hover fill 8px past the row, the caret turning down as it opens) over a panel of rows named
+// for their model alone, whose value reads '8% of Fable limit'. wide: that longer value needs min-w-44, on every row.
+// thin: the credit limit's row further down the page, which keeps the 4px track, '1% used' (or value) and lU's countdown.
+export function UsageRow({row,value:shown,subRows=[],folded=false,wide=subRows.length>0,thin=false}) {
  const title=useId(),description=useId(),panel=useId();
  const [open,setOpen]=useState(false);
- const now=useMinuteNow();
- const reset=usageResetCountdown(row.resetsAt,row.minutes,{now,locale:getLocale(),weekday:'long'});
- const lines=[folded?null:row.description,reset].filter(Boolean);
- const value=t('{percent}% used',{percent:Math.round(row.used).toLocaleString(getLocale())});
+ const now=useMinuteNow(),locale=getLocale();
+ const reset=thin?usageResetCountdown(row.resetsAt,row.minutes,{now,locale,weekday:'long'}):usageResetLabel(row.resetsAt,row.minutes,locale,now,row.minutes===300?'short':'long');
+ const lines=[folded?null:row.description,reset].filter(Boolean),passed=thin?null:usageTimePassed(row,now);
+ const percent=Math.round(row.used),used=t('{percent}% used',{percent:percent.toLocaleString(locale)});
+ const text=shown??(thin?used:folded?t('{percent}% of {model} limit',{percent:percent.toLocaleString(locale),model:row.name}):(percent/100).toLocaleString(locale,{style:'percent'}));
  const label=<span id={title} className="su-row-label">{folded?row.name:row.label}</span>;
- const main=<div className="su-row" data-variant={row.variant}>
+ const main=<div className="su-row" data-variant={row.variant} data-thin={thin||undefined} data-wide={wide||undefined} data-marked={passed?true:undefined}>
   <div className="su-row-copy">
    {subRows.length?<button type="button" className="su-row-toggle" aria-expanded={open} aria-controls={panel} onClick={()=>setOpen(was=>!was)}>{label}<CdsIcon name="CaretDown" size="sm"/></button>:label}
    {lines.length>0&&<span id={description} className="su-row-detail">{lines.map((line,index)=><span key={index}>{line}</span>)}</span>}
   </div>
   <div className="su-row-value">
-   <div className="su-meter" role="meter" aria-labelledby={title} aria-describedby={lines.length?description:undefined}
-    aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.used} aria-valuetext={value} data-empty={row.used===0||undefined}>
+   <div className="su-bar-box"><div className="su-meter" role="meter" aria-labelledby={title} aria-describedby={lines.length?description:undefined}
+    aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.used} aria-valuetext={used} data-empty={row.used===0||undefined}>
     {row.used>0&&<div className="su-indicator" style={{'--usage-percent':`${row.used.toFixed(1)}%`}}/>}
-   </div><span className="su-percent" aria-hidden="true">{shown??value}</span>
+   </div>{passed&&<TimeMark passed={passed}/>}</div><span className="su-percent" aria-hidden="true">{text}</span>
   </div>
  </div>;
  if(!subRows.length)return main;
- return <div className="su-row-block">{main}
+ return <div className="su-row-block"><div className="su-row-hit">{main}</div>
   <div id={panel} className="su-row-panel" data-open={open||undefined}><div className="su-row-panel-clip"><div className="su-row-panel-rows">
-   {subRows.map(sub=><UsageRow key={sub.key} row={sub} folded/>)}
+   {subRows.map(sub=><UsageRow key={sub.key} row={sub} folded wide={wide}/>)}
   </div></div></div>
  </div>;
 }
@@ -67,49 +73,52 @@ function CostTile({tile,cost}) {
   {cost.priced&&<span className="su-tile-cost">{tile.cost===null?money:`≈ ${money}`}{tile.partial&&<span title={t('Includes models without a published price')}>+</span>}</span>}
  </div>;
 }
-function CostBreakdown({cost}) {
+function CostBreakdown({cost,modelNames}) {
  const money=value=>cost.priced&&<span className="su-legend-cost">{formatMoney(value,cost.currency,getLocale())}</span>;
  // Split by cost only when the source prices each category (categoryBasis); else by tokens, with each share in place of a cost.
  const byCost=cost.priced&&cost.categoryBasis==='cost';
  const percent=share=>`${Math.round(share*100).toLocaleString(getLocale())}%`;
- return <div className="su-cost-panels">
-  <section className="su-panel" aria-label={byCost?t('Where the cost goes'):t('Where the tokens go')}>
+ const hasCategories=cost.categories.length>0,hasModels=cost.models.length>0;
+ if(!hasCategories&&!hasModels)return null;
+ return <div className="su-cost-panels" data-single={(hasCategories!==hasModels)||undefined}>
+  {hasCategories&&<section className="su-panel" aria-label={byCost?t('Where the cost goes'):t('Where the tokens go')}>
    <div className="su-panel-heading"><h4 className="text-body-semibold">{byCost?t('Where the cost goes'):t('Where the tokens go')}</h4><span>{t('All time')}</span></div>
    <div className="su-stack" aria-hidden="true">{cost.categories.filter(entry=>entry.share>0).map(entry=><i key={entry.key} data-key={entry.key} style={{flexGrow:entry.share}}/>)}</div>
    <ul className="su-legend">{cost.categories.map(entry=><li key={entry.key} data-key={entry.key}>
     <span className="su-swatch" aria-hidden="true"/><span className="su-legend-name">{entry.label}</span>
     <span className="su-legend-tokens" title={t('{count} tokens',{count:formatTokenCount(entry.tokens,getLocale())})}>{compactTokens(entry.tokens)}</span>{byCost?money(entry.cost):<span className="su-legend-share">{percent(entry.share)}</span>}
    </li>)}</ul>
-  </section>
-  <section className="su-panel" aria-label={t('By model')}>
+  </section>}
+  {hasModels&&<section className="su-panel" aria-label={t('By model')}>
    <div className="su-panel-heading"><h4 className="text-body-semibold">{t('By model')}</h4><span>{t('All time')}</span></div>
    <ul className="su-models su-cost-models" data-priced={cost.priced||undefined}>{cost.models.map(entry=><li key={entry.key}>
-    <span className="su-legend-name" title={entry.key}>{entry.name}</span>
+    <span className="su-legend-name" title={entry.key}>{formatUsageModelName(entry.key,entry.name&&entry.name!==entry.key?entry.name:modelNames?.get(entry.key))}</span>
     <span className="su-bar" aria-hidden="true"><i style={{width:`${(entry.share*100).toFixed(1)}%`}}/></span>
     <span className="su-legend-tokens" title={t('{count} tokens',{count:formatTokenCount(entry.tokens,getLocale())})}>{compactTokens(entry.tokens)}</span>{money(entry.cost)}
    </li>)}</ul>
-  </section>
+  </section>}
  </div>;
 }
 // The footnote: DeepSeek's own estimate wording (official or custom prices) with its Platform link for the `deepseek`
-// source; a neutral estimate note for another priced source; none for tokens only.
+// source; a neutral estimate note for another priced source; the client-counted note for localStats fallback; else none.
 function CostFootnote({cost,onOpenLink}) {
  if(cost.source==='deepseek')return <p className="su-footnote">{t(cost.customPrices?CUSTOM_COST_FOOTNOTE:COST_FOOTNOTE)}{' '}{cost.partial&&t('Models without a published price count tokens but no cost.')+' '}
   {onOpenLink&&cost.usageUrl&&<button type="button" className="su-link" onClick={()=>onOpenLink(cost.usageUrl)}>{t('DeepSeek Platform usage')}</button>}</p>;
+ if(cost.source==='local'||cost.localBreakdown)return <p className="su-footnote">{t('Counted by OpenClaude Desktop from your sessions on this Mac. Your provider’s bill may differ.')}</p>;
  if(!cost.priced)return null;
  return <p className="su-footnote">{t('Costs are estimates from the prices the core records; your provider’s bill is authoritative.')}{cost.partial&&' '+t('Models without a published price count tokens but no cost.')}</p>;
 }
 // c71860c77-29nOu6oI W: 'Time range' (7d / 30d / 90d, B) over the core's per-day history, and on a priced source the
 // 'Chart metric' Tokens / Cost (M), Cost disabled while no day in the range has an estimate. The metric sets what the
 // per-day bars measure; both columns stay. onRange/onMetric absent: the 30-day table alone (as before).
-export function CostUsage({cost,onOpenLink,onRange,metric='tokens',onMetric}) {
+export function CostUsage({cost,modelNames,onOpenLink,onRange,metric='tokens',onMetric}) {
  const used=cost.tiles[0].tokens>0,range=cost.range??30;
  const shown=cost.dailyPriced&&metric==='cost'?'cost':'tokens';
  const empty=range===30?(cost.source==='deepseek'?t('No DeepSeek usage in the last 30 days.'):t('No usage in the last 30 days.'))
   :(cost.source==='deepseek'?t('No DeepSeek usage in the last {days} days.',{days:range}):t('No usage in the last {days} days.',{days:range}));
  return <>
   <div className="su-tiles">{cost.tiles.map(tile=><CostTile key={tile.key} tile={tile} cost={cost}/>)}</div>
-  {used&&<CostBreakdown cost={cost}/>}
+  {used&&<CostBreakdown cost={cost} modelNames={modelNames}/>}
   <section className="su-section su-days-section" aria-label={t('Daily token usage')} data-metric={shown}>
    <div className="su-panel-heading"><h3 className="text-heading-semibold">{range===30?t('Last 30 days'):t('Last {days} days',{days:range})}</h3><span>{cost.priced?t('Tokens · est. cost'):t('Tokens')}</span></div>
    {(onRange||(cost.priced&&onMetric))&&<div className="su-days-controls">
@@ -165,7 +174,7 @@ export function CreditsSection({entry}) {
   <div className="su-block-heading"><div className="su-block-title"><h3 className="text-heading-semibold">{title}</h3>{caption&&<p>{caption}</p>}</div>{credit&&<strong data-state={credit.state}>{credit.balance}</strong>}</div>
   {spend&&<div className="su-group">{spend.percent===null
    ?<p className="su-credit-limit">{t('Monthly credit limit')}: {spend.detail}{spendReset?` · ${spendReset}`:''}</p>
-   :<div className="su-limits su-credit-limit"><UsageRow row={{key:spend.key,label:t('Monthly credit limit'),used:spend.percent,minutes:null,resetsAt:spend.resetsAt,variant:spend.variant,description:null}} value={spend.detail}/></div>}</div>}
+   :<div className="su-limits su-credit-limit"><UsageRow row={{key:spend.key,label:t('Monthly credit limit'),used:spend.percent,minutes:null,resetsAt:spend.resetsAt,variant:spend.variant,description:null}} value={spend.detail} thin/></div>}</div>}
  </section>;
 }
 // Earned usage-limit resets (codex-rs tui chatwidget/usage.rs: Usage › Redeem usage limit reset → pick → 'Use this
@@ -243,13 +252,39 @@ export function LocalUsage({local,modelNames}) {
   <h3 className="text-heading-semibold">{t('Tokens counted on this Mac')}</h3>
   <p className="su-note">{t('Counted by OpenClaude Desktop from your sessions on this Mac. Your provider’s bill may differ.')}</p>
   <ul className="su-models su-local-models">{local.models.map(entry=><li key={entry.model}>
-   <span className="su-legend-name" title={entry.model}>{modelNames?.get(entry.model)||entry.model}</span>
+   <span className="su-legend-name" title={entry.model}>{formatUsageModelName(entry.model,modelNames?.get(entry.model))}</span>
    <span className="su-meter" aria-hidden="true"><span className="su-indicator" style={{'--usage-percent':`${(entry.share*100).toFixed(1)}%`}}/></span>
    <span className="su-legend-tokens" title={t('{count} tokens',{count:formatTokenCount(entry.tokens,getLocale())})}>{compactTokens(entry.tokens)}</span>
   </li>)}</ul>
   {local.daily.length>0&&<table className="su-daily"><caption className="su-local-caption">{t(local.dailyLabel)}</caption><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead>
    <tbody>{local.daily.map(bucket=><tr key={bucket.startDate}><td>{dayCell(bucket.startDate)}</td><TokenCell value={bucket.tokens}/></tr>)}</tbody>
    <tfoot><tr><th scope="row">{t('All time')}</th><TokenCell value={local.total}/></tr></tfoot></table>}
+ </section>;
+}
+// Tokens reported by live Antigravity Cloud sessions during this app run (summarizeCloudSessionUsage).
+export function CloudUsageSection({cloudUsage,modelNames}) {
+ if(!cloudUsage||!(cloudUsage.totalTokens>0))return null;
+ const sessionCount=Math.max(1,Number(cloudUsage.sessionCount)||1);
+ const models=Array.isArray(cloudUsage.models)?cloudUsage.models:[];
+ const locale=getLocale();
+ return <section className="su-section" aria-label={t('Cloud sessions')} data-cloud-usage="">
+  <div className="su-panel-heading">
+   <h3 className="text-heading-semibold">{t('Cloud sessions')}</h3>
+   <span>{tn(sessionCount,'{count} session','{count} sessions')}</span>
+  </div>
+  <p className="su-note">{t('Tokens reported by live Antigravity Cloud sessions during this app run.')}</p>
+  {models.length>0&&<ul className="su-models su-local-models" data-cloud-usage-models="">{models.map(entry=>{
+   const isDefaultCloudModel=entry.key==='antigravity-cloud'||entry.name==='Antigravity Cloud'||entry.name==='Antigravity 云端';
+   const displayName=isDefaultCloudModel?t('Antigravity Cloud'):(entry.name&&entry.name!==entry.key?entry.name:modelNames?.get(entry.key));
+   return <li key={entry.key}>
+    <span className="su-legend-name" title={isDefaultCloudModel?t('Antigravity Cloud'):entry.key}>{formatUsageModelName(entry.key,displayName)}</span>
+    <span className="su-meter" aria-hidden="true"><span className="su-indicator" style={{'--usage-percent':`${(entry.share*100).toFixed(1)}%`}}/></span>
+    <span className="su-legend-tokens" title={t('{count} tokens',{count:formatTokenCount(entry.tokens,locale)})}>{compactTokens(entry.tokens)}</span>
+   </li>;
+  })}</ul>}
+  <p className="su-note" data-cloud-usage-totals="">
+   {`${t('Input')}: ${compactTokens(cloudUsage.inputTokens||0)} · ${t('Output')}: ${compactTokens(cloudUsage.outputTokens||0)} · ${t('Total tokens')}: ${compactTokens(cloudUsage.totalTokens)}`}
+  </p>
  </section>;
 }
 // A core's daily token usage that failed to load. One state per section (Claude's usage page never shows raw backend
@@ -281,7 +316,7 @@ export function usageModelNames(models) {
  }
  return names;
 }
-export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,engine:runningCore,onOpenLink,consumeResetCredit,sendCreditsNudge,models}) {
+export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,engine:runningCore,onOpenLink,consumeResetCredit,sendCreditsNudge,models,cloudUsage=null}) {
  const [data,setData]=useState(initialData),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0),[failure,setFailure]=useState(''),[updatedAt,setUpdatedAt]=useState(initialUpdatedAt);
  const reader=useRef(readUsage);reader.current=readUsage;
  useEffect(()=>{
@@ -299,38 +334,46 @@ export function SourceUsage({readUsage,initialData=null,initialUpdatedAt=null,en
  const [range,setRange]=useState(30),[metric,setMetric]=useState('tokens');
  const todayKey=localDayKey(new Date());
  const engine=usageCore(runningCore,data);
+ const modelNames=usageModelNames(models);
  const {rows,credits,spending,resetCredits,notice,plan,daily,dailyLabel,lifetimeTokens}=usagePresentation(data,{todayKey,core:coreName(engine),locale:getLocale()});
  const cost=usageCostPresentation(data,{todayKey,locale:getLocale(),days:range}),spend=cost?null:usageSpendPresentation(data);
- // No buckets from the core: what OpenClaude Desktop counted on this Mac (Home's stats), labelled as such.
- const local=!cost&&!daily.length?localUsagePresentation(data?.localStats,{todayKey}):null;
+ // Unify every core on the same Antigravity/CostUsage layout (tiles, category/model breakdown, 7d/30d/90d daily bars)
+ // when account/usage/read carries dailyUsageBuckets or client-counted localStats instead of deepseek/breakdown.
+ const fallbackCost=!cost?usageFallbackBreakdownPresentation(data,{todayKey,locale:getLocale(),days:range}):null;
+ const viewCost=cost??fallbackCost;
+ // No buckets and no unified breakdown view: keep legacy local fallback for empty/non-date fixtures.
+ const local=!viewCost&&!daily.length?localUsagePresentation(data?.localStats,{todayKey}):null;
+ const effectiveCloudUsage=data?.cloudUsage??cloudUsage??null;
+ const hasCloudUsage=!!(effectiveCloudUsage&&effectiveCloudUsage.totalTokens>0);
  // One credits group per bucket: its balance and its monthly credit limit together.
  const creditGroups=[];for(const credit of credits)creditGroups.push({key:credit.key,credit,spend:spending.find(entry=>entry.key===credit.key)??null});
  for(const entry of spending)if(!credits.some(credit=>credit.key===entry.key))creditGroups.push({key:entry.key,credit:null,spend:entry});
  // Codex offers a reset only to a ChatGPT sign-in (usage_menu_params reset_eligible = has_chatgpt_account).
  const resetEligible=data?.account?.account?.type==='chatgpt'&&typeof consumeResetCredit==='function';
- // claude.ai's 'Heads up. At this pace…' line when no limit notice speaks first (usage-model usageHeadsUp).
- const headsUp=!notice&&data?usageHeadsUp(data.limits,{now,locale:getLocale()}):null;
+ // claude.ai's line on the week ('Fresh week. 8% of your weekly limit used.') when no limit notice speaks first.
+ const weekLine=!notice&&data?usageWeekLine(data.limits,{now,locale:getLocale()}):null;
  const firstClaimableReset=resetCredits?.groups?.find(entry=>entry.claimable!==false)??null;
  const lead=notice&&data?<UsageNotice notice={notice} canReset={resetEligible&&!!firstClaimableReset} onReset={()=>setResetOpen(firstClaimableReset?.key??null)} onNudge={typeof sendCreditsNudge==='function'?sendCreditsNudge:undefined}/>
-  :headsUp?<div className="su-lead" role="status"><h3 className="text-heading-semibold">{headsUp.text}</h3></div>:null;
- const limitRows=<div className="su-limits">{rows.filter(row=>!row.parent).map(row=><UsageRow key={row.key} row={row} subRows={rows.filter(sub=>sub.parent===row.key)}/>)}{!cost&&!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>;
+  :weekLine?<div className="su-lead" data-state={weekLine.state}><h3 className="text-heading-semibold">{weekLine.text}</h3></div>:null;
+ const limitRows=<div className="su-limits">{rows.filter(row=>!row.parent).map(row=><UsageRow key={row.key} row={row} subRows={rows.filter(sub=>sub.parent===row.key)} wide={rows.some(sub=>sub.parent)}/>)}{!viewCost&&!rows.length&&<p className="su-empty">{usageEmptyText(engine)}</p>}</div>;
  // claude.ai Settings › Usage order: the plan group (lead line, then the meters), Limit resets, then credits.
- return <section className="source-usage" aria-label={t('Your usage')} aria-busy={busy} data-cost={cost?true:undefined}>
+ return <section className="source-usage" aria-label={t('Your usage')} aria-busy={busy} data-cost={viewCost?true:undefined}>
   <div className="su-heading"><h3 className="text-heading-semibold">{t('Your usage')}</h3>{plan&&<span>{plan}</span>}</div>
-  {busy&&!data?<div className="su-loading" role="status"><span>{t('Loading usage limits')}</span>{[0,1,2].map(i=><div className="su-skeleton" aria-hidden="true" key={i}><i/><i/></div>)}</div>:<>
-   {(lead||!cost||rows.length>0)&&<section className="su-block su-plan" aria-label={t('Plan usage limits')}><div className="su-group">{lead}{(!cost||rows.length>0)&&limitRows}</div></section>}
-   {cost&&<CostUsage cost={cost} onOpenLink={onOpenLink} onRange={setRange} metric={metric} onMetric={setMetric}/>}
+  {busy&&!data?<><div className="su-loading" role="status"><span>{t('Loading usage limits')}</span>{[0,1,2].map(i=><div className="su-skeleton" aria-hidden="true" key={i}><i/><i/></div>)}</div>{hasCloudUsage&&<CloudUsageSection cloudUsage={effectiveCloudUsage} modelNames={modelNames}/>}</>:<>
+   {(lead||!viewCost||rows.length>0)&&<section className="su-block su-plan" aria-label={t('Plan usage limits')}><div className="su-group">{lead}{(!viewCost||rows.length>0)&&limitRows}</div></section>}
+   {viewCost&&<CostUsage cost={viewCost} modelNames={modelNames} onOpenLink={onOpenLink} onRange={setRange} metric={metric} onMetric={setMetric}/>}
    {spend&&<SpendSection spend={spend} engine={engine}/>}
    {resetCredits&&<ResetCreditsSection summary={resetCredits} eligible={resetEligible} engine={engine} openKey={resetOpen} onOpen={key=>setResetOpen(key)} onClose={()=>setResetOpen(null)}
     onConsume={consumeResetCredit} refreshing={busy} onConsumed={()=>{setBusy(true);setFailure('');setRevision(r=>r+1);}}/>}
    {creditGroups.map(entry=><CreditsSection key={entry.key} entry={entry}/>)}
    {/* The bridge's daily buckets, newest first over the last 30 days (catalog Rfvi9/BMNS), with the all-time total. */}
-   {!cost&&daily.length>0&&<section className="su-section" aria-label={t('Daily token usage')}><h3 className="text-heading-semibold">{t(dailyLabel)}</h3><table className="su-daily"><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead><tbody>{daily.map((bucket,index)=><tr key={`${bucket.startDate}:${index}`}><td>{dayCell(bucket.startDate)}</td><TokenCell value={bucket.tokens}/></tr>)}</tbody>
+   {!viewCost&&daily.length>0&&<section className="su-section" aria-label={t('Daily token usage')}><h3 className="text-heading-semibold">{t(dailyLabel)}</h3><table className="su-daily"><thead><tr><th scope="col">{t('Date')}</th><th scope="col">{t('Tokens')}</th></tr></thead><tbody>{daily.map((bucket,index)=><tr key={`${bucket.startDate}:${index}`}><td>{dayCell(bucket.startDate)}</td><TokenCell value={bucket.tokens}/></tr>)}</tbody>
     {lifetimeTokens!==null&&<tfoot><tr><th scope="row">{t('All time')}</th><TokenCell value={lifetimeTokens}/></tr></tfoot>}</table></section>}
-   {local&&<LocalUsage local={local} modelNames={usageModelNames(models)}/>}
+   {local&&<LocalUsage local={local} modelNames={modelNames}/>}
+   {hasCloudUsage&&<CloudUsageSection cloudUsage={effectiveCloudUsage} modelNames={modelNames}/>}
   </>}
   {(failure||data?.error)&&<p className="su-error" role="alert">{usageErrorText(failure||data.error)}{failure&&data?' '+t('Showing the previous usage snapshot.'):''}</p>}
-  <TokenUsageNote error={data?.tokenUsageError} shown={!!cost||daily.length>0||!!local} engine={engine}/>
+  <TokenUsageNote error={data?.tokenUsageError} shown={!!viewCost||daily.length>0||!!local||hasCloudUsage} engine={engine}/>
   {/* Muted 'Last updated: {when}' / 'Last updated: just now' (catalog IZL4XAsgrO / ncXJ+kb4mp) beside Refresh. */}
   <footer className="su-footer">{busy&&data?<span role="status">{t('Refreshing usage…')}</span>:updatedAt!==null&&<span className="su-updated">{t('Last updated:')} <SourceTimestamp dateMs={updatedAt}/></span>}<SourceSettingsButton disabled={busy} onClick={()=>{setBusy(true);setFailure('');setRevision(r=>r+1);}}>{t('Refresh usage')}</SourceSettingsButton></footer>
  </section>;

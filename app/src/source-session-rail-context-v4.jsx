@@ -87,7 +87,7 @@ export function RailContextUsage({ sessionRef: t, modelId: n, onCompact: i, pres
   const Ut = !rt;
   const autoCompactSettable = i !== undefined && Ke === null && autoCompactWindowOption(q, { onThisComputer: true }) !== null;
   const r = ht ?? ($e && Ye === null ? 0 : null);
-  const a = le !== null;
+  const a = le !== null && t?.type !== "remote" && host?.breakdownUnavailable !== true;
   if (!P || !host) return null;
   return <RailContextPanel sessionRef={t} onCompact={pt ? st : undefined} autoCompactSettable={autoCompactSettable} contextTokens={Ye}
     contextTokensOutdated={false} cold={Ot} summary={gt} contextPct={r} contextUsage={qe} windowFacts={Je} isFetching={fetching && !host?.report} staleSince={null}

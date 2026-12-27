@@ -143,7 +143,7 @@ test("wiring: the transcript is a feed (no role=log), main.jsx passes responding
   // W14-code r4 ct-feed R4T-09: the Code feed list (c4a9ee384 ba, windowed) is told to hold every row before the find bar
   // reads the transcript's DOM (ba keeps them all mounted for a print the same way, `ji`). W14-code r5 R5T-REG-03: only
   // while the find bar is open; closed, the hold ends (releaseRows) and the list windows again (c96d752d0 Aat with c9).
-  assert.match(main.slice(bar, keyed), /sessionKey=\{current \?\? "draft"\}\s+getScope=\{\(\) => \{ if \(findBarOpen\(\)\) transcriptRef\.current\?\.holdAllRows\?\.\(\); else transcriptRef\.current\?\.releaseRows\?\.\(\);[^}]*\*\/ return transcriptRef\.current\?\.getContent\?\.\(\); \}\}/);
+  assert.match(main.slice(bar, keyed), /sessionKey=\{cloudViewActive \? `cloud:\$\{activeCloudSession\.id\}` : \(current \?\? "draft"\)\}\s+onOpenChange=\{\(isOpen\) => \{ if \(isOpen\) transcriptRef\.current\?\.holdAllRows\?\.\(\); else transcriptRef\.current\?\.releaseRows\?\.\(\); \}\}\s+getScope=\{\(\) => \{ if \(findBarOpen\(\)\) transcriptRef\.current\?\.holdAllRows\?\.\(\); else transcriptRef\.current\?\.releaseRows\?\.\(\);[^}]*\*\/ return transcriptRef\.current\?\.getContent\?\.\(\); \}\}/);
   assert.match(main.slice(keyed, keyed + 200), /findBarRef=\{findBarRef\}/);
   assert.ok(main.indexOf("findBarRef = useRef(null)") > 0 && main.indexOf("findBarRef = useRef(null)") < bar, "declared before use");
   const findBar = readFileSync(new URL("../src/source-find-bar.jsx", import.meta.url), "utf8");

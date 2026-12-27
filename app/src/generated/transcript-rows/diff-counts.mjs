@@ -159,27 +159,40 @@ function ET(e) {
         )
       : $[8];
   }
-  let d = i ? CT : ST,
-    f = `${d} ${wT}`,
-    p = J0($, 9) ? K0($, 9, y("span", { children: _T })) : $[9],
+  let f = "text-[color:var(--cds-text-diff-added)]",
+    p = J0($, 9)
+      ? K0($, 9, y("span", { className: "cds-diff-sign", children: _T }))
+      : $[9],
     m = J2($, 10, t, f)
       ? K2(
           $,
           10,
           t,
           f,
-          E("span", { "aria-hidden": !0, className: f, children: [p, t] }),
+          t > 0 &&
+            E("span", {
+              "aria-hidden": !0,
+              className: f,
+              children: [p, t.toLocaleString()],
+            }),
         )
       : $[12],
-    h = `${d} ${TT}`,
-    g = J0($, 13) ? K0($, 13, y("span", { children: vT })) : $[13],
+    h = "text-danger",
+    g = J0($, 13)
+      ? K0($, 13, y("span", { className: "cds-diff-sign", children: vT }))
+      : $[13],
     _ = J2($, 14, n, h)
       ? K2(
           $,
           14,
           n,
           h,
-          E("span", { "aria-hidden": !0, className: h, children: [g, n] }),
+          n > 0 &&
+            E("span", {
+              "aria-hidden": !0,
+              className: h,
+              children: [g, n.toLocaleString()],
+            }),
         )
       : $[16],
     v = s || u,
@@ -189,7 +202,7 @@ function ET(e) {
     x = J3($, 19, b, m, _)
       ? K3($, 19, b, m, _, E(O, { children: [m, _, b] }))
       : $[22],
-    S = i ? xT : bT;
+    S = "cds-diff-counts font-medium";
   if (a) {
     let e = s || u,
       t = J2($, 23, o, S)
@@ -200,7 +213,7 @@ function ET(e) {
             S,
             ue(
               S,
-              "cds-reset group/diff outline-none focus-visible:outline-hidden transition-shadow duration-fast focus-visible:shadow-focus",
+              "cds-reset outline-none focus-visible:outline-hidden transition-shadow duration-fast focus-visible:shadow-focus",
               o,
             ),
           )

@@ -128,14 +128,104 @@ export const SourceClaudeChapter = memo(function SourceClaudeChapter({ sessionId
   return hidden ? null : <SourceChapterHeading id={id} title={renamedTitle ?? title} sessionId={sessionId} itemId={itemId} />;
 });
 
+const SESSION_ITEM_INDEX_LIMIT = 50;
+const sessionItemIndices = new Map();
+
+/**
+ * Record the raw `items[]` index for every displayed item id in a session so virtualized chapter
+ * tracking can resolve the first mounted `[data-transcript-item-id]` directly against `chapter.entryIndex`
+ * without confusing `feedRows` `[data-index]` row indices with raw `items[]` indices (R28).
+ */
+export function registerChapterItemIndices(sessionId, items) {
+  if (!sessionId || !Array.isArray(items)) return;
+  const indexById = new Map();
+  for (let i = 0; i < items.length; i += 1) {
+    const row = items[i];
+    if (!row) continue;
+    if (row.id) indexById.set(row.id, i);
+    if (Array.isArray(row.toolGroup)) {
+      for (const member of row.toolGroup) {
+        if (member?.id && !indexById.has(member.id)) indexById.set(member.id, i);
+      }
+    }
+  }
+  sessionItemIndices.delete(sessionId);
+  sessionItemIndices.set(sessionId, indexById);
+  while (sessionItemIndices.size > SESSION_ITEM_INDEX_LIMIT) {
+    sessionItemIndices.delete(sessionItemIndices.keys().next().value);
+  }
+}
+
+export function lookupChapterItemIndex(sessionId, itemId) {
+  if (!sessionId || !itemId) return -1;
+  const map = sessionItemIndices.get(sessionId);
+  const idx = map?.get(itemId);
+  return Number.isInteger(idx) ? idx : -1;
+}
+
+function sessionIdFromScrollKey(scrollKey) {
+  if (typeof scrollKey !== "string" || !scrollKey) return null;
+  if (scrollKey.startsWith("code:")) return scrollKey.slice(5);
+  if (scrollKey.startsWith("cloud:")) return scrollKey.slice(6);
+  return scrollKey;
+}
+
+/**
+ * Compute `firstEntryIndex` for `activeChapterId` under virtualized `CodeTranscriptFeed` (F064, R28).
+ * When earlier rows have been unmounted off the top of the virtualized viewport (`firstDomIndex > 0`),
+ * determines the raw `items[]` entry index boundary separating unmounted chapters above the visible window
+ * from those below — never comparing virtualized `feedRows` `[data-index]` directly against raw `chapter.entryIndex`.
+ */
+export function resolveVirtualizedFirstEntryIndex(chapters, {
+  firstDomIndex = -1,
+  firstMountedEntryIndex = -1,
+  mountedIds = null,
+  mountedAnchorIds = null,
+  knownDomIndex = null,
+} = {}) {
+  if (!Array.isArray(chapters) || !(firstDomIndex > 0)) return -1;
+  if (Number.isInteger(firstMountedEntryIndex) && firstMountedEntryIndex >= 0) {
+    return firstMountedEntryIndex;
+  }
+  for (const chapter of chapters) {
+    if (chapter.source === "session") continue;
+    const isMounted = Boolean(
+      mountedAnchorIds?.has?.(chapter.id)
+      || (chapter.entryId && mountedIds?.has?.(chapter.entryId)),
+    );
+    if (isMounted) return chapter.entryIndex;
+  }
+  if (knownDomIndex && typeof knownDomIndex.get === "function") {
+    let lastPassedEntryIndex = -1;
+    let sawKnown = false;
+    for (const chapter of chapters) {
+      if (chapter.source === "session") continue;
+      const domIdx = knownDomIndex.get(chapter.id);
+      if (typeof domIdx === "number") {
+        sawKnown = true;
+        if (domIdx < firstDomIndex) lastPassedEntryIndex = Math.max(lastPassedEntryIndex, chapter.entryIndex);
+      }
+    }
+    if (sawKnown) return lastPassedEntryIndex >= 0 ? lastPassedEntryIndex + 1 : 0;
+  }
+  return -1;
+}
+
 /** eb: the chapter at the reading line, sampled on scroll (one frame per sample; near the bottom at most every 50ms). */
-export function useActiveChapter(chapters, viewportRef, scrollKey) {
+export function useActiveChapter(chapters, viewportRef, scrollKey, sessionId = null) {
   const [active, setActive] = useState(null);
   const visible = hasChapters(chapters);
+  // Keep knownDomIndex across `chapters` updates (pin/rename/new turn), resetting only on scrollKey change (R28).
+  const knownDomIndexRef = useRef({ key: scrollKey, map: new Map() });
+  if (knownDomIndexRef.current.key !== scrollKey) {
+    knownDomIndexRef.current = { key: scrollKey, map: new Map() };
+  }
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || !visible) return undefined;
     const view = viewport.ownerDocument.defaultView ?? globalThis;
+    const knownDomIndex = knownDomIndexRef.current.map;
+    const resolvedSessionId = sessionId || sessionIdFromScrollKey(scrollKey);
     let frame = 0, timer = 0, retried = false, lastSampleAt = -Infinity, lastDistance = 0;
     const sample = () => {
       frame = 0;
@@ -149,14 +239,49 @@ export function useActiveChapter(chapters, viewportRef, scrollKey) {
       const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
       lastDistance = distance;
       const top = viewport.getBoundingClientRect().top + CHAPTER_READING_OFFSET;
+      const firstIndexed = first.closest?.("[data-index]");
+      const rawDomIdx = firstIndexed ? Number(firstIndexed.getAttribute("data-index")) : -1;
+      const firstDomIndex = Number.isInteger(rawDomIdx) ? rawDomIdx : -1;
+      const firstEntryAttrNode = first.closest?.("[data-entry-index]");
+      const attrEntryIdx = firstEntryAttrNode ? Number(firstEntryAttrNode.getAttribute("data-entry-index")) : -1;
+      const firstItemId = first.getAttribute("data-transcript-item-id");
+      const firstMountedEntryIndex = Number.isInteger(attrEntryIdx) && attrEntryIdx >= 0
+        ? attrEntryIdx
+        : lookupChapterItemIndex(resolvedSessionId, firstItemId);
+      const anchorTopById = new Map();
+      const mountedAnchorIds = new Set();
+      for (const chapter of chapters) {
+        if (chapter.source === "session") continue;
+        const anchor = viewport.querySelector(`#${CSS.escape(chapterAnchorId(chapter.id))}`);
+        if (anchor) {
+          anchorTopById.set(chapter.id, anchor.getBoundingClientRect().top);
+          mountedAnchorIds.add(chapter.id);
+          const idxNode = anchor.closest?.("[data-index]");
+          const idxVal = idxNode ? Number(idxNode.getAttribute("data-index")) : NaN;
+          if (Number.isInteger(idxVal) && idxVal >= 0) knownDomIndex.set(chapter.id, idxVal);
+        }
+      }
+      let mountedIds = null;
+      if (firstDomIndex > 0) {
+        mountedIds = new Set();
+        for (const node of viewport.querySelectorAll("[data-transcript-item-id]")) {
+          const itemId = node.getAttribute("data-transcript-item-id");
+          if (itemId) mountedIds.add(itemId);
+        }
+      }
+      const firstEntryIndex = resolveVirtualizedFirstEntryIndex(chapters, {
+        firstDomIndex,
+        firstMountedEntryIndex,
+        mountedIds,
+        mountedAnchorIds,
+        knownDomIndex,
+      });
       const next = activeChapterId(chapters, {
         canScroll: viewport.scrollHeight > viewport.clientHeight,
         distanceToBottomPx: distance,
         viewportTopPx: top,
-        // Every displayed row (and so every heading) is in the DOM here: the transcript is not virtualized, so the
-        // first-visible-entry fallback for an unmounted heading is not needed.
-        firstEntryIndex: -1,
-        getAnchorTop: (chapter) => viewport.querySelector(`#${CSS.escape(chapterAnchorId(chapter.id))}`)?.getBoundingClientRect().top ?? null,
+        firstEntryIndex,
+        getAnchorTop: (chapter) => anchorTopById.get(chapter.id) ?? null,
       });
       setActive((value) => value === next ? value : next);
     };
@@ -175,7 +300,7 @@ export function useActiveChapter(chapters, viewportRef, scrollKey) {
       if (frame) view.cancelAnimationFrame(frame);
       if (timer) view.clearTimeout(timer);
     };
-  }, [viewportRef, scrollKey, chapters, visible]);
+  }, [viewportRef, scrollKey, sessionId, chapters, visible]);
   return active;
 }
 
@@ -251,7 +376,7 @@ export const SourceChapterToc = memo(function SourceChapterToc({ sessionId, chap
   const [editing, setEditingState] = useState(null);
   const editingRef = useRef(false), menuOpen = useRef(false), nav = useRef(null);
   const setEditing = useCallback((id) => { editingRef.current = id !== null; setEditingState(id); }, []);
-  const active = useActiveChapter(chapters, viewportRef, scrollKey);
+  const active = useActiveChapter(chapters, viewportRef, scrollKey, sessionId);
   const show = useCallback(() => setOpen(true), []);
   const hide = useCallback(() => {
     if (menuOpen.current || editingRef.current) return;

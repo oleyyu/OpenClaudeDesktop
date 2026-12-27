@@ -45,18 +45,19 @@ const boundedCache = {
   },
 };
 
-function context({ home, env, includeSubagents = false, exclude = [], cache = boundedCache } = {}, warnings = []) {
+function context({ home, env, includeSubagents = false, exclude = [], claudeConfigDirs, cache = boundedCache } = {}, warnings = []) {
   return {
     home: home || process.env.HOME || '', env: env || process.env, includeSubagents: includeSubagents === true,
     exclude: Array.isArray(exclude) ? exclude.filter(entry => typeof entry === 'string' && entry) : [],
+    ...(Array.isArray(claudeConfigDirs) && claudeConfigDirs.length ? { claudeConfigDirs } : {}),
     cache, warn: (source, message) => warnings.push({ source, message: String(message) }),
   };
 }
 
 const existsPath = async file => { try { await fsp.stat(file); return true; } catch { return false; } };
 
-export async function listSources({ home, env } = {}) {
-  const ctx = context({ home, env });
+export async function listSources({ home, env, claudeConfigDirs } = {}) {
+  const ctx = context({ home, env, claudeConfigDirs });
   return Promise.all(SOURCES.map(async ({ id, label, experimental }) => {
     let roots = [];
     try { roots = PARSERS.get(id).roots(ctx) ?? []; } catch {}
@@ -73,9 +74,9 @@ function matches(summary, words) {
   return words.every(word => haystack.includes(word));
 }
 
-export async function listSessions({ home, env, sources, limit, query, includeSubagents = false, exclude = [] } = {}) {
+export async function listSessions({ home, env, sources, limit, query, includeSubagents = false, exclude = [], claudeConfigDirs } = {}) {
   const warnings = [];
-  const ctx = context({ home, env, includeSubagents, exclude }, warnings);
+  const ctx = context({ home, env, includeSubagents, exclude, claudeConfigDirs }, warnings);
   const wanted = (Array.isArray(sources) && sources.length ? sources : SOURCES.map(source => source.id)).filter(source => PARSERS.has(source));
   const lists = await mapLimit(wanted, 3, async source => {
     try {
@@ -97,10 +98,10 @@ export async function listSessions({ home, env, sources, limit, query, includeSu
   return sessions;
 }
 
-export async function readSession(key, { home, env, includeSubagents = true, exclude = [] } = {}) {
+export async function readSession(key, { home, env, includeSubagents = true, exclude = [], claudeConfigDirs } = {}) {
   const parsed = parseKey(key);
   if (!parsed) throw new Error('Unknown conversation.');
-  const ctx = context({ home, env, includeSubagents, exclude });
+  const ctx = context({ home, env, includeSubagents, exclude, claudeConfigDirs });
   const known = lastSummaries.get(ctx.home)?.get(key);
   const target = known?.sourcePath && await existsPath(known.sourcePath) ? known : key;
   const session = await PARSERS.get(parsed.source).read(target, ctx);

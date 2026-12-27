@@ -38,13 +38,14 @@ function resetsOn(reset, totalMinutes, locale, weekday = 'short') {
 }
 // fU: 'Resets at {time}' on the same calendar day, else cU. The window length (minutes) no longer picks the copy;
 // it stays in the signature for the Usage page's callers.
-export function usageResetLabel(seconds, minutes, locale, now = Date.now()) {
+// weekday: 'long' on the Usage page's weekly rows ('Resets Sunday 6:00 PM'), 'short' elsewhere.
+export function usageResetLabel(seconds, minutes, locale, now = Date.now(), weekday = 'short') {
  const left = resetLeft(seconds, now);
  if (!left) return null;
  const day = date => formatDate(date, locale, {year:'numeric',month:'numeric',day:'numeric'});
  return day(left.reset) === day(new Date(now))
   ? t('Resets at {time}', {time: formatDate(left.reset, locale, {hour:'numeric',minute:'2-digit'})})
-  : resetsOn(left.reset, left.totalMinutes, locale);
+  : resetsOn(left.reset, left.totalMinutes, locale, weekday);
 }
 // VI (todayIso is the local YYYY-MM-DD, shared-78 FD): 'Resets at {time}' today, else 'Resets {time}' with the
 // weekday and date. No passed-reset check, like VI.
@@ -414,29 +415,70 @@ export function usageResetCountdown(seconds, minutes, {now = Date.now(), locale,
  if (total < 1440) return t('Resets in {hours} hr {minutes} min', {hours: Math.floor(total / 60), minutes: total % 60});
  return resetsOn(left.reset, total, locale, weekday);
 }
-// claude.ai Settings › Usage 'Heads up. At this pace you’ll run out {runOut}, before {reset}.' (c94eb50ce o+a4iw). The
-// site gets runsOutAtMs from its server, paced on past weeks; a core here reports only the window's percent and reset,
+// claude.ai Settings › Usage 'Heads up. At this pace you’ll run out {runOut}, before {reset}.' (19.39161.7 c54f6d7ff o+a4iwHzMh).
+// The site gets runsOutAtMs from its server, paced on past weeks; a core here reports only the window's percent and reset,
 // so the pace is the window's own so far: used / elapsed, projected to 100%. Only the base bucket's longest window of a
-// day or more, after its first day (the site's own St guard), and only when that lands before the reset.
-const DAY_MS = 864e5;
+// day or more, after its first day, and only when that lands before the reset.
+const DAY_MS = 864e5, DATE_RESET_MS = 6 * DAY_MS, HALF_DAY_MS = 432e5;
 const calendarDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const daysFrom = (date, now) => Math.round((calendarDay(date) - calendarDay(new Date(now))) / DAY_MS);
-// c350f6b56 vt: before 5 AM is the night before; morning to noon, afternoon to 5 PM, evening to 10 PM, then night.
+// 19.39161.7 c54f6d7ff Y6: before 5 AM is night; morning to noon, afternoon to 5 PM, evening to 9 PM, then night.
 function dayPart(date) {
  const hour = date.getHours();
- return hour < 5 ? {part: 'night', shift: -1} : hour < 12 ? {part: 'morning', shift: 0} : hour < 17 ? {part: 'afternoon', shift: 0} : {part: hour < 22 ? 'evening' : 'night', shift: 0};
+ return hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night';
+}
+// 19.39161.7 c54f6d7ff a9: pull 00:00–04:59 back to the previous calendar day unless that lands before today.
+function shiftEarlyNight(at, now) {
+ const date = new Date(at);
+ if (date.getHours() >= 5) return date;
+ const shifted = new Date(at - HALF_DAY_MS);
+ return calendarDay(shifted) < calendarDay(new Date(now)) ? date : shifted;
+}
+// 19.39161.7 c54f6d7ff kG / DF: month is 'short' for English, 'long' otherwise; >= 6 days out formats as a date.
+function resetContext(resetAtMs, now, locale, runsOutAtMs) {
+ if (!finite(resetAtMs)) return {kind: 'other'};
+ const resetAt = new Date(resetAtMs);
+ if (finite(runsOutAtMs) && calendarDay(shiftEarlyNight(runsOutAtMs, now)).getTime() === calendarDay(resetAt).getTime()) {
+  return {kind: 'time', time: formatDate(resetAt, locale, {hour: 'numeric', minute: '2-digit'})};
+ }
+ if (resetAtMs - now >= DATE_RESET_MS) {
+  const resolved = typeof locale === 'string' && locale ? locale : new Intl.DateTimeFormat().resolvedOptions().locale;
+  const month = resolved === 'en' || resolved.startsWith('en-') ? 'short' : 'long';
+  return {kind: 'date', date: formatDate(resetAt, locale, {month, day: 'numeric'})};
+ }
+ const ahead = daysFrom(resetAt, now);
+ if (ahead === 0) return {kind: 'today'};
+ if (ahead === 1) return {kind: 'tomorrow'};
+ return {kind: 'weekday', day: formatDate(resetAt, locale, {weekday: 'long'})};
+}
+// 19.39161.7 c54f6d7ff JZ: reset timestamp for limit_hit copy.
+function limitHitResetText(reset, now, locale) {
+ return formatDate(reset, locale, {
+  ...(reset.getTime() - now >= DATE_RESET_MS ? {month: 'short', day: 'numeric'} : {weekday: 'long'}),
+  hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+ });
 }
 // ui14nP6Izz / Hot+a1Wxje / T9vK2zKTIJ: 'this afternoon', 'tomorrow night', 'Saturday morning'.
 const TODAY_PART = {morning: 'this morning', afternoon: 'this afternoon', evening: 'this evening', night: 'tonight'};
 const TOMORROW_PART = {morning: 'tomorrow morning', afternoon: 'tomorrow afternoon', evening: 'tomorrow evening', night: 'tomorrow night'};
 const WEEKDAY_PART = {morning: '{day} morning', afternoon: '{day} afternoon', evening: '{day} evening', night: '{day} night'};
 function runOutText(at, now, locale) {
- const date = new Date(at), {part, shift} = dayPart(date), day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift);
+ const part = dayPart(new Date(at)), day = shiftEarlyNight(at, now);
  const ahead = daysFrom(day, now);
  if (ahead <= 0) return t(TODAY_PART[part]);
  if (ahead === 1) return t(TOMORROW_PART[part]);
  if (ahead < 7) return t(WEEKDAY_PART[part], {day: formatDate(day, locale, {weekday: 'long'})});
  return formatDate(day, locale, {month: 'short', day: 'numeric'});
+}
+function headsUpText(runOut, resetCtx) {
+ switch (resetCtx.kind) {
+  case 'today': return t('Heads up. At this pace you’ll run out {runOut}, before today’s reset.', {runOut});
+  case 'tomorrow': return t('Heads up. At this pace you’ll run out {runOut}, before tomorrow’s reset.', {runOut});
+  case 'weekday': return t('Heads up. At this pace you’ll run out {runOut}, before {day}’s reset.', {runOut, day: resetCtx.day});
+  case 'date': return t('Heads up. At this pace you’ll run out {runOut}, before the {date} reset.', {runOut, date: resetCtx.date});
+  case 'time': return t('Heads up. At this pace you’ll run out {runOut}, before the {time} reset.', {runOut, time: resetCtx.time});
+  default: return t('Heads up. At this pace you’ll run out {runOut}.', {runOut});
+ }
 }
 export function usageHeadsUp(limits, {now = Date.now(), locale} = {}) {
  const snapshot = limitEntries(limits).base?.[1];
@@ -450,13 +492,60 @@ export function usageHeadsUp(limits, {now = Date.now(), locale} = {}) {
  if (!(used > 0) || used >= 100 || reset <= now || elapsed < DAY_MS || elapsed > span) return null;
  const runsOutAt = now + elapsed * (100 - used) / used;
  if (runsOutAt >= reset) return null;
- const runOut = runOutText(runsOutAt, now, locale), resetAt = new Date(reset), resetAhead = daysFrom(resetAt, now);
- const text = calendarDay(resetAt).getTime() === calendarDay(new Date(runsOutAt)).getTime()
-  ? t('Heads up. At this pace you’ll run out {runOut}, before the {time} reset.', {runOut, time: formatDate(resetAt, locale, {hour: 'numeric', minute: '2-digit'})})
-  : resetAhead === 1 ? t('Heads up. At this pace you’ll run out {runOut}, before tomorrow’s reset.', {runOut})
-  : resetAhead < 7 ? t('Heads up. At this pace you’ll run out {runOut}, before {day}’s reset.', {runOut, day: formatDate(resetAt, locale, {weekday: 'long'})})
-  : t('Heads up. At this pace you’ll run out {runOut}, before the {date} reset.', {runOut, date: formatDate(resetAt, locale, {month: 'short', day: 'numeric'})});
+ const runOut = runOutText(runsOutAt, now, locale);
+ const text = headsUpText(runOut, resetContext(reset, now, locale, runsOutAt));
  return {runsOutAt, resetsAt: reset, text};
+}
+// claude.ai Settings › Usage headline (19.39161.7 c54f6d7ff aZ): one line on the week, whatever its state. The site's
+// server names the state (zero, fresh, early, on_track, heads_up, limit_hit); a core here reports only the weekly
+// window's percent and reset, so the state is read from those. Fresh is under a tenth used; on track needs a day of
+// the window behind it and a linear projection that leaves a tenth over; anything between states the percent alone.
+const WEEK_MINUTES = 10080, FRESH_PERCENT = 10, ON_TRACK_PERCENT = 90;
+function onTrackText(resetCtx) {
+ switch (resetCtx.kind) {
+  case 'today': return t('On track. You should reach today’s reset with room to spare.');
+  case 'tomorrow': return t('On track. You should reach tomorrow’s reset with room to spare.');
+  case 'weekday': return t('On track. You should reach {day}’s reset with room to spare.', {day: resetCtx.day});
+  case 'date': return t('On track. You should reach the {date} reset with room to spare.', {date: resetCtx.date});
+  default: return t('On track. You have room to spare this week.');
+ }
+}
+function limitHitText(reset, now, locale, creditsActive) {
+ if (reset === null) {
+  if (creditsActive === true) return t('Limit hit. You’re now using usage credits until your week resets.');
+  if (creditsActive === false) return t('Limit hit. You can send new messages when your week resets.');
+  return t('Limit hit.');
+ }
+ const resetText = limitHitResetText(reset, now, locale);
+ if (creditsActive === true) return t('Limit hit. You’re now using usage credits until your week resets {reset}.', {reset: resetText});
+ if (creditsActive === false) return t('Limit hit. You can send new messages when your week resets {reset}.', {reset: resetText});
+ return t('Limit hit. Your week resets {reset}.', {reset: resetText});
+}
+export function usageWeekLine(limits, {now = Date.now(), locale, creditsActive = null} = {}) {
+ const headsUp = usageHeadsUp(limits, {now, locale});
+ if (headsUp) return {state: 'heads_up', text: headsUp.text};
+ const snapshot = limitEntries(limits).base?.[1];
+ const window = [snapshot?.primary, snapshot?.secondary].find(entry => entry?.windowDurationMins === WEEK_MINUTES && finite(entry.usedPercent));
+ if (!window) return null;
+ const used = clamp(window.usedPercent), percent = Math.round(used), reset = resetLeft(window.resetsAt, now)?.reset ?? null;
+ if (used >= 100) return {state: 'limit_hit', text: limitHitText(reset, now, locale, creditsActive)};
+ if (used === 0) return {state: 'zero', text: t('No usage yet. 100% of your weekly limit is available.')};
+ if (used < FRESH_PERCENT) return {state: 'fresh', text: t('Fresh week. {percent}% of your weekly limit used.', {percent})};
+ const span = WEEK_MINUTES * 6e4, elapsed = reset === null ? 0 : now - (reset - span);
+ if (elapsed < DAY_MS || elapsed > span || used * span / elapsed > ON_TRACK_PERCENT) return {state: 'early', text: t('{percent}% of your weekly limit used.', {percent})};
+ return {state: 'on_track', text: onTrackText(resetContext(reset.getTime(), now, locale))};
+}
+// The 'now' mark on a plan meter (19.39161.7 c71860c77 rT, c54f6d7ff nJ): how far the 5-hour or weekly window has run,
+// as a percent of the bar and in words. null for any other window, an unknown reset, or the window's first percent.
+export function usageTimePassed(row, now = Date.now()) {
+ if (row?.minutes !== 300 && row?.minutes !== WEEK_MINUTES) return null;
+ const left = resetLeft(row.resetsAt, now);
+ if (!left) return null;
+ const minutes = row.minutes - left.totalMinutes, percent = minutes / row.minutes * 100;
+ if (percent < 1) return null;
+ return {percent, text: row.minutes === WEEK_MINUTES ? t('Now: day {day} of 7', {day: Math.min(7, Math.floor(minutes / 1440) + 1)})
+  : minutes < 60 ? t('Now: {minutes} min of 5 hr', {minutes})
+  : t('Now: {hours} hr {minutes} min of 5 hr', {hours: Math.floor(minutes / 60), minutes: minutes % 60})};
 }
 // A snapshot with no bound limitId and no meter/credit/limit fields (such as an empty read from formatRateLimits(null))
 // is an empty shell rather than a bound 'codex' bucket, so the first rolling update for any core replaces it.

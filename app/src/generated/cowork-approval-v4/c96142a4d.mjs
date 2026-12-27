@@ -289,11 +289,7 @@ function pt(e) {
           0,
           t,
           o,
-          n(f, {
-            name: t,
-            customSize: o,
-            className: "text-muted-as-secondary",
-          }),
+          n(f, { name: t, customSize: o, className: "text-secondary" }),
         )
       : $[2];
   return J2($, 3, a, s)
@@ -669,8 +665,7 @@ function gt(e) {
                 children: [
                   W &&
                     n("div", {
-                      className:
-                        "ps-1 text-body italic text-muted-as-secondary",
+                      className: "ps-1 text-body italic text-secondary",
                       children: y,
                     }),
                   K &&
@@ -727,7 +722,7 @@ function gt(e) {
           W,
           W && !A
             ? n("div", {
-                className: "text-body italic text-muted-as-secondary",
+                className: "text-body italic text-secondary",
                 children: y,
               })
             : null,
@@ -1175,7 +1170,7 @@ function gt(e) {
                       size: "sm",
                       rotate: A ? 90 : 0,
                       className:
-                        "text-muted-as-secondary transition-transform motion-reduce:transition-none",
+                        "text-secondary transition-transform motion-reduce:transition-none",
                     }),
                   }),
                 ],

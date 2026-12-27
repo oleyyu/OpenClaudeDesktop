@@ -141,3 +141,15 @@ test('the contract helper: routes, path parameters, literal segments first, body
   ])
   assert.deepEqual(contractViolations('GET', 'http://x/api/agent?location[directory]=/a', undefined), [])
 })
+
+test('Run in background: POST /api/session/:id/background (session.background), 204, on the contract', async () => {
+  const { api, fake } = apiWith()
+  const info = await api.createSession({ directory: '/Users/me/p', title: 'T', agent: 'build', permissions: [{ action: '*', resource: '*', effect: 'ask' }] })
+  assert.equal(await api.background(info.id), true)
+  const sent = fake.state.requests.at(-1)
+  assert.equal(sent.method, 'POST')
+  assert.equal(new URL(sent.url).pathname, `/api/session/${info.id}/background`)
+  assert.deepEqual(fake.state.backgrounded, [info.id])
+  assert.deepEqual(fake.state.violations, [])
+  await assert.rejects(api.background('ses_missing'))
+})

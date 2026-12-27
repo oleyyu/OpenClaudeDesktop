@@ -111,10 +111,15 @@ test('_t: the option row is the shared answer button with the keycap on single-s
     index: 1, isSelected: false, isHighlighted: false, isMultiSelect: false, showDigitHint: true, onRowMouseDown() {}, endsDragSelect: () => false,
     onOptionClick() {}, ...props }));
   const single = row();
-  assert.match(single, /^<button type="button" data-question-answer="" class="flex items-center gap-sm rounded-\[5px\] px-md py-md text-start bg-alpha-1 hover:bg-alpha-2 focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus">/);
-  assert.match(single, /<div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col select-text gap-0\.5">/);
-  assert.match(single, /class="whitespace-pre-wrap text-footnote text-muted-as-secondary [^"]*">Server</);
-  assert.match(single, /<span class="pointer-events-none flex pointer-coarse:hidden"><span data-cds="Shortcut"[^>]*>/);
+  // ask-ui-live-482626-20261220 (web-live-482626c0a9 shared-904 _u / F1, c2f6611a3 Ar / Pr; was: rounded-[5px], hide-focus-ring,
+  // no break-words, text-muted-as-secondary, the plain `pointer-events-none flex pointer-coarse:hidden` hint).
+  assert.match(single, /^<button type="button" data-question-answer="" class="flex items-center gap-sm rounded-md px-md py-md text-start bg-alpha-1 hover:bg-alpha-2 focus-visible:outline-hidden focus-visible:shadow-focus">/);
+  assert.match(single, /<div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col break-words select-text gap-0\.5">/);
+  assert.match(single, /class="whitespace-pre-wrap text-footnote text-secondary [^"]*">Server</);
+  assert.match(single, /<span class="pointer-events-none flex pointer-coarse:hidden \[\[data-digits-need-focus\]:not\(:focus-within\)_&amp;\]:invisible"><span data-cds="Shortcut"[^>]*>/);
+  // shared-904 _u: a single-select pick adds YM; shared-904 oo: the ring is light-dark(var(--cds-border),transparent).
+  assert.ok(row({ isSelected: true }).includes(`${gen.selectedRowClass} current-nav-row forced-colors:relative`));
+  assert.ok(gen.selectedRowClass.includes('[box-shadow:inset_0_0_0_1px_light-dark(var(--cds-border),transparent)]'));
   assert.doesNotMatch(single, /aria-pressed/, 'single-select rows carry no aria-pressed');
   assert.doesNotMatch(row({ showDigitHint: false }), /data-cds="Shortcut"/);
   const multi = row({ isMultiSelect: true, isSelected: true });
@@ -138,13 +143,14 @@ test('Wr / Dr: the card-presentation answer row over hr with the radio mark (sin
   const html = renderToStaticMarkup(h(gen.QuestionAnswerOption, { option: { label: 'Yes', description: 'Ship it' }, index: 0, isSelected: true,
     isMultiSelect: false, disabled: false, onSelect() {} }));
   assert.match(html, /^<button type="button" aria-pressed="true" data-question-answer="" class="epitaxy-answer-option flex w-full items-start gap-md px-lg py-lg text-start /);
-  // claude-6.28899.6-1to1-20261130 code-21 (cac57de41#_Ee; was: plain epitaxy-radio-mark / epitaxy-radio-mark-dot in 4.16):
-  assert.match(html, /<span aria-hidden="true" data-checked="" class="epitaxy-radio-mark forced-colors:data-\[checked\]:!border forced-colors:data-\[checked\]:!border-solid forced-colors:data-\[checked\]:!border-\[color:Highlight\] [^"]*"><span class="epitaxy-radio-mark-dot forced-colors:!bg-\[color:CanvasText\]"><\/span><\/span>/);
+  // ask-ui-live-482626-20261220 (web-live-482626c0a9 c2f6611a3 Hr over shared-frame u$; was: the 6.28899.6 code-21
+  // `epitaxy-radio-mark forced-colors:…` mark with an epitaxy-radio-mark-dot): the CDS check with a size-full on-accent dot.
+  assert.match(html, /<span aria-hidden="true" data-checked="" class="cds-check bg-fill-accent border-transparent rounded-full p-1 forced-colors:data-\[checked\]:border-\[color:Highlight\] [^"]*"><span class="size-full rounded-full bg-current text-on-accent forced-colors:bg-\[color:CanvasText\]"><\/span><\/span>/);
   assert.match(html, /class="whitespace-pre-wrap text-body text-secondary [^"]*">Ship it</);
   assert.equal(gen.answerOptionInset, 'px-lg');
   const multi = renderToStaticMarkup(h(gen.QuestionAnswerOption, { option: { label: 'A' }, index: 0, isSelected: false,
     isMultiSelect: true, disabled: false, onSelect() {} }));
-  assert.doesNotMatch(multi, /epitaxy-radio-mark/, 'multiSelect rows take the checkbox, not the radio mark');
+  assert.doesNotMatch(multi, /class="cds-check |epitaxy-radio-mark/, 'multiSelect rows take the checkbox, not the radio mark');
   assert.match(multi, /aria-pressed="false"/);
 });
 

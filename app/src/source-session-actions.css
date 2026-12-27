@@ -49,8 +49,8 @@
 .rewind-confirm-files[data-hidden],.rewind-confirm-note[data-hidden]{visibility:hidden}
 .rewind-confirm-note{color:var(--cds-text-muted)}
 .rewind-confirm-diff{display:inline-flex;gap:4px;vertical-align:middle}
-.rewind-confirm-added{color:var(--cds-text-git-added)}
-.rewind-confirm-removed{color:var(--cds-text-git-removed)}
+.rewind-confirm-added{color:var(--cds-text-diff-added)}
+.rewind-confirm-removed{color:var(--cds-text-danger)}
 .rewind-confirm-file-box{display:flex;flex-direction:column;gap:var(--cds-gap-xs);border:1px solid var(--cds-border-subtle, var(--cds-border-muted));border-radius:var(--cds-radius);padding:var(--cds-pad-sm) var(--cds-pad-md)}
 .rewind-confirm-alert[data-variant=danger]{color:var(--cds-text-danger)}
 .session-action-dialog .rewind-confirm-paths{margin:0;padding:0;list-style:none;max-height:6.5rem;overflow:auto;font-family:var(--cds-font-mono, ui-monospace, monospace);font-size:var(--cds-font-size-caption);color:var(--cds-text-secondary)}

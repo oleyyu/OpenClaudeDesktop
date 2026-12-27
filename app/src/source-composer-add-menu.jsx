@@ -37,6 +37,7 @@ import { menuCollisionPadding } from "./generated/code-composer-v4/menu-collisio
 import { useComposerIntl } from "./source-composer-current-adapters.jsx";
 import { SourceMenu, menuTriggerProps } from "./source-menu";
 import { isToolOff, requiredToolOff, sameSelection } from "../electron/prefs/tool-profiles.mjs";
+import { CLOUD_SLASH_CATALOG } from "../electron/antigravity-cloud-model.mjs";
 import { t } from "../electron/i18n/index.mjs";
 
 // Oj's trigger className and jj's popup className, verbatim.
@@ -52,21 +53,26 @@ export const CHIN_ADD_TRIGGER = Object.freeze({ ...dockGlyphProps });
 /**
  * 4.16336.0 c227f4d5e wJ's trigger (3.6556.2 Oj). `onOpen(entry, event)` opens the host Add menu: entry is "first" / "last"
  * for ArrowDown / ArrowUp on the closed trigger (menuTriggerProps), undefined for a press (SourceMenu then follows the
- * last input).
+ * last input). When `dropdownTrigger` is true (rendered inside `ComposerAddMenu` / `CdsDropdown.Trigger`), Base UI
+ * exclusively owns pointer/keyboard open-close and ARIA state so we omit `menuTriggerProps` and competing `onClick` toggles.
  */
-export function ComposerAddTrigger({ open = false, onOpen, tooltipOpen, icon = "Add", size = "small", dockGlyph, glyphSize = autoGlyphSize, ref, ...rest }) {
+export function ComposerAddTrigger({ open = false, onOpen, dropdownTrigger = false, tooltipOpen, icon = "Add", size = "small", dockGlyph, glyphSize = autoGlyphSize, ref, ...rest }) {
   const label = t("Add");
   // wJ `x = f ?? v === "small"`, `b = {size: y}`, `he = x ? p(je, {name: le, ...b, className: hx}) : le` (je = CdsIcon,
   // hx = cfca6870a t = dockGlyphIconClass): the glyph is the icon itself, no box.
   const glyph = dockGlyph ?? size === "small";
+  const standaloneProps = dropdownTrigger ? null : menuTriggerProps({ open, onOpen });
+  const handleClick = dropdownTrigger
+    ? rest.onClick
+    : (event) => { rest.onClick?.(event); onOpen?.(undefined, event); };
   return (
     <CdsTooltip content={label} open={tooltipOpen}>
       <CdsButton ref={ref} variant="ghost" size={addTriggerSizes[size]} iconOnly
         icon={glyph ? <CdsIcon name={icon} size={glyphSize} className={dockGlyphIconClass} /> : icon}
         aria-label={label} tooltip={false} className={ADD_TRIGGER_CLASS}
-        {...menuTriggerProps({ open, onOpen })}
+        {...standaloneProps}
         {...rest}
-        onClick={(event) => { rest.onClick?.(event); onOpen?.(undefined, event); }} />
+        onClick={handleClick} />
     </CdsTooltip>
   );
 }
@@ -176,6 +182,101 @@ export function codeAddMenuEntries({
   } else if (plugins) {
     entries.push({ ...plugins, testId: plugins.testId ?? "add-plugins" });
   }
+  return entries;
+}
+
+/**
+ * Antigravity Cloud (`agy --remote-agent`) slash commands built from the single-source-of-truth `CLOUD_SLASH_CATALOG`
+ * (never includes `/compact`). Exposes both `name`/`id` (without leading `/`, for `SourceComposer` `/` autocomplete
+ * and chip catalogs) and `command`/`label` (with leading `/`, for Cloud `+` menu consumers).
+ */
+export function cloudSlashCommandItems({ includeInteractive = true } = {}) {
+  return CLOUD_SLASH_CATALOG
+    .filter((entry) => entry && entry.id !== "compact" && entry.command !== "/compact" && (includeInteractive || !entry.interactive))
+    .map((entry) => ({
+      id: entry.id,
+      name: entry.id,
+      command: entry.command,
+      label: entry.command,
+      title: t(entry.label),
+      description: t(entry.description),
+      argumentHint: entry.argumentHint || "",
+      ...(entry.argumentHint ? { usage: `${entry.command} ${entry.argumentHint}` } : {}),
+      icon: entry.icon,
+      interactive: !!entry.interactive,
+      featured: !!entry.featured,
+      kind: "command",
+    }));
+}
+
+/**
+ * Builds `ChatAddMenuItems`-compatible CDS Dropdown entries for Antigravity Cloud Home (`sessionActive = false`) and
+ * active Cloud sessions (`sessionActive = true`). Local-only attachment/folder rows stay visible with a clear disabled
+ * reason (`Attachment` is the CDS paperclip icon in `icons.json`), optional Cloud Home quick-launch actions appear when
+ * `!sessionActive`, and the `Slash commands` submenu is driven directly from `CLOUD_SLASH_CATALOG`.
+ */
+export function cloudAddMenuEntries({
+  sessionActive = false,
+  onRunCommand = null,
+  onContinueLatest = null,
+  onNewProject = null,
+  onClose = null,
+  slashDisabled = false,
+  slashDisabledReason = undefined,
+} = {}) {
+  const localOnlyReason = t("Only available in local sessions");
+  const entries = [
+    {
+      type: "button",
+      icon: "Attachment",
+      label: t("Add files or photos"),
+      disabled: true,
+      disabledReason: localOnlyReason,
+    },
+    {
+      type: "button",
+      icon: "Folder",
+      label: t("Add folder"),
+      disabled: true,
+      disabledReason: localOnlyReason,
+    },
+  ];
+  if (!sessionActive && (onContinueLatest || onNewProject)) {
+    entries.push({ type: "separator", label: "separator-cloud-home" });
+    if (onContinueLatest) {
+      entries.push({
+        type: "button",
+        icon: "History",
+        label: t("Continue latest conversation"),
+        onAction: () => { onClose?.(); onContinueLatest(); },
+      });
+    }
+    if (onNewProject) {
+      entries.push({
+        type: "button",
+        icon: "Add",
+        label: t("New remote project"),
+        onAction: () => { onClose?.(); onNewProject(); },
+      });
+    }
+  }
+  const slashItems = cloudSlashCommandItems().map((entry) => ({
+    type: "button",
+    icon: entry.icon,
+    label: entry.command,
+    subtitle: entry.title,
+    tooltip: slashDisabled ? undefined : entry.description,
+    disabled: Boolean(slashDisabled),
+    ...(slashDisabled && slashDisabledReason ? { disabledReason: slashDisabledReason } : {}),
+    onAction: slashDisabled ? undefined : () => { onClose?.(); onRunCommand?.(entry.command); },
+  }));
+  entries.push({
+    type: "submenu",
+    icon: "SlashShortcutCommand",
+    label: t("Slash commands"),
+    ...(slashDisabled ? { disabled: true, ...(slashDisabledReason ? { tooltip: slashDisabledReason, disabledReason: slashDisabledReason } : {}) } : {}),
+    items: slashItems,
+  });
   return entries;
 }
 

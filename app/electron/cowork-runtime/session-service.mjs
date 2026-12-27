@@ -380,7 +380,14 @@ export class CoworkSessions {
         const result = await ask('item/tool/requestUserInput', { threadId: live.row.thread.id, turnId: live.turn.id, itemId: request.tool_use_id,
           questions: questions.map((question, index) => ({ id: String(index), header: question.header || 'Cowork', question: question.question,
             options: question.options || [], multiSelect: question.multiSelect === true, isOther: true, isSecret: false })) }, { signal: controller.signal });
-        if (result?.answers && !controller.signal.aborted && questions.every((_question, index) => result.answers[String(index)]?.answers?.length)) {
+        if (result?.codeDesktop?.timedOut === true) {
+          response = {
+            behavior: 'deny',
+            message: typeof result.codeDesktop.feedback === 'string' && result.codeDesktop.feedback.trim()
+              ? result.codeDesktop.feedback
+              : 'The user did not respond within 90 seconds, so this request was automatically rejected. Decide yourself whether to continue or stop.',
+          };
+        } else if (result?.answers && !controller.signal.aborted && questions.every((_question, index) => result.answers[String(index)]?.answers?.length)) {
           response = { behavior: 'allow', updatedInput: { ...request.input, answers: Object.fromEntries(questions.map((question, index) => [question.question, result.answers[String(index)].answers.join(', ')])) } };
         }
       } else if (!isManagedAskTool(request.tool_name) && (live.row.approvedToolNames || []).includes(request.tool_name)) {
@@ -417,7 +424,15 @@ export class CoworkSessions {
         // addApprovedPermissions(r.scheduledTaskId,e.suggestions,…)`, for always and scheduled alike).
         const task = suggestions && !isManagedAskTool(request.tool_name) ? this.taskOf(live) : null;
         if (task) for (const rule of suggestionRules(suggestions)) { try { this.routines.rememberApproval(task.id, rule); } catch { /* the task is gone */ } }
-      } else if (decision === 'decline') response = { behavior: 'deny', message: rejectionMessage(request.tool_name, request.input, result?.codeDesktop?.feedback) };
+      } else if (decision === 'decline') {
+        const feedback = typeof result?.codeDesktop?.feedback === 'string' ? result.codeDesktop.feedback.trim() : '';
+        response = {
+          behavior: 'deny',
+          message: result?.codeDesktop?.timedOut === true && feedback
+            ? feedback
+            : rejectionMessage(request.tool_name, request.input, result?.codeDesktop?.feedback),
+        };
+      }
       if (superseded) response = { behavior: 'deny', message: SUPERSEDED_MESSAGE };
       }
       if (this.live.get(live.row.thread.id) !== live) response = { behavior: 'deny', message: 'The Cowork turn ended.' };

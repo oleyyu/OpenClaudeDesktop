@@ -139,7 +139,7 @@ function setup({ answer = 'accept', native = fakeNative(), decide, axHelper = fa
   const asked = [];
   const host = createAgentToolsHost({
     tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-agent-tools-')), logger: { warn() {}, log() {} },
-    modules: [cu], isGroupEnabled: () => true,
+    modules: [cu], requestApproval: async () => true, isGroupEnabled: () => true,
     resolveSession: (id, meta) => { const key = id ?? meta?.threadId; return key ? { id: key, cwd: '/work' } : null; },
   });
   const takeovers = [];
@@ -166,7 +166,7 @@ test('discovery: the host finds exactly the open tools in the "computer-use" gro
   const { OWN_COMPUTER_USE_TOOLS } = await import('../electron/computer-use/actions.mjs');
   assert.deepEqual([...OWN_COMPUTER_USE_TOOLS].sort(), [...OFFICIAL_ALL].sort(), 'OWN_COMPUTER_USE_TOOLS is the official list');
   const off = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-agent-tools-')), logger: { warn() {}, log() {} },
-    resolveSession: () => null, modules: [cu], isGroupEnabled: (group) => group !== 'computer-use' });
+    resolveSession: () => null, modules: [cu], requestApproval: async () => true, isGroupEnabled: (group) => group !== 'computer-use' });
   await off.ready();
   assert.deepEqual(off.listTools().map((tool) => tool.name), [], 'the group switch turns them all off');
 });
@@ -1428,7 +1428,7 @@ test('Denied apps: request_access rejects a denied app without the card; a grant
   const asked = [];
   const host = createAgentToolsHost({
     tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-agent-tools-')), logger: { warn() {}, log() {} },
-    modules: [cu], isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
+    modules: [cu], requestApproval: async () => true, isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
   });
   host.provide('computerUse', () => ({ service, resolveApps: (names) => resolver.resolveAll(names), listApps: fakeApps(),
     ask: async (access) => { asked.push(access); return 'accept'; }, askTakeover: async () => 'accept' }));

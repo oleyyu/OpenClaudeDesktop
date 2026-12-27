@@ -85,9 +85,9 @@ test('the 4.16336.0 contract regenerates byte for byte; the 3.6556.2 graph and i
   // consumers that stay on 3.6556.2 for now. Exactly these host files name -v4; every -v4 module they import exists in
   // this graph; the cut-over files no longer import the 3.6556.2 graph; the four keep importing it, and only it.
   const cutOver = ['composer-copy-reply.mjs', 'composer-focus-api.mjs', 'composer-focus-handoff.mjs', 'composer-placeholder.mjs', 'main.jsx',
-    'source-chat-composer.jsx', 'source-chat-tools-menu.jsx', 'source-composer-add-menu.jsx', 'source-composer-attachment-adapters.jsx',
+    'source-antigravity-cloud.jsx', 'source-chat-composer.jsx', 'source-chat-tools-menu.jsx', 'source-composer-add-menu.jsx', 'source-composer-attachment-adapters.jsx',
     // relink rl-composer C1: the composer-chin-v4 host answers (hh -> this graph's ChatComposerParts.Chin).
-    'source-composer-chin-adapters.jsx',
+    'source-composer-chin-adapters.jsx', 'source-composer-dictation.jsx',
     'source-composer-environment-bar.jsx', 'source-composer-pane-drop.jsx', 'source-composer-row-chin.jsx', 'source-composer-shell.jsx',
     'source-composer-tiles.jsx', 'source-composer.jsx'];
   const legacyConsumers = ['source-branch-switch-dialog.jsx', 'source-btw-pane.jsx', 'source-diff-scope.jsx', 'source-preview-tabs.jsx'];

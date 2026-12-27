@@ -56,7 +56,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "344d051f8cf2bc94012d76cc743d82ec8915849daeac9618755d9591356b712c",
+      "sha256": "fddeec18003392fdc87553521cf0a5e3c3472dc451f34bd99190254d8304d08d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -560,6 +560,30 @@
       "to": "\"hover:bg-fill-ghost-hover active:bg-neutral-30\""
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#NT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#TT (cowork-session-context-4): align suggested connector row border-b-0.5 to border-b",
+      "fromSha256": "ee4178cf75082baba2c54ace8b07df2e81dc17d74381d8661c7f5025e887361a",
+      "toSha256": "5a54afb20468fb58e56df6dd3a03a2816ab511f0561c2da5e23f54d7d3e43c56",
+      "from": "\"border-b-0.5 first:rounded-t-lg\"",
+      "to": "\"border-b first:rounded-t-lg\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#NT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#TT (cowork-session-context-4): align suggested connector row text to text-caption text-secondary",
+      "fromSha256": "7ebb84fe1a711c95445ab5b841a4250167aa21c90755497283804a15b7b875e4",
+      "toSha256": "e9431cd16eaa42b3426f34bfe8c05ed6e60e0e70aad8ad34ba0f4e25c34ab278",
+      "from": "_=d?\"text-muted-as-secondary\":\"text-secondary\",y=J1($,21,_)?K1($,21,_,f(\"text-xs\",_)):$[22]",
+      "to": "_=\"text-secondary\",y=J1($,21,_)?K1($,21,_,f(\"text-caption\",_)):$[22]"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#NT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#TT (cowork-session-context-4): use text-secondary on Requested status label",
+      "fromSha256": "4a7e4652395218a05df2270bc64e916220a23be8a85d5712cc88b9dc73a9dde4",
+      "toSha256": "ab8b841cfdf1f92160bfb54948c5d3448e5154cf4c1fd3807d0a6d35dc770e00",
+      "from": "className:\"text-caption text-muted-as-secondary flex-shrink-0\"",
+      "to": "className:\"text-caption text-secondary flex-shrink-0\""
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#FT",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Tm (cowork-06): the suggested-connectors card top border uses the default border colour",
       "fromSha256": "fb68da40c2e7f1b8441f6ecc6b47782a7113b42209a3fbd38414dfcada1996cd",
@@ -582,6 +606,78 @@
       "toSha256": "168d0ebcaddcefc3f717cdc8342421dd3fb81914d829adde8994b8f6d7f25ced",
       "from": "\"transition-colors duration-150 hover:bg-surface-0\"",
       "to": "\"transition-colors duration-150 hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align suggested connectors card border-t, duration-base, and starting:opacity-0",
+      "fromSha256": "55453a138113399a4f3b09feeb5c2552c03baf53c5b6774e7cd730f5801f02a3",
+      "toSha256": "cf5eec14ab78c3cadde602297e84dd33bd1df2596fea5c78c7e1def96172a575",
+      "from": "f(\"-mx-3 mt-auto border-t-0.5\",\"transition-opacity duration-200\",y)",
+      "to": "f(\"-mx-3 mt-auto border-t\",\"transition-opacity duration-base starting:opacity-0\",y)"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align suggested connectors heading size to text-body",
+      "fromSha256": "a9402863e4996865e908075911177df12f4e44d5647c1521a61de5d636cea08d",
+      "toSha256": "edea08dd54133218727856dae71282445e4ba269692ada88c71d8771cec4d5ed",
+      "from": "className:\"font-medium text-sm text-primary\"",
+      "to": "className:\"font-medium text-body text-primary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align suggested connectors header padding to px-4 pt-3",
+      "fromSha256": "4852cfa9f160b8281ffd77463a6ba0237dcb4662a1cf60573ae68e71260a1563",
+      "toSha256": "9ec42bbebcb9099ea42afd8d6354cb6fc980ccfd4b2756f4e8c320295764726d",
+      "from": "className:\"flex items-center justify-between px-4 pt-4 pb-0\"",
+      "to": "className:\"flex items-center justify-between px-4 pt-3\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align suggested connectors description to px-4 py-2 text-caption text-secondary",
+      "fromSha256": "db0e193e30f741e41d32772ce18efe4ade23ea3b2e83d4d5ef5db014ac26430c",
+      "toSha256": "4e35b7e43b0b41db6639ed4c6faabcafb8f4568a38dfb6ba662f6da88baf7757",
+      "from": "className:\"px-4 pt-2 pb-2 text-xs text-muted-as-secondary\"",
+      "to": "className:\"px-4 py-2 text-caption text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align See all connectors link to text-caption text-secondary hover:text-primary",
+      "fromSha256": "1b06391edd4f192d7bbbc2b9f8c14ea94e69df54ee89459e3500d7b929edccb8",
+      "toSha256": "a57736e583c5aacb6ad516da52d8b455bf67e9e8109689cc7640bec325633e65",
+      "from": "\"text-xs text-muted-as-secondary hover:text-secondary-control\"",
+      "to": "\"text-caption text-secondary hover:text-primary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): use text-secondary on See all connectors CaretRight",
+      "fromSha256": "941d689b2f5da048d744f42db355929ce1c367491a9aa7f551523bbfbd1c5ef1",
+      "toSha256": "893479f8016bc43674f01f89e16ae1607763a68672a888ba11baa840b41bfa2e",
+      "from": "name:\"CaretRight\",size:\"md\",className:\"text-muted-as-secondary\"",
+      "to": "name:\"CaretRight\",size:\"md\",className:\"text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#FT",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#OT (cowork-session-context-3): align suggested connectors list box border-0.5 to border",
+      "fromSha256": "94771a038e08088865d8e84472caa74e62efb8f9a8bb39e84ecefb2d2a3bdc6d",
+      "toSha256": "d9932fc59bcf781d129d887b5afe540363edf0fddaa4cbf74498f190789c91d2",
+      "from": "className:\"mx-4 mt-4 mb-1 rounded-lg border-0.5\"",
+      "to": "className:\"mx-4 mt-4 mb-1 rounded-lg border\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#mE",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Oc (cowork-session-context-2): use text-secondary on empty Context description",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#gE",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#IT (cowork-session-context-1): always title CoworkContextSection \"Context\" instead of \"Used in this session\"",
+      "fromSha256": "b5a435840f887bf2a428fe0c67816750835671e1e0b67ad413ad735b03814af3",
+      "toSha256": "9af83c43fbe5e1bbb497f91837222c0f775086a5e93f21397f2ae69256db7773",
+      "from": "F=J1($,0,t)?K1($,0,t,t?p(Q,{defaultMessage:\"Used in this session\",id:\"d2ykzrGcrl\"}):p(Q,{defaultMessage:\"Context\",id:\"Qrvq7+mBse\"})):$[1],",
+      "to": "F=J0($,0)?K0($,0,p(Q,{defaultMessage:\"Context\",id:\"Qrvq7+mBse\"})):$[0],"
     }
   ],
   "publicAssets": []

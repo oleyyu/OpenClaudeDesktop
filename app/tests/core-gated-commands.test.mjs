@@ -141,7 +141,7 @@ test('main.jsx wires the gates: ⌘; and the side chat, the sign-in card, accoun
  assert.doesNotMatch(main,/t\("Sign in to Codex"\)/,'no hardcoded Codex card');
  assert.match(main,/coreSignInPrompt\(boot\.account, boot\.core\)/);
  assert.match(main,/accountIdentity\(displayName, boot\?\.account, boot\?\.core \|\| boot\?\.config\?\.core \|\| undefined\)/);
- assert.match(main,/sessionsCoreRef\.current !== coreEngine\(b\.core\)/,'a reconnect onto another core reloads the list');
+ assert.match(main,/sessionsCoreRef\.current !== coreEngine\(fresh\.core\)/,'a reconnect onto another core reloads the list');
  assert.match(main,/await openSession\(stillListed \? target : null\)/);
  assert.match(main,/if \(reselect\) await call\("cores", \{ op: "select", id: "deepseek" \}\);/,'Connect a model runs DeepSeek Harness');
  const sessionModel=await fs.readFile(path.join(root,'src/session-command-model.mjs'),'utf8');

@@ -58,13 +58,15 @@ export function SourceTranscriptStatus({ textSize = "m", turnId, turnStats, item
   const subscribe = useCallback(notify => subscribeTurnClock(clockStartedAt, notify), [clockStartedAt]);
   const snapshot = useCallback(() => elapsedTurnSeconds(clockStartedAt, Date.now()), [clockStartedAt]);
   const elapsed = useSyncExternalStore(subscribe, snapshot, noElapsedOnServer);
-  const thought = useThinkingState(turnId, safeItems, safePhases, working && !chatFooterActive);
+  const thought = useThinkingState(turnId, safeItems, safePhases, working && view.kind !== 'spawn' && !chatFooterActive);
   const activity = working ? turnActivity(turnId, safeItems, safePhases, elapsed, thought) : null;
   // ITe: `open` while the thought streams; without a clock thinkingState reports only a streaming thought.
   const { modelThinking } = React.useContext(TranscriptHostScope);
-  const thinking = working && modelThinking && !compacting
-    ? { kind: "active", open: true }
-    : working ? workingLineThinking(thought, thinkingState(turnId, safeItems, safePhases) !== null) : null;
+  const thinking = view.kind === "spawn"
+    ? null
+    : working && modelThinking && !compacting
+      ? { kind: "active", open: true }
+      : working ? workingLineThinking(thought, thinkingState(turnId, safeItems, safePhases) !== null) : null;
   const waiting = working ? turnWaiting(turnId, safeItems, safePhases, activity) : null;
   // T8 `c = ev()`: w8's markHeld / quiet, so the line steps back (same grid cell) while a tool row holds the mark.
   const markHeld = useTurnMarkHeld();

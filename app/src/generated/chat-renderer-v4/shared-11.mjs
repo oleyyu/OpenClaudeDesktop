@@ -3753,7 +3753,7 @@ var t_ = y(function (e) {
         t,
         c("span", {
           className:
-            "inline-block w-3 h-3 border-[0.5px] border-border-200 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle",
+            "inline-block w-3 h-3 border border-alpha-2 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle",
           style: { backgroundColor: t },
         }),
       )

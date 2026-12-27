@@ -525,6 +525,20 @@ export async function extractSessionRailChanges({ check = false, explore = null 
     adapterModule: 'src/source-session-rail-changes-adapters.jsx', modules: [], publicNames: {}, callSites: [],
   };
   const files = {};
+  // 19.39161.7 ports on this 3.6556.2 cut (scripts/code-19-ports.mjs): '<chunk>#<local>' -> [{ from, to, why }], each `from`
+  // exact once in the official minified declaration, applied before formatting and recorded in manifest.json `rewrites`;
+  // the binding's sha256 stays the official one.
+  const { sessionRailChangesPorts19 } = await import('./code-19-ports.mjs');
+  const rewrites = await sessionRailChangesPorts19(), appliedRewrites = [];
+  const rewritten = (file, name, text) => {
+    for (const r of rewrites[`${file}#${name}`] ?? []) {
+      const count = text.split(r.from).length - 1;
+      if (count !== 1) throw Error(`session-rail-changes: rewrite of ${file}#${name}: ${JSON.stringify(r.from.slice(0, 80))} occurs ${count} times, expected 1`);
+      text = text.split(r.from).join(r.to);
+      appliedRewrites.push({ binding: `${file}#${name}`, why: r.why, fromSha256: sha(r.from), toSha256: sha(r.to), from: r.from, to: r.to });
+    }
+    return text;
+  };
   const exploring = explore;
   const owner = (file, local) => emitted.find(m => m.spec.source === file && Object.hasOwn(m.spec.exports, local));
   // Resolves the original binding file:local to an import, or null when it is to be sliced (same chunk only).
@@ -641,7 +655,7 @@ export async function extractSessionRailChanges({ check = false, explore = null 
       await add(name);
     }
     const order = [...selected].sort((a, b) => a[1].node.start - b[1].node.start);
-    const blocks = order.map(([, entry]) => emittedText(src, entry));
+    const blocks = order.map(([name, entry]) => rewritten(spec.source, name, emittedText(src, entry)));
     const groups = new Map();
     for (const [local, entry] of imports) {
       if (!groups.has(entry.from)) groups.set(entry.from, []);
@@ -718,6 +732,9 @@ export { ${names.join(', ')} } from "./${target}";`;
     for (const part of block[1].split(',').map(p => p.trim()).filter(Boolean)) adapterExports.add(part.split(/\s+as\s+/).pop());
   for (const m of manifest.modules)
     for (const i of m.imports) if (i.kind === 'adapter' && !adapterExports.has(i.name)) throw Error(`${m.target}: ${manifest.adapterModule} does not export ${i.name}`);
+  for (const key of Object.keys(rewrites)) for (const r of rewrites[key])
+    if (!appliedRewrites.some(a => a.binding === key && a.from === r.from)) throw Error(`session-rail-changes: rewrite of ${key} was not applied (binding not sliced)`);
+  manifest.rewrites = appliedRewrites;
   files['manifest.json'] = JSON.stringify(manifest, null, 2) + '\n';
   if (check) {
     const present = (await fs.readdir(output).catch(() => [])).sort(), expected = Object.keys(files).sort();

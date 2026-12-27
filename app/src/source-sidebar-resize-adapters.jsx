@@ -7,7 +7,7 @@
 // Nothing here re-creates a view-tabs React context: the two context reads (Direction, CDS features) are answered from
 // the same host facts the view-tabs consumers are fed from. The React Compiler helpers, tailwind-merge (cdsClassNames)
 // and the fizzy-lake part gate are the generated modules' own imports of the view-tabs public names, not answered here.
-import { useCallback, useContext, useSyncExternalStore } from 'react';
+import { cloneElement, isValidElement, useCallback, useContext, useSyncExternalStore } from 'react';
 import { SourceTooltip } from './source-tooltip.jsx';
 import { useStartIntl } from './source-code-start-adapters.jsx';
 import { hostGrowthBookFlag } from './host-growthbook.mjs';
@@ -147,6 +147,18 @@ export function SidebarResizeTooltip({ triggerRef, children, ...props }) {
     if (typeof triggerRef === 'function') triggerRef(node);
     else if (triggerRef) triggerRef.current = node;
   }, [triggerRef]);
+  // web-live-482626c0a9 shared-497-CuSEJJDm.js#yc (SH-10): resize handle has no tooltip; forward the child directly while
+  // still registering host.handle for [data-resizing] on .dframe-root and preserving Sz's remount key `h`.
+  if (props.content == null && props.shortcut == null && props.detail == null && isValidElement(children)) {
+    const childRef = children.props?.ref;
+    return cloneElement(children, {
+      ref: node => {
+        register(node);
+        if (typeof childRef === 'function') childRef(node);
+        else if (childRef) childRef.current = node;
+      },
+    });
+  }
   return <SourceTooltip {...props} triggerRef={register}>{children}</SourceTooltip>;
 }
 /** er (exported `hf`; old vr / `Uu`): `$n(Qn(), e)`, whether the space-separated CDS features string of the CDS

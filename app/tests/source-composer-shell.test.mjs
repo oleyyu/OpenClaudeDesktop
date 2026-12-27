@@ -280,7 +280,7 @@ test("the Add menu (jj + Dj) on the host SourceMenu: side top, align start, 'epi
   //      assert.match(main, /<ComposerAddFilesItem shortcut="cmd\+u" onSelect=\{attach\} \/>/);
   //      rows = ['<ComposerAddFilesItem', 'onClick={addFolderFromMenu}>{t("Add folder")}', ...];
   const main = fs.readFileSync(path.join(app, 'src/main.jsx'), 'utf8');
-  assert.match(main, /codeAddMenu=\{mode === "code" \? \(menu\?\.kind === "add" \? menuContent\(\) : null\) : undefined\}/);
+  assert.match(main, /codeAddMenu=\{mode === "code" \? \(menu\?\.kind === "add" \? \(cloudHomeSelected \? <ChatAddMenuItems entries=\{cloudHomeAddEntries\} \/> : menuContent\(\)\) : null\) : undefined\}/);
   assert.match(main, /const codeEntries = codeAddMenuEntries\(\{/);
   assert.ok(!main.includes('t("Add files or photos")'), 'the row label is Dj\'s');
   assert.ok(!/Import Linear issue|onCoordinatorModeChange/.test(main));
@@ -318,7 +318,7 @@ test("bash, history, suggestion, compact placeholder and attachments go to uM's 
   (function walk(n) { if (n.attrs?.['data-cds'] === 'ChatComposerOverlay') overlays.push(n); for (const c of kids(n)) walk(c); })(suggested);
   assert.equal(overlays.length, 1);
   assert.ok(cls(overlays[0]).startsWith('absolute inset-0 overflow-hidden') && cls(overlays[0]).endsWith('pointer-events-none'));
-  assert.deepEqual(kids(overlays[0]).map((n) => [cls(n), n.attrs['data-prompt-suggestion-ghost'], n.attrs['aria-hidden']]), [['truncate text-muted-as-secondary', 'true', 'true']]);
+  assert.deepEqual(kids(overlays[0]).map((n) => [cls(n), n.attrs['data-prompt-suggestion-ghost'], n.attrs['aria-hidden']]), [['truncate text-muted', 'true', 'true']]);
   const running = byCds(tree(render({ ...session, running: true, draft: '', queueEnabled: true })), 'ChatComposer');
   const probe = find(running, (n) => 'data-placeholder-fit-probe' in n.attrs);
   assert.equal(probe.parent.attrs['data-cds'], 'ChatComposerOverlay');

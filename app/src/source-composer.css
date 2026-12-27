@@ -146,3 +146,8 @@ html[data-reduce-motion="true"] .sc-pet-animation { transition: none; }
    top-tier color), and the keyword itself in the editor. */
 .sc-warning-row[data-tone="workflow"] { color: var(--cds-text-muted); }
 .sc-workflow-notice .sc-ultracode-word { color: var(--cds-text-pro); font-weight: 500; }
+
+/* Hide the overlay immediately while ProseMirror updates the React draft. */
+.epitaxy-prompt:has([data-empty="false"][role="textbox"]) [data-prompt-suggestion-ghost] {
+  visibility: hidden;
+}

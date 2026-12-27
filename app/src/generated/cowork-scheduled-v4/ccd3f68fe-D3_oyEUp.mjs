@@ -759,7 +759,15 @@ function ts(e) {
     : ((w = $[9]), (T = $[10])),
     v(w, T));
   let E = J1($, 11, o)
-      ? K1($, 11, o, n("flex flex-col items-start gap-1", o))
+      ? K1(
+          $,
+          11,
+          o,
+          n(
+            "flex flex-col items-start gap-1 lg:max-w-[calc((100%-3rem)*0.6)]",
+            o,
+          ),
+        )
       : $[12],
     D = !u && "line-clamp-2",
     O = J1($, 13, D)
@@ -792,7 +800,7 @@ function ts(e) {
               onFocus: x,
               onBlur: S,
               className:
-                "text-footnote text-muted-as-secondary underline underline-offset-2 hover:text-primary",
+                "text-footnote text-secondary underline underline-offset-2 hover:text-primary",
               children: u
                 ? r(Z, { defaultMessage: "Show less", id: "qyJtWyZ0yt" })
                 : r(Z, { defaultMessage: "Show more", id: "aWpBzjCXKS" }),
@@ -832,7 +840,7 @@ function ns(e) {
         d,
         i("span", {
           className:
-            "-mb-px inline-flex min-h-control items-center gap-1.5 text-body text-muted-as-secondary",
+            "inline-flex min-h-control items-center gap-1.5 text-body text-secondary",
           children: [u, d],
         }),
       )
@@ -866,7 +874,7 @@ function is(e) {
           n,
           i("span", {
             className:
-              "inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 py-0.5 rounded-md text-caption font-medium border-0.5 text-muted-as-secondary bg-surface-0 [unicode-bidi:isolate]",
+              "inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 py-0.5 rounded-md text-caption font-medium border-0.5 text-secondary bg-surface-0 [unicode-bidi:isolate]",
             children: [e, r("span", { className: "truncate", children: n })],
           }),
         )
@@ -898,7 +906,7 @@ function is(e) {
               "inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-caption font-medium border-0.5 border-transparent text-danger bg-danger",
             children: [
               r(F, { name: "Warning", size: "sm" }),
-              r(Z, { defaultMessage: "Auto-disabled", id: "KlJN0MemFl" }),
+              r(Z, { defaultMessage: "Turned off", id: "KmZGok" }),
             ],
           }),
         )
@@ -949,7 +957,7 @@ function is(e) {
         u,
         i("span", {
           className:
-            "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 py-0.5 rounded-md text-caption font-medium border-0.5 text-muted-as-secondary bg-surface-0",
+            "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 py-0.5 rounded-md text-caption font-medium border-0.5 text-secondary bg-surface-0",
           children: [l, u],
         }),
       )
@@ -1613,7 +1621,7 @@ function os(e) {
                   }),
                   B.lastRanAt !== void 0 &&
                     r("span", {
-                      className: "text-muted-as-secondary text-body",
+                      className: "text-secondary text-body",
                       children: r($e, {
                         id: Ba.lastRan,
                         dangerouslyVisiblePublicValues: {
@@ -1623,7 +1631,7 @@ function os(e) {
                     }),
                   B.nextRunAt !== void 0 &&
                     r("span", {
-                      className: "text-muted-as-secondary text-body",
+                      className: "text-secondary text-body",
                       children: r($e, {
                         id: Ba.nextRun,
                         dangerouslyVisiblePublicValues: {
@@ -1646,7 +1654,7 @@ function os(e) {
           $r,
           $r === null && X && rt(W.messages, js.notScheduled)
             ? i("span", {
-                className: "text-body text-muted-as-secondary",
+                className: "text-body text-secondary",
                 children: [
                   r("s", { className: "line-through", children: Vn }),
                   " ",
@@ -2009,7 +2017,7 @@ function os(e) {
                     children: [
                       r("span", {
                         className:
-                          "bg-alpha-1 text-muted-as-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                          "bg-alpha-1 text-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
                         children: r(F, { name: "Projects", size: "sm" }),
                       }),
                       r("p", {
@@ -2228,7 +2236,7 @@ function os(e) {
                     Wn &&
                     !H &&
                     r("span", {
-                      className: "text-muted-as-secondary text-body",
+                      className: "text-secondary text-body",
                       children: t.fireAt
                         ? r(Z, {
                             defaultMessage: "Runs at: {date}",
@@ -2261,7 +2269,7 @@ function os(e) {
       Ni === "held"
         ? r("span", { className: "[unicode-bidi:isolate]", children: en })
         : Ni === "auto-disabled"
-          ? r(Z, { defaultMessage: "Auto-disabled", id: "KlJN0MemFl" })
+          ? r(Z, { defaultMessage: "Turned off", id: "KmZGok" })
           : Ni === "on-hold"
             ? r(rs, { task: t })
             : Ni === "completed"
@@ -2412,7 +2420,7 @@ function os(e) {
                   heldForReview: $n,
                   stoppedSessionId: fa.stoppedSessionId,
                   lastRunDetail: hi,
-                  className: "mb-2 text-body text-muted-as-secondary",
+                  className: "mb-2 text-body text-secondary",
                 }),
                 $n,
                 hi,
@@ -2574,13 +2582,13 @@ function os(e) {
           ft,
           W,
           oe
-            ? i(he, {
+            ? r(S, {
+                variant: "ghost",
+                flush: !0,
+                icon: "CaretLeft",
                 href: oe,
-                className: na,
-                children: [
-                  r(F, { name: "CaretLeft", size: "sm" }),
-                  W.formatMessage(ft.allEntities),
-                ],
+                className: "draggable-none self-start mt-1 mb-5",
+                children: W.formatMessage(ft.allEntities),
               })
             : null,
         )
@@ -2654,8 +2662,9 @@ function os(e) {
                                   ref: nr,
                                   tabIndex: -1,
                                   className: n(
-                                    Yi,
+                                    "font-voice text-page-title font-bold text-primary break-words",
                                     Re && "min-w-0 flex-1 basis-40",
+                                    "focus-visible:outline-hidden focus-visible:shadow-focus",
                                   ),
                                   children: [r(K, { page: "own" }), kr(t)],
                                 }),
@@ -2738,7 +2747,7 @@ function os(e) {
                         }),
                         mi !== null &&
                           r("p", {
-                            className: "text-muted-as-secondary text-body mt-2",
+                            className: "text-secondary text-body mt-2",
                             children: mi,
                           }),
                       ],
@@ -2979,8 +2988,19 @@ function os(e) {
             t.source,
           )
         : $[400],
-    Va = J0($, 401) ? K0($, 401, r("hr", { className: $i })) : $[401],
-    Ua = J1($, 402, We) ? K1($, 402, We, oa(We)) : $[403],
+    Va = J0($, 401)
+      ? K0($, 401, r("hr", { className: "border-0 border-b mb-8" }))
+      : $[401],
+    Ua = J1($, 402, We)
+      ? K1(
+          $,
+          402,
+          We,
+          We
+            ? "flex flex-col min-w-0 order-1 lg:order-2 gap-4 divide-y [&>*:not(:last-child)]:pb-4"
+            : oa(We),
+        )
+      : $[403],
     Wa =
       J5(
         $,
@@ -3043,11 +3063,11 @@ function os(e) {
                                       {
                                         "data-history-divider": "",
                                         className:
-                                          "flex items-center gap-2 py-2 text-caption text-muted-as-secondary",
+                                          "flex items-center gap-2 py-2 text-caption text-secondary",
                                         children: [
                                           r("span", {
                                             className:
-                                              "flex-1 border-b-0.5 border-dashed border-border-300",
+                                              "flex-1 border-b border-dashed border-border-300",
                                           }),
                                           i("span", {
                                             children: [
@@ -3062,7 +3082,7 @@ function os(e) {
                                           }),
                                           r("span", {
                                             className:
-                                              "flex-1 border-b-0.5 border-dashed border-border-300",
+                                              "flex-1 border-b border-dashed border-border-300",
                                           }),
                                         ],
                                       },
@@ -3104,7 +3124,7 @@ function os(e) {
                                                       ),
                                                     ),
                                                   className: n(
-                                                    "w-[calc(100%+1rem)] text-center text-caption text-muted-as-secondary",
+                                                    "w-[calc(100%+1rem)] text-center text-caption text-secondary",
                                                     Xi,
                                                   ),
                                                   children: r(Z, {
@@ -3295,8 +3315,7 @@ function os(e) {
                       }),
                       t.watcherMcpTools?.length
                         ? r("div", {
-                            className:
-                              "mt-3 bg-surface-0 rounded-lg divide-y divide-border-300",
+                            className: "mt-3 bg-surface-0 rounded-lg divide-y",
                             children: t.watcherMcpTools.map(ss),
                           })
                         : null,
@@ -3427,7 +3446,7 @@ function os(e) {
                 })
             : t.source === "remote"
               ? r("p", {
-                  className: "text-body text-muted-as-secondary italic",
+                  className: "text-body text-secondary italic",
                   children: r(Z, {
                     defaultMessage: "No instructions set.",
                     id: "BIivzxZxtD",
@@ -3451,7 +3470,7 @@ function os(e) {
                     }),
                   })
                 : r("p", {
-                    className: "text-body text-muted-as-secondary italic",
+                    className: "text-body text-secondary italic",
                     children: r(Z, {
                       defaultMessage:
                         "Task file not found or has unexpected format.",
@@ -3515,7 +3534,7 @@ function os(e) {
                       ue
                         ? r(Ps, { name: ue.name, href: `${et}/${t.spaceId}` })
                         : i("div", {
-                            className: "text-body text-muted-as-secondary",
+                            className: "text-body text-secondary",
                             children: [
                               r("p", {
                                 className: "italic mb-2",
@@ -3595,7 +3614,7 @@ function os(e) {
                         r(F, {
                           name: "Folder",
                           size: "sm",
-                          className: "text-muted-as-secondary",
+                          className: "text-secondary",
                         }),
                         r(N, {
                           multiline: !0,
@@ -3736,8 +3755,7 @@ function os(e) {
                       }),
                       r("span", {
                         id: Nr,
-                        className:
-                          "block text-footnote text-muted-as-secondary",
+                        className: "block text-footnote text-secondary",
                         children: wr.description,
                       }),
                     ],
@@ -3796,11 +3814,12 @@ function os(e) {
                           }),
                           mr
                             ? i("div", {
-                                className:
-                                  "bg-surface-0 rounded-lg divide-y divide-border-300",
+                                role: "list",
+                                className: "bg-surface-0 rounded-lg divide-y",
                                 children: [
                                   t.chromePermissionMode && tt
                                     ? i("div", {
+                                        role: "listitem",
                                         className:
                                           "flex items-center justify-between px-3 py-2",
                                         children: [
@@ -3811,8 +3830,7 @@ function os(e) {
                                               r(F, {
                                                 name: "Globe",
                                                 size: "md",
-                                                className:
-                                                  "text-muted-as-secondary",
+                                                className: "text-secondary",
                                               }),
                                               i("div", {
                                                 className: "min-w-0",
@@ -3823,7 +3841,7 @@ function os(e) {
                                                     children: [
                                                       r("span", {
                                                         className:
-                                                          "text-body font-medium text-secondary flex-shrink-0",
+                                                          "text-body font-medium text-primary flex-shrink-0",
                                                         children: r(Z, {
                                                           defaultMessage:
                                                             "Browser",
@@ -3832,7 +3850,7 @@ function os(e) {
                                                       }),
                                                       r("span", {
                                                         className:
-                                                          "text-body text-muted-as-secondary truncate",
+                                                          "text-body text-secondary truncate",
                                                         children:
                                                           t.chromePermissionMode ===
                                                           "skip_all_permission_checks"
@@ -3861,7 +3879,7 @@ function os(e) {
                                                   t.chromeAllowedDomains?.length
                                                     ? r("p", {
                                                         className:
-                                                          "text-caption text-muted-as-secondary font-mono truncate",
+                                                          "text-caption text-secondary font-mono truncate",
                                                         children:
                                                           t.chromeAllowedDomains.join(
                                                             ", ",
@@ -3911,7 +3929,7 @@ function os(e) {
                                 ],
                               })
                             : r("p", {
-                                className: "text-body text-muted-as-secondary",
+                                className: "text-body text-secondary",
                                 children: r(Z, {
                                   defaultMessage:
                                     "Approvals you grant during a run appear here.",
@@ -4376,10 +4394,9 @@ function Ss(e) {
           32,
           t.ranOn === "this_computer" &&
             i("span", {
-              className:
-                "flex items-center gap-1 text-caption text-muted-as-secondary",
+              className: "flex items-center gap-1 text-caption text-secondary",
               children: [
-                r(F, { name: "Laptop", customSize: 12 }),
+                r(F, { name: "Laptop", size: "xs" }),
                 r(Z, {
                   defaultMessage: "Only this computer",
                   id: "8JWPQTuDAJ",
@@ -4453,7 +4470,7 @@ function Ss(e) {
                 multiline: !0,
                 content: h,
                 children: r("span", {
-                  className: "flex items-center text-muted-as-secondary",
+                  className: "flex items-center text-secondary",
                   children: r(F, { name: "CheckCircle", size: "md", alt: h }),
                 }),
               }),
@@ -4471,7 +4488,8 @@ function Ss(e) {
         j,
         y,
         r("li", {
-          className: Zi,
+          className:
+            "border-t first:border-t-0 hover:border-transparent [&:hover+&]:border-transparent",
           children: i(he, {
             href: v,
             onClick: y,
@@ -4520,7 +4538,7 @@ var Cs = u(function (e) {
             i("span", {
               className: "flex items-center gap-1",
               children: [
-                r(F, { name: "Laptop", customSize: 12 }),
+                r(F, { name: "Laptop", size: "xs" }),
                 r(Z, {
                   defaultMessage: "Only this computer",
                   id: "8JWPQTuDAJ",
@@ -4532,7 +4550,7 @@ var Cs = u(function (e) {
     m,
     h;
   $[9] === J8
-    ? ((m = r(jo, { size: 16 })),
+    ? ((m = r(F, { name: "Prohibit", size: "sm" })),
       (h = r(Z, { defaultMessage: "Skipped", id: "djZCU5enGS" })),
       ($[9] = m),
       ($[10] = h))
@@ -4577,8 +4595,7 @@ var Cs = u(function (e) {
           p,
           _,
           i("span", {
-            className:
-              "flex items-center gap-2 text-caption text-muted-as-secondary",
+            className: "flex items-center gap-2 text-caption text-secondary",
             children: [p, _],
           }),
         )
@@ -4590,8 +4607,7 @@ var Cs = u(function (e) {
         f,
         v,
         r("li", {
-          className:
-            "border-t-0.5 first:border-t-0 [[data-history-divider]+&]:border-t-0",
+          className: "border-t first:border-t-0",
           children: i("div", { className: u, children: [f, v] }),
         }),
       )
@@ -4669,13 +4685,12 @@ function ws(e) {
           16,
           b,
           r("span", {
-            className:
-              "text-body text-muted-as-secondary first-letter:uppercase",
+            className: "text-body text-secondary first-letter:uppercase",
             children: b,
           }),
         )
       : $[17],
-    S = c ? "text-danger" : "text-muted-as-secondary",
+    S = c ? "text-danger" : "text-secondary",
     C = J1($, 18, S) ? K1($, 18, S, n("flex items-center", S)) : $[19],
     w = J2($, 20, c, g)
       ? K2(
@@ -4725,7 +4740,7 @@ function ws(e) {
                       _
                         ? r("li", {
                             className:
-                              "text-caption text-muted-as-secondary break-words pb-1",
+                              "text-caption text-secondary break-words pb-1",
                             children: _,
                           })
                         : null,
@@ -4848,12 +4863,18 @@ var ks = u(function (e) {
           t,
           lt(t)
             ? s.formatMessage({
-                defaultMessage: "Publish artifacts",
-                id: "bZAjqNYgbj",
+                defaultMessage: "Create and update artifacts",
+                id: "+NQUok",
               })
-            : d
-              ? `${u} (${d})`
-              : u,
+            : t.toolName === "mcp__cowork__allow_cowork_file_delete" && d
+              ? r(Z, {
+                  defaultMessage: "Delete anything in {path}",
+                  id: "jUieFK",
+                  values: { path: r("bdi", { dir: "ltr", children: d }) },
+                })
+              : d
+                ? `${u} (${d})`
+                : u,
         )
       : $[11],
     p = l ? t.sourceDisplayName : c?.server?.name,
@@ -4877,7 +4898,7 @@ var ks = u(function (e) {
           p,
           p
             ? r("span", {
-                className: "text-body font-medium text-secondary flex-shrink-0",
+                className: "text-body font-medium text-primary wrap-anywhere",
                 children: p,
               })
             : null,
@@ -4889,7 +4910,7 @@ var ks = u(function (e) {
           19,
           f,
           r("span", {
-            className: "text-body text-muted-as-secondary truncate",
+            className: "text-body text-secondary wrap-anywhere",
             children: f,
           }),
         )
@@ -4918,7 +4939,7 @@ var ks = u(function (e) {
           r("div", {
             className: "min-w-0",
             children: i("div", {
-              className: "flex items-center gap-1.5",
+              className: "flex flex-wrap items-center gap-x-1.5",
               children: [_, v, y],
             }),
           }),
@@ -4979,6 +5000,7 @@ var ks = u(function (e) {
         C,
         x,
         i("div", {
+          role: "listitem",
           className: "flex items-center justify-between px-3 py-2",
           children: [x, C],
         }),
@@ -5317,20 +5339,17 @@ function zs(e) {
           ee,
           M,
           ee &&
-            i("span", {
-              className:
-                "inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-caption font-medium text-muted-as-secondary [unicode-bidi:isolate]",
-              children: [
-                r(F, { name: "Laptop", customSize: 12, className: "shrink-0" }),
-                r("span", {
-                  className: "truncate",
-                  children: r(Z, {
-                    defaultMessage: "On {name}",
-                    id: "kmVnbWLGyl",
-                    values: { name: b ? r(xi, { children: M }) : M },
-                  }),
-                }),
-              ],
+            r(E, {
+              variant: "neutral",
+              size: "xs",
+              icon: "Laptop",
+              truncate: !0,
+              className: "min-w-0 shrink [unicode-bidi:isolate]",
+              children: r(Z, {
+                defaultMessage: "On {name}",
+                id: "kmVnbWLGyl",
+                values: { name: b ? r(xi, { children: M }) : M },
+              }),
             }),
         )
       : $[11],
@@ -5345,7 +5364,7 @@ function zs(e) {
           d,
           d &&
             r("p", {
-              className: "text-body text-muted-as-secondary italic",
+              className: "text-body text-secondary italic",
               children: r(Z, {
                 defaultMessage: "Folder list couldn\u2019t be read",
                 id: "z3DwkU9JH0",
@@ -5365,7 +5384,7 @@ function zs(e) {
                 r(F, {
                   name: "Folder",
                   size: "sm",
-                  className: "text-muted-as-secondary",
+                  className: "text-secondary",
                 }),
                 r(N, {
                   multiline: !0,
@@ -5385,7 +5404,7 @@ function zs(e) {
                   r(he, {
                     href: `/space/${u}`,
                     className:
-                      "text-caption text-muted-as-secondary hover:text-brand-100 flex-shrink-0 transition-colors",
+                      "text-caption text-secondary hover:text-primary max-w-2/3 flex-shrink-0 wrap-anywhere transition-colors",
                     children: y.formatMessage(
                       {
                         defaultMessage:
@@ -5420,7 +5439,7 @@ function zs(e) {
                     r(F, {
                       name: "File",
                       size: "xs",
-                      className: "text-muted-as-secondary shrink-0",
+                      className: "text-secondary shrink-0",
                     }),
                     i("span", {
                       className: "flex min-w-0",
@@ -5466,7 +5485,7 @@ function zs(e) {
                 r(F, {
                   name: "File",
                   size: "sm",
-                  className: "text-muted-as-secondary shrink-0",
+                  className: "text-secondary shrink-0",
                 }),
                 i("span", {
                   className: "flex min-w-0",
@@ -5553,7 +5572,7 @@ function Us(e) {
             role: "img",
             "aria-label": a,
             className:
-              "text-muted-as-secondary ms-auto inline-flex h-6 w-6 flex-shrink-0 items-center justify-center",
+              "text-secondary ms-auto inline-flex h-6 w-6 flex-shrink-0 items-center justify-center",
             children: s,
           }),
         )
@@ -5648,6 +5667,7 @@ function Dl(e) {
         0,
         t,
         r("div", {
+          dir: "ltr",
           className:
             "flex h-full w-full flex-col gap-1.5 overflow-hidden rounded-md bg-surface-2 p-2 text-start text-[10px] leading-tight text-secondary shadow-md ring-1 ring-alpha-2",
           children: t,
@@ -5663,7 +5683,7 @@ function Ol() {
         0,
         r("span", {
           className:
-            "grid size-3 place-items-center rounded-full bg-fill-control text-secondary",
+            "grid size-3 place-items-center rounded-full bg-fill-control text-secondary not-last:-me-0.5",
           children: r(F, { name: "User", customSize: 8 }),
         }),
       )
@@ -5783,7 +5803,7 @@ function jl() {
                     children: "5 completed",
                   }),
                   r("span", {
-                    className: "text-[9px] text-muted-as-secondary",
+                    className: "text-[9px] text-secondary",
                     children: "2 still open",
                   }),
                 ],
@@ -5863,7 +5883,7 @@ function Pl() {
                 children: "Product review",
               }),
               r("span", {
-                className: "text-[9px] text-muted-as-secondary",
+                className: "text-[9px] text-secondary",
                 children: "in 45 min",
               }),
             ],
@@ -5878,7 +5898,7 @@ function Pl() {
           children: [
             e,
             i("span", {
-              className: "flex -space-x-0.5",
+              className: "flex",
               children: [r(Ol, {}), r(Ol, {}), r(Ol, {}), r(Ol, {})],
             }),
           ],
@@ -5911,8 +5931,7 @@ function Il(e, t) {
       className: "flex items-center gap-1.5",
       children: [
         i("span", {
-          className:
-            "w-2 shrink-0 text-[9px] tabular-nums text-muted-as-secondary",
+          className: "w-2 shrink-0 text-[9px] tabular-nums text-secondary",
           children: [t + 1, "."],
         }),
         r(kl, { w: e }),

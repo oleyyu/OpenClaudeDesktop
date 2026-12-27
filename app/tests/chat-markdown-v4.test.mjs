@@ -105,8 +105,10 @@ test('both contracts regenerate byte for byte; the 3.6556.2 graph and its consum
     assert.match(text, /^\/\/ Original Claude Desktop 4\.16336\.0 bindings from /);
     // Only React, cds-core, the named host adapters and modules of this graph: never a 3.6556.2 graph.
     for (const [, from] of text.matchAll(/^import [^;]*? from "([^"]+)";$/gms))
+      // was: ['../../source-chat-markdown-adapters.jsx', '../../source-routines-shared-adapters.jsx', '../../cds-core-adapter.mjs'].includes(from)
+      // claude-6.28899.6-1to1 chat-14 / web-live-482626c0a9 tr-13: code-block.mjs imports ported shape/a11y helpers from source-chat-code-block-shape.mjs.
       assert.ok(/^(react|react\/jsx-runtime|react\/compiler-runtime)$|^\.\/[\w-]+\.mjs$|^\.\.\/cds-core\/[\w.-]+\.mjs$/.test(from)
-        || ['../../source-chat-markdown-adapters.jsx', '../../source-routines-shared-adapters.jsx', '../../cds-core-adapter.mjs'].includes(from), `${m.target}: ${from}`);
+        || ['../../source-chat-markdown-adapters.jsx', '../../source-routines-shared-adapters.jsx', '../../cds-core-adapter.mjs', '../../source-chat-code-block-shape.mjs'].includes(from), `${m.target}: ${from}`);
   }
 });
 
@@ -232,7 +234,9 @@ test('SSR: ChatProse is Prose with the font-claude-response body font', () => {
 
 test('SSR: a fence is shared-11 Jg: caption, copy button, code-block__code body; CR / citation directives are dropped', () => {
   const html = renderToStaticMarkup(h(C.pre, { className: 'language-python' }, `print(1)\r\n${CITATION}\n`));
-  assert.match(html, /^<div role="group" aria-label="python code" tabindex="0" dir="ltr" class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100">/); // claude-6.28899.6-1to1 chat-14: shared-5 Ty focus-visible:outline-hidden
+  // was: assert.match(html, /^<div role="group" aria-label="python code" tabindex="0" dir="ltr" class="relative group\/copy bg-bg-000\/50 border-0\.5 border-border-400 rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-100">/);
+  // web-live-482626c0a9 shared-26-HtpI0ov4.js#wg (tr-13): bg-surface-3/50, 1px border, focus-visible:shadow-focus.
+  assert.match(html, /^<div role="group" aria-label="python code" tabindex="0" dir="ltr" class="relative group\/copy bg-surface-3\/50 border rounded-\[var\(--msg-block-radius,0\.5rem\)\] focus-visible:shadow-focus focus-visible:outline-hidden">/);
   const copy = html.match(/<button [^>]*data-testid="code-block-copy"[^>]*>/)?.[0] ?? '';
   assert.match(copy, /data-cds="Button"/);
   assert.match(copy, /aria-label="Copy to clipboard"/);

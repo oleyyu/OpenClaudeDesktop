@@ -395,7 +395,7 @@ test('Y5 running-tasks button sits after the stats, alone when idle, after Stopp
 test('running background command puts View live output in the row heading, not the body footer', () => {
  const opened = [];
  const busy = {id:'bg',type:'commandExecution',status:'inProgress',processId:'process-1',command:'sleep 30',aggregatedOutput:'tick'};
- const renderRow = (item, extra={}) => renderToStaticMarkup(React.createElement(SourceMessage,{item,sessionKey:'live-row',transcriptView:'verbose',agentContext:{onTask:id=>opened.push(id)},...extra}));
+ const renderRow = (item, extra={}) => renderToStaticMarkup(React.createElement(SourceMessage,{item,sessionKey:'live-row',transcriptView:'verbose',agentContext:{liveBackgroundIds:new Set(['bg']),onTask:id=>opened.push(id)},...extra}));
  const html = renderRow(busy);
  assert.equal(html.match(/src-cmd-live/g)?.length, 1);
  const trigger = html.indexOf('source-step-trigger'), live = html.indexOf('src-cmd-live'), detail = html.indexOf('source-step-detail'), footer = html.indexOf('src-cmd-footer');
@@ -404,7 +404,7 @@ test('running background command puts View live output in the row heading, not t
  assert.match(html, /<button type="button" class="src-cmd-live" data-row-live="">View live output<\/button>/);
  assert.ok(live < html.indexOf('source-step-caret'), 'before the caret');
  assert.doesNotMatch(renderRow({...busy,status:'completed',exitCode:0}), /src-cmd-live|View live output/);
- assert.doesNotMatch(renderRow({...busy,processId:null}), /src-cmd-live/);
+ assert.doesNotMatch(renderRow({...busy,id:'foreground'}), /src-cmd-live/);
  assert.doesNotMatch(renderRow(busy,{agentContext:undefined}), /src-cmd-live/);
 });
 

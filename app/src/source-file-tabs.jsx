@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { SourceViewTabBar } from "./source-view-tabs.jsx";
 import { CdsDropdown, useDirection } from "./generated/view-tabs/index.js";
+import { FileTypeIcon } from "./generated/files-changes/file-type-icon.mjs";
 // c96d752d0 LH (cccc2cf0a `jo`) is generated once, in r3b-transcript; its R0e runs LH over {path, label: basename,
 // detail: the folder} rows and returns the descriptions by path (D1: no second copy).
 import { turnEditFolderHints } from "./generated/r3b-transcript/turn-edits-card.mjs";
@@ -32,6 +33,7 @@ export function fileTabRows(tabs, { cwd, previewTabs = true } = {}) {
   const rows = list.map((file) => ({
     id: file.path,
     label: basename(file.path),
+    icon: <FileTypeIcon fileName={file.path} size="auto" className="text-primary" />,
     detail: tabDetail(file.path, cwd),
     closable: true,
     preview: previewTabs && file.preview === true,
@@ -156,7 +158,7 @@ export function SourceFileTabs({ tabs = [], cwd, activePath = null, previewTabs 
       onActivate={activate} onReselect={reselect} onKeep={previewTabs ? onKeep : undefined} onClose={onClose}
       onCloseOthers={onCloseOthers} onCloseToRight={onCloseToRight} onReorder={onReorder} onCloseAll={onCloseAll}
       onTabContextMenu={openTabContextMenu}
-      renderTabMenuItems={renderTabMenuItems} labels={FILE_TAB_LABELS} minTabWidth={104} />
+      renderTabMenuItems={renderTabMenuItems} labels={FILE_TAB_LABELS} maxLabelWidth={240} minTabWidth={104} />
     <CdsDropdown.Root open={!!menuTab} onOpenChange={(open) => { if (!open) setContextMenu(null); }}>
       {menuTab && menuEntries.length > 0 && (
         <CdsDropdown.Popup anchor={contextMenu.anchor} side="bottom" align="start" onContextMenu={(event) => event.preventDefault()}>

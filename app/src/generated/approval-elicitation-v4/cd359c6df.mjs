@@ -292,16 +292,31 @@ var k = c((e, t) => {
       : $[25],
     R = J3($, 26, i, s, h)
       ? K3($, 26, i, s, h, (e) => {
-          (s?.(e),
-            h &&
+          if (
+            (s?.(e),
+            e.key === "Enter" &&
               !e.defaultPrevented &&
-              e.key === "Enter" &&
-              (e.metaKey || e.ctrlKey) &&
               E(e) &&
               !e.nativeEvent.isComposing &&
-              (e.preventDefault(),
-              i ||
-                HTMLFormElement.prototype.requestSubmit.call(e.currentTarget)));
+              e.repeat)
+          ) {
+            let t = e.target;
+            (t.tagName === "INPUT" ||
+              t.getAttribute("role") === "checkbox" ||
+              (t.tagName === "BUTTON" && t.type === "submit")) &&
+              e.preventDefault();
+          }
+          h &&
+            !e.defaultPrevented &&
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.altKey &&
+            E(e) &&
+            !e.nativeEvent.isComposing &&
+            (e.preventDefault(),
+            i ||
+              e.repeat ||
+              HTMLFormElement.prototype.requestSubmit.call(e.currentTarget));
         })
       : $[29],
     z = J5($, 30, a, S, d, I, L, R, A, j, N, F)

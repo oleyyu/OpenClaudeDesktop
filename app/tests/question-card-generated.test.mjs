@@ -86,9 +86,15 @@ const renderCard = (request, props = {}) => {
   return renderToStaticMarkup(React.createElement(Card.SourceQuestionCard, { runtime, request, respond: async () => ({}), getVisibleThreadId: () => 'T', ...props }));
 };
 
+// ask-ui-live-482626-20261220 (web-live-482626c0a9 shared-904 F1; was: DIGIT_HINT):
+// the digit hint also hides while the card (data-digits-need-focus) does not hold focus.
+const DIGIT_HINT = '<span class="pointer-events-none flex pointer-coarse:hidden [[data-digits-need-focus]:not(:focus-within)_&amp;]:invisible">';
+
 test('the host card is dt: c2d1aeb56 shell / body, bL title row with the n/m pill, collapse + dismiss, ut rows, Other row, Back / Skip / primary', () => {
   const html = renderCard(questionRequest({}, [{ id: 'q2', question: 'Second?', isOther: true, options: [{ label: 'A' }] }]));
-  assert.match(html, /^<div class="source-message source-question-card epitaxy-approval-card relative isolate flex flex-col rounded-card p-\[12px\] gap-\[12px\] max-h-\[60vh\] [^"]* epitaxy-card-outline outline-none" role="group" tabindex="0"/);
+  assert.match(html, /^<div class="source-message source-question-card epitaxy-approval-card relative isolate flex flex-col rounded-card p-\[12px\] gap-\[12px\] max-h-\[60vh\] [^"]* epitaxy-card-outline focus-visible:outline-none [^"]* epitaxy-approval-gives-way" role="group" tabindex="0"/);
+  // ask-ui-live-482626-20261220 (shared-904 oz `op`, `"data-digits-need-focus": ""`; was: `epitaxy-card-outline outline-none`).
+  assert.match(html, /data-digits-need-focus=""/);
   assert.match(html, /data-approval-presentation="card"/);
   assert.match(html, /<div class="epitaxy-scroll-clamp scroll-fade-y [^"]*epitaxy-approval-body flex min-h-0 flex-col gap-\[12px\]/);
   // chat-cowork-1to1 r1 (cowork-r1-10): the header is 4.16336.0 shared-33 rG (a `contents` wrapper, the row shrink-0).
@@ -97,30 +103,36 @@ test('the host card is dt: c2d1aeb56 shell / body, bL title row with the n/m pil
   assert.match(html, /<span data-question-stop-name="" class="text-body-semibold min-w-0 break-words"><span id="[^"]+" class="block select-text whitespace-pre-wrap \[unicode-bidi:plaintext\]">Which database\?<\/span>/);
   assert.match(html, /aria-label="View question options" aria-expanded="true"/);
   assert.match(html, /aria-label="Dismiss question"/);
-  assert.equal(count(html, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 3, 'keycaps 1, 2 and Other 3');
+  assert.equal(count(html, DIGIT_HINT), 3, 'keycaps 1, 2 and Other 3');
   // chat-cowork-1to1 r2 (cowork-r2-02): 4.16336.0 dt spreads `...pr` = { "data-question-answer": "" } on the Other button.
-  assert.match(html, /<div class="flex flex-col gap-\[12px\] rounded-\[5px\] px-md py-md bg-alpha-1 hover:bg-alpha-2"><button type="button" class="flex items-center gap-sm text-body text-primary text-start [^"]*" data-question-answer=""><span class="flex-1 select-text">Other<\/span>/);
+  // ask-ui-live-482626-20261220 (shared-904 oz: `flex flex-col gap-sm rounded-md`, `"aria-pressed": i`, no hide-focus-ring; was:
+  // `gap-[12px] rounded-[5px]`, aria-pressed on multiSelect only).
+  assert.match(html, /<div class="flex flex-col gap-sm rounded-md px-md py-md bg-alpha-1 hover:bg-alpha-2"><button type="button" aria-pressed="false" class="flex items-center gap-sm text-body text-primary text-start focus-visible:outline-hidden focus-visible:shadow-focus" data-question-answer=""><span class="flex-1 select-text">Other<\/span>/);
   // The option rows are 4.16336.0 c9ed5627b _t over c2f6611a3 hr: data-question-answer, no transition-[background-color], the
   // text column `relative flex min-w-0 flex-1 flex-col select-text gap-0.5` with its id.
-  assert.match(html, /<button type="button" data-question-answer="" class="flex items-center gap-sm rounded-\[5px\] px-md py-md text-start [^"]*focus-visible:outline-hidden hide-focus-ring focus-visible:shadow-focus"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col select-text gap-0\.5">/);
+  // ask-ui-live-482626-20261220 (shared-904 _u rounded-md, c2f6611a3 Ar / Pr; was: rounded-[5px], hide-focus-ring, no break-words).
+  assert.match(html, /<div class="flex flex-col"><button type="button" data-question-answer="" class="flex items-center gap-sm rounded-md px-md py-md text-start [^"]*focus-visible:outline-hidden focus-visible:shadow-focus"><div id="[^"]+" class="relative flex min-w-0 flex-1 flex-col break-words select-text gap-0\.5">/);
   assert.doesNotMatch(html, /transition-\[background-color\]/);
   assert.match(html, /<textarea data-cds="TextArea" rows="1" style="max-height:calc\(4lh \+ 2 \* var\(--cds-pad-sm\)\)[^"]*" tabindex="-1" aria-label="Other option" placeholder="Type your own answer here"/);
-  assert.match(html, /<div class="epitaxy-expanding-body flow-root"><div class="flex items-center justify-end gap-\[8px\]">/);
+  // ask-ui-live-482626-20261220 (shared-904 oz decision row on c2f6611a3 or / shared-55 l0; was: `flex items-center justify-end gap-[8px]`).
+  assert.match(html, /<div class="epitaxy-expanding-body flow-root"><div class="flex flex-nowrap items-center justify-end gap-xs">/);
+  assert.match(html, />Skip<.*>Next</s);
+  assert.match(html, /<button type="button" data-cds="Button" class="[^"]* whitespace-nowrap"[^>]*>.*?Skip</s, 'c2f6611a3 ii: whitespace-nowrap');
   assert.doesNotMatch(html, />Back</, 'no Back on the first page');
   assert.match(html, />Skip<.*>Next</s);
   assert.match(html, /data-cds="Shortcut"[^>]*aria-hidden|aria-keyshortcuts/);
   assert.doesNotMatch(html, /sq-|Show previous question|Preview of/);
   // Inactive: no digit keycaps (X = E && w) and no primary shortcut.
-  assert.equal(count(renderCard(questionRequest(), { isActive: false }), '<span class="pointer-events-none flex pointer-coarse:hidden">'), 0);
+  assert.equal(count(renderCard(questionRequest(), { isActive: false }), DIGIT_HINT), 0);
 });
 
 test('multiSelect rows draw CdsCheckboxIndicator, Other included; a Codex isOther:false request has no Other row and no Dismiss', () => {
   const multi = renderCard(questionRequest({ multiSelect: true }));
   assert.equal(count(multi, '<span data-size="sm" class="flex shrink-0">'), 3);
-  assert.equal(count(multi, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 0);
+  assert.equal(count(multi, DIGIT_HINT), 0);
   const closed = renderCard(questionRequest({ isOther: false }));
   assert.doesNotMatch(closed, />Other<|Dismiss question/);
-  assert.equal(count(closed, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 2);
+  assert.equal(count(closed, DIGIT_HINT), 2);
 });
 
 test('Dismiss answers every question with shared-5 VA', () => {
@@ -260,7 +272,7 @@ test('dt T (isFocusedPane): the host passes its split side; it gates $t and âŒ˜â
   assert.match(main, /isActive=\{!!boot\?\.connected && !loading && current === approvalOwner\(a\)\}\s+\/\/[^\n]*\n\s+isFocusedPane=\{splitActive\}/);
   assert.equal(count(official, 'X=E&&w'), 1);
   const html = renderCard(questionRequest(), { isFocusedPane: false });
-  assert.equal(count(html, '<span class="pointer-events-none flex pointer-coarse:hidden">'), 3);
+  assert.equal(count(html, DIGIT_HINT), 3);
 });
 
 // W12c (w12-carry-02, D1): shared-10 hx (the event age $t's `w7(400, we(e))` reads) is one copy, proposal-group's

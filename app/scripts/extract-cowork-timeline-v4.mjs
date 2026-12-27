@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 // claude-6.28899.6-1to1-20261130 lane cowork, item cowork-13 (FIDELITY POLICY 3): the 6.28899.6 file-kind change (shared-31
 // G_ / M_ / N_) ported onto this 4.16336.0 cut of shared-9 mT as cited runSlicer rewrites (scripts/cowork-6-ports.mjs).
 import { fileKindPorts6 } from './cowork-6-ports.mjs';
@@ -255,7 +256,48 @@ export async function extractCoworkTimelineV4({ check = false, dryRun = false } 
       };
     },
   };
-  return runSlicer({ ...cfg, rewrites: await ports6(fileKindPorts6()) }, { check, dryRun });
+  const rewrites = mergeRewrites(
+    await ports6(fileKindPorts6()),
+    await portsLive([
+      {
+        item: 'cowork-session-timeline-2',
+        official: 'shared-984-DsbUuEVo.js#so',
+        binding: `${ROW}#kR`,
+        from: '!t&&(e==="sheet"?"pb-2 pt-4":"py-2")',
+        to: '!t&&"pb-2 pt-4"',
+        evidence: ['!e&&"pb-2 pt-4"'],
+        why: 'always use pb-2 pt-4 on non-compact file card stack regardless of layout',
+      },
+      {
+        item: 'cowork-session-timeline-3',
+        official: 'c3e2391e3-CXAAoTAm.js#Uc',
+        binding: `${ROW}#IU`,
+        from: 'className:p("inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100",W.working&&"text-secondary dark:text-[color:var(--muted-as-secondary,var(--cds-text-muted))]")',
+        to: 'className:p("inline-flex shrink-0 opacity-0 transition-opacity duration-200 group-hover/status:opacity-100 group-focus-visible/status:opacity-100 touch:opacity-100",W.working&&"text-secondary")',
+        evidence: ['group-focus-visible/status:opacity-100 touch:opacity-100",n.working&&"text-secondary"'],
+        why: 'add touch:opacity-100 and use text-secondary on tool-status-caret',
+      },
+      {
+        item: 'cowork-session-timeline-4',
+        official: 'c3e2391e3-CXAAoTAm.js#Uc',
+        binding: `${ROW}#IU`,
+        from: 'se=ne?"text-text-300":"text-text-500",le=ne?"hover:text-text-200":"hover:text-text-300",ue=J2($,22,se,le)?K2($,22,se,le,p("group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start","cursor-pointer",se,le)):$[24],de=J1($,25,se)?K1($,25,se,p("group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start",se)):$[26],',
+        to: 'se="text-secondary",le="",ue=J2($,22,se,le)?K2($,22,se,le,p("group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary","cursor-pointer")):$[24],de=J1($,25,se)?K1($,25,se,p("group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary")):$[26],',
+        evidence: ['"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary","cursor-pointer"', '"group/status flex flex-1 min-w-0 items-center gap-2 py-1 text-sm text-start text-secondary"'],
+        why: 'align tool-status-pill text color to text-secondary',
+      },
+      {
+        item: 'cowork-session-timeline-5',
+        official: 'c3e2391e3-CXAAoTAm.js#Uc',
+        binding: `${ROW}#IU`,
+        from: 'className:p("pt-1 motion-reduce:transition-none",ne?"opacity-100 transition-opacity duration-150":"opacity-0")',
+        to: 'className:p("motion-reduce:transition-none",ne?"opacity-100 transition-opacity duration-150":"opacity-0")',
+        evidence: ['"motion-reduce:transition-none",s?"opacity-100 transition-opacity duration-150":"opacity-0"'],
+        why: 'remove pt-1 offset from tool-status-spark inner container',
+      },
+    ]),
+  );
+  return runSlicer({ ...cfg, rewrites }, { check, dryRun });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

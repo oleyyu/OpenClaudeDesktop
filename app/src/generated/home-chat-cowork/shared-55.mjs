@@ -227,6 +227,7 @@ var $S = m((e) => {
           a(Dt, {
             href: D,
             onClick: R,
+            "data-row-link": "",
             "aria-labelledby": `${_rid}-status ${_rid}-title ${_rid}-star ${_rid}-time`,
             className: "absolute inset-0 rounded-lg -outline-offset-2",
           }),
@@ -270,7 +271,7 @@ var $S = m((e) => {
                           ? a(J, {
                               name: "Pin",
                               size: "md",
-                              className: "text-muted-as-secondary",
+                              className: "text-secondary",
                               alt: _pinAlt,
                             })
                           : a($s, {
@@ -327,7 +328,7 @@ var $S = m((e) => {
                   alt: _pinAlt,
                   "aria-hidden": !0,
                   size: "sm",
-                  className: "text-muted-as-secondary",
+                  className: "text-secondary",
                 }),
               E,
             ),
@@ -340,11 +341,7 @@ var $S = m((e) => {
           45,
           t.scheduledTaskId &&
             Jr() &&
-            a(J, {
-              name: "Clock",
-              size: "sm",
-              className: "text-muted-as-secondary",
-            }),
+            a(J, { name: "Clock", size: "sm", className: "text-secondary" }),
           t.scheduledTaskId,
         )
       : $[46],
@@ -400,7 +397,7 @@ var $S = m((e) => {
           M,
           !u &&
             s("span", {
-              className: "text-caption text-muted-as-secondary",
+              className: "text-caption text-secondary",
               children: [
                 x &&
                   (_
@@ -418,7 +415,7 @@ var $S = m((e) => {
                   className: i(
                     "first-letter:capitalize",
                     x &&
-                      "before:content-['\u00B7'] before:mx-1 before:text-text-500/50",
+                      "before:content-['\u00B7'] before:mx-1 before:text-secondary",
                   ),
                   children: a(gu, {
                     value: M,
@@ -529,7 +526,7 @@ var $S = m((e) => {
                         id: `${_rid}-time`,
                         "aria-hidden": !0,
                         className:
-                          "pointer-events-none shrink-0 text-caption text-muted-as-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100",
+                          "pointer-events-none shrink-0 text-caption text-secondary opacity-0 first-letter:capitalize group-hover:opacity-100 group-focus-within:opacity-100 @max-3xs:basis-full @max-3xs:ps-9 @max-3xs:opacity-100",
                         children: a(gu, {
                           value: M,
                           numeric: "auto",

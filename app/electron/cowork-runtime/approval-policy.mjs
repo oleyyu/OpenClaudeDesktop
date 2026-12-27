@@ -184,7 +184,9 @@ export function coworkCardOptions(request, { cowork = false, task = () => null, 
       release();
       if (superseded) throw new Error(SUPERSEDED_MESSAGE);
       const feedback = typeof result?.codeDesktop?.feedback === 'string' ? result.codeDesktop.feedback.trim() : '';
-      if (!approved && result?.decision === 'decline' && feedback) throw new Error(rejectionMessage(null, null, feedback));
+      if (!approved && result?.decision === 'decline' && feedback) {
+        throw new Error(result?.codeDesktop?.timedOut === true ? feedback : rejectionMessage(null, null, feedback));
+      }
       if (approved && scheduled && result?.decision === 'acceptForSession' && typeof grantFolders === 'function') {
         try { await grantFolders(scheduled.id, [request.cwd], { addOnly: true }); } catch { /* the task is gone or full */ }
       }

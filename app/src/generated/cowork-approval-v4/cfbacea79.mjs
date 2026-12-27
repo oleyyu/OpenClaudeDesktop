@@ -268,7 +268,7 @@ function k(r) {
             ie,
             k,
             e(
-              "text-xs text-muted-as-secondary leading-normal break-words [unicode-bidi:plaintext]",
+              "text-xs text-secondary leading-normal break-words [unicode-bidi:plaintext]",
               L ? "max-h-64 overflow-y-auto" : "line-clamp-2",
             ),
           ),
@@ -285,7 +285,7 @@ function k(r) {
           I &&
             L &&
             t("p", {
-              className: "text-caption text-muted-as-secondary",
+              className: "text-caption text-secondary",
               children: t(v, {
                 defaultMessage:
                   "The rest of this description isn\u2019t shown.",
@@ -311,7 +311,7 @@ function k(r) {
               },
               "aria-expanded": L,
               className:
-                "w-fit text-xs text-muted-as-secondary hover:text-secondary-control",
+                "w-fit text-xs text-secondary hover:text-secondary-control",
               children: L
                 ? t(v, { defaultMessage: "Show less", id: "qyJtWyZ0yt" })
                 : t(v, { defaultMessage: "Show more", id: "aWpBzjCXKS" }),
@@ -325,7 +325,7 @@ function k(r) {
           Y,
           Y !== void 0 &&
             t("p", {
-              className: "text-caption text-muted-as-secondary",
+              className: "text-caption text-secondary",
               children: t(v, {
                 defaultMessage: "This text changed; press to show it.",
                 id: "IeX3gBPLZp",
@@ -352,7 +352,7 @@ function k(r) {
                   },
                   "aria-expanded": B,
                   className:
-                    "flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5",
+                    "flex items-center w-fit max-w-full text-start text-xs text-secondary hover:text-secondary-control mt-0.5",
                   children: [
                     B
                       ? t(ee, { name: "CaretDown", size: "sm" })
@@ -424,7 +424,7 @@ function k(r) {
             t("div", {
               className: e(
                 "overflow-y-auto focus-visible:-outline-offset-2 pt-2 pb-3 flex flex-col gap-1.5 ps-4 max-h-64",
-                u && "opacity-50",
+                u && "opacity-50 contrast-more:opacity-80",
               ),
               children: Z.map((e) =>
                 n(
@@ -440,12 +440,12 @@ function k(r) {
                       e.type &&
                         t("span", {
                           className:
-                            "text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]",
+                            "text-xs font-mono text-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]",
                           children: e.type,
                         }),
                       e.required &&
                         t("span", {
-                          className: "text-xs text-muted-as-secondary shrink-0",
+                          className: "text-xs text-secondary shrink-0",
                           children: g.formatMessage({
                             defaultMessage: "required",
                             id: "+gRnOaBZi9",
@@ -454,7 +454,7 @@ function k(r) {
                       e.description &&
                         t("span", {
                           className:
-                            "text-xs text-muted-as-secondary leading-normal [unicode-bidi:plaintext]",
+                            "text-xs text-secondary leading-normal [unicode-bidi:plaintext]",
                           children: e.description,
                         }),
                     ],
@@ -476,8 +476,8 @@ function k(r) {
               Object.entries(W ?? {}).some(j) &&
                 n("div", {
                   className: e(
-                    "ps-4 pb-1 text-caption text-muted-as-secondary",
-                    u && "opacity-50",
+                    "ps-4 pb-1 text-caption text-secondary",
+                    u && "opacity-50 contrast-more:opacity-80",
                   ),
                   children: [
                     n("div", {
@@ -516,7 +516,7 @@ function k(r) {
                       }),
                     K?.cut &&
                       t("p", {
-                        className: "text-caption text-muted-as-secondary",
+                        className: "text-caption text-secondary",
                         children: t(v, {
                           defaultMessage:
                             "The rest of this schema isn\u2019t shown.",
@@ -697,7 +697,7 @@ function ce(e) {
           0,
           t("span", {
             role: "status",
-            className: "text-xs text-muted-as-secondary italic mt-0.5",
+            className: "text-xs text-secondary italic mt-0.5",
             children: t(v, {
               defaultMessage: "Loading details\u2026",
               id: "qneuedEBsT",
@@ -756,7 +756,7 @@ function ce(e) {
           m &&
             t("span", {
               className:
-                "animate-placeholder-reveal text-caption text-muted-as-secondary italic",
+                "animate-placeholder-reveal text-caption text-secondary italic",
               children: c.formatMessage(z.framesUnknown),
             }),
         )
@@ -829,7 +829,7 @@ function q(e) {
       (c =
         e.length > 0 &&
         t("span", {
-          className: "text-caption text-muted-as-secondary",
+          className: "text-caption text-secondary",
           children: o.formatMessage(
             i.source === "none"
               ? z.devicesWithheldUnderGrant
@@ -857,7 +857,7 @@ function le(e) {
           $,
           0,
           t("span", {
-            className: "text-xs text-muted-as-secondary",
+            className: "text-xs text-secondary",
             children: t(v, {
               defaultMessage: "Asks to use:",
               id: "PsyghAz3Lw",
@@ -872,7 +872,7 @@ function le(e) {
           t(
             "span",
             {
-              className: `text-xs bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${Object.hasOwn(I, e) ? "text-primary font-medium" : "text-muted-as-secondary font-mono"}`,
+              className: `text-xs bg-surface-1 border px-1.5 py-0.5 rounded [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${Object.hasOwn(I, e) ? "text-primary font-medium" : "text-secondary font-mono"}`,
               "data-stands-out": Object.hasOwn(I, e) || void 0,
               children: Object.hasOwn(I, e)
                 ? i.formatMessage(I[e])
@@ -1012,12 +1012,7 @@ function Y(ee) {
         D &&
         (uc || wh || oaf) &&
         "scroll-fade-y focus-visible:[mask-image:none]";
-    ((L = e(
-      "text-caption text-muted-as-secondary [overflow-wrap:anywhere]",
-      r,
-      rv,
-      rf,
-    )),
+    ((L = e("text-caption text-secondary [overflow-wrap:anywhere]", r, rv, rf)),
       (R = "tool-info-sites"),
       J1($, 38, y) ? ((B = { minHeight: y }), K1($, 38, y, B)) : (B = $[39]),
       (j = D ? "group" : void 0),

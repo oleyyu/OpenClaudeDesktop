@@ -166,7 +166,7 @@ test('SSR: SourceNewPageCardSlot is ED\'s card column with the home layout\'s he
   // chat-home r4-03 / r4-04 / r4-05 (U-MARLIN, src/composer-marlin.mjs): the marlin arm — ED's `Ie` slot width max-w-[40rem]
   // (was the off arm's max-w-2xl), shared-33 wk as the card block (shared-23 `ke = r ? Vh : dh`; was Pk) and no kw "below"
   // tray under the card (ED `!X && …`; the closed tray was the off arm).
-  assert.match(html, new RegExp(`^<div class="isolate mx-auto w-full max-w-\\[40rem\\] dock:contents md:contents" data-chorus-card-slot="">`));
+  assert.match(html, new RegExp(`^<div class="isolate mx-auto w-full max-w-\\[41rem\\] dock:contents md:contents" data-chorus-card-slot="">`)); // was: 40rem (web-live-482626c0a9 shared-160#xn)
   assert.ok(html.includes(`<div class="relative -z-10 ${slot.band.dockClass} md:z-0 md:-mb-6 md:w-full md:max-w-[inherit]"></div>`), 'band');
   assert.match(slot.cardBlock.marlinDockClass, /dock:pb-10 .*\*0\.6_-_6rem\)\)\]$/);
   assert.match(slot.cardBlock.dockClass, /dock:pb-\[3\.75rem\] .*\*0\.6_-_7rem_-_2px\)\)\]$/);

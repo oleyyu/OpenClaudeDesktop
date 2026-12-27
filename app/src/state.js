@@ -883,7 +883,14 @@ export function reduce(state, action) {
        const prev=earlier[t.itemId]||{};
        const sameProcess=!prev.processId||!t.processId||prev.processId===t.processId;
        const {goneAt,stoppedAt,...rest}=prev;
-       return [t.itemId,{...t,seenAt:sameProcess&&Number.isFinite(rest.seenAt)?rest.seenAt:now,...(sameProcess&&Number.isFinite(stoppedAt)?{stoppedAt}:{})}];
+       // Sparse terminal polls may omit a running process's command and title.
+       // Never carry those fields across a restart or a reused item id.
+       const details=prev.processId&&prev.processId===t.processId&&!prev.goneAt?{
+         ...(prev.command&&!t.command?{command:prev.command}:{}),
+         ...(prev.description&&!t.description?{description:prev.description}:{}),
+         ...(prev.codeDesktop?.description&&!t.codeDesktop?.description?{codeDesktop:{...t.codeDesktop,description:prev.codeDesktop.description}}:{}),
+       }:{};
+       return [t.itemId,{...t,...details,seenAt:sameProcess&&Number.isFinite(rest.seenAt)?rest.seenAt:now,...(sameProcess&&Number.isFinite(stoppedAt)?{stoppedAt}:{})}];
      }))}:earlier;
     return {...state,backgroundReads,background:{...state.background,[action.id]:{
       connectionId:action.connectionId,

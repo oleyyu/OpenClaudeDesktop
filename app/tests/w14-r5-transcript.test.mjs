@@ -109,7 +109,8 @@ test('R5T-REG-03: the row hold ends once the find bar closes and once a prompt j
   assert.ok(host.includes('releaseRows: () => { feedHost.current.holdAll.set(false); },'));
   const main = read('src/main.jsx');
   assert.ok(main.includes('getScope={() => { if (findBarOpen()) transcriptRef.current?.holdAllRows?.(); else transcriptRef.current?.releaseRows?.();'));
-  assert.ok(main.includes('const findBarOpen = () => !!document.querySelector(\'[role="search"][data-find-provider-scope]\');'));
+  assert.ok(main.includes('const findBarOpen = () => findBarRef.current?.isOpen?.() === true;'));
+  assert.ok(main.includes('onOpenChange={(isOpen) => { if (isOpen) transcriptRef.current?.holdAllRows?.(); else transcriptRef.current?.releaseRows?.(); }}'));
   // The find bar's root while open (source-find-bar.jsx): role="search" with data-find-provider-scope.
   assert.match(read('src/source-find-bar.jsx'), /role="search" tabIndex=\{-1\} data-find-provider-scope=""/);
   assert.ok(main.includes('if (reduced) requestAnimationFrame(releaseRows);'));

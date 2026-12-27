@@ -6,21 +6,48 @@ import path from 'node:path';
 import os from 'node:os';
 import {runWorkflowSource,parseClaudeWorkflowScript} from '../third-party/codex-workflows-runner/src/runWorkflow.js';
 import {Journal} from '../third-party/codex-workflows-runner/src/journal.js';
-import {codexAgent,getClient,shutdownClient} from '../third-party/codex-workflows-runner/src/codexAgent.js';
+import {codexAgent,getClient,shutdownClient,antiStallEnabled} from '../third-party/codex-workflows-runner/src/codexAgent.js';
 import {startCodexSession} from '../third-party/codex-workflows-runner/src/codexSession.js';
 import {joinSharedBudget} from '../third-party/codex-workflows-runner/src/shared-budget.js';
 import {outputSpent,subscribeMeter} from '../third-party/codex-workflows-runner/src/meter.js';
-let finishing=false,runtime,scriptFailure,outputText;
+let finishing=false,runtime,scriptFailure,outputText,activeClient=null,started=false,heartbeatTimer=null,lastTickAt=Date.now(),lastWakeHandledAt=0,lastEventAt=Date.now();
+const HEARTBEAT_INTERVAL_MS=10_000,CLOCK_JUMP_THRESHOLD_MS=25_000,WAKE_DEBOUNCE_MS=5_000;
 // W14-code r5 cleanup R5DC-03 (E95): no pause / member control messages any more; the service's member / pause entry
 // points left with the host run card's controls (the official Tasks card has Stop only, which ends the process).
-const send=event=>{if(process.connected)process.send({event,at:Date.now()});};
+const send=event=>{lastEventAt=Date.now();if(process.connected)process.send({event,at:lastEventAt});};
+// Wake / anti-stall handler: notifies active runtime & app-server client so half-open sockets after lid-close / sleep
+// fail fast and retry instead of hanging forever, and probes the app-server stdio pipe for liveness.
+function handleWake(source,sleptMs=0){
+ if(finishing||!antiStallEnabled())return;
+ const now=Date.now();
+ if(now-lastWakeHandledAt<WAKE_DEBOUNCE_MS)return;
+ lastWakeHandledAt=now;
+ send({type:'log',message:`System woke from sleep (${source}${sleptMs>0?`, ~${Math.round(sleptMs/1000)}s`:''}) — checking workflow agents and connection health.`});
+ const info={source,sleptMs,at:now};
+ try{runtime?.notifyWake?.(info);}catch{}
+ try{activeClient?.notifyWake?.(info);}catch{}
+ if(activeClient&&typeof activeClient.probeHealth==='function'){
+  void activeClient.probeHealth(15_000).catch(()=>{});
+ }
+}
+function startHeartbeat(){
+ if(heartbeatTimer)return;
+ lastTickAt=Date.now();
+ heartbeatTimer=setInterval(()=>{
+  const now=Date.now(),gap=now-lastTickAt;
+  lastTickAt=now;
+  if(gap>=CLOCK_JUMP_THRESHOLD_MS)handleWake('clock-jump',gap);
+  if(process.connected)try{process.send({heartbeat:true,at:now,lastEventAt});}catch{}
+ },HEARTBEAT_INTERVAL_MS);
+ heartbeatTimer.unref?.();
+}
 // A stop cancels the run first (interrupts turns, removes clean worktrees, closes sessions), then the app-server goes.
 // It tells the service a cancel is under way, so the force-kill waits (bounded) for it to finish.
 // The run's last messages (its result or failure, the events before it) may still be queued on the IPC pipe: exiting
 // then drops them, and a finished run is recorded as failed ("Runner exited (0)"). One more message with a callback
 // waits for everything sent before it (bounded; nothing to wait for once the app is gone).
 const flushed=()=>new Promise(resolve=>{if(!process.connected){resolve();return;}const timer=setTimeout(resolve,2000);try{process.send({flushed:true},()=>{clearTimeout(timer);resolve();});}catch{clearTimeout(timer);resolve();}});
-async function close(code){if(finishing)return;finishing=true;try{if(code!==0&&runtime?.cancel){if(process.connected)process.send({stopping:true});await runtime.cancel();}}catch{}try{await shutdownClient();}catch{}try{await flushed();}finally{process.exit(code);}}
+async function close(code){if(finishing)return;finishing=true;if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null;}try{if(code!==0&&runtime?.cancel){if(process.connected)process.send({stopping:true});await runtime.cancel();}}catch{}try{await shutdownClient();}catch{}try{await flushed();}finally{process.exit(code);}}
 async function publishResult(directory,result,outputFile){
  const encoded=JSON.stringify(result);
  if(outputFile)await fs.copyFile(outputFile,path.join(directory,'result.json'));
@@ -29,7 +56,15 @@ async function publishResult(directory,result,outputFile){
  send({type:'result',...(encoded===undefined?{}:{result:encoded.length<65536?result:null})});
 }
 process.once('SIGTERM',()=>void close(143));process.once('disconnect',()=>void close(143));
-process.once('message',async options=>{
+process.on('message',async msg=>{
+ if(msg&&msg.type==='power'){
+  if(msg.event==='resume'||msg.event==='unlock-screen')handleWake(msg.event,Number.isFinite(msg.sleptMs)?msg.sleptMs:0);
+  return;
+ }
+ if(started)return;
+ started=true;
+ const options=msg;
+ startHeartbeat();
  try{
   process.chdir(options.cwd);
   // Refuse malformed scripts before starting either provider connection.
@@ -41,7 +76,7 @@ process.once('message',async options=>{
   // commandArgs: the core's arguments (the DeepSeek bridge script + app-server --stdio); absent = the runner's Codex default.
   const clientOptions={command:options.command,...(Array.isArray(options.commandArgs)?{args:options.commandArgs}:{}),clientInfo:{name:'code-desktop-workflows',title:'OpenClaude Desktop',version:options.version}};
   if(!options.plan){
-   const client=await getClient(clientOptions);send({type:'connection',pid:client.pid});
+   const client=await getClient(clientOptions);activeClient=client;send({type:'connection',pid:client.pid});
    // W14-code r5 gen-final-5 (R5DC-03 residue): no pause / member control reaches a run any more, so no 'pausable' event.
    const hosted=await runHarnessWorkflow(client,options,send,value=>{runtime=value;});
    if(hosted.supported){await publishResult(options.directory,hosted.value,hosted.outputFile);await close(0);return;}

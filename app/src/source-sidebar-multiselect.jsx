@@ -17,6 +17,7 @@ import {
   computeBulkBarState,
   extractSelectedSessionIds,
   findSelectableRow,
+  isCloudSession,
   isInteractiveRowSubtarget,
   longPressMultiSelectStore,
   parseSessionRowKey,
@@ -82,6 +83,25 @@ function syncSidebarRowAttributes(aside, active, selectedKeys) {
   }
 }
 
+function cloudCloseConfirmCopy(targets) {
+  const count = targets.length;
+  return count === 1
+    ? {
+        title: t("Close cloud session?"),
+        body: t("This cloud session is still working or waiting for your input. Closing it will stop the remote agent."),
+        confirmLabel: t("Close session"),
+        danger: true,
+        initialFocus: "cancel",
+      }
+    : {
+        title: t("Close {count} cloud sessions?", { count }),
+        body: t("Active remote agents in these cloud sessions will be stopped."),
+        confirmLabel: t("Close sessions"),
+        danger: true,
+        initialFocus: "cancel",
+      };
+}
+
 export function SidebarLongPressMultiSelect({
   enabled = true,
   collapsed = false,
@@ -91,6 +111,7 @@ export function SidebarLongPressMultiSelect({
   onSessionAction,
   onConfirmDelete,
   isPinned,
+  isUnread = null,
 }) {
   const selection = useSyncExternalStore(codeRowSelection.subscribe, readSelection, readSelection);
   const multiSelect = useSyncExternalStore(longPressMultiSelectStore.subscribe, readMultiSelect, readMultiSelect);
@@ -364,8 +385,8 @@ export function SidebarLongPressMultiSelect({
   }, [active, sessionsById]);
   const selectedIds = useMemo(() => extractSelectedSessionIds(selection.selectedKeys), [selection.selectedKeys]);
   const bulk = useMemo(
-    () => computeBulkBarState({ selectedIds, sessionsById, sessionMetadata, mode, isPinned }),
-    [selectedIds, sessionsById, sessionMetadata, mode, isPinned],
+    () => computeBulkBarState({ selectedIds, sessionsById, sessionMetadata, mode, isPinned, isUnread }),
+    [selectedIds, sessionsById, sessionMetadata, mode, isPinned, isUnread],
   );
 
   const visibleRowKeys = active ? collectVisibleRowKeys(asideEl ?? document.querySelector(SIDEBAR_SELECTOR)) : [];
@@ -401,7 +422,11 @@ export function SidebarLongPressMultiSelect({
       } else if (action === "unarchive" && done > 0) {
         notify(intl.formatMessage(sidebarListMessages.bulkRestored, { count: done }), { variant: "neutral", key: "group-bulk-unarchive", timeout: 3000 });
       } else if (action === "delete" && done > 0) {
-        notify(intl.formatMessage(sidebarListMessages.bulkDeleted, { count: done }), { variant: "neutral", key: "group-bulk-delete", timeout: 3000 });
+        if (targets.every(isCloudSession)) {
+          notify(t(done === 1 ? "Closed {count} cloud session" : "Closed {count} cloud sessions", { count: done }), { variant: "neutral", key: "group-bulk-delete", timeout: 3000 });
+        } else {
+          notify(intl.formatMessage(sidebarListMessages.bulkDeleted, { count: done }), { variant: "neutral", key: "group-bulk-delete", timeout: 3000 });
+        }
       } else if (action === "pin" && done > 0) {
         notify(t(done === 1 ? "Pinned {count} session" : "Pinned {count} sessions", { count: done }), { variant: "neutral", key: "group-bulk-pin", timeout: 3000 });
       } else if (action === "unpin" && done > 0) {
@@ -430,9 +455,31 @@ export function SidebarLongPressMultiSelect({
   const handleDeleteClick = () => {
     const targets = bulk.deleteAction?.targets ?? [];
     if (!targets.length) return;
-    if (targets.length === 1 && onConfirmDelete) {
-      exitMultiSelect();
-      onConfirmDelete(targets[0]);
+    if (targets.length === 1) {
+      const target = targets[0];
+      if (isCloudSession(target)) {
+        const busy = !!(target.cloudResponding || target.cloudPendingPrompt || target.liveStatus === "running" || target.liveStatus === "awaiting");
+        if (busy) {
+          setConfirm({
+            ...cloudCloseConfirmCopy(targets),
+            onConfirm: () => runAction("delete", targets),
+          });
+        } else {
+          void runAction("delete", targets);
+        }
+        return;
+      }
+      if (onConfirmDelete) {
+        exitMultiSelect();
+        onConfirmDelete(target);
+        return;
+      }
+    }
+    if (bulk.deleteAction?.allCloud) {
+      setConfirm({
+        ...cloudCloseConfirmCopy(targets),
+        onConfirm: () => runAction("delete", targets),
+      });
       return;
     }
     setConfirm({
@@ -524,11 +571,11 @@ export function SidebarLongPressMultiSelect({
               type="button"
               className="slp-action-btn slp-danger"
               disabled={runningBulk || !bulk.deleteAction}
-              title={t("Delete")}
+              title={bulk.deleteAction?.allCloud ? t("Close") : t("Delete")}
               onClick={handleDeleteClick}
             >
-              <Icon name="Trash" size={14} />
-              <span className="slp-action-label">{t("Delete")}</span>
+              <Icon name={bulk.deleteAction?.allCloud ? "Disconnect" : "Trash"} size={14} />
+              <span className="slp-action-label">{bulk.deleteAction?.allCloud ? t("Close") : t("Delete")}</span>
             </button>
           </div>
         </div>,

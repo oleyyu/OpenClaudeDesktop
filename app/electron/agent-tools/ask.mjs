@@ -103,6 +103,16 @@ export const tools = [
       const result = await ctx.questions.ask(questions);
       if (result === undefined) throw new Error("Questions can’t be shown right now. Ask in plain text instead.");
       if (ctx.signal?.aborted || result === null) throw new Error("The user dismissed the questions without answering.");
+      if (result?.codeDesktop?.timedOut === true) {
+        return {
+          content: [{
+            type: "text",
+            text: typeof result.codeDesktop.feedback === "string" && result.codeDesktop.feedback.trim()
+              ? result.codeDesktop.feedback
+              : "The user did not respond within 90 seconds, so this request was automatically rejected. Decide yourself whether to continue or stop.",
+          }],
+        };
+      }
       return { content: [{ type: "text", text: answerText(questions, result) }] };
     },
   },

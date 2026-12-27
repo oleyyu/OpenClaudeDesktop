@@ -115,7 +115,9 @@ test('start screen: comfortable CdsRoot + panels scope, CdsToolbar divider false
   assert.doesNotMatch(bar, /border-b-\[length:var\(--cds-toolbar-line,0px\)\]/);
   // t_ (staticTitle row): Qg + ps-[calc(0.5rem*var(--cds-rem-scale,1))]; the static title sits in s_'s ps-md row.
   assert.match(html, /class="epitaxy-titlebar relative flex items-center [^"]*ps-\[calc\(0\.5rem\*var\(--cds-rem-scale,1\)\)\]/);
-  assert.match(html, /<div class="flex min-w-0 items-center ps-md"><h1 data-pane-title="">New session<\/h1><\/div>/);
+  // was: assert.match(html, /<div class="flex min-w-0 items-center ps-md"><h1 data-pane-title="">New session<\/h1><\/div>/);
+  // web-live-482626c0a9 shared-62-CUnRpVYC.js#Le8 (SH-14): staticTitle wrapper carries data-static-title="".
+  assert.match(html, /<div data-static-title="" class="flex min-w-0 items-center ps-md"><h1 data-pane-title="">New session<\/h1><\/div>/);
   // The drag backdrop XS (`draggable absolute inset-0 -z-[1]`) replaces the host window-drag header.
   assert.match(html, /class="draggable absolute inset-0 -z-\[1\][^"]*" aria-hidden="true"/);
   assert.doesNotMatch(html, /st-toolbar|window-drag/);
@@ -178,7 +180,9 @@ test('SourceTitlebar: the Code New section is RX over the frame; other surfaces 
   assert.match(home, /^<div class="cds-root [^"]*\bcontents" data-density="comfortable"/);
   assert.match(toolbarClass(home), /aria-label="Session tools"/);
   assert.match(toolbarClass(home), /pb-\[var\(--cds-toolbar-pad-block,0\.25rem\)\]/, 'start screen: divider false');
-  assert.match(home, /<div class="flex min-w-0 items-center ps-md"><h1 data-pane-title="" class="draggable truncate ps-2\.5 text-body font-medium font-control text-muted-as-secondary">New session<\/h1><\/div>/);
+  // was: assert.match(home, /<div class="flex min-w-0 items-center ps-md"><h1 data-pane-title="" class="draggable truncate ps-2\.5 text-body font-medium font-control text-muted-as-secondary">New session<\/h1><\/div>/);
+  // web-live-482626c0a9 shared-62-CUnRpVYC.js#Le8 (SH-14): staticTitle wrapper carries data-static-title="".
+  assert.match(home, /<div data-static-title="" class="flex min-w-0 items-center ps-md"><h1 data-pane-title="" class="draggable truncate ps-2\.5 text-body font-medium font-control text-muted-as-secondary">New session<\/h1><\/div>/);
   assert.doesNotMatch(home, /st-toolbar|st-trailing|window-drag/);
   const session = render({ session: { id: 'a', name: 'A title', cwd: '/tmp/work' } });
   assert.match(toolbarClass(session), /border-b-\[length:var\(--cds-toolbar-line,0px\)\]/, 'session: divider undefined');

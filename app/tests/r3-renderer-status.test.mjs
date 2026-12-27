@@ -628,8 +628,8 @@ test('REN-R3-08: evictIdleThreads protects sessions with background terminals, r
 // ============================================================================
 // REN-R3-09: reconnect on new approvalConnectionId settles interrupted cmd, transient poll error preserves goneAt
 // ============================================================================
-test('REN-R3-09: new connection clean snapshot settles interrupted command to stopped and poll error keeps gone command completed', () => {
-  // P9: conn-1 running cmd1 -> disconnect -> conn-2 -> clean empty snapshot -> status 'stopped' (not unknown)
+test('REN-R3-09: new connection clean snapshot excludes unlisted foreground command and poll error keeps gone command completed', () => {
+  // P9: conn-1 running cmd1 -> disconnect -> conn-2 -> clean empty snapshot -> no background task
   let s = { ...emptyState, approvalConnectionId: 'conn-1', approvalConnectionEpoch: 1 };
   s = reduce(s, ev('item/started', { threadId: 'P', turnId: 't1', item: { id: 'cmd1', type: 'commandExecution', processId: 'p1', command: 'sleep 99', status: 'inProgress' } }));
   s = reduce(s, { event: { kind: 'connection', connected: false } });
@@ -638,8 +638,7 @@ test('REN-R3-09: new connection clean snapshot settles interrupted command to st
   s = reduce(s, { event: { kind: 'connection', connected: true } });
   s = reduce(s, { type: 'backgroundSnapshot', id: 'P', connectionId: 'conn-2', at: 5000, snapshot: { terminals: [], children: [] } });
   const tasks = backgroundTasks(s, 'P', { connected: true });
-  assert.equal(tasks[0].status, 'stopped');
-  assert.equal(taskSections(tasks).running.length, 0);
+  assert.deepEqual(tasks, []);
 
   // C5: cleanly finished command stays 'completed' across transient poll error while connected, still 'unknown' when disconnected
   let c5 = { ...emptyState, approvalConnectionId: 'conn-2' };
@@ -652,7 +651,7 @@ test('REN-R3-09: new connection clean snapshot settles interrupted command to st
   assert.equal(backgroundTasks(c5, 'P', { connected: false })[0].status, 'unknown');
 
   // main.jsx checks connectionId for backgroundItemIds and counts only status === 'running'
-  assert.match(mainSrc, /const runningTaskCount=tasks\.filter\(task=>task\.status==='running'\)\.length;/);
+  assert.match(mainSrc, /const runningTaskCount=useMemo\(\(\)=>tasks\.filter\(task=>task\.status==='running'\)\.length,\[tasks\]\);/);
   assert.match(mainSrc, /state\.background\?\.\[current\]\?\.connectionId===state\.approvalConnectionId/);
 });
 

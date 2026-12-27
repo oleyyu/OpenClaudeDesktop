@@ -84,7 +84,10 @@ test('U-BT-KEEP: the panel card\'s description line is the official agents + tok
     'let e=st("flex min-h-5 min-w-0 items-center",RH)'])
     assert.equal(c96.split(piece).length - 1, 1, piece);
   const manifest = JSON.parse(fs.readFileSync(path.join(app, 'src/generated/workflow-card-v4/manifest.json'), 'utf8'));
-  assert.deepEqual(manifest.rewrites.map((r) => [r.binding, /^User customisation U-BT-KEEP .*not official/.test(r.why)]), [['c96d752d0-D9VB6ArX.js#CQe', true]]);
+  assert.deepEqual(
+    manifest.rewrites.map((r) => [r.binding, /^(?:User customisation U-BT-KEEP .*not official|Host fix \(2026-12-21\):)/.test(r.why)]),
+    [['c96d752d0-D9VB6ArX.js#CQe', true], ['c96d752d0-D9VB6ArX.js#CQe', true]],
+  );
   const panel = (r) => renderToStaticMarkup(React.createElement(P.Je.Provider, { value: true },
     React.createElement(W.SourceWorkflowTask, { task: { id: 'workflow:r1', kind: 'workflow', run: r }, sessionId: 's1', onStop: async () => {} })));
   const line = (inner) => new RegExp('<div class="pe-8"><div class="flex min-h-5 min-w-0 items-center text-footnote text-muted-as-secondary"><span class="flex flex-wrap items-baseline gap-x-sm gap-y-0\\.75">' + inner + '</span></div></div>');
@@ -94,6 +97,20 @@ test('U-BT-KEEP: the panel card\'s description line is the official agents + tok
   assert.match(panel(run()), line('<span class="whitespace-nowrap"><span class="text-secondary">2</span> agents</span>'), 'no usage: agents only');
   const tokensOnly = panel(run({ usage: { totalTokens: 900 }, workflowProgress: [{ type: 'workflow_phase', index: 0, title: 'Scan' }] }));
   assert.match(tokensOnly, line('<span><span class="text-secondary">900</span> tokens</span>'), 'no agents yet: tokens only');
+  assert.match(text(tokensOnly), /\|Starting…\|/, 'no agents yet with tokens still shows shimmering Starting…');
+
+  const betweenPhases = panel(run({
+    usage: { totalTokens: 58_400_000 },
+    workflowProgress: [
+      { type: 'workflow_phase', index: 0, title: '1. Verify' },
+      { type: 'workflow_agent', index: 1, id: '1', label: 'a1', state: 'done', phaseIndex: 0, phaseTitle: '1. Verify', durationMs: 12000 },
+      { type: 'workflow_phase', index: 1, title: '2. Build' },
+      { type: 'workflow_agent', index: 2, id: '2', label: 'a2', state: 'done', phaseIndex: 1, phaseTitle: '2. Build', durationMs: 8000 },
+      { type: 'workflow_phase', index: 2, title: '3. Post-Fix Sweep' },
+    ],
+  }));
+  assert.match(text(betweenPhases), /\|2 agents done\|·\|Running\|/, 'shows shimmering Running when all started agents finished while workflow still runs');
+  assert.match(text(betweenPhases), /\|Up next: 3\. Post-Fix Sweep\|/, 'preserves upcoming phase hint');
 });
 
 test('a failed run says why it ended; no Stop once it settled', () => {

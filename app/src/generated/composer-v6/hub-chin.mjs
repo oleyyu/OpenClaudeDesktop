@@ -19,8 +19,7 @@ export const hubChin = Object.freeze({
   },
   permissionSlot: {
     attribute: "data-hub-permission-slot",
-    className:
-      "relative grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1",
+    className: "grid shrink-0 place-items-center *:col-start-1 *:row-start-1",
     yieldsClass: "shrink-[999] overflow-hidden",
     restClass: "shrink-0",
     sizerClass: "invisible flex",

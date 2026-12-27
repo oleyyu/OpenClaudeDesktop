@@ -182,8 +182,9 @@ var Sb = x((e) => {
     [i, a] = _(!1),
     o = Cr(),
     { switchBrowser: s, isSwitching: c } = T_(),
-    { browsers: l, isLoading: u, isSupported: d, refresh: m, select: g } = b_(),
-    y = J2($, 0, l, o) ? K2($, 0, l, o, C_(l, o)) : $[2],
+    { browsers: l, isLoading: u, isSupported: d, refresh: m, select: g } = b_();
+  if (!d && s === void 0) return null;
+  let y = J2($, 0, l, o) ? K2($, 0, l, o, C_(l, o)) : $[2],
     b = J2($, 3, d, m)
       ? K2($, 3, d, m, (e) => {
           (a(e), e && d && m());
@@ -213,7 +214,7 @@ var Sb = x((e) => {
               icon: "Shuffle",
               variant: "ghost",
               size: "xs",
-              className: "text-muted-as-secondary",
+              className: "text-secondary",
               tooltip: !1,
               "aria-label": S,
               onClick: Cb,
@@ -249,8 +250,7 @@ var Sb = x((e) => {
           19,
           T,
           p("span", {
-            className:
-              "text-xs text-muted-as-secondary uppercase tracking-wide",
+            className: "text-xs text-secondary uppercase tracking-wide",
             children: T,
           }),
         )
@@ -285,7 +285,7 @@ var Sb = x((e) => {
             icon: "ArrowClockwise",
             variant: "ghost",
             size: "xs",
-            className: "text-muted-as-secondary",
+            className: "text-secondary",
             onClick: D,
             busy: u,
             disabled: O,
@@ -318,7 +318,7 @@ var Sb = x((e) => {
           d
             ? l.length === 0 && !u
               ? p("div", {
-                  className: "px-2 py-2 text-xs text-muted-as-secondary",
+                  className: "px-2 py-2 text-xs text-secondary",
                   children: r.formatMessage({
                     defaultMessage: "No browsers connected",
                     id: "C4qBGynGSq",
@@ -354,15 +354,14 @@ var Sb = x((e) => {
                               children: n,
                             }),
                             p("div", {
-                              className:
-                                "text-xs text-muted-as-secondary truncate",
+                              className: "text-xs text-secondary truncate",
                               children: S_(r, e),
                             }),
                           ],
                         }),
                         p("div", {
                           className:
-                            "text-xs text-muted-as-secondary font-mono flex-shrink-0",
+                            "text-xs text-secondary font-mono flex-shrink-0",
                           children: x_(e),
                         }),
                       ],
@@ -371,7 +370,7 @@ var Sb = x((e) => {
                   );
                 })
             : p("div", {
-                className: "px-2 py-2 text-xs text-muted-as-secondary",
+                className: "px-2 py-2 text-xs text-secondary",
                 children: r.formatMessage({
                   defaultMessage:
                     "Browser listing requires a newer version of the desktop app.",
@@ -565,7 +564,14 @@ var jb = x(function (e) {
   let P = M?.screenshotThen === n ? M?.view.pictureSrc : void 0,
     [F, I] = _("small"),
     R = J0($, 5) ? K0($, 5, () => I(Mb)) : $[5],
-    z = J1($, 6, m) ? K1($, 6, m, Rr({ id: "37xy93", intl: m })) : $[7],
+    z = J1($, 6, m)
+      ? K1(
+          $,
+          6,
+          m,
+          m.formatMessage({ defaultMessage: "Go to tab", id: "1wnRVH" }),
+        )
+      : $[7],
     B = J4($, 8, z, M, F, y)
       ? K4($, 8, z, M, F, y, (e) =>
           p(Og, {
@@ -611,8 +617,7 @@ var jb = x(function (e) {
                   ],
                 })
               : p("span", {
-                  className:
-                    "block py-1.5 text-caption text-muted-as-secondary",
+                  className: "block py-1.5 text-caption text-secondary",
                   children: V,
                 })
             : a || r
@@ -628,14 +633,13 @@ var jb = x(function (e) {
                     r &&
                       p("p", {
                         className:
-                          "text-muted-as-secondary text-caption-regular font-sans truncate",
+                          "text-secondary text-caption-regular font-sans truncate",
                         children: r,
                       }),
                   ],
                 })
               : p("p", {
-                  className:
-                    "text-muted-as-secondary text-caption-regular font-sans",
+                  className: "text-secondary text-caption-regular font-sans",
                   children: V,
                 }),
         )
@@ -675,7 +679,7 @@ var jb = x(function (e) {
               icon: "ArrowUpRight",
               variant: "ghost",
               size: "xs",
-              className: "text-muted-as-secondary",
+              className: "text-secondary",
               href: v.url,
               target: "_blank",
               "aria-label": z,
@@ -742,7 +746,7 @@ function Nb(e) {
   return wb(e, yr);
 }
 var Pb = p("p", {
-  className: "text-muted-as-secondary text-caption-regular font-sans",
+  className: "text-secondary text-caption-regular font-sans",
   children: p(Q, {
     defaultMessage:
       "Claude is working on your computer. You\u2019ll see updates here as Claude makes progress.",
@@ -750,7 +754,7 @@ var Pb = p("p", {
   }),
 });
 var Fb = p("span", {
-  className: "block py-1.5 text-caption text-muted-as-secondary",
+  className: "block py-1.5 text-caption text-secondary",
   children: p(Q, {
     defaultMessage:
       "Claude is working on your computer. You\u2019ll see updates here as Claude makes progress.",
@@ -876,12 +880,11 @@ function Lb(e) {
           caption: x,
           isSessionActive: o,
           isToolRunning: s,
-          onOpenDetail: c,
-          openDetailLabel: E,
           collapsible: d,
           panelShown: u,
           livePreviewSessionId: r,
           wantsCapture: !0,
+          isFramePrivate: !0,
         }),
       )
     : $[21];
@@ -1128,7 +1131,7 @@ var qb = x(function (e) {
           r &&
             p("span", {
               className:
-                "text-muted-as-secondary text-caption-regular font-sans truncate",
+                "text-secondary text-caption-regular font-sans truncate",
               children: r,
             }),
         )

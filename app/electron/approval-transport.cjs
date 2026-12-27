@@ -1,6 +1,7 @@
 // Main-process approval ledger; bridge identities never enter Codex wire payloads.
 const { randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+const { APPROVAL_TIMEOUT_MS, supportsApprovalTimeout } = require("./approval-timeout.cjs");
 
 class ApprovalTransportError extends Error {
   constructor(code, message) {
@@ -27,15 +28,41 @@ function coreFailure(ledger, code, source) {
 }
 
 class ApprovalLedger {
-  constructor(emit, { coreName = null } = {}) {
+  constructor(emit, { coreName = null, timeoutMs = APPROVAL_TIMEOUT_MS, onTimeout = null } = {}) {
     this.emit = emit;
     this.coreName = coreName;
+    this.timeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 0;
+    this.onTimeout = typeof onTimeout === "function" ? onTimeout : null;
     this.pending = new Map(); // Typed primitive wire IDs; 7 and '7' are distinct.
     this.history = new Map();
     this.connection = null;
     this.connectionId = null;
     this.connectionEpoch = 0;
     this.revision = 0;
+  }
+
+  clearTimer(entry) {
+    if (entry?.timeoutTimer) {
+      clearTimeout(entry.timeoutTimer);
+      entry.timeoutTimer = null;
+    }
+  }
+
+  armTimer(entry) {
+    this.clearTimer(entry);
+    if (!this.timeoutMs || !supportsApprovalTimeout(entry?.request?.method)) return;
+    entry.timeoutTimer = setTimeout(() => {
+      entry.timeoutTimer = null;
+      if (
+        this.connection !== entry.connection ||
+        entry.connection.closed ||
+        this.pending.get(entry.request.id) !== entry ||
+        entry.phase !== "pending"
+      ) return;
+      if (this.onTimeout) this.onTimeout(entry);
+      else this.resolve(entry, "timeout");
+    }, this.timeoutMs);
+    entry.timeoutTimer.unref?.();
   }
 
   publish(event) {
@@ -64,7 +91,7 @@ class ApprovalLedger {
   reactivate(connection) {
     if (!connection || !connection.approvalConnectionId)
       fail("invalid_connection", "The approval connection has no identity.");
-    for (const entry of this.pending.values()) { try { entry.onSettle?.(null); } catch { /* the waiter is gone */ } }
+    for (const entry of this.pending.values()) { this.clearTimer(entry); try { entry.onSettle?.(null); } catch { /* the waiter is gone */ } }
     this.connection = connection;
     this.connectionId = connection.approvalConnectionId;
     this.connectionEpoch = connection.approvalConnectionEpoch;
@@ -103,12 +130,13 @@ class ApprovalLedger {
     };
     delete event.approvalSnapshot;
     const entry = {
-      request: message, event, identity, connection, phase: "pending",
+      request: message, event, identity, connection, phase: "pending", timeoutTimer: null,
       // Raw resolved has no generation. Repeated same-thread wire IDs need an
       // upstream ordering guarantee before it is safe to identify a resolution.
       ambiguousResolution: previous > 0,
     };
     this.pending.set(message.id, entry);
+    this.armTimer(entry);
     this.publish(event);
     return entry;
   }
@@ -138,9 +166,10 @@ class ApprovalLedger {
   // answers: every other way it ends (the turn, the connection, a cancel) settles it with null.
   resolve(entry, reason, result = null) {
     if (this.connection !== entry.connection || this.pending.get(entry.request.id) !== entry) return false;
+    this.clearTimer(entry);
     this.pending.delete(entry.request.id);
     entry.phase = "resolved";
-    try { entry.onSettle?.(reason === "responded" ? result : null); } catch { /* the waiter is gone */ }
+    try { entry.onSettle?.(reason === "responded" || reason === "timeout" ? result : null); } catch { /* the waiter is gone */ }
     this.publish({
       kind: "resolved", id: entry.request.id,
       bridgeApproval: entry.identity,
@@ -176,7 +205,7 @@ class ApprovalLedger {
 
   invalidate(connection, reason = "disconnected") {
     if (!connection || this.connection !== connection) return false;
-    for (const entry of this.pending.values()) { try { entry.onSettle?.(null); } catch { /* the waiter is gone */ } }
+    for (const entry of this.pending.values()) { this.clearTimer(entry); try { entry.onSettle?.(null); } catch { /* the waiter is gone */ } }
     this.pending.clear();
     this.history.clear();
     this.connection = null;

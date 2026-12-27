@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -475,8 +476,63 @@ export async function extractChatKnowledgeV4({ check = false, dryRun = false } =
   await assertAdapterModule();
   const linked = {};
   for (const l of LINKED_AREAS) { const area = typeof l === 'string' ? l : l.area; linked[area] = sha(await fs.readFile(path.join(generatedRoot, area, 'manifest.json'))); }
+  const liveRewrites = await portsLive([
+    // chat-cowork-live-482626-20261219 (library lane): text-muted-as-secondary -> text-secondary, capacity tooltip side=bottom,
+    // Add files busyLabel="Working…", MemoryPreviewContent bg-surface-popover + drop bg-bg-200/20 + focus-visible:outline-hidden.
+    { item: 'lib-know-01a', official: 'shared-946-DzGm8up2.js#hx', binding: `${CAPACITY}#be`,
+      from: 'H=x<100&&"text-muted-as-secondary"', to: 'H=x<100&&"text-secondary"',
+      evidence: ['"flex gap-2 items-center text-xs text-secondary mt-2"'], why: 'capacity percentage uses text-secondary' },
+    { item: 'lib-know-01b', official: 'shared-946-DzGm8up2.js#hx', binding: `${CAPACITY}#be`,
+      from: 'className:"text-muted-as-secondary text-xs flex gap-1"', to: 'className:"text-secondary text-xs flex gap-1"',
+      evidence: ['"flex gap-2 items-center text-xs text-secondary mt-2"'], why: 'search mode line uses text-secondary' },
+    { item: 'lib-know-01c', official: 'shared-946-DzGm8up2.js#hx', binding: `${CAPACITY}#be`,
+      from: 'className:"text-muted-as-secondary text-xs",children:t(O,{defaultMessage:"Remove an existing file',
+      to: 'className:"text-secondary text-xs",children:t(O,{defaultMessage:"Remove an existing file',
+      evidence: ['"text-secondary text-xs"'], why: 'full capacity hint uses text-secondary' },
+    { item: 'lib-know-01d', official: 'shared-946-DzGm8up2.js#hx', binding: `${CAPACITY}#be`,
+      from: 'side:ue("inline-start",f),content:o??t(O,{defaultMessage:"Project knowledge is currently limited',
+      to: 'side:"bottom",content:o??t(O,{defaultMessage:"Project knowledge is currently limited',
+      evidence: ['side:"bottom",content:aR(z,"Project knowledge is currently limited'], why: 'capacity info tooltip side is bottom' },
+    { item: 'lib-know-02', official: 'c7b8b4635-Bbx3soUD.js#V', binding: `${SELECT}#x`,
+      from: '"text-body-regular font-sans text-muted-as-secondary ms-3"',
+      to: '"text-body-regular font-sans text-secondary ms-3"',
+      evidence: ['"text-body-regular font-sans text-secondary"'], why: 'selection toolbar count uses text-secondary' },
+    { item: 'lib-know-03a', official: 'cffc9ea71-BA7Qfli9.js#R', binding: `${MEMORY}#w`,
+      from: '"border-border-300 border-0.5 rounded-xl flex flex-col relative bg-surface-3 overflow-hidden"',
+      to: '"border rounded-xl relative bg-surface-popover overflow-hidden"',
+      evidence: ['"border rounded-xl relative bg-surface-popover overflow-hidden"'], why: 'MemoryPreviewContent card uses border + bg-surface-popover' },
+    { item: 'lib-know-03b', official: 'cffc9ea71-BA7Qfli9.js#R', binding: `${MEMORY}#w`,
+      from: '"h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg bg-bg-200/20"',
+      to: '"h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg"',
+      evidence: ['"h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg"'], why: 'MemoryPreviewContent drops bg-bg-200/20' },
+    { item: 'lib-know-03c', official: 'cffc9ea71-BA7Qfli9.js#I', binding: `${MEMORY}#T`,
+      from: '"cds-text-entry-floored text-muted-as-secondary leading-5 flex items-center ps-6 text-nowrap"',
+      to: '"cds-text-entry-floored text-secondary leading-5 flex items-center ps-6 text-nowrap"',
+      evidence: ['leading-5 text-secondary text-nowrap'], why: 'memory edit placeholder uses text-secondary' },
+    { item: 'lib-know-03d', official: 'cffc9ea71-BA7Qfli9.js#z', binding: `${MEMORY}#T`,
+      from: '"w-full bg-transparent text-primary hide-focus-ring h-full ps-6 pe-[3.5rem]"',
+      to: '"w-full bg-transparent text-primary focus-visible:outline-hidden h-full ps-6 pe-[3.5rem]"',
+      evidence: ['"w-full bg-transparent text-primary focus-visible:outline-hidden h-full"'], why: 'memory edit input uses focus-visible:outline-hidden' },
+    { item: 'lib-know-03e', official: 'cffc9ea71-BA7Qfli9.js#V', binding: `${MEMORY}#D`,
+      from: '"flex flex-row items-center text-muted-as-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl"',
+      to: '"flex flex-row items-center text-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl"',
+      evidence: ['"text-body text-secondary"'], why: 'memory edits cleared row uses text-secondary' },
+    { item: 'lib-know-03f', official: 'cffc9ea71-BA7Qfli9.js#R', binding: `${MEMORY}#w`,
+      from: '"text-primary opacity-50 text-caption-regular font-sans flex flex-col items-center gap-2"',
+      to: '"text-secondary text-caption-regular font-sans flex flex-col items-center gap-2"',
+      evidence: ['text-secondary text-caption-regular font-sans'], why: 'memory loading label uses text-secondary instead of text-primary opacity-50' },
+    { item: 'lib-know-04a', official: 'cfe1b8ada-CTxbi8M9.js#Qn', binding: `${ADD}#di`,
+      from: 'icon:C?"Add":void 0,busy:m,disabled:B,"data-testid":"project-doc-uploader-dropdown-trigger"',
+      to: 'icon:C?"Add":void 0,busy:m,busyLabel:R.formatMessage({defaultMessage:"Working\\u2026",id:"hsvAwBKpgC"}),disabled:B,"data-testid":"project-doc-uploader-dropdown-trigger"',
+      evidence: ['E(e,"Working\\u2026","hsvAwBKpgC")', 'busy:n,busyLabel:'], why: 'Add files labeled trigger receives busyLabel ("Working…")' },
+    { item: 'lib-know-04b', official: 'cfe1b8ada-CTxbi8M9.js#Qn', binding: `${ADD}#di`,
+      from: 'icon:i(L,{name:"Add",size:"sm"}),busy:m,disabled:B,"data-testid":"project-doc-uploader-dropdown-trigger"',
+      to: 'icon:i(L,{name:"Add",size:"sm"}),busy:m,busyLabel:R.formatMessage({defaultMessage:"Working\\u2026",id:"hsvAwBKpgC"}),disabled:B,"data-testid":"project-doc-uploader-dropdown-trigger"',
+      evidence: ['E(e,"Working\\u2026","hsvAwBKpgC")', 'busy:n,busyLabel:'], why: 'Add files icon-only trigger receives busyLabel ("Working…")' },
+  ]);
   const cfg = {
     ...chatKnowledgeV4Config(),
+    rewrites: mergeRewrites(REWRITES_6, liveRewrites),
     async artifacts(m) {
       // Every adapter is used (an unused entry would hide a binding that moved).
       const used = new Set(m.modules.flatMap(mod => mod.imports.filter(i => i.kind === 'adapter').map(i => `${i.via.includes('#') ? i.via.split('#')[0] : i.via.split(':')[0]}#${i.original}`)));

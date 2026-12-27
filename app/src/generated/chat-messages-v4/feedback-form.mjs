@@ -635,7 +635,7 @@ function k_(e) {
             t,
             m("p", {
               id: Ce,
-              className: "text-muted-as-secondary italic leading-tight",
+              className: "text-caption italic text-secondary",
               children: t,
             }),
           )

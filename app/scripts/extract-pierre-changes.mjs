@@ -117,7 +117,9 @@ export const PIERRE_CHANGES = {
   gate: { flag: 'local_pierre_changes_body', name: 'local_pierre_changes_body', host: 'src/host-growthbook.mjs HOST_GROWTHBOOK; src/source-diff.jsx pierreChangesBodyOn' },
   referenceVersion: v3.referenceVersion, referenceSnapshot: v3.referenceSnapshot, source: v3.ionSource, vendor: { [v3.vendorFrame]: v3.reactAliases },
 };
-export function extractPierreChanges(options) {
-  return runSlicer(PIERRE_CHANGES, options);
+// 19.39161.7 ports on this 3.6556.2 cut (scripts/code-19-ports.mjs, loaded only here): the file header's counts.
+export async function extractPierreChanges(options) {
+  const { pierreChangesPorts19 } = await import('./code-19-ports.mjs');
+  return runSlicer({ ...PIERRE_CHANGES, rewrites: await pierreChangesPorts19() }, options);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await extractPierreChanges({ check: process.argv.includes('--check'), dryRun: process.argv.includes('--dry-run') });

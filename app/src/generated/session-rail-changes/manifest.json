@@ -905,7 +905,7 @@
       "target": "diff-counts.mjs",
       "source": "c60636ac6-xYOM0GQX.js",
       "sourceSha256": "072074ac79548cb66dc39ab31a1e454e3f4e5bf03487894b70ca1e018408a190",
-      "sha256": "f8d779fb45bf3cb49bd34f7288f199fb0f1bd05b43ca4fd4176434c76e4ece05",
+      "sha256": "db3ce9c047d026ced18c808b1716d0c73a996eae97878b409f0f710173359a47",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -3818,6 +3818,24 @@
       "features": [
         "defaultMessage:\"More options for {repo} on {branch}\",id:\"8RgmijlEMA\""
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the added count is text-success (dark: text-git-added)",
+      "fromSha256": "89e7baaf12b72f96d6e198969ee143e4a7ce78f5f6a4eddafc076decbeb48ec6",
+      "toSha256": "31345787d6a6f43428b89d4a33bce0dfc11406981558dc67d785929d2170a647",
+      "from": "\"text-git-added\"",
+      "to": "\"text-success dark:text-git-added\""
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the removed count is text-danger",
+      "fromSha256": "26ea32116ff10a63031acbc8cb926b2eb51bab8583725dd89102c3e206c1b497",
+      "toSha256": "e2588e7a133dd1bb92e54b90ccd2842701cdc1831e439cf84432d71fbf6ec620",
+      "from": "\"text-git-removed\"",
+      "to": "\"text-danger\""
     }
   ]
 }

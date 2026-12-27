@@ -415,9 +415,9 @@ test('main.jsx: the floating card is gone; Lb is wired; the card mounts after a 
   // The gate and the one filtered list both the footers and the rows read.
   const declarators = Object.fromEntries(findAll(ast, n => n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init).map(n => [n.id.name, text(n.init)]));
   assert.equal(declarators.proposalGate, 'proposalCardsActive(mode, current)');
-  assert.equal(declarators.proposalItems, 'withoutProposalCardTools(items, proposalGate)');
+  assert.equal(declarators.proposalItems, 'useMemo(() => withoutProposalCardTools(items, proposalGate), [items, proposalGate])');
   // turn-plan: the Code rows also drop the ccd_turn calls and carry the settled wrap-up receipts (turn-plan-model.mjs).
-  assert.equal(declarators.toolRuns, 'withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows)');
+  assert.equal(declarators.toolRuns.replace(/\s+/g, ' '), 'useMemo( () => withWorkflowToolRuns(mode === "code" ? withTurnBoxRows(proposalItems, settledTurnBoxes) : proposalItems, workflows), [mode, proposalItems, settledTurnBoxes, workflows], )');
   assert.equal(declarators.proposalAnchors, 'proposalCards.anchors(shownRows)');
   assert.deepEqual(calls('buildTurnCopyFooters').map(n => text(n.arguments[0])), ['proposalItems']);
   // useProposalCards: the open session, its state, IPC and the host primitives proposal-launch / the spawner need.
@@ -427,7 +427,7 @@ test('main.jsx: the floating card is gone; Lb is wired; the card mounts after a 
   const options = props(hook.arguments[0]);
   assert.equal(options.active, 'proposalGate');
   assert.equal(options.sessionId, 'current');
-  for (const [key, value] of [['items', 'items'], ['sessions', 'sessions'], ['sessionMetadata', 'sessionMetadata'], ['models', 'models'], ['call', 'call'], ['rpc', 'rpc'],
+  for (const [key, value] of [['items', 'items'], ['sessions', 'sessions'], ['sessionMetadata', 'sessionMetadata'], ['models', 'models'], ['call', 'call'], ['rpc', 'proposalRpc'],
     ['running', 'running'], ['runningTurns', 'state.active'], ['onEvent', 'api?.onEvent'], ['initialOutcomes', 'boot?.config?.taskProposals'],
     ['connected', '!!boot?.connected'], ['archived', '!!session?.archived'], ['hereDisabled', '!!misalignedTurn'], ['needsInput', 'state.approvals.map(approvalOwner)']])
     assert.equal(options[key], value, key);

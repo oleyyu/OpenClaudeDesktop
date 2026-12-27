@@ -25,14 +25,14 @@ const dispatch = (emit, payload) => (_item, window, event) => { if (!rendererOwn
 // official OR), so a click that came through its own accelerator with ⌃ held is not dispatched twice.
 const rendererOwnedCtrl = (event) => event?.triggeredByAccelerator === true && event.ctrlKey === true;
 const splitDispatch = (emit, command) => (_item, window, event) => { if (!rendererOwnedCtrl(event)) emit({ kind: "split-view", command }, window); };
-// Gtr: About, Settings… (KK shows the main window first, then navigates),
-// Services, Hide / Hide Others / Show All, Quit. The update items (Wtr) have
-// no local updater.
+// Gtr: About, Check for Updates… (Wtr), Settings… (KK shows the main window first, then navigates),
+// Services, Hide / Hide Others / Show All, Quit.
 function appSubmenu(emit) {
   return {
     label: "OpenClaude Desktop",
     submenu: [
       { role: "about", ...roleLabel("About {appName}", { appName: APP_NAME }) },
+      { label: t("Check for Updates…"), click: (_item, window) => emit({ kind: "check-for-updates" }, window) },
       SEPARATOR,
       { label: t("Settings…"), accelerator: "CommandOrControl+,", click: (_item, window) => emit({ kind: "open-settings" }, window) },
       SEPARATOR,
@@ -115,7 +115,7 @@ function areaLabel(label) {
 // open chat or task like a session view). Zxi (Reopen Closed Session) needs EM(): Sessions area only.
 const NEW_ITEM_LABELS = Object.freeze({ chats: "New Chat", tasks: "New Task", sessions: "New Session" });
 const CLOSE_TARGET_LABELS = Object.freeze({ chat: "Close Chat", task: "Close Task", page: "Close Page" });
-function fileMenuItems({ closePane, session = { open: false }, reopenClosed = { available: false, enabled: false }, newWindow = true, sideChat, items = AREA_ITEMS.Sessions, closeMenuTarget = null, otherFocused = false, emit }) {
+function fileMenuItems({ codex = false, closePane, session = { open: false }, reopenClosed = { available: false, enabled: false }, newWindow = true, sideChat, items = AREA_ITEMS.Sessions, closeMenuTarget = null, otherFocused = false, emit }) {
   const sessions = items === AREA_ITEMS.Sessions;
   // Qxi `if(!_bi()||ko())return;` / Zxi `…||ko()?[]:`: with another window focused ⌘W is Close Window, no Reopen.
   if (otherFocused) [session, closeMenuTarget, closePane, reopenClosed] = [{ open: false }, null, false, { available: false, enabled: false }];
@@ -146,9 +146,11 @@ function fileMenuItems({ closePane, session = { open: false }, reopenClosed = { 
   return [
     { label: t(NEW_ITEM_LABELS[items] ?? NEW_ITEM_LABELS.chats), accelerator: "CmdOrCtrl+N", click: (_item, window) => emit({ kind: "new-session" }, window) },
     ...codeOnly,
+    ...(codex && sessions ? [{ label: t("New Session"), accelerator: "CmdOrCtrl+Shift+O", visible: false,
+      acceleratorWorksWhenHidden: true, click: (_item, window) => emit({ kind: "new-session-current" }, window) }] : []),
     SEPARATOR,
-    { label: t("Open File…"), accelerator: "CmdOrCtrl+O", click: (_item, window) => emit({ kind: "open-file" }, window) },
-    { label: t("Open Folder…"), accelerator: "CmdOrCtrl+Shift+O", click: (_item, window) => emit({ kind: "open-folder" }, window) },
+    { label: t("Open File…"), ...(codex && sessions ? {} : { accelerator: "CmdOrCtrl+O" }), click: (_item, window) => emit({ kind: "open-file" }, window) },
+    { label: t("Open Folder…"), accelerator: codex && sessions ? "CmdOrCtrl+O" : "CmdOrCtrl+Shift+O", click: (_item, window) => emit({ kind: "open-folder" }, window) },
     SEPARATOR,
     ...close,
     ...reopen,
@@ -379,7 +381,7 @@ function appMenuTemplate({ sidebarOpen, canGoBack = false, canGoForward = false,
   const otherFocused = otherWindowFocused === true;
   return [
     appSubmenu(emit),
-    { label: t("File"), submenu: fileMenuItems({ closePane: state.closePane.enabled, session: state.session, reopenClosed: state.reopenClosed, newWindow, sideChat: state.panes.sideChat,
+    { label: t("File"), submenu: fileMenuItems({ codex: state.codex === true, closePane: state.closePane.enabled, session: state.session, reopenClosed: state.reopenClosed, newWindow, sideChat: state.panes.sideChat,
       items: areaItems(state), closeMenuTarget: state.closeMenuTarget, otherFocused, emit }) },
     { label: t("Edit"), submenu: editMenuItems(emit, state.findInFiles, otherFocused) },
     { label: t("View"), submenu: viewMenuItems({ sidebarOpen, zoomed, zoomLevel, fullScreen, allowDevTools, state, splitState, otherFocused, emit }) },
@@ -433,7 +435,7 @@ function pageItem(value) {
 }
 function menuState(payload) {
   const pane = (value) => ({ enabled: value?.enabled === true, open: value?.open === true });
-  return { ...(payload?.findInFiles ? {findInFiles:{enabled:payload.findInFiles.enabled === true}} : {}), panes: { changes: pane(payload?.panes?.changes), files: pane(payload?.panes?.files),
+  return { ...(payload?.codex === true ? { codex: true } : {}), ...(payload?.findInFiles ? {findInFiles:{enabled:payload.findInFiles.enabled === true}} : {}), panes: { changes: pane(payload?.panes?.changes), files: pane(payload?.panes?.files),
     ...(payload?.panes?.terminal ? { terminal: pane(payload.panes.terminal) } : {}),
     ...(payload?.panes?.preview ? { preview: pane(payload.panes.preview) } : {}),
     ...(payload?.panes?.sideChat ? { sideChat: pane(payload.panes.sideChat) } : {}),

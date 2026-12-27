@@ -69,7 +69,7 @@ try {
   const allRowIds = async () => group.locator("[data-settings-row]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-setting-id")));
   const rowIds = async () => (await allRowIds()).filter((id) => /^(dynamicWorkflows|workflow)/.test(id));
   assert.equal((await allRowIds()).indexOf("dynamicWorkflows"), (await allRowIds()).indexOf("bypass") + 1, "right after Bypass");
-  assert.deepEqual(await rowIds(), ["dynamicWorkflows", "workflowEngine", "workflowKeywordTrigger", "workflowSizeGuideline", "workflowAdvanced"], "uncrowded: Advanced collapsed by default");
+  assert.deepEqual(await rowIds(), ["dynamicWorkflows", "workflowEngine", "workflowAskBeforeRun", "workflowKeywordTrigger", "workflowSizeGuideline", "workflowAdvanced"], "uncrowded: Advanced collapsed by default");
   assert.equal(await group.getByRole("switch", { name: "Dynamic workflows", exact: true }).getAttribute("aria-checked"), "true", "on by default");
   assert.match(await group.locator('[data-setting-id="workflowEngine"]').textContent(), /no workflow engine of its own, so OpenClaude Desktop runs its workflows/);
   assert.equal(await group.getByRole("switch", { name: "Ultracode keyword trigger", exact: true }).getAttribute("aria-checked"), "true");
@@ -83,7 +83,7 @@ try {
   }
   await advanced.click();
   await poll(async () => await advanced.getAttribute("aria-expanded") === "true", "Advanced opened");
-  assert.deepEqual((await rowIds()).slice(5), ["workflowMaxConcurrentAgents", "workflowStructuredOutputRetries", "workflowPrefixStaggerMs", "workflowPromptProvenance", "workflowSizeWarningAgents", "workflowSizeWarningTokens", "workflowSubagentModel", "workflowRules"]);
+  assert.deepEqual((await rowIds()).slice(6), ["workflowMaxConcurrentAgents", "workflowStructuredOutputRetries", "workflowPrefixStaggerMs", "workflowPromptProvenance", "workflowSizeWarningAgents", "workflowSizeWarningTokens", "workflowSubagentModel", "workflowRules"]);
   const concurrent = group.getByRole("spinbutton", { name: "Agents running at once", exact: true });
   metrics.autoPlaceholder = await concurrent.getAttribute("placeholder");
   assert.match(metrics.autoPlaceholder, /^Auto \(\d+\)$/);

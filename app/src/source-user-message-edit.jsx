@@ -76,14 +76,12 @@ export function editNote(kind) {
 const BUBBLE = 'rounded-[var(--cds-message-bubble-radius)] px-[var(--cds-message-bubble-pad-x)] py-[var(--cds-message-bubble-pad-y)]';
 const MEASURE = 'max-w-[var(--cds-message-bubble-measure)]';
 const FIELD_MAX = 'max-h-[min(40svh,24rem)]';
-// shared-frame RT with bare + autosize + rows 1 (`X("cds-reset",C,i?"block resize-none border-0 bg-transparent p-0
-// shadow-none":…,"font-sans text-body text-primary placeholder:text-muted outline-none focus-visible:outline-hidden
-// disabled:opacity-disabled",y,x,e)`), e = UX's `${NX} overflow-y-auto text-heading font-normal [@supports_not_…]`.
+// shared-frame RT with bare + autosize + rows 1 + shared-55#so,Tu,bS (T21): use `text-prose` so zh-CN picks up 15/24 leading.
 const TEXTAREA = cdsClassNames('cds-reset', 'w-full', 'block resize-none border-0 bg-transparent p-0 shadow-none',
   'font-sans text-body text-primary placeholder:text-muted outline-none focus-visible:outline-hidden disabled:opacity-disabled',
   '[field-sizing:content]', 'min-h-[calc(var(--cds-textarea-rows)*1lh)]',
-  `${FIELD_MAX} overflow-y-auto text-heading font-normal [@supports_not_(field-sizing:content)]:absolute [@supports_not_(field-sizing:content)]:inset-0 [@supports_not_(field-sizing:content)]:h-full`);
-const MIRROR = `${FIELD_MAX} cds-text-entry-floored pointer-events-none invisible min-w-px overflow-y-auto font-sans text-heading font-normal break-words whitespace-pre-wrap select-none [@supports_(field-sizing:content)]:hidden`;
+  `${FIELD_MAX} overflow-y-auto text-prose font-normal [@supports_not_(field-sizing:content)]:absolute [@supports_not_(field-sizing:content)]:inset-0 [@supports_not_(field-sizing:content)]:h-full`);
+const MIRROR = `${FIELD_MAX} cds-text-entry-floored pointer-events-none invisible min-w-px overflow-y-auto font-sans text-prose font-normal break-words whitespace-pre-wrap select-none [@supports_(field-sizing:content)]:hidden`;
 
 /**
  * The open editor of a Cowork user message (qY › JY › WX editing).
@@ -133,10 +131,11 @@ export function SourceUserMessageEdit({ originalText = '', request = null, isStr
       save();
     }
   };
-  return <div className="pb-6" data-cowork-edit="">
+  // web-live-482626c0a9 shared-55#so,Tu,bS (T21): no extra `pb-6` outer wrapper; bubble body uses `text-prose`.
+  return <div data-cowork-edit="">
     <div className="flex flex-col items-end">
       <div data-cds="UserMessage" className="group/message-row flex w-full min-w-0 flex-col gap-xs font-sans ms-auto items-end">
-        <div className={cdsClassNames('relative flex min-w-0 flex-col gap-xs', BUBBLE, 'text-heading font-normal break-words select-text', 'text-primary', MEASURE,
+        <div className={cdsClassNames('relative flex min-w-0 flex-col gap-xs', BUBBLE, 'text-prose font-normal break-words select-text', 'text-primary', MEASURE,
           'bg-surface-1 shadow-card-ring transition duration-fast focus-within:shadow-focus')}>
           <div id={bodyId}>
             <div className="cds-user-message-body [@supports_not_(field-sizing:content)]:relative">

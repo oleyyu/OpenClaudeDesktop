@@ -3,8 +3,9 @@
 // session's folder by main.cjs open-tool-file / reveal-tool-file).
 import React, { useContext, useMemo, useState } from "react";
 import { TranscriptToolScope } from "./transcript-tool-scope.mjs";
-import { ArtifactBlock, transcriptStaysPutAttribute, useTranscriptLayoutName } from "./generated/chat-artifact-card-v4/index.mjs";
-import { fileActionLabel, fileCardStackClassName, fileKindLabels, fileKind, fileDisplayName, FileTypeSeparator } from "./generated/cowork-timeline-v4/index.mjs";
+import { transcriptStaysPutAttribute } from "./generated/chat-artifact-card-v4/index.mjs";
+import { fileActionLabel, fileKindLabels, fileKind, fileDisplayName } from "./generated/cowork-timeline-v4/index.mjs";
+import { ChatResourceCard, deliveredFileResourceLook } from "./source-chat-artifact-card.jsx";
 import { useIntl } from "./source-cowork-timeline-v4-adapters.jsx";
 import { CdsTooltipProvider } from "./cds-core.mjs";
 import { Icon } from "./icons";
@@ -36,35 +37,33 @@ function TruncatedFileName({ name }) {
 }
 
 
-// cowork-r4-10 (U-ALL-FIX-1126 Q10, fix2 — the closest safe variant while cc1aae219 VG / MR stay out of reach, see
-// generated/cowork-timeline-v4 provenance.hostBoundaries): the official delivered-files stack, drawn from its own slices.
-//   MR  `_("div",{…xe,"data-testid":"file-card-stack",className:kR(rd(),p),children:[u,we,Te,Ee]})`, one IR per file:
-//   IR  `m("div",{[xu]:"",children:m(g_,…)})` → pR → hR → `m(ug,{icon:tt?.icon??m($e,{className:"text-muted-as-secondary"}),
-//       glyph,fileExt,properties:{id:t.path,title:ut},titleIsFileName:dt,openTestId:"file-card-open",blockTestId:"file-card-block",
-//       displayType:[et, et&&ft&&m(bg,{}), ft],actions:m(ge,{children:an}),onOpenArtifact:r})` with
-//       `an = _("div",{className:"flex min-w-0 items-center justify-center gap-2 shrink-0",children:[…, tn, …]})`.
-//   ug = shared-38 qa (chat-artifact-card-v4 ArtifactBlock), $e / et = ER()[Dg(name)], Dg = shared-9 mT, Mg = shared-9 fT,
-//   bg = shared-38 Wa, ge = CdsTooltipProvider; the group's name is MH("present") ("Sharing files" / "Shared files", the
-//   copy of the present_files row HG draws above the cards).
-// Host boundary: a local session's tn is the desktop's OpenActions (c86bf9d9f xi, the open-in-app / reveal menu over the
-// desktop file graph); here it is the host Open (default app, main open-tool-file) and Show in Finder (reveal-tool-file)
-// buttons in that slot, and the card itself opens the file the same way (official: the file preview).
-const NO_ACTION = undefined;
+// Chat / Cowork delivered files stack (web-live-482626c0a9 shared-984-DsbUuEVo.js#m/#so + shared-974-Cd4SWtBq.js#w2/#de/#le):
+// renders each delivered file via the shared ChatResourceCard (max-w-130 = 520px, 64px height, 12px radius, 32x32 tinted
+// rounded-chip icon block, no rotated thumbnail). Host boundary: right-side actions keep the local Open (default app) and
+// Show in Finder buttons over open-tool-file / reveal-tool-file; clicking the card opens the file the same way.
 function DeliveredFileCard({ file, actions, onOpen }) {
   const kinds = useMemo(() => fileKindLabels(), []);
   const name = baseName(file.path);
   const kind = fileKind(name);
   const { displayName, displayExt } = fileDisplayName(name, kind);
-  const { IconComponent, label } = (kind && kinds[kind]) || { IconComponent: kinds.doc.IconComponent, label: null };
-  const title = displayName || name;
-  const icon = useMemo(() => <IconComponent className="text-muted-as-secondary" />, [IconComponent]);
-  const properties = useMemo(() => ({ id: file.path, title }), [file.path, title]);
-  const displayType = <>{label}{label && displayExt && <FileTypeSeparator />}{displayExt}</>;
+  const { label } = (kind && kinds[kind]) || { label: null };
+  const look = deliveredFileResourceLook(name, kind);
+  const titleText = displayName || name;
+  const titleNode = displayName ? displayName : <TruncatedFileName name={name} />;
+  const meta = [label, displayExt].filter(Boolean);
   return <div {...{ [transcriptStaysPutAttribute]: "" }} data-deliverable={file.path}>
-    <ArtifactBlock icon={icon} fileExt={displayExt} properties={properties} titleIsFileName={!displayName} isStreaming={false}
-      openTestId="file-card-open" blockTestId="file-card-block" className="" displayType={displayType}
-      actions={actions ? <CdsTooltipProvider><div className="flex min-w-0 items-center justify-center gap-2 shrink-0">{actions}</div></CdsTooltipProvider> : NO_ACTION}
-      onOpenArtifact={onOpen} />
+    <ChatResourceCard
+      icon={look.icon}
+      iconColor={look.hue}
+      title={titleNode}
+      openTitle={titleText}
+      meta={meta}
+      openTestId="file-card-open"
+      blockTestId="file-card-block"
+      actions={actions ? <CdsTooltipProvider>{actions}</CdsTooltipProvider> : null}
+      actionsAlwaysVisible
+      onOpen={onOpen}
+    />
   </div>;
 }
 
@@ -100,14 +99,14 @@ function HostDeliverables({ item, sessionKey, failed = false }) {
 function SharedFiles({ item, sessionKey, failed = false }) {
   const files = itemDeliverables(item) ?? [];
   const intl = useIntl();
-  const layout = useTranscriptLayoutName();
   const [error, setError] = useState("");
   const act = (operation, path) => {
     setError("");
     Promise.resolve(window.desktop?.call?.(operation, { sessionId: sessionKey, path })).catch((reason) => setError(reason?.message || String(reason)));
   };
   const live = !failed && !!sessionKey;
-  return <div className={fileCardStackClassName(layout, false)} data-testid="file-card-stack" data-transcript-item-id={item.id} data-deliverables=""
+  // web-live-482626c0a9 shared-984#so (flush under AssistantMessage root, --msg-block-inset: 0px): gap-2, 0px start inset.
+  return <div className="flex flex-col gap-2" data-testid="file-card-stack" data-transcript-item-id={item.id} data-deliverables=""
     role="group" aria-label={fileActionLabel("present", "", false, intl)}>
     {files.map((file) => <DeliveredFileCard key={file.path} file={file} onOpen={live ? () => act("open-tool-file", file.path) : undefined}
       actions={live ? <>

@@ -764,6 +764,7 @@ function cT(e) {
             lT,
             {
               action: t,
+              isDeny: !0,
               digit: 1,
               showDigitKeycaps: _,
               digitsForPersistent: v,
@@ -840,6 +841,7 @@ function lT(e) {
   let $ = J9(81),
     {
       action: t,
+      isDeny: _isDeny,
       digit: n,
       showDigitKeycaps: r,
       digitsForPersistent: i,
@@ -1085,6 +1087,8 @@ function lT(e) {
                   "data-initial-focus": L ? "" : void 0,
                   "data-approval-primary": (v ?? _ === "primary") ? "" : void 0,
                   "data-approval-variant": _,
+                  "data-approval-deny": _isDeny ? "" : void 0,
+                  "data-approval-needs-aim": t.needsAim ? "" : void 0,
                   onKeyDown: L ? rT : void 0,
                   variant: _,
                   "data-testid": R,

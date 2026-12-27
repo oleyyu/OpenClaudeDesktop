@@ -105,6 +105,7 @@ const ENTRIES = [
   ['Where to store Git worktrees for isolated coding sessions on this computer. SSH sessions use the Worktree folder setting on each SSH connection.', 'Where Git worktrees are stored.', 'Git worktree 的存放位置。'],
   ['Let DeepSeek write scripts that run many agents in parallel for complex tasks. Workflows can use a lot of your usage limit quickly.', 'Run many agents in parallel. Uses more quota.', '并行运行多个代理，消耗更多额度。'],
   ['{core} has no workflow engine of its own, so OpenClaude Desktop runs its workflows.', 'Run by the app for {core}.', '由应用代 {core} 运行。'],
+  ['Approve each workflow before it starts, even in Bypass permissions. Ultracode runs them without asking.', 'Even in Bypass. Ultracode doesn’t ask.', '绕过权限时也询问，Ultracode 除外。'],
   ['Including the keyword “ultracode” in a message opts that turn into a dynamic workflow.', 'Type “ultracode” to start a workflow.', '消息中写「ultracode」即启用。'],
   ['How many agents a workflow should aim for. A guideline for DeepSeek, not a hard limit.', 'Target agent count (a guideline).', '目标代理数（非硬性上限）。'],
   ['Workflows saved for this project and for all your projects. Run one with /<name> in a session.', 'Run one with /<name>.', '用 /<名称> 运行。'],
@@ -119,6 +120,8 @@ const ENTRIES = [
   ['When you trust a folder on this device, you allow Claude to use it and the folders inside it. Trusting a folder doesn’t add it to new tasks. When you add one to a task, you may be asked to allow it again.', 'Folders the agent may use.', '代理可使用的文件夹。'],
   ['Links open in the built-in browser instead of your default browser.', 'Open links in the built-in browser.', '在内置浏览器中打开链接。'],
   ['Sites where Claude can use its Browser tools without a permission prompt.', 'Sites allowed without asking.', '无需确认即可访问的网站。'],
+  // web-live-482626c0a9 cdc95db1a-BvWJwO7K.js#g (3oR4yh)
+  ['Sites where Claude can use its built-in browser tools without a permission prompt.', 'Sites allowed without asking.', '无需确认即可访问的网站。'],
   ['Claude will read and update these memories during Cowork sessions.', 'Used and updated in Cowork.', '在 Cowork 中读取和更新。'],
   ['Claude saves what it learns about you and your work during Cowork sessions. These files are stored on this device.', 'What it learns in Cowork, stored locally.', 'Cowork 中记下的内容，保存在本机。'],
   ['No memories yet. Claude will add entries here as you work together.', 'No memories yet.', '暂无记忆。'],

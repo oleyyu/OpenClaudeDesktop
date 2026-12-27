@@ -452,14 +452,12 @@ var Le = o(function (e) {
               : m.formatMessage(e.label),
           )
         : $[54],
-      h = o ? "py-2 ps-5 pe-2" : "px-2 py-2",
-      ee = o ? "end-5" : "end-2",
-      _ = o ? "-end-5" : "-end-2",
-      v = o && "pt-4";
+      h = "px-5 py-2 max-sm:pe-2",
+      v = "pt-4";
     J1($, 55, v) ? ((Z = n("w-full", v)), K1($, 55, v, Z)) : (Z = $[56]);
-    let y = o ? "px-5" : "px-2",
+    let y = "px-5",
       x = J1($, 57, y)
-        ? K1($, 57, y, n("text-caption text-muted-as-secondary mb-2", y))
+        ? K1($, 57, y, n("text-caption text-secondary mb-2", y))
         : $[58],
       S = J1($, 59, m)
         ? K1(
@@ -487,19 +485,19 @@ var Le = o(function (e) {
               onMouseLeave: a,
               onBlur: a,
               className: n(
-                "group relative flex w-full items-center gap-4 rounded-lg text-start hover:bg-fill-ghost-hover",
+                "group flex w-full items-center gap-4 rounded-lg text-start hover:bg-fill-ghost-hover",
                 h,
               ),
               children: [
                 o.thumbnail
                   ? r("span", {
                       className:
-                        "grid size-8 shrink-0 place-items-center [&_svg]:h-8 [&_svg]:w-8",
+                        "grid size-8 shrink-0 place-items-center drop-shadow-xs [&_svg]:h-8 [&_svg]:w-8",
                       children: r(o.thumbnail, {}),
                     })
                   : i("span", {
                       className:
-                        "grid w-7 shrink-0 place-items-center text-muted-as-secondary",
+                        "grid w-7 shrink-0 place-items-center text-secondary",
                       children: [
                         r(u, {
                           name: o.icon,
@@ -520,30 +518,11 @@ var Le = o(function (e) {
                   className: "min-w-0 flex-1 truncate text-body text-primary",
                   children: d(o),
                 }),
-                !g &&
-                  i("span", {
-                    className: n(
-                      "absolute inset-y-0 flex items-center gap-1.5 text-caption text-muted-as-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
-                      ee,
-                    ),
-                    children: [
-                      r("span", {
-                        "aria-hidden": !0,
-                        className: n(
-                          "absolute inset-y-0 -start-8 rounded-e-lg [&:where(:root[dir=rtl]_:dir(rtl))]:[--ideas-fade-to:to_left]",
-                          _,
-                        ),
-                        style: {
-                          background:
-                            "linear-gradient(var(--ideas-fade-to, to right), transparent, var(--cds-fill-ghost-hover) 2rem), linear-gradient(var(--ideas-fade-to, to right), transparent, var(--cds-surface-1) 2rem)",
-                        },
-                      }),
-                      r("span", {
-                        className: "relative flex items-center gap-1.5",
-                        children: c(o.surface),
-                      }),
-                    ],
-                  }),
+                r("span", {
+                  className:
+                    "text-caption text-secondary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-sm:hidden",
+                  children: c(o.surface),
+                }),
               ],
             }),
           },
@@ -580,7 +559,14 @@ var Le = o(function (e) {
     ? K1($, 64, X, r("ul", { role: "list", children: X }))
     : $[65];
   return J3($, 66, Z, Q, Ze)
-    ? K3($, 66, Z, Q, Ze, i("div", { className: Z, children: [Q, Ze] }))
+    ? K3(
+        $,
+        66,
+        Z,
+        Q,
+        Ze,
+        i("div", { "data-own-content": "", className: Z, children: [Q, Ze] }),
+      )
     : $[69];
 });
 function Re() {}

@@ -5,7 +5,7 @@
 //     no push event arrives, e.g. in unit tests or older native builds).
 //   - Streams incremental `{ committed, partial, text }` to the editor so only the volatile tail updates.
 //   - Passes `sableOtterTerms` directly into the native recognizer's `contextualStrings` during decoding.
-//   - Live audio input `level` (0..1) smoothed via RAF in the button component.
+//   - Live audio input level is read through `getLevel()` (the waveform samples it itself), so a push re-renders nothing.
 //   - In-app `dictationShortcut` (default Cmd+D / Ctrl+D): tap to toggle OR hold >= 500ms for push-to-talk.
 //   - Escape during recording stops & keeps words; 60-second silence auto-stop; `stopForSend()` flushes before sending.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -23,7 +23,9 @@ import {
   parseDictationShortcut,
   polishDictatedTranscript,
   readDictationPrefs,
+  rmsFromLevel,
   unspacedLocale,
+  waveLevel,
   writeDictationPrefs,
 } from "./composer-dictation-model.mjs";
 import { desktopVoicePrefsStore } from "./desktop-voice-prefs-model.mjs";
@@ -44,7 +46,15 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
   const [prefs, setPrefs] = useState(() => readDictationPrefs(storage()));
   const [availability, setAvailability] = useState(null);
   const [status, setStatus] = useState("idle");
-  const [level, setLevel] = useState(0);
+  // The microphone's last level, null while no microphone runs (the official getLevel is undefined then: a blank line).
+  const levelRef = useRef(null);
+  const getLevel = useCallback(() => (levelRef.current === null ? 0 : waveLevel(rmsFromLevel(levelRef.current))), []);
+  // The microphone has delivered nothing but digital silence for a while (native `silent`; official micSilent).
+  const [micSilent, setMicSilent] = useState(false);
+  // Push-to-talk (official isMouseHolding || isPushToTalk): the press or the held shortcut ends the run, not a stop button.
+  const [holding, setHolding] = useState(false);
+  // The button's held pointer press. It lives here because the button may move in the composer while it is held.
+  const press = useRef(null);
   const [guidance, setGuidance] = useState(null); // { reason } while the mic-guidance popover is open
   const voicePrefs = useSyncExternalStore(desktopVoicePrefsStore.subscribe, desktopVoicePrefsStore.getState, desktopVoicePrefsStore.getState);
   const voicePrefsRef = useRef(voicePrefs);
@@ -106,7 +116,8 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     session.current = null;
     lastRawText.current = "";
     lastCommitted.current = "";
-    if (mounted.current) setLevel(0);
+    levelRef.current = null;
+    if (mounted.current) { setMicSilent(false); setHolding(false); }
     setBoth(next);
     resolveFinishWaiters();
     if (reason && mounted.current) setGuidance({ reason });
@@ -120,9 +131,8 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
       appliedRev.current = state.rev;
     }
     if (fromPush) lastPushAt.current = Date.now();
-    if (mounted.current && typeof state.level === "number") {
-      setLevel(state.state === "recording" ? Math.max(0, Math.min(1, state.level)) : 0);
-    }
+    if (typeof state.level === "number") levelRef.current = state.state === "recording" ? state.level : null;
+    if (mounted.current) setMicSilent(state.state === "recording" && state.silent === true);
     if (typeof state.text === "string" && state.text) {
       if (state.text !== lastRawText.current) {
         lastRawText.current = state.text;
@@ -193,6 +203,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     } catch (error) {
       const code = errorCode(error);
       setBoth("idle");
+      if (mounted.current) setHolding(false);
       if (code !== "already_active" && mounted.current) setGuidance({ reason: code });
       refresh();
       return;
@@ -245,6 +256,11 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
   // - Holding the shortcut >= HOLD_TO_RECORD_MS stops automatically on keyup (boxHold push-to-talk!)
   // - Escape while recording stops & keeps words (escapeKeepsWords)
   const shortcutHold = useRef(null);
+  const releaseShortcut = useCallback(() => {
+    clearTimeout(shortcutHold.current?.timer);
+    shortcutHold.current = null;
+    if (mounted.current) setHolding(false);
+  }, []);
   useEffect(() => {
     if (!enabled || !shortcutActive || typeof window === "undefined") return undefined;
     const onKeyDown = (event) => {
@@ -268,7 +284,8 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
       }
       if (st === "finishing") return;
       void start();
-      shortcutHold.current = { code: event.code, key: String(event.key ?? "").toLowerCase(), at: event.timeStamp };
+      shortcutHold.current = { code: event.code, key: String(event.key ?? "").toLowerCase(), at: event.timeStamp,
+        timer: setTimeout(() => { if (mounted.current) setHolding(true); }, HOLD_TO_RECORD_MS) };
     };
     const onKeyUp = (event) => {
       const held = shortcutHold.current;
@@ -276,7 +293,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
       const keyMatch = (held.code && event.code === held.code) || String(event.key ?? "").toLowerCase() === held.key
         || event.key === "Meta" || event.key === "Control";
       if (!keyMatch) return;
-      shortcutHold.current = null;
+      releaseShortcut();
       if (event.timeStamp - held.at >= HOLD_TO_RECORD_MS && (statusRef.current === "recording" || statusRef.current === "connecting")) {
         stop();
       }
@@ -286,9 +303,9 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
-      shortcutHold.current = null;
+      if (shortcutHold.current) releaseShortcut();
     };
-  }, [editorRef, enabled, parsedShortcut, shortcutActive, start, stop]);
+  }, [editorRef, enabled, parsedShortcut, releaseShortcut, shortcutActive, start, stop]);
 
   // mS: an error state clears after ERROR_RESET_MS.
   useEffect(() => {
@@ -304,6 +321,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
       mounted.current = false;
       clearInterval(poll.current); poll.current = null;
       run.current?.end(); run.current = null;
+      press.current?.cleanup(); press.current = null;
       resolveFinishWaiters();
       if (statusRef.current !== "idle" && statusRef.current !== "error") call({ op: "cancel" }).catch(() => {});
     };
@@ -317,7 +335,7 @@ export function useComposerDictation({ editorRef, enabled = true, shortcutActive
   return {
     shown,
     status: status === "stopping" ? "connecting" : status,
-    level,
+    getLevel, micSilent, holding, setHolding, press,
     engine: availability?.engine ?? null,
     installedLocales: availability?.installedLocales ?? [],
     shortcutLabel: parsedShortcut?.label ?? null,

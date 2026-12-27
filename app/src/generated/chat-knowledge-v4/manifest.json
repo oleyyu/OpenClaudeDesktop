@@ -894,7 +894,7 @@
       "target": "c52b32660.mjs",
       "source": "c52b32660-CmYsbpbF.js",
       "sourceSha256": "ba236499103cda985557192562cf193a2aa9bc0cf5321d43647a2e9baae34989",
-      "sha256": "e75638953d9829c7639b310a4c7a26eb9c8d72e5c6cb948b81ffc2d24ebd8d40",
+      "sha256": "14d26a51eb2f736bedd6044d176bf475bfc0d9132e0bb1df72760f1f7eb13a0d",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1257,7 +1257,7 @@
       "target": "c618e4d0c.mjs",
       "source": "c618e4d0c-CCZCj1Yk.js",
       "sourceSha256": "114f59f8109e4d7cf1d800de8318720b8f9833cdd5a32d2683513b85752881b3",
-      "sha256": "7cb10d7ef7a752aa397bde181c08a2f1cea5551043b80d249af5987841114df2",
+      "sha256": "4caf8ce0a3c743888145417444c6ba050927d6ff1f8454ae617b36ad2477ed78",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1534,7 +1534,7 @@
       "target": "cf2f34ee4.mjs",
       "source": "cf2f34ee4-CGe8SQnD.js",
       "sourceSha256": "5b2837b88463e1dcc0d195bf46adf911133fc2db849eb0410bdb95505d53eef4",
-      "sha256": "e7d206e6c259ada8c28a1ee2d0c1b077a940c6ecc5afc30ee370ae44cdb3bc73",
+      "sha256": "1e26141410f377edf3acc7d5b2f2d338a6accd1ff23fa48432475757a7cf5a43",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2363,7 +2363,7 @@
       "target": "cffc9ea71.mjs",
       "source": "cffc9ea71-Do_Jrd6d.js",
       "sourceSha256": "43c5895fcc3d530becaa1f28a0d861b123708afa4d0996f607a9ba02ce40bae4",
-      "sha256": "f63e4c4e2bfee34e1123c90e340bcdc052a1e6ef00ff40f2da9c336816d250c7",
+      "sha256": "e29f5fbbd460ae9dada3e06c9946479ca2ca60d89c7822176a08e44e070195d9",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2808,6 +2808,38 @@
       "to": "\"w-1.5 h-1.5 bg-fill-primary forced-colors:bg-[color:CanvasText] rounded-full\""
     },
     {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#hx (lib-know-01a): capacity percentage uses text-secondary",
+      "fromSha256": "24f1788e2738ccabe9934dade8f91ed908027e94fef528c2bb73c3c461005af3",
+      "toSha256": "06cf3b2dad22628fe9dfc5542c38952d6e38e86b8066ca883123f24e15db8137",
+      "from": "H=x<100&&\"text-muted-as-secondary\"",
+      "to": "H=x<100&&\"text-secondary\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#hx (lib-know-01b): search mode line uses text-secondary",
+      "fromSha256": "55bd7de7c527195e4653c55f0868eedffc31234bda261903b45be8dc6c36e07b",
+      "toSha256": "4365b1048e7e3bd8811bab5dd527e07514746a702a76a1d430f1d6097173368c",
+      "from": "className:\"text-muted-as-secondary text-xs flex gap-1\"",
+      "to": "className:\"text-secondary text-xs flex gap-1\""
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#hx (lib-know-01c): full capacity hint uses text-secondary",
+      "fromSha256": "011f819bac9b6688aab9c6598ee76ffd6d70a0488bc314abd11f62d4f7614af2",
+      "toSha256": "059dd39d05063dedb11986cd07c7c21b4cfc406ae284de3c2a32fd21ae3e35ef",
+      "from": "className:\"text-muted-as-secondary text-xs\",children:t(O,{defaultMessage:\"Remove an existing file",
+      "to": "className:\"text-secondary text-xs\",children:t(O,{defaultMessage:\"Remove an existing file"
+    },
+    {
+      "binding": "c52b32660-CmYsbpbF.js#be",
+      "why": "web-live-482626c0a9 shared-946-DzGm8up2.js#hx (lib-know-01d): capacity info tooltip side is bottom",
+      "fromSha256": "9f8c6639ca12ebed8e8d1d614f2f632507900a65238b5ff7e1b229718a38901d",
+      "toSha256": "70682e1e457708f73ac2416858bb8af9885b05e94a5a5fd462e36a4e8a801360",
+      "from": "side:ue(\"inline-start\",f),content:o??t(O,{defaultMessage:\"Project knowledge is currently limited",
+      "to": "side:\"bottom\",content:o??t(O,{defaultMessage:\"Project knowledge is currently limited"
+    },
+    {
       "binding": "c52b32660-CmYsbpbF.js#Ae",
       "why": "6.28899.6 c52b32660#zt: disabled Add files hands focus to its disabled-reason wrapper; scroll only on a focus-visible landing (library-45).",
       "fromSha256": "e6ba2dce001e6c7959a0b5611e44f19807e8bbfbe236fdffc0544493a8877a2d",
@@ -2848,6 +2880,14 @@
       "to": "n(\"div\",{className:\"flex items-center rounded-lg w-full gap-2.5\","
     },
     {
+      "binding": "c618e4d0c-CCZCj1Yk.js#x",
+      "why": "web-live-482626c0a9 c7b8b4635-Bbx3soUD.js#V (lib-know-02): selection toolbar count uses text-secondary",
+      "fromSha256": "3d4deb97bd0691c8d7bd8750bf1d554a7b8a27f19e67726ad4879fb888671692",
+      "toSha256": "2b946805bb2eb8cdd66617aa64a40c623534dbaf95330f008b8f6a5b09343c40",
+      "from": "\"text-body-regular font-sans text-muted-as-secondary ms-3\"",
+      "to": "\"text-body-regular font-sans text-secondary ms-3\""
+    },
+    {
       "binding": "cf2f34ee4-CGe8SQnD.js#oi",
       "why": "6.28899.6 cdeaafbfc#Ra reads the announcer (Fe, shared-206 _x) beside addError (library-22 / library-13b).",
       "fromSha256": "7324254d42f7b49eccdf623a0f5854d0c28667446a5297608d4b76ab11c07f42",
@@ -2886,6 +2926,70 @@
       "toSha256": "341b80826f09e75f70a91a8ea79f5960a7ede9eed19643b25cb818aa33e5ed50",
       "from": "re=J3($,40,W,C,S)?K3($,40,W,C,S,i(vi,{isOpen:C,onClose:ne,draft:S,onSave:W})):$[43]",
       "to": "re=i(vi,{isOpen:C,isSaving:__saving,saveError:__saveError,onClose:ne,draft:S,onSave:W,finalFocus:I?()=>y?.current?.closest(\"[data-cds-disabled-reason-wrapper]\"):void 0})"
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#di",
+      "why": "web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Qn (lib-know-04a): Add files labeled trigger receives busyLabel (\"Working…\")",
+      "fromSha256": "ea48826074c393577eb2732c84782ad0083dba8d1abe6d7e4ae74291e19bc793",
+      "toSha256": "6df16ca3901259a0420baa33ca404664598a095d8857e5143511e00016108a02",
+      "from": "icon:C?\"Add\":void 0,busy:m,disabled:B,\"data-testid\":\"project-doc-uploader-dropdown-trigger\"",
+      "to": "icon:C?\"Add\":void 0,busy:m,busyLabel:R.formatMessage({defaultMessage:\"Working\\u2026\",id:\"hsvAwBKpgC\"}),disabled:B,\"data-testid\":\"project-doc-uploader-dropdown-trigger\""
+    },
+    {
+      "binding": "cf2f34ee4-CGe8SQnD.js#di",
+      "why": "web-live-482626c0a9 cfe1b8ada-CTxbi8M9.js#Qn (lib-know-04b): Add files icon-only trigger receives busyLabel (\"Working…\")",
+      "fromSha256": "6ed429f72da16d46a4aae336e94f38c09e1e57e031c3dfff2306e87fa210ee9f",
+      "toSha256": "2fe5b6789be26722b7ecaae79b1b859a810facdeec387a2c7c1e7d2064dd8702",
+      "from": "icon:i(L,{name:\"Add\",size:\"sm\"}),busy:m,disabled:B,\"data-testid\":\"project-doc-uploader-dropdown-trigger\"",
+      "to": "icon:i(L,{name:\"Add\",size:\"sm\"}),busy:m,busyLabel:R.formatMessage({defaultMessage:\"Working\\u2026\",id:\"hsvAwBKpgC\"}),disabled:B,\"data-testid\":\"project-doc-uploader-dropdown-trigger\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#w",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#R (lib-know-03a): MemoryPreviewContent card uses border + bg-surface-popover",
+      "fromSha256": "ce5c2085ca1999c2d2be233bf6753429210faba15c00a28c748f28222b5c1a74",
+      "toSha256": "bdc1943fdc80876b7f35aace6736122c85bd4e15a14d7e78ecf6899c68e3777b",
+      "from": "\"border-border-300 border-0.5 rounded-xl flex flex-col relative bg-surface-3 overflow-hidden\"",
+      "to": "\"border rounded-xl relative bg-surface-popover overflow-hidden\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#w",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#R (lib-know-03b): MemoryPreviewContent drops bg-bg-200/20",
+      "fromSha256": "4ffd9894617f8d0008a38c0379c140e84d29481402bb0f8f1a9634fbd4b1df72",
+      "toSha256": "c4ef904300f41484ceb7c6c3cfbe494e031b7bf078304cbce68feb0b8db043d8",
+      "from": "\"h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg bg-bg-200/20\"",
+      "to": "\"h-full px-5 py-4 pb-24 font-claude-response text-sm overflow-y-auto rounded-t-lg\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#w",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#R (lib-know-03f): memory loading label uses text-secondary instead of text-primary opacity-50",
+      "fromSha256": "2bba5f62129bf825bf9ab0a366cf9b5f10a728beb5483d3fccacfd45cfc8a08f",
+      "toSha256": "8e75fc6bfcadd14eae271b4af41f66595a0018f086728731035f9761dcf8fb2c",
+      "from": "\"text-primary opacity-50 text-caption-regular font-sans flex flex-col items-center gap-2\"",
+      "to": "\"text-secondary text-caption-regular font-sans flex flex-col items-center gap-2\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#T",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#I (lib-know-03c): memory edit placeholder uses text-secondary",
+      "fromSha256": "47b05a78f32902e2f4857396d227c3d2803fa09cd0376334c7d3cec2cf5f72b3",
+      "toSha256": "dc06ff01ed556d601934d6a7d13c1257e37392d3fb3ec7a47bd4bd4fb951487f",
+      "from": "\"cds-text-entry-floored text-muted-as-secondary leading-5 flex items-center ps-6 text-nowrap\"",
+      "to": "\"cds-text-entry-floored text-secondary leading-5 flex items-center ps-6 text-nowrap\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#T",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#z (lib-know-03d): memory edit input uses focus-visible:outline-hidden",
+      "fromSha256": "76d61b09d9a32b68d928e563dd59fb7cb1c7f614d81724be86652b6381ec4a5d",
+      "toSha256": "c49fcb25b8e178f59cb52eb2ab68ab2c0b33e072b9ef640c50936305ce3ea7da",
+      "from": "\"w-full bg-transparent text-primary hide-focus-ring h-full ps-6 pe-[3.5rem]\"",
+      "to": "\"w-full bg-transparent text-primary focus-visible:outline-hidden h-full ps-6 pe-[3.5rem]\""
+    },
+    {
+      "binding": "cffc9ea71-Do_Jrd6d.js#D",
+      "why": "web-live-482626c0a9 cffc9ea71-BA7Qfli9.js#V (lib-know-03e): memory edits cleared row uses text-secondary",
+      "fromSha256": "651d18809ce1bbf7aeccdb52c0441dde1b700b684b46d3219affcd3457449205",
+      "toSha256": "8695b0176969b3425b292d3db21b7c1bcdf64c2cf15f4a7b7181b7c54d29ddde",
+      "from": "\"flex flex-row items-center text-muted-as-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl\"",
+      "to": "\"flex flex-row items-center text-secondary text-body-regular px-3 h-10 border-0.5 rounded-xl\""
     }
   ],
   "publicAssets": []

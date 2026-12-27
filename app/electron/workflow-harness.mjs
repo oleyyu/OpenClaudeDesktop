@@ -1,7 +1,7 @@
 /** The manual launcher delegates to the core's workflow engine when available. */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildThreadParams } from '../third-party/codex-workflows-runner/src/codexAgent.js';
+import { buildThreadParams, wakeGraceTimeoutMs } from '../third-party/codex-workflows-runner/src/codexAgent.js';
 
 // A core that has no such method: JSON-RPC -32601, or what a real Codex app-server
 // (0.155.1) answers instead, -32600 "unknown variant `codeDesktop/diagnostics`".
@@ -29,12 +29,33 @@ export async function runHarnessWorkflow(client, options, send, onRuntime) {
   // Once per run: after a stop (cancel) as well as when the result is in.
   const release = () => released ??= client.request('codeDesktop/workflow/releaseScript', { threadId, runId, attemptId });
   const buffered = [];
+  let lastEventAt = Date.now(), wakeTimer = null, rejectWakeStall = null;
+  const wakeMs = typeof options.wakeGraceMs === 'number' ? options.wakeGraceMs : wakeGraceTimeoutMs();
+  const clearWakeTimer = () => { if (wakeTimer) { clearTimeout(wakeTimer); wakeTimer = null; } };
   const receive = notification => {
     if (notification.method !== 'codeDesktop/workflow/event' || notification.params?.threadId !== threadId) return;
+    lastEventAt = Date.now();
+    clearWakeTimer();
     if (!runId) buffered.push(notification.params);
     else if (notification.params.runId === runId && notification.params.attemptId === attemptId) send(notification.params.event);
   };
+  const onWake = () => {
+    if (!runId || wakeMs <= 0 || !rejectWakeStall) return;
+    clearWakeTimer();
+    const wakeAt = Date.now();
+    wakeTimer = setTimeout(async () => {
+      wakeTimer = null;
+      if (lastEventAt > wakeAt) return;
+      const alive = typeof client.probeHealth === 'function' ? await client.probeHealth(15_000).catch(() => false) : true;
+      if (lastEventAt > wakeAt) return;
+      if (!alive || Date.now() - wakeAt >= wakeMs) {
+        rejectWakeStall?.(new Error(`Hosted workflow stalled after system wake (no progress within ${wakeMs}ms)`));
+      }
+    }, wakeMs);
+    wakeTimer.unref?.();
+  };
   client.on('notification', receive);
+  client.on?.('wake', onWake);
   try {
     const started = await client.request('codeDesktop/workflow/startScript', { threadId, script: options.source, args: options.args, ...(previous?.runId ? { resumeFromRunId: previous.runId } : {}) });
     // Replay what arrived before the ids were known before anything awaits: a live
@@ -46,13 +67,21 @@ export async function runHarnessWorkflow(client, options, send, onRuntime) {
     await writeFile(statePath, JSON.stringify({ threadId, runId, attemptId }), { mode: 0o600, flush: true });
     onRuntime({
       // A stop releases the run too: the child exits right after (workflow-child.mjs close).
-      cancel: async () => { try { await client.request('codeDesktop/workflow/stop', { threadId, runId, attemptId }); } finally { await release(); } },
+      cancel: async () => { clearWakeTimer(); try { await client.request('codeDesktop/workflow/stop', { threadId, runId, attemptId }); } finally { await release(); } },
+      notifyWake: () => onWake(),
     });
-    const result = await client.request('codeDesktop/workflow/scriptResult', { threadId, runId, attemptId }, 2_147_483_647);
+    const wakeStall = new Promise((_, reject) => { rejectWakeStall = reject; });
+    const result = await Promise.race([
+      client.request('codeDesktop/workflow/scriptResult', { threadId, runId, attemptId }, 2_147_483_647),
+      wakeStall,
+    ]);
     if (result.stopReason !== 'completed') throw new Error(result.error ?? `Workflow ${result.stopReason}`);
     return { supported: true, value: result.value, outputFile: result.outputFile };
   } finally {
+    clearWakeTimer();
+    rejectWakeStall = null;
     client.off('notification', receive);
+    client.off?.('wake', onWake);
     if (runId) await release();
   }
 }

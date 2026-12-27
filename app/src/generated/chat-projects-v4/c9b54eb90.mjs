@@ -496,7 +496,7 @@ function Ie(n) {
                   ],
                 })
               : r("div", {
-                  className: "text-body text-muted-as-secondary",
+                  className: "text-body text-secondary",
                   children: r(Z, {
                     defaultMessage: "No available tools.",
                     id: "ES4xSBiZh2",

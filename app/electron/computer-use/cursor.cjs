@@ -51,6 +51,7 @@ function createCursor({ BrowserWindow, app, native = null, platform = process.pl
   let mode = native && platform === "darwin" && (typeof native.available !== "function" || native.available()) ? "native" : "web";
   const tips = new Map();          // windowId (0: none) → {x, y}: where its cursor is, while it is wanted
   const shown = new Map();         // windowId → the panel's CGWindowID (windowNumber), while ordered in
+  let generation = 0;
   let chain = Promise.resolve();   // native calls in order: a hide must land before the hit test that follows it
   const key = (windowId) => (Number.isInteger(windowId) && windowId > 0 ? windowId : 0);
   const fellBack = (error) => {
@@ -88,11 +89,13 @@ function createCursor({ BrowserWindow, app, native = null, platform = process.pl
   function pointAt({ x, y, windowId, pulse = true } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return Promise.resolve();
     const id = key(windowId);
+    const current = generation;
     tips.set(id, { x, y });
     return queue(async () => {
+      if (current !== generation) return;
       const state = await native.call("setPhantomCursor", { screenX: x, screenY: y, ...(id ? { windowId: id } : {}), pulse: pulse === true });
-      record(id, state);
-    }, () => web.pointAt({ x, y, pulse }));
+      if (current === generation) record(id, state);
+    }, () => current === generation && web.pointAt({ x, y, pulse }));
   }
 
   /** Gone at once: that window's cursor, or every one (no windowId). Resolves once it is off screen. */
@@ -129,6 +132,7 @@ function createCursor({ BrowserWindow, app, native = null, platform = process.pl
     /** Native state, for the live check: {cursors: [...]}; null without the native cursor. */
     state: () => (mode === "native" ? queue(() => native.call("phantomCursorState"), () => null) : Promise.resolve(null)),
     dispose() {
+      ++generation;
       tips.clear();
       if (mode === "native") queue(() => native.call("hidePhantomCursor", {}), () => undefined).catch(() => undefined);
       shown.clear();

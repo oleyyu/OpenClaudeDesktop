@@ -465,6 +465,11 @@ public final class Dictation: @unchecked Sendable {
     private var dualArbiter: DictationDualArbiter?
     private var detectedLocale: String?
     private var level: Double = 0
+    // Digital silence (no sample block above one 16-bit step) this long means the microphone delivers no sound at all; a
+    // quiet room never does that. A session that has heard words is never called silent.
+    static let micSilentSeconds: TimeInterval = 5
+    private static let audibleRms: Double = 1.0 / 32768.0
+    private var lastAudibleAt: TimeInterval = 0
     private var session = 0
     private var revision = 0
     private var lastLevelNotifiedAt: TimeInterval = 0
@@ -711,7 +716,7 @@ public final class Dictation: @unchecked Sendable {
             transcript.reset(separator: separator)
             dualArbiter = ids.count >= 2 ? DictationDualArbiter(localeIds: ids, initialIndex: 0) : nil
             detectedLocale = ids[0]
-            level = 0; failures = 0; errorCode = nil; errorDetail = nil
+            level = 0; lastAudibleAt = ProcessInfo.processInfo.systemUptime; failures = 0; errorCode = nil; errorDetail = nil
             currentTerms = sanitizedTerms
             lastSpeechAt = ProcessInfo.processInfo.systemUptime
             lastLevelNotifiedAt = 0; lastNotifiedLevel = 0
@@ -753,7 +758,7 @@ public final class Dictation: @unchecked Sendable {
         let language = recognizer.locale.language.languageCode?.identifier ?? ""
         let separator = ["zh", "ja", "ko", "yue", "th"].contains(language) ? "" : " "
         transcript.reset(separator: separator)
-        level = 0; failures = 0; errorCode = nil; errorDetail = nil
+        level = 0; lastAudibleAt = ProcessInfo.processInfo.systemUptime; failures = 0; errorCode = nil; errorDetail = nil
         currentTerms = sanitizedTerms
         lastSpeechAt = ProcessInfo.processInfo.systemUptime
         lastLevelNotifiedAt = 0; lastNotifiedLevel = 0
@@ -886,6 +891,7 @@ public final class Dictation: @unchecked Sendable {
             "committed": activeCommitted,
             "partial": activePartial,
             "level": level,
+            "silent": state == "recording" && activeText.isEmpty && lastAudibleAt > 0 && ProcessInfo.processInfo.systemUptime - lastAudibleAt >= Self.micSilentSeconds,
         ]
         if let activeLocale { result["detectedLocale"] = activeLocale }
         if let errorCode { result["error"] = errorCode }
@@ -1253,6 +1259,7 @@ public final class Dictation: @unchecked Sendable {
             let rms = WatchRecordVoiceover.rms(buffer)
             self.condition.lock(); defer { self.condition.unlock() }
             guard self.state == "recording" else { return }
+            if Double(rms) > Self.audibleRms { self.lastAudibleAt = ProcessInfo.processInfo.systemUptime }
             let nextLevel = max(0, min(1, (20 * log10(max(rms, 1e-7)) + 50) / 50))
             self.updateLevelLocked(nextLevel)
             self.maybeRotateTaskLocked(level: nextLevel)
@@ -1293,7 +1300,9 @@ public final class Dictation: @unchecked Sendable {
                 self.condition.lock()
                 let live = self.session == gen && self.feeding && self.state == "recording"
                 if live {
-                    let nextLevel = max(0, min(1, (20 * log10(max(WatchRecordVoiceover.rms(buffer), 1e-7)) + 50) / 50))
+                    let rms = WatchRecordVoiceover.rms(buffer)
+                    if Double(rms) > Self.audibleRms { self.lastAudibleAt = ProcessInfo.processInfo.systemUptime }
+                    let nextLevel = max(0, min(1, (20 * log10(max(rms, 1e-7)) + 50) / 50))
                     self.updateLevelLocked(nextLevel)
                     self.maybeRotateTaskLocked(level: nextLevel)
                     self.enqueueAudioBufferLocked(buffer)

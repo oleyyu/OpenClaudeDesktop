@@ -16,7 +16,22 @@
       "shared-22-BACJUrcb.js#$w",
       "shared-18-Cfqwgjc5.js#KP",
       "shared-57-grpFrBWt.js#fS"
-    ]
+    ],
+    "live": {
+      "version": "web-live-482626c0a9",
+      "module": "scripts/shell-live-ports.mjs",
+      "bindings": [
+        "shared-18-Cfqwgjc5.js#rF",
+        "shared-18-Cfqwgjc5.js#LF",
+        "shared-22-BACJUrcb.js#$M",
+        "shared-57-grpFrBWt.js#mk",
+        "shared-22-BACJUrcb.js#ET",
+        "shared-57-grpFrBWt.js#VA",
+        "shared-22-BACJUrcb.js#wD",
+        "shared-22-BACJUrcb.js#CD",
+        "shared-20-DUEo90UF.js#UP"
+      ]
+    }
   },
   "pins": "scripts/frame-sidebar-nav.pins.json",
   "links": "scripts/frame-sidebar-nav-links.json",

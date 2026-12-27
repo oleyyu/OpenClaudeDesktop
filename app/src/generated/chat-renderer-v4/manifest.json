@@ -5087,7 +5087,7 @@
       "target": "shared-11.mjs",
       "source": "shared-11-CNsu0Zu8.js",
       "sourceSha256": "a176ca9aedcd99e1f220eb51011771daaa53e93433131f3a2c43722136c9dd98",
-      "sha256": "3c7d4fd21f84cba98cbac0bbac6ce44ed000f692f3d1b11ff086fc62a731f16e",
+      "sha256": "0915cfea074247b0b1b84ca774c40090f8e746f1ca52bf8650fa0927f4b24cb9",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -10671,7 +10671,7 @@
       "target": "c89efce1a.mjs",
       "source": "c89efce1a-CleBUUAy.js",
       "sourceSha256": "1e4315d53bf1a2e4e7cd7a6c4372a0652b3f12d3b697fbfd042ac362bc52ad0c",
-      "sha256": "c41a10e5b339c6a1ab249f4f6f911ac9f94e3ba3308a8826667a23a756c0c91c",
+      "sha256": "32af6376eff47d22e3176d0270156b66e61910f38c68c35c8e4c0738fb95638b",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -13748,7 +13748,7 @@
       "target": "cc1aae219.mjs",
       "source": "cc1aae219-BbSf__8R.js",
       "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
-      "sha256": "fa925eaa2c8bb30068fbe8bbebb48694ae2caa5723e8f78f39870e9d634dd6d7",
+      "sha256": "19c606f3d7f7f6faea7f2c3a1079670d733bcd92cb9eebc6bace96a111558d56",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -13902,6 +13902,86 @@
       "to": "\"_blocks_ta2es_47\""
     },
     {
+      "binding": "shared-11-CNsu0Zu8.js#t_",
+      "why": "web-live-482626c0a9 shared-26-HtpI0ov4.js#de (md-16): inline color swatch border uses 1px border-alpha-2",
+      "fromSha256": "84c6bd5401b670ab5cd54378a95d70115b58493db91a4b5ecb9ac74df68da5ed",
+      "toSha256": "99c86e4b01608deeddd0e75c96a1c6fc98ea3b72390cc17133e7a95f00f6c6c2",
+      "from": "\"inline-block w-3 h-3 border-[0.5px] border-border-200 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle\"",
+      "to": "\"inline-block w-3 h-3 border border-alpha-2 rounded-[4px] flex-shrink-0 shadow-sm mr-1 align-middle\""
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#zi (md-09): wire live remark plugins boldBesideLetters, loneDash, unusedDef, and extraCellsInLastCell in official zi() order",
+      "fromSha256": "c0e7c7059e1156085b0e068f9536f8fc23196046ea5d8ab4a49689f856af16c5",
+      "toSha256": "ee875144b8666403e0a14046b28e857c18bc85f174b927315f4f2e41cae3e42c",
+      "from": "function ra({gfm:e,artifacts:t,latex:n,breaks:r,stripHtmlComments:i,citations:a,proseBlocks:o,smartQuotes:s,hangingQuotes:c}){let l=[];return e===\"tables\"?l.push(gn,$i):(e&&l.push([Pe,{singleTilde:!1}]),l.push(Nt)),l.push(Jt),t&&l.push(wr),n&&l.push(n),r&&l.push(an),a&&(l.push(Wi),l.push(P),o&&l.push(ir)),i&&l.push(ea),s&&(l.push(Mt),c&&l.push(Sr)),l}",
+      "to": "function ra({gfm:e,artifacts:t,latex:n,breaks:r,stripHtmlComments:i,citations:a,proseBlocks:o,smartQuotes:s,hangingQuotes:c,boldBesideLetters:u,extraCellsInLastCell:p}){let l=[];return e===\"tables\"?l.push(gn,$i):(e&&l.push([Pe,{singleTilde:!1}]),l.push(Nt)),l.push(Jt),u&&l.push(_liveBoldPlugin),r&&l.push(_liveLoneDashPlugin),r&&l.push(_liveUnusedDefPlugin),t&&l.push(wr),n&&l.push(n),r&&l.push(an),a&&(l.push(Wi),l.push(P),o&&l.push(ir)),(r||p)&&l.push(_liveExtraCellsPlugin),i&&l.push(ea),s&&(l.push(Mt),c&&l.push(Sr)),l}/*__LIVE_MD_PLUGINS__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 shared-985-q1zJ-Djl.js#is (md-09): boldBesideLetters exclusion regex list (shared-985#is)",
+      "fromSha256": "d8d5cefe2e510b71d5ad3fdcd5c9939c505b4346b61c628756f592c254b77b32",
+      "toSha256": "15d1fc4203f490f620c080ad81207d673a829fb0a5019ecc1e6a4222e40a0c46",
+      "from": "/*__LIVE_MD_PLUGINS__*/",
+      "to": "var _liveBoldSkip=[/^.\\*\\*[\\s,.:;!?@/)\\]\\u201D\\u3001\\u3002\\uFF0C\\uFF1A\\uFF1B\\uFF01\\uFF1F\\uFF09\\u300D\\u300F\\u3011\\u300B]/,/^[\\w)\\]`]\\*\\*[!-~\\u2019]/,/^[\\u3040-\\ud7ff]\\*\\*[(\\uFF08].*[^)\\uFF09]\\*\\*.$/,/(?:[\\s,;([{=\\u201C\\u2018\\u3001\\uFF0C\\uFF08\\u300C\\u300E\\u3010\\u300A]|\\s[\"'])\\*\\*.$/,/[!-/:-@[-_{-~]\\*\\*[a-z\\d]$|[/)]\\*\\*[A-Z]$|^.\\*\\*[a-z].*\\*\\*[a-z]$/];/*__LIVE_MD_ES__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 shared-985-q1zJ-Djl.js#es (md-09): boldBesideLetters delimiter pairing helper (shared-985#es)",
+      "fromSha256": "4bace3a9d5bbdbba30b7366f62eb993c5cef10a7f0b2bb63f1e0b03e5f2cb73b",
+      "toSha256": "6d10e00758529de96cdb2a76ea09f3f7255bb1d34f76b2f7ce3305e5436998f9",
+      "from": "/*__LIVE_MD_ES__*/",
+      "to": "function _liveBoldMarks(e,d=!1){var i=new Map;for(var{0:l,index:a}of e.matchAll(/.+/g)){var s=[...l.matchAll(/``+.*?``+|`[^`]*`|\\\\.|\\*+/g)].filter(([t])=>t===\"**\");if(!(s.length%2&&l[s[s.length-1].index-1]!==\" \"&&!(d&&a+l.length===e.length)))for(var u=1;u<s.length;u+=2){var r=s[u-1].index,o=s[u].index,t=(l[r-1]??\" \")+l.slice(r,o+2)+(l[o+2]??\" \");(/^[^!-@]\\*\\*['\\u2019][^\\s!-`]{0,8}\\*\\*\\W$|^\\W\\*\\*[\\w -]{1,25}['\\u2019]\\*\\*[aehiouy]$|^\\W\\*\\*\\[.*\\)\\*\\*.$/.test(t)||s.length>2&&/^[\\u3040-\\ud7ff]\\*\\*\\/[\\w./-]+\\*\\*.$/.test(t)||!_liveBoldSkip.some(re=>re.test(t)))&&i.set(a+r,!0).set(a+o,!1)}}return i}/*__LIVE_MD_JN__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#Jn (md-09): boldBesideLetters micromark extension (cc60b9db4#Yn/#Jn)",
+      "fromSha256": "9b5e5fc995f06b0b4904b57d11e28644afdd145fdefec7ac4634512e10fb8b07",
+      "toSha256": "2194c7c54e354ee9633d030010578acbc933e8d3991b9526cbe02b2b63ff5379",
+      "from": "/*__LIVE_MD_JN__*/",
+      "to": "var _liveBoldCache=new WeakMap,_liveBoldExt={text:{42:{tokenize(e,t,n){var r=this.now(),i=r._bufferIndex,[a]=this.sliceStream({start:{...r,_bufferIndex:0},end:{...r,_index:r._index+1,_bufferIndex:0}});if(!/^\\S\\*\\*\\S/.test(String(a).slice(i-1,i+3)))return n;_liveBoldCache.get(this)?.[0]!==r._index&&_liveBoldCache.set(this,[r._index,_liveBoldMarks(String(a))]);var o=_liveBoldCache.get(this)?.[1].get(i),c=[this.parser.constructs.text[42]??[]].flat().filter(({name:e})=>e===\"attention\");return o===void 0?n:e.attempt(c,e=>{var[,n]=this.events[this.events.length-1];return(o?n._open:n._close)||(n._open=o,n._close=!o),t(e)},n)}}}};function _liveBoldPlugin(){(this.data().micromarkExtensions??=[]).push(_liveBoldExt)}/*__LIVE_MD_GI__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#gi (md-10): extraCellsInLastCell merges overflow table cells into last column with \" | \" (cc60b9db4#gi/#mi/#hi)",
+      "fromSha256": "7531e7d5517b1f23273db6e273a048d334c58dee4110b7b9cbc46cf2c84731a5",
+      "toSha256": "87a6c00f7e6c081bdbfe61e57778ccf205067bb9e9d674f60ccc5ebb9e0ce465",
+      "from": "/*__LIVE_MD_GI__*/",
+      "to": "var _liveCellBlank=e=>(e.type===\"text\"||e.type===\"html\")&&/^(?:[\\s\\u00AD\\u200B-\\u200F\\u2060]|<br\\s*\\/?>)*$/i.test(e.value),_liveCellCit=e=>e.type===\"textDirective\"&&e.name===\"antCitation\";function _liveExtraCellsPlugin(){return e=>{Ee(e,\"table\",({children:[e,...t]})=>(t.forEach(t=>{var n=e.children.length,r=t.children.slice(n);if(r.every(e=>e.children.every(_liveCellBlank)))return;r=r.flatMap(e=>[{type:\"text\",value:e.children.some(_liveCellCit)&&e.children.every(x=>_liveCellCit(x)||_liveCellBlank(x))?\" \":\" | \"},...e.children]);r.length<=256&&(t.children[n-1].children.push(...r),t.children.length=n)}),\"skip\"))}}/*__LIVE_MD_II__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#ii (md-19): loneDash prevents a bare \"-\" line from starting an empty list (cc60b9db4#ai/#ii)",
+      "fromSha256": "644f8d3dec7fa597f08cde8a10e4bf18b8fa5dc8f3c042d999cefe653a364cd9",
+      "toSha256": "686c52b45e16972bc3fdaa20e024135760e49f0280e9ff600871828a8ec6d95e",
+      "from": "/*__LIVE_MD_II__*/",
+      "to": "var _liveLoneDashExt={document:{45:{name:\"loneDash\",tokenize(e,t,n){var x=!this.interrupt;if(!x){_0:{var{events:ev}=this,{line:r}=this.now();for(var i=ev.length-1;ev[i]?.[1].start.line===r;i--)if(ev[i][1]._container){x=!0;break _0}x=!1}}if(x)return n;var a=c=>c===32||c!==null&&c<0&&c>=-2?(e.consume(c),a):((c===null||c<-2)&&(this.interrupt=!1),n(c));return c=>(e.enter(\"data\"),e.consume(c),a)}}}};function _liveLoneDashPlugin(){(this.data().micromarkExtensions??=[]).push(_liveLoneDashExt)}/*__LIVE_MD_RN__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 shared-986-C6rVlTzt.js#rn (md-19): unused link definition predicate (shared-986#rn/#ai)",
+      "fromSha256": "54bc76fb447ef10173dc9783e355eb671274b6eb196cd7c5bf6eeac59d17d7ac",
+      "toSha256": "98bda3f3ba503ffc4de649b8c0f0d22047c526c418bd013537fe107982fe1cb4",
+      "from": "/*__LIVE_MD_RN__*/",
+      "to": "var _liveDefKeepRe=/computer:|mnt\\/user-data\\//i,_liveDefKeep=(e,t,o,l,C)=>e===\"//\"||/<(?!\\/?(?:ruby|rt|rp|sub|sup)>)|\\]\\(|^\\[\\^/.test(t)||/^(?:#?$|\\/|data:|(?!https?:)[a-z][\\w+.-]*:\\/)/i.test(o)||_liveDefKeepRe.test(l)||/^(?:[a-z][\\w+.-]*:.|#|\\.\\.?\\/)|[^\\s.]\\.[a-z][a-z\\d]+(?:$|[/?#:])/i.test(o)&&C(e);/*__LIVE_MD_EI__*/"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#ra",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#Ei (md-19): unused link definitions render back as literal paragraph text (cc60b9db4#Ei/#wi/#Ti)",
+      "fromSha256": "d1b386eccbcafc25d3ad58c40cecff79503c7016639cf104e969dc4b5d19d70c",
+      "toSha256": "223e6183135738d8b4728b9c51e4ca703c62f25d6d6c5cfd8e43cc5d13ed225a",
+      "from": "/*__LIVE_MD_EI__*/",
+      "to": "function _liveDefWritten(e,t,n,r){var{identifier:i,url:a,title:o,position:s}=e;if(s?.start.offset===void 0||s.start.line!==s.end.line&&t.type!==\"root\")return;var w=n.slice(s.start.offset,s.end.offset);return _liveDefKeep(i,w,a,`${a} ${o}`,id=>r.has(id))?void 0:w}function _liveShiftPos(e,t){var n=e.position.start,r=p=>{var d=Math.max(0,p.offset-n.offset-1);return{line:t.line+p.line-n.line,column:p.line===n.line?t.column+d:p.column,offset:t.offset+d}};Ee(e,x=>{x.position&&={start:r(x.position.start),end:r(x.position.end)}})}function _liveUnusedDefPlugin(){return(e,t)=>{var n=String(t).replace(/^\\uFEFF/,\"\");if(!n.includes(\"]:\"))return;var r=[],i=new Set;Ee(e,(x,_,p)=>{x.type===\"definition\"?r.push([x,p]):(x.type===\"linkReference\"||x.type===\"imageReference\")&&i.add(x.identifier)});var a=new Map,list=r.flatMap(([d,p])=>{var{identifier:id}=d,o=_liveDefWritten(d,p,n,i);return a.has(id)?a.get(id)&&(d.identifier=\"\"):a.set(id,o!==void 0),o===void 0?[]:[{definition:d,parent:p,written:o}]});if(list.length===0)return;var src=list.map(({written:w})=>`\\\\${w}`).join(\"\\n\\n\"),parsed=this.parse(src).children;if(parsed.length!==list.length)return;var s=new Map;list.forEach(({definition:d},idx)=>{var node=parsed[idx];node.type===\"paragraph\"&&(_liveShiftPos(node,d.position.start),s.set(d,node))});for(var par of new Set(list.map(x=>x.parent))){var out=[],prev=void 0;for(var u of par.children){var cur=s.get(u)??u;if(prev&&cur.type===\"paragraph\"&&cur.position?.start.line===prev.position.end.line+1){var{start:st,end:en}=prev.position,nl={type:\"text\",value:\"\\n\",position:{start:en,end:cur.position.start}};for(var ch of[nl,...cur.children]){var last=prev.children.at(-1);last?.type===\"text\"&&ch.type===\"text\"?(last.value+=ch.value,last.position=last.position&&ch.position?{start:last.position.start,end:ch.position.end}:void 0):prev.children.push(ch)}prev.position={start:st,end:cur.position.end}}else out.push(cur),prev=s.get(u)}par.children=out}}}"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#Gl",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#na (tr-08): blockquote uses border-neutral-800/10, text-secondary, list top-margin and nested child spacing",
+      "fromSha256": "bfdf05d52b454c9d8191745028c95f8e6582ef76cef0111b3ab1a3e097c61302",
+      "toSha256": "c061a200922c12d9d198c4fb95061e869821336b84be1ce9834b32f887ffb079",
+      "from": "(\"ms-2 border-s-4\",s?\"border-current/10\":\"border-[hsl(var(--border-300)/0.1)]\",\"ps-4\",!s&&\"text-text-300\")",
+      "to": "(\"ms-2 border-s-4 [li>&]:mt-1\",s?\"border-current/10 ps-4\":\"border-neutral-800/10 ps-4 text-secondary\",\"[&>p:not(:first-child)]:mt-3 [&>ul:not(:first-child)]:mt-3 [&>ol:not(:first-child)]:mt-3 [&>div:not(:first-child)]:mt-3 [&>details:not(:first-child)]:mt-3 [&>blockquote:not(:first-child)]:mt-3\")"
+    },
+    {
       "binding": "c89efce1a-CleBUUAy.js#uu",
       "why": "6.28899.6 ca10a5576-C4koT8Bv.js#Ct (chat-23): the prose table scroll holder fades its edges on touch and drops the mask while focused or right-to-left",
       "fromSha256": "26588b2acb5cb42c158a9071564e61d5fa56037b768c1443ed195c33a75eaf02",
@@ -13916,6 +13996,86 @@
       "toSha256": "e463f699722e54453039b0b9d194a402ad0746e0504ceda65d22571b858196d1",
       "from": "`${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible`",
       "to": "`${xt} overflow-x-auto w-full mb-6 print:overflow-x-visible touch:scroll-fade-x focus-visible:mask-none [:root:not([dir=rtl])_&:dir(rtl)]:mask-none`"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#mu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#sa (tr-09): table cells use 1px border-b with border-divider / border-current/15",
+      "fromSha256": "494206b971f862a34f5c07f6ce3976635f5a4087d3bda4290cc19fd405d545bd",
+      "toSha256": "4b46355030145af02524338b07d9c7469ce72c70d5b6963248fbdf24ffbb8fde",
+      "from": "(\"border-b-0.5\",o?\"border-current/30\":\"border-[hsl(var(--border-300)/0.3)]\",\"py-2 pr-4 align-top\")",
+      "to": "(\"border-b\",o?\"border-current/15\":\"border-divider\",\"py-2 pr-4 align-top\")"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#hu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#ca (tr-10): table headers use text-primary and 1px border-b with border-strong / border-current/30",
+      "fromSha256": "f01f8a805ed956dc8ac863d40a1a4729e6058e50784846f63dbf443706e6560a",
+      "toSha256": "b887e98440791c2f4390a5c6f7824bcce2e1b2264a5241907705a64b3ca3be41",
+      "from": "(!s&&\"text-text-100\",\"border-b-0.5\",s?\"border-current/60\":\"border-[hsl(var(--border-300)/0.6)]\",\"py-2 pr-4 align-top font-bold\",!o&&\"text-start\")",
+      "to": "(s?\"border-b border-current/30\":\"text-primary border-b border-strong\",\"py-2 pr-4 align-top font-bold\",!o&&\"text-start\")"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#gu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#la (tr-11): horizontal rules use 1px border-t with border-divider / border-current/15",
+      "fromSha256": "1d8bb905617a21085fbd51bdd6678656d6b14fa16047f375c5efe0ab325c7b42",
+      "toSha256": "2438a6d3b2eefc5e3c456c029152fd4e5c1d9d4910132af7fe1761662d3ea6e4",
+      "from": "(i?\"text-inherit border-current/30\":\"border-border-200\",\"border-t-0.5 my-3 mx-1.5\")",
+      "to": "(i?\"text-inherit border-current/15\":\"border-divider\",\"border-t my-3 mx-1.5\")"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#yu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#Zi (tr-12): h1 in a list item keeps the normal leading",
+      "fromSha256": "43d59d3eb60f467648cc9f6f231cf7a6f54af1e6565fdb0c657cc08d297d28bf",
+      "toSha256": "6e1c0aca4ecfdddec031c115620e8e7aa5d634980c0b454e388f605ba7c9ec25",
+      "from": "Hl(1,\"mt-3 -mb-1 text-[1.375rem] font-bold break-words\")",
+      "to": "Hl(1,\"mt-3 -mb-1 text-[1.375rem] font-bold break-words [li_&]:leading-normal\")"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#yu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#Zi (tr-12): h2 in a list item keeps the normal leading",
+      "fromSha256": "68d3a3566496a0bcd1437da5eda7ea755fe7ef635077cccdde7aabb29224b01a",
+      "toSha256": "aec316ece2e23e72f8be4688393e4f0018bfe31bd22aa771d9222e36d13fe98c",
+      "from": "Hl(2,\"mt-3 -mb-1 text-[1.125rem] font-bold break-words\")",
+      "to": "Hl(2,\"mt-3 -mb-1 text-[1.125rem] font-bold break-words [li_&]:leading-normal\")"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#Mu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#ba (md-09): append two memo slots at end of StandardMarkdown cache without shifting existing slot indices",
+      "fromSha256": "66b8befdac7112c9619a8874ba39a95c418545fd2a34ca6f65825d0e760a3c19",
+      "toSha256": "733ea5ade6415b60d2f01029bb81203fce1d1de3676f904497d7eb9a01bf2fdb",
+      "from": "let $=J9(113),",
+      "to": "let $=J9(115),"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#Mu",
+      "why": "web-live-482626c0a9 cc60b9db4-D4Lh7Sj7.js#ba (md-09): StandardMarkdown forwards boldBesideLetters and extraCellsInLastCell to remark plugin list ra()",
+      "fromSha256": "8e927fa0d8612bfbfb39992a54de0be8668b0cae0b2f46d4ba583d06d3a4a476",
+      "toSha256": "2bfc46d2691005525888964c19d89fa7d8df44ef667d607391b735ba3177d8f5",
+      "from": "Wt=J5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut)?K5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut,ra({gfm:jt,artifacts:Mt,latex:Nt,breaks:Lt,stripHtmlComments:Vt,citations:Ht,proseBlocks:Ut,smartQuotes:Et,hangingQuotes:Ot})):$[81]",
+      "to": "_bl=(e.boldBesideLetters??ve===\"markdown-document\")&&!R,_ec=e.extraCellsInLastCell,Wt=J5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut)||J2($,113,_bl,_ec)?($[113]=_bl,$[114]=_ec,K5($,72,Ot,Et,jt,Mt,Nt,Lt,Vt,Ht,Ut,ra({gfm:jt,artifacts:Mt,latex:Nt,breaks:Lt,stripHtmlComments:Vt,citations:Ht,proseBlocks:Ut,smartQuotes:Et,hangingQuotes:Ot,boldBesideLetters:_bl,extraCellsInLastCell:_ec}))):$[81]"
+    },
+    {
+      "binding": "c89efce1a-CleBUUAy.js#Iu",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#cb (tr-13): the external-image placeholder uses bg-neutral-30 and text-secondary with the default border",
+      "fromSha256": "3911cd546999027029ef413d095708d13f88a0dd71d804ff8299562b0049cdf3",
+      "toSha256": "36007e99feab6124daa803d6709aa5dee5e294e3f1126be3f7d46d54eafa24be",
+      "from": "\"bg-bg-300 border-border-300 font-sans text-text-300 inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4\"",
+      "to": "\"bg-neutral-30 font-sans text-secondary inline-grid h-32 w-40 items-center justify-items-center rounded-xl border p-4\""
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#EP",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#hI (md-09): reserve two compiler memo slots in ChatTextMarkdown for boldBesideLetters and extraCellsInLastCell",
+      "fromSha256": "26a6d9658623af5b2226724fa4c74822de7084fe519905b3c0d4165da1e8a6ea",
+      "toSha256": "03a3bca404113526cc0d161e4880de86409265ca4da9548edc9a45d37ed0a10d",
+      "from": "let $=J9(23),",
+      "to": "let $=J9(25),"
+    },
+    {
+      "binding": "cc1aae219-BbSf__8R.js#EP",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#hI (md-09): ChatTextMarkdown forwards boldBesideLetters and extraCellsInLastCell to StandardMarkdown",
+      "fromSha256": "b66f28017e81be43dd5e96a37d1879719985f992967a3149e1b371be216ff7dc",
+      "toSha256": "fb0aad43eeda4aa11238df8a9889a0428916a5690d6eaa2c8b9f5084446aec6b",
+      "from": "return J5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d)?K5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,m(Uv,{text:t,blockCitations:n,className:r,isStreaming:w,mountedTextShown:a,holdBack:o,earlySettle:s,onOpenArtifact:c,messageUuid:l,onLinkClick:u,unlinkHref:d,headingLevelOffset:f,typography:p,smartQuotes:h,mathPlaceholders:g,useStreamingFadeIn:!0,onFirstPaint:_,onFirstChunk:v,rootAttributes:y,onSettledCommit:b,letterDirection:x,directionTelemetry:S,rubyAnnotations:C})):$[22]",
+      "to": "return J5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,e.boldBesideLetters,e.extraCellsInLastCell)?K5($,0,n,r,S,s,f,o,w,x,g,l,a,v,_,u,c,b,y,C,h,t,p,d,e.boldBesideLetters,e.extraCellsInLastCell,m(Uv,{text:t,blockCitations:n,className:r,isStreaming:w,mountedTextShown:a,holdBack:o,earlySettle:s,onOpenArtifact:c,messageUuid:l,onLinkClick:u,unlinkHref:d,headingLevelOffset:f,typography:p,smartQuotes:h,boldBesideLetters:e.boldBesideLetters,extraCellsInLastCell:e.extraCellsInLastCell,mathPlaceholders:g,useStreamingFadeIn:!0,onFirstPaint:_,onFirstChunk:v,rootAttributes:y,onSettledCommit:b,letterDirection:x,directionTelemetry:S,rubyAnnotations:C})):$[24]"
     }
   ],
   "publicAssets": []

@@ -11,6 +11,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 
+import { registerCodexPack } from './codex-pack.mjs';
+registerCodexPack();
 const require = createRequire(import.meta.url);
 const binary = process.env.CODEX_INTEGRATION_BINARY || path.join(os.homedir(), '.local/bin/codex');
 const skip = process.env.CODEX_INTEGRATION !== '1' ? 'set CODEX_INTEGRATION=1 to run against the real Codex binary'
@@ -89,7 +91,7 @@ test('a custom Responses endpoint on the real Codex binary', { skip, timeout: 12
   assert.equal(requests.at(-1).auth, `Bearer ${KEY}`);
   assert.equal((await settings.run({ op: 'codex-provider-test', baseURL: base, apiKey: KEY, model: 'relay-a' })).ok, true);
   const view = await settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: base, models: ['relay-a', 'relay-b'] }, apiKey: KEY });
-  assert.deepEqual(view, { available: true, mode: 'custom', baseURL: base, models: ['relay-a', 'relay-b'], webSearch: false, hasKey: true, pending: true });
+  assert.deepEqual(view, { available: true, mode: 'custom', baseURL: base, models: ['relay-a', 'relay-b'], webSearch: false, hasKey: true, pending: false });
   assert.ok(fs.existsSync(path.join(root, 'harness/codex/model-catalog.json')), 'the catalog was built from codex debug models --bundled');
 
   let owner = await connect();
@@ -127,7 +129,7 @@ test('a custom Responses endpoint on the real Codex binary', { skip, timeout: 12
   assert.equal(fs.readFileSync(path.join(home, 'config.toml'), 'utf8').includes('codedesktop'), false, 'the provider is never written into config.toml');
   await owner.stopAndWait();
 
-  // Back to OpenAI: the provider table stays defined, the custom thread resumes on OpenAI and is still listed.
+  // Back to OpenAI: the provider table stays defined, resuming preserves the original provider, with no key forwarded.
   await settings.run({ op: 'codex-provider-save', provider: { mode: 'openai' } });
   owner = await connect();
   assert.equal((await owner.request('account/read', {})).requiresOpenaiAuth, true);
@@ -137,7 +139,7 @@ test('a custom Responses endpoint on the real Codex binary', { skip, timeout: 12
   const plain = await owner.request('thread/list', { limit: 50 });
   assert.equal(plain.data.some(thread => thread.id === threadId), false, 'without modelProviders Codex lists only the current provider');
   const resumed = await owner.request('thread/resume', settings.decorateThread('thread/resume', { threadId, excludeTurns: true }));
-  assert.equal(resumed.modelProvider, 'openai');
+  assert.equal(resumed.modelProvider, 'codedesktop');
   await owner.stopAndWait();
 
   // And custom again: the same thread resumes on the endpoint.
@@ -156,5 +158,5 @@ test('a custom Responses endpoint on the real Codex binary', { skip, timeout: 12
   owner = await connect();
   await settings.run({ op: 'codex-provider-save', provider: { mode: 'custom', baseURL: base, models: ['relay-a'] } });
   for (const method of ['thread/resume', 'thread/fork']) assert.equal('modelProvider' in settings.decorateThread(method, { threadId, excludeTurns: true }), false, method);
-  await assert.rejects(owner.request('thread/resume', { threadId, excludeTurns: true, modelProvider: 'codedesktop' }), /Model provider `codedesktop` not found/);
+  await assert.rejects(owner.request('thread/resume', { threadId, excludeTurns: true, modelProvider: 'codedesktop' }), /Model provider `codedesktop` not found|model provider “codedesktop”, which is no longer configured/);
 });

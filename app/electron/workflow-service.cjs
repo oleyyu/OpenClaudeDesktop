@@ -8,6 +8,12 @@ const fail=source=>new Error(i18n.t(source));
 // A stop first lets the runner cancel (core stop + release, interrupted turns, worktree cleanup):
 // SIGKILL after STOP_KILL_MS, or STOP_GRACE_MS once the runner says a cancel is under way.
 const STOP_KILL_MS=1500,STOP_GRACE_MS=8000;
+// Anti-stall watchdog defaults (active when workflowAntiStall !== false):
+//   • heartbeatTimeoutMs: a live runner child sends IPC heartbeats every 10s; missing them for 90s (excluding OS sleep)
+//     means the child event loop / pipe is wedged.
+//   • postWakeStallMs: after OS sleep/lid-close wake, if zero workflow progress arrives for 5 min, auto-resume from journal.
+//   • maxAutoRecoveries: cap automatic journal restarts per run so a broken script never loops forever.
+const DEFAULT_HEARTBEAT_TIMEOUT_MS=90_000,DEFAULT_POST_WAKE_STALL_MS=300_000,DEFAULT_WATCHDOG_INTERVAL_MS=15_000,DEFAULT_MAX_AUTO_RECOVERIES=2;
 // A model-started run that OpenClaude Desktop's quit (or a crash) ended: <run>/orphaned.json {delivered} until its
 // orphaned-workflow <task-notification> reached the model (workflow-tool-service.cjs turnStart; Claude Code 2.1.280
 // reports background workflows orphaned by the previous process exit on resume). Written once per run.
@@ -48,10 +54,52 @@ function workflowLaunch(core){
 // workflow agents' model). onSettled(run): a run finished (the Workflow tool's notification). home: for saved workflows.
 // workflowFolders(): the running core's own saved-workflow folders (descriptor workflowFolders, Qwen's .qwen/workflows),
 // read and written beside .claude/workflows.
-function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fixedArgs,env:fixedEnv,core:currentCore,version,spawn=fork,enabled,runnerEnv=()=>({}),onSettled=()=>{},home=require('node:os').homedir(),workflowFolders=()=>[]}){
+function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fixedArgs,env:fixedEnv,core:currentCore,version,spawn=fork,enabled,antiStall,watchdog={},runnerEnv=()=>({}),onSettled=()=>{},home=require('node:os').homedir(),workflowFolders=()=>[]}){
  const folders=()=>{try{const value=workflowFolders();return Array.isArray(value)?value:[];}catch{return [];}};
- const running=new Map(),runs=new Map(),recoveredNotices=new Map();let disposed=false;
+ const running=new Map(),runs=new Map(),recoveredNotices=new Map(),recoveryCounts=new Map();let disposed=false,watchdogTimer=null,suspendedAt=null;
+ const now=typeof watchdog.now==='function'?watchdog.now:Date.now;
+ const setWatchInterval=watchdog.setInterval??setInterval,clearWatchInterval=watchdog.clearInterval??clearInterval;
+ const heartbeatTimeoutMs=Number.isFinite(watchdog.heartbeatTimeoutMs)?watchdog.heartbeatTimeoutMs:DEFAULT_HEARTBEAT_TIMEOUT_MS;
+ const postWakeStallMs=Number.isFinite(watchdog.postWakeStallMs)?watchdog.postWakeStallMs:DEFAULT_POST_WAKE_STALL_MS;
+ const watchdogIntervalMs=Number.isFinite(watchdog.watchdogIntervalMs)?watchdog.watchdogIntervalMs:DEFAULT_WATCHDOG_INTERVAL_MS;
+ const maxAutoRecoveries=Number.isInteger(watchdog.maxAutoRecoveries)&&watchdog.maxAutoRecoveries>=0?watchdog.maxAutoRecoveries:DEFAULT_MAX_AUTO_RECOVERIES;
  const workflowsOn=()=>typeof enabled==='function'?enabled():getConfig().dynamicWorkflows!==false;
+ const antiStallOn=()=>typeof antiStall==='function'?antiStall()!==false:getConfig().workflowAntiStall!==false;
+ function syncWatchdog(){
+  if(!disposed&&running.size>0&&antiStallOn()&&watchdogIntervalMs>0){
+   if(!watchdogTimer){watchdogTimer=setWatchInterval(checkWatchdog,watchdogIntervalMs);watchdogTimer?.unref?.();}
+  }else if(watchdogTimer!==null){clearWatchInterval(watchdogTimer);watchdogTimer=null;}
+ }
+ function checkWatchdog(){
+  if(disposed||!antiStallOn()||suspendedAt!==null)return;
+  const at=now();
+  for(const [id,entry] of [...running.entries()]){
+   if(entry.plan||entry.recovering||entry.isStopped())continue;
+   const heartbeatDead=heartbeatTimeoutMs>0&&entry.sawHeartbeat&&(at-Math.max(entry.lastHeartbeatAt,entry.lastEventAt,entry.lastWakeAt||0))>heartbeatTimeoutMs;
+   const wakeStalled=postWakeStallMs>0&&entry.lastWakeAt>0&&(at-entry.lastWakeAt)>postWakeStallMs&&entry.lastEventAt<entry.lastWakeAt;
+   if(!heartbeatDead&&!wakeStalled)continue;
+   const reason=heartbeatDead?'runner heartbeat lost':'no progress after system wake';
+   void entry.recover(reason).catch(error=>console.warn('Workflow auto-recovery failed:',error?.message??error));
+  }
+ }
+ function notifyPower(event,at=now()){
+  if(disposed)return;
+  if(event==='suspend'||event==='lock-screen'){
+   if(suspendedAt===null)suspendedAt=at;
+   for(const entry of running.values())entry.sendPower(event,at,0);
+   return;
+  }
+  if(event==='resume'||event==='unlock-screen'){
+   const sleptMs=suspendedAt!==null?Math.max(0,at-suspendedAt):0;
+   suspendedAt=null;
+   for(const entry of running.values()){
+    // Reset heartbeat baseline on wake so sleep time never counts as a frozen child.
+    entry.lastHeartbeatAt=Math.max(entry.lastHeartbeatAt,at);
+    entry.lastWakeAt=at;
+    entry.sendPower(event,at,sleptMs);
+   }
+  }
+ }
  fs.mkdirSync(root,{recursive:true});
  const model=import(pathToFileURL(path.join(__dirname,'../src/workflow-progress-model.mjs')).href);
  const markOrphan=id=>{try{fs.writeFileSync(path.join(root,id,ORPHAN_FILE),JSON.stringify({delivered:false}),{flag:'wx',mode:0o600});}catch{}};
@@ -76,7 +124,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
  // source: an inline script (the Workflow tool), persisted at `file` by the caller; else `file` is read. origin 'tool': the
  // model started it (its notification goes back to the model); taskId/toolUseId/scriptPath: what the tool reported.
  // No per-app limit on concurrent runs (as in Claude Code). structuredOutput false: the core has no outputSchema/dynamic tools.
- async function startRun({threadId,file,source:inline,args,plan=false,access='read-only',resumeId,model:chosenModel,effort,cwd:requestedCwd,after,runId,origin='user',taskId,toolUseId,scriptPath,persistScript,structuredOutput,engine,userRequest,budgetTotal,budgetSpent,budgetPool}){
+ async function startRun({threadId,file,source:inline,args,plan=false,access='read-only',resumeId,_internalRecovery=false,model:chosenModel,effort,cwd:requestedCwd,after,runId,origin='user',taskId,toolUseId,scriptPath,persistScript,structuredOutput,engine,userRequest,budgetTotal,budgetSpent,budgetPool}){
   await ready;if(disposed)throw fail('Application is closing.');const config=getConfig();
   if(!workflowsOn())throw fail('Dynamic workflows are disabled.');
   if(!config.threadIds.includes(threadId))throw fail('Choose a session before starting a workflow.');
@@ -107,7 +155,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   const scripts=engine==='codeDesktop'?{workflowScripts:false}:typeof launch.workflowScripts==='boolean'?{workflowScripts:launch.workflowScripts}:{};
   let previous, requiresHostedResume=false;
   if(resumeId){previous=trusted(resumeId);if(previous.threadId!==threadId)throw fail('Unknown workflow.');
-   if(previous.status==='running'||running.has(resumeId))throw new Error(i18n.t('Workflow {id} is still running. Stop it first in the Tasks pane before resuming.',{id:resumeId}));
+   if((previous.status==='running'&&!_internalRecovery)||running.has(resumeId))throw new Error(i18n.t('Workflow {id} is still running. Stop it first in the Tasks pane before resuming.',{id:resumeId}));
    const files=path.join(root,resumeId);
    requiresHostedResume=!fs.existsSync(path.join(files,'journal.jsonl'));
    if(requiresHostedResume&&
@@ -141,24 +189,58 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   const env={...process.env,...(launch.env||{}),...(runnerEnv()||{}),ELECTRON_RUN_AS_NODE:'1',CODE_DESKTOP_WORKFLOW_RUNNER:'1',...(launch.env?.ELECTRON_RUN_AS_NODE?{CODE_DESKTOP_CORE_RUN_AS_NODE:'1'}:{})};for(const key of AGENT_TOOLS_ENV)delete env[key];
   const execPath=electronNodeBinary();
   let child;try{child=spawn(path.join(__dirname,'workflow-child.mjs'),[],{cwd,detached:true,stdio:['ignore','ignore','pipe','ipc'],env,...(execPath!==process.execPath?{execPath}:{})});}catch(error){record({type:'settled',status:'failed',error:error.message});settle();return run;}
-  let stderr='',outcome=null,stopRequested=false,quitStop=false,killTimer=null;
+  let stderr='',outcome=null,stopRequested=false,quitStop=false,recovering=false,recoveryReason='',killTimer=null;
+  const startedAt=now();
+  const entryState={plan:!!plan,startedAt,lastEventAt:startedAt,lastHeartbeatAt:startedAt,lastWakeAt:0,sawHeartbeat:false,recovering:false,
+   isStopped:()=>stopRequested,
+   sendPower:(event,at,sleptMs)=>{try{if(child.connected!==false&&typeof child.send==='function')child.send({type:'power',event,at,sleptMs});}catch{}}};
+  const resumeParams={threadId,file:script,source,args,plan:false,access,model:chosenModel,effort,cwd,after,origin,taskId,toolUseId,scriptPath,structuredOutput,engine,userRequest,budgetTotal,budgetSpent,budgetPool};
   const completion=new Promise(resolve=>{
    child.stderr?.on('data',data=>{stderr=(stderr+data).slice(-8000);});
-   child.on('message',message=>{if(message?.stopping){grace();return;}if(!message||!message.event)return;const event=message.event;if(event.type==='result'||event.type==='failure')outcome=event;else{try{record(event,Number.isFinite(message.at)?message.at:Date.now());}catch(error){console.warn('Workflow event not recorded:',error?.message??error);}}});
+   child.on('message',message=>{if(message?.stopping){grace();return;}if(message?.heartbeat){entryState.sawHeartbeat=true;entryState.lastHeartbeatAt=Number.isFinite(message.at)?message.at:now();return;}if(!message||!message.event)return;entryState.lastEventAt=Number.isFinite(message.at)?message.at:now();const event=message.event;if(event.type==='result'||event.type==='failure')outcome=event;else{try{record(event,Number.isFinite(message.at)?message.at:Date.now());}catch(error){console.warn('Workflow event not recorded:',error?.message??error);}}});
    // on, not once: a second 'error' (a failed send after a failed spawn) with no listener would throw in the main process.
    child.on('error',error=>{if(outcome?.type!=='result')outcome={type:'failure',error:error.message};});
-   child.once('close',(code,signal)=>{clearTimeout(killTimer);if(child.pid){try{process.kill(-child.pid,'SIGKILL');}catch{}}running.delete(id);const status=stopRequested?'stopped':code===0&&outcome?.type==='result'?'completed':'failed';if(quitStop&&run.origin==='tool')markOrphan(id);
+   child.once('close',(code,signal)=>{clearTimeout(killTimer);if(child.pid){try{process.kill(-child.pid,'SIGKILL');}catch{}}running.delete(id);syncWatchdog();
+    // Auto-recovery path: the watchdog stopped a stalled child to immediately resume the same run from its journal/engine state.
+    if(recovering&&!stopRequested&&!disposed){
+     const canResume=fs.existsSync(path.join(directory,'journal.jsonl'))||fs.existsSync(path.join(directory,'engine.json'));
+     if(canResume){
+      void startRun({...resumeParams,resumeId:id,_internalRecovery:true}).then(resolve,err=>{
+       try{record({type:'settled',status:'failed',error:`Auto-recovery failed (${recoveryReason}): ${err?.message??err}`});}catch{}
+       settle();resolve(run);
+      });
+      return;
+     }
+    }
+    const status=stopRequested?'stopped':code===0&&outcome?.type==='result'?'completed':'failed';if(quitStop&&run.origin==='tool')markOrphan(id);
+    if(status==='completed'||status==='stopped')recoveryCounts.delete(id);
     // Whatever happens while recording it, the run settles: its notification goes out and Stop / quit stop waiting.
     try{record({type:'settled',status,result:outcome?.result,error:status==='stopped'?'Stopped':outcome?.error|| (status==='failed'?`Runner exited (${signal||code}). ${stderr}`:undefined)});}catch(error){console.warn('Workflow settlement not recorded:',error?.message??error);}settle();resolve(run);});
   });
   // SIGTERM the runner only, not its group: its core must stay up to answer the cancel
   // (codeDesktop/workflow/stop, releaseScript, turn/interrupt). The group goes on close or at the deadline.
   const kill=()=>{try{process.kill(-child.pid,'SIGKILL');}catch{}};
-  let graced=false;const grace=()=>{if(!stopRequested||graced)return;graced=true;clearTimeout(killTimer);killTimer=setTimeout(kill,STOP_GRACE_MS);};
-  const stop=()=>{if(stopRequested)return completion;stopRequested=true;try{process.kill(child.pid,'SIGTERM');}catch{}killTimer=setTimeout(kill,STOP_KILL_MS);return completion;};
+  let graced=false;const grace=()=>{if((!stopRequested&&!recovering)||graced)return;graced=true;clearTimeout(killTimer);killTimer=setTimeout(kill,STOP_GRACE_MS);};
+  const stop=()=>{if(stopRequested)return completion;stopRequested=true;recovering=false;entryState.recovering=false;try{process.kill(child.pid,'SIGTERM');}catch{}killTimer=setTimeout(kill,STOP_KILL_MS);return completion;};
+  const recover=async(reason)=>{
+   if(stopRequested||disposed||recovering)return false;
+   const used=recoveryCounts.get(id)||0;
+   const canResume=fs.existsSync(path.join(directory,'journal.jsonl'))||fs.existsSync(path.join(directory,'engine.json'));
+   if(!canResume||used>=maxAutoRecoveries){
+    try{record({type:'log',message:`Workflow stalled (${reason}); automatic recovery limit reached (${used}/${maxAutoRecoveries}).`});}catch{}
+    return false;
+   }
+   recovering=true;entryState.recovering=true;recoveryReason=reason;
+   recoveryCounts.set(id,used+1);
+   try{record({type:'log',message:`Workflow stalled (${reason}) — automatically resuming from saved progress (${used+1}/${maxAutoRecoveries})…`});}catch{}
+   try{if(child.pid)process.kill(child.pid,'SIGTERM');}catch{}
+   killTimer=setTimeout(kill,STOP_KILL_MS);
+   return true;
+  };
+  entryState.stop=stop;entryState.quit=()=>{if(!stopRequested)quitStop=true;return stop();};entryState.recover=recover;entryState.completion=completion;entryState.pid=child.pid;
   // quit: the app is closing (dispose) — unlike the user's Stop, the model hears about it on the next launch.
-  const quit=()=>{if(!stopRequested)quitStop=true;return stop();};
-  running.set(id,{stop,quit,completion,pid:child.pid});
+  running.set(id,entryState);
+  syncWatchdog();
   // engine 'codeDesktop': Settings chose OpenClaude Desktop's engine for a core that has its own, so the launcher script is
   // never handed to the core's engine (workflow-harness.mjs); structuredOutput false: schema agents ask for JSON.
   child.send({directory,source,cwd,...(requiresHostedResume?{requiresHostedResume}:{}),...(args!==undefined?{args}:{}),plan:!!plan,access,resume:!!resumeId,model:chosenModel,effort,command,commandArgs,version,runId:id,...scripts,...(structuredOutput===false||structuredOutput==='outputSchema'?{structuredOutput}:{}),...(typeof userRequest==='string'&&userRequest.trim()?{userRequest}:{}),...(Number.isSafeInteger(budgetTotal)&&budgetTotal>0?{budgetTotal,...(Number.isSafeInteger(budgetSpent)&&budgetSpent>0?{budgetSpent}:{})}:{}),...(budgetPool?{budgetPool}:{}),...(folders().length?{workflowFolders:folders()}:{})});return run;
@@ -167,7 +249,7 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
  async function start(params){return startRun(params);}
  async function stop(id){await ready;trusted(id);const entry=running.get(id);if(!entry)return {status:'alreadyFinished'};return entry.stop();}
  async function stopSession(threadId){await ready;if(typeof threadId!=='string'||!threadId)return 0;const targets=[];for(const [id,entry] of running)if(runs.get(id)?.threadId===threadId)targets.push(entry.stop());if(!targets.length)return 0;await Promise.allSettled(targets);return targets.length;}
- async function dispose(){disposed=true;await Promise.all([...running.values()].map(r=>r.quit()));}
+ async function dispose(){disposed=true;syncWatchdog();await Promise.all([...running.values()].map(r=>r.quit()));}
  // Model-started runs of a session that a quit or crash ended and whose notification the model hasn't had yet.
  async function orphans(threadId){await ready;return [...runs.values()].filter(run=>run.threadId===threadId&&run.origin==='tool'&&run.status!=='running'&&!running.has(run.id)&&(()=>{
    try{return JSON.parse(fs.readFileSync(path.join(root,run.id,ORPHAN_FILE),'utf8'))?.delivered===false;}catch{return false;}})()).sort((a,b)=>a.startedAt-b.startedAt);}
@@ -211,6 +293,6 @@ function createWorkflowService({root,getConfig,emit,command:fixedCommand,args:fi
   recoveredNotices.delete(file);
   try{fs.rmSync(file,{force:true});}catch(error){console.warn('Workflow completion notification not cleared:',error.message);}
  }
- return {list,start,stop,stopSession,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered,requeueCompletionNotice};
+ return {list,start,stop,stopSession,get,dispose,ready,agentIds,orphans,orphanDelivered,storeCompletionNotice,completionNotices,completionNoticeDelivered,requeueCompletionNotice,notifyPower};
 }
 module.exports={createWorkflowService,workflowCoreCommand};

@@ -47,6 +47,104 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import * as official from './official-4.16336.0.mjs';
 import { runSlicer, readSource, featureText, assertFeatures } from './extract-working-line.mjs';
+import { portsLive } from './official-live-ports.mjs';
+
+// ── web-live-482626c0a9 ports (chat-cowork-live-482626-20261219 cowork-home lane; scripts/official-live-ports.mjs) ───
+const CDC9_4 = 'cdc95db1a-Dwi18fP3.js', CDC9_L = 'cdc95db1a-BvWJwO7K.js';
+const CABD_4 = 'cabd7b1c1-CAF7rZLU.js', CABD_L = 'cabd7b1c1--hBCblj6.js';
+const CFEA_4 = 'cfea69990-Cqha5dsf.js', CFEA_L = 'cfea69990-DiJJwNFp.js';
+const CED6_4 = 'ced6780ff-BmLhI5uX.js', C5AA_L = 'c5aaf4c85-NHZlmTwF.js';
+export const PORTS_LIVE = [
+  // cw-set-02: Allowed sites copy ("built-in browser tools") and aria-describedby callback control.
+  { item: 'cw-set-02', official: `${CDC9_L}#g`, binding: `${CDC9_4}#p`,
+    from: '{defaultMessage:"Sites where Claude can use its Browser tools without a permission prompt.",id:"gFpafVw2/r"}',
+    to: '{defaultMessage:"Sites where Claude can use its built-in browser tools without a permission prompt.",id:"3oR4yh"}',
+    evidence: ['"Sites where Claude can use its built-in browser tools without a permission prompt.","3oR4yh"'],
+    why: 'web-live-482626c0a9 cdc95db1a#g updates Allowed sites description to built-in browser tools' },
+  { item: 'cw-set-02', official: `${CDC9_L}#g`, binding: `${CDC9_4}#p`,
+    from: 'control:e(i,{variant:"secondary",size:"sm",onClick:l,children:e(c,{defaultMessage:"Manage",id:"rtbNQQ2C8O"})})',
+    to: 'control:_r=>e(i,{"aria-describedby":_r.labelId,variant:"secondary",size:"sm",onClick:l,children:e(c,{defaultMessage:"Manage",id:"rtbNQQ2C8O"})})',
+    evidence: ['e=>t(s,{"aria-describedby":e.labelId,variant:"secondary",size:"sm",onClick:_'],
+    why: 'web-live-482626c0a9 cdc95db1a#g links Manage button to row label via aria-describedby' },
+
+  // cw-set-04: Trusted Cowork folders row Manage button aria-describedby callback control.
+  { item: 'cw-set-04', official: `${CABD_L}#xe`, binding: `${CABD_4}#se`,
+    from: 'N=J0($,24)?K0($,24,e(u,{variant:"secondary",size:"sm",onClick:()=>h(!0),children:e(H,{defaultMessage:"Manage",id:"0AzlrbMWV9"})})):$[24]',
+    to: 'N=J0($,24)?K0($,24,_r=>e(u,{"aria-describedby":_r.labelId,variant:"secondary",size:"sm",onClick:()=>h(!0),children:e(H,{defaultMessage:"Manage",id:"0AzlrbMWV9"})})):$[24]',
+    evidence: ['e=>o(F,{"aria-describedby":e.labelId,variant:"secondary",size:"sm",onClick:'],
+    why: 'web-live-482626c0a9 cabd7b1c1#xe links Manage button to row label via aria-describedby' },
+
+  // cw-set-05: Trusted Cowork folders modal classes, responsive wrapping, sm X icon, text-secondary.
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"text-body text-muted-as-secondary"',
+    to: 'className:"text-body text-secondary"',
+    evidence: ['"No trusted folders yet.","4txo62"', 'text-secondary'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e uses text-secondary (CdsEmptyState itself blocked on cds-core 4.16)' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto"',
+    to: 'className:"scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto vh-max-420:max-h-none vh-max-420:shrink-0"',
+    evidence: ['"scroll-fade-y flex max-h-80 flex-col gap-1 overflow-y-auto vh-max-420:max-h-none vh-max-420:shrink-0"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e removes max-h clamp on short viewports (vh-max-420)' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"group flex items-center gap-2 rounded-md border-0.5 border-strong bg-alpha-1 px-2.5 py-1.5 text-body text-secondary"',
+    to: 'className:"group flex items-center gap-2 rounded-md border bg-alpha-1 px-2.5 py-1.5 text-body text-secondary"',
+    evidence: ['"group flex items-center gap-2 rounded-md border bg-alpha-1 px-2.5 py-1.5 text-body text-secondary"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e replaces border-0.5 border-strong with border' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"shrink-0 text-muted-as-secondary"',
+    to: 'className:"shrink-0 text-secondary"',
+    evidence: ['className:"shrink-0 text-secondary"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e uses text-secondary on Folder icon' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"flex-1 truncate"',
+    to: 'className:"flex-1 truncate max-sm:whitespace-normal max-sm:wrap-anywhere"',
+    evidence: ['className:"flex-1 truncate max-sm:whitespace-normal max-sm:wrap-anywhere"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e allows long paths to wrap on small screens' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'className:"shrink-0 text-footnote text-muted-as-secondary"',
+    to: 'className:"shrink-0 text-footnote text-secondary"',
+    evidence: ['className:"shrink-0 text-footnote text-secondary"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e uses text-secondary on Remembered label' },
+  { item: 'cw-set-05', official: `${CABD_L}#_e`, binding: `${CABD_4}#te`,
+    from: 'e(m,{name:"X",customSize:14,className:"text-muted-as-secondary"})',
+    to: 'e(m,{name:"X",size:"sm",className:"text-secondary"})',
+    evidence: ['name:"X",size:"sm",className:"text-secondary"'],
+    why: 'web-live-482626c0a9 cabd7b1c1#_e uses X size="sm" and text-secondary' },
+
+  // cw-set-06: Cowork files move confirmation dialog sets initialFocus to Cancel button.
+  { item: 'cw-set-06', official: `${CFEA_L}#Z`, binding: `${CFEA_4}#P`,
+    from: '[T,E]=n(null),D,A;',
+    to: '[T,E]=n(null),[_crf]=n(()=>({current:null})),D,A;',
+    evidence: ['initialFocus:"cancel",confirmLabel:h(E,"Copy and restart","/gC5u6")'],
+    why: 'web-live-482626c0a9 cfea69990#Z focuses Cancel button by default in move confirmation dialog' },
+  { item: 'cw-set-06', official: `${CFEA_L}#Z`, binding: `${CFEA_4}#P`,
+    from: 't(u.Popup,{size:"sm",children:',
+    to: 't(u.Popup,{size:"sm",initialFocus:_crf,children:',
+    evidence: ['initialFocus:"cancel"'],
+    why: 'web-live-482626c0a9 cfea69990#Z passes initialFocus targeting Cancel button' },
+  { item: 'cw-set-06', official: `${CFEA_L}#Z`, binding: `${CFEA_4}#P`,
+    from: 'e(u.Close,{render:e(l,{variant:"secondary",children:e(O,{defaultMessage:"Cancel",id:"47FYwba+bI"})})})',
+    to: 'e(u.Close,{render:e(l,{ref:_crf,variant:"secondary",children:e(O,{defaultMessage:"Cancel",id:"47FYwba+bI"})})})',
+    evidence: ['initialFocus:"cancel"'],
+    why: 'web-live-482626c0a9 cfea69990#Z attaches initialFocus ref to Cancel button' },
+
+  // cw-set-07: Global instructions edit block (text-secondary text-body, scroll-my-6, busy + busyLabel Save button).
+  { item: 'cw-set-07', official: `${C5AA_L}#W`, binding: `${CED6_4}#Te`,
+    from: 'className:"text-muted-as-secondary text-sm"',
+    to: 'className:"text-secondary text-body"',
+    evidence: ['g("p","text-secondary text-body",X)'],
+    why: 'web-live-482626c0a9 c5aaf4c85#W uses text-secondary text-body on instructions description' },
+  { item: 'cw-set-07', official: `${C5AA_L}#W`, binding: `${CED6_4}#Te`,
+    from: 'className:"flex flex-col gap-3"',
+    to: 'className:"flex flex-col gap-3 scroll-my-6"',
+    evidence: ['"flex flex-col gap-3 scroll-my-6"'],
+    why: 'web-live-482626c0a9 c5aaf4c85#W adds scroll-my-6 to Global instructions edit container' },
+  { item: 'cw-set-07', official: `${C5AA_L}#W`, binding: `${CED6_4}#Te`,
+    from: 'd=K!=="ok"||J||De||Oe,m=J1($,70,J)?K1($,70,J,J?t(W,{defaultMessage:"Saving...",id:"TiR/HqX9fU"}):t(W,{defaultMessage:"Save",id:"jvo0vs3nF0"})):$[71],g=J3($,72,l,d,m)?K3($,72,l,d,m,t(f,{variant:"primary",onClick:l,disabled:d,children:m})):$[75]',
+    to: 'd=K!=="ok"||De||Oe,m=t(W,{defaultMessage:"Save",id:"jvo0vs3nF0"}),g=t(f,{variant:"primary",onClick:l,disabled:d,busy:J,busyLabel:a.formatMessage({defaultMessage:"Saving...",id:"TiR/HqX9fU"}),children:m})',
+    evidence: ['m=m!=="ok"||J', 'J=$.u(d,e,"Saving...","TiR/Hq")', 'c(C,{variant:"primary",onClick:Y,disabled:m,busy:w,busyLabel:J,children:X})'],
+    why: 'web-live-482626c0a9 c5aaf4c85#W uses CdsButton busy + busyLabel while saving global instructions' },
+];
 
 const root = path.resolve(import.meta.dirname, '..');
 const generatedRoot = path.join(root, 'src/generated');
@@ -382,7 +480,7 @@ export async function extractCoworkSettingsV4({ check = false, dryRun = false } 
       };
     },
   };
-  return runSlicer(cfg, { check, dryRun });
+  return runSlicer({ ...cfg, rewrites: await portsLive(PORTS_LIVE) }, { check, dryRun });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

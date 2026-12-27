@@ -10,7 +10,7 @@ import { hasPendingApproval } from "./state.js";
 import { sessionArchived, sessionName, sessionState, sessionUpdatedAt } from "./sidebar-model";
 import {
   EMPTY_PALETTE_FILTERS, PALETTE_DATES, PALETTE_RECENTS, PALETTE_TYPES, filterPaletteActions, hasPaletteFilters, matchRanges, paletteActionGroups,
-  movePaletteSelection, paletteMode, palettePlaceholder, paletteProjects, paletteRelativeTime, paletteSessions, stepPaletteType,
+  movePaletteSelection, paletteMode, palettePlaceholder, paletteProjects, paletteRelativeTime, paletteSessionMeta, paletteSessions, stepPaletteType,
 } from "./sidebar-palette-model.mjs";
 import { t, tn } from "../electron/i18n/index.mjs";
 import "./source-sidebar-palette.css";
@@ -71,7 +71,7 @@ function Glyph({ name, dot }) {
   return <span className="spal-glyph"><Icon name={name} size={20} />{dot && <span className="spal-dot"><span className="status-dot" data-kind={dot} /></span>}</span>;
 }
 
-const DOT_LABELS = { awaiting: "Awaiting input", running: "Running", ready: "Unread response" };
+const DOT_LABELS = { awaiting: "Awaiting input", running: "Running", ready: "Unread response", error: "Session exited", offline: "Disconnected" };
 
 // U-ALL-FIX-1126 fix2 (Q16, closest safe variant until the c2771e1f6 generator line): the row glyph and the quick send row
 // follow the official palette. ce8be540f's local_session row draws `sessionType === "chat" ? ve(hub) : _e.task` from
@@ -136,10 +136,17 @@ export function SourceSidebarPalette({
     return () => clearTimeout(timer);
   }, [open, deepSearch, term, contentMatches]);
 
-  const marks = (session) => session.isCloud
-    ? (session.cloudPendingPrompt ? "awaiting" : session.cloudResponding ? "running" : undefined)
-    : hasPendingApproval(state, session.id) ? "awaiting"
+  const marks = (session) => {
+    if (session.isCloud || String(session.id || "").startsWith("cloud:")) {
+      if (session.status === "exited") return (session.error || (session.exitCode != null && session.exitCode !== 0)) ? "error" : "offline";
+      if (session.cloudPendingPrompt || session.liveStatus === "awaiting" || session.pendingPermissions > 0) return "awaiting";
+      if (session.cloudResponding || session.liveStatus === "running") return "running";
+      if (session.isUnread || metadata[session.id]?.unread) return "ready";
+      return undefined;
+    }
+    return hasPendingApproval(state, session.id) ? "awaiting"
       : sessionState(session, state) === "working" ? "running" : metadata[session.id]?.unread ? "ready" : undefined;
+  };
   const sessionItem = (session) => ({ kind: "session", id: `session:${session.id}`, session, run: () => onOpenSession?.(session.id) });
   const projectItem = (project) => ({ kind: "project", id: `project:${project.cwd}`, project, run: () => onProject?.(project.cwd) });
   const actionItem = (action) => ({ kind: "action", id: `action:${action.id}`, action, run: action.run });
@@ -215,16 +222,29 @@ export function SourceSidebarPalette({
       onMouseDown: (event) => event.preventDefault(), onMouseMove: () => { if (!isSelected) setSelected(index); }, onClick: () => activate(item) };
     if (item.kind === "session") {
       const { session } = item, dot = marks(session), archived = sessionArchived(session);
+      const cloudMeta = paletteSessionMeta(session);
       const time = paletteRelativeTime(sessionUpdatedAt(session), now);
       return <button key={item.id} {...common}>
-        <span className="spal-row-main">{session.isCloud ? <Glyph name="Cloud" dot={dot} /> : <Glyph name={paletteSessionGlyph(metadata[session.id])} dot={dot} />}
+        <span className="spal-row-main">
+          {cloudMeta?.failed
+            ? <span className="spal-glyph"><Icon name="Warning" size={20} className="text-danger" /></span>
+            : cloudMeta?.exited
+              ? <span className="spal-glyph"><Icon name="CloudSlash" size={20} className="text-secondary" /></span>
+              : cloudMeta
+                ? <Glyph name="Cloud" dot={dot} />
+                : <Glyph name={paletteSessionGlyph(metadata[session.id])} dot={dot} />}
           <span className="spal-row-text"><Highlighted text={sessionName(session)} query={query} /></span>
+          {cloudMeta && <span className="spal-badge" data-cloud-badge="" aria-hidden="true">{t("Cloud")}</span>}
+          {cloudMeta?.subtitle && <span className="spal-row-meta"><Highlighted text={cloudMeta.subtitle} query={query} /></span>}
+          {cloudMeta && <span className="sr-only"> {t("Cloud")}</span>}
           {archived && <span className="sr-only"> {t("Archived")}</span>}
           {dot && <span className="sr-only"> {t(DOT_LABELS[dot])}</span>}
         </span>
         <Trailing selected={isSelected}>{archived
           ? <span className="spal-badge" aria-hidden="true"><Icon name="Archive" size={12} />{t("Archived")}</span>
-          : time}</Trailing>
+          : cloudMeta?.exited
+            ? <span className="spal-badge" data-cloud-ended="" aria-hidden="true">{t("Ended")}</span>
+            : time}</Trailing>
       </button>;
     }
     if (item.kind === "project") {

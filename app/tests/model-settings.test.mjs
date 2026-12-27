@@ -1,4 +1,9 @@
 import test from 'node:test';
+import { codexPackCore, registerCodexPack } from './codex-pack.mjs';
+const testBridges = ['qwen', 'gemini', 'zcode'].map(id => ({
+  id, engine: id, kind: 'bridge', name: id === 'zcode' ? 'ZCode' : id, implies: { customization: true },
+}));
+registerCodexPack(testBridges);
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -88,8 +93,8 @@ test('main.cjs wires the decorator before client.request and the desktop:call ca
   assert.ok(at('modelSettings.decorate(p.method, params);') < at('nativeCollaborationMode(params,'));
   // The request now goes through `requester` (the client captured for this call) with the expected-connection guard;
   // default timeout spelled out (codex.cjs request(method, params, timeout = 120000, connection)). Same ordering.
-  assert.ok(at('nativeCollaborationMode(params,') < at('result = await requester.request(p.method, params, 120000, expectedConnection ?? undefined);'));
-  assert.match(main, /case "model-settings": \{ const owner = client, result = await modelSettings\.run\(p\); if \(p\.op === "codex-provider-save" && result\?\.pending\) coreRestart\.mark\(owner\); return result; \}/);
+  assert.ok(at('nativeCollaborationMode(params,') < at('result = await requestDedupUsage(requester, p.method, params, 120000, expectedConnection ?? undefined);'));
+  assert.match(main, /case "model-settings": \{ const owner = client, result = await modelSettings\.run\(p\); if \(p\.op === "codex-provider-save"\) corePool\.invalidate\("codex"\); [^\n]*if \(p\.op === "codex-provider-save" && result\?\.pending\) coreRestart\.mark\(owner\); return result; \}/);
 });
 
 test('Settings › Models server-renders per-model rows and the price table on DeepSeek; Codex gets its endpoint and model list', async (t) => {
@@ -101,6 +106,12 @@ test('Settings › Models server-renders per-model rows and the price table on D
   const server = await createServer({ configFile: false, root: app, plugins: [react()],
     server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' });
   t.after(() => server.close());
+  const prev = globalThis.document;
+  globalThis.document ??= { cookie: '', createElement: () => ({ style: {} }), body: { nodeType: 1, style: {} },
+    documentElement: { dataset: {}, style: {}, getAttribute: () => null, hasAttribute: () => false } };
+  t.after(() => { if (!prev) delete globalThis.document; });
+  const registry = await server.ssrLoadModule('/electron/core-registry.mjs');
+  registry.registerCores([codexPackCore(), ...testBridges]);
   const { SourceModelsSettings, CodexConnectionGroup } = await server.ssrLoadModule('/src/source-settings-models.jsx');
   const i18n = await server.ssrLoadModule('/electron/i18n/index.mjs');
   const { conciseCopy } = await server.ssrLoadModule('/electron/i18n/concise.mjs');
@@ -513,7 +524,7 @@ test('Codex endpoint: key encrypted under @codex, launch env scoped to Codex, ca
   assert.equal(current.env.CODE_DESKTOP_CODEX_API_KEY, undefined, 'the key stays out of Codex while OpenAI is chosen');
   const resumed = { threadId: 't' };
   settings.decorate('thread/resume', resumed);
-  assert.equal(resumed.modelProvider, 'openai');
+  assert.equal('modelProvider' in resumed, false, 'resume preserves the saved provider');
   // OpenAI mode moves only threads recorded under the endpoint: the user's own provider and an unknown thread stay.
   for (const threadId of ['own', 'unknown']) for (const method of ['thread/resume', 'thread/fork']) {
     const params = { threadId }; settings.decorate(method, params);
@@ -574,12 +585,15 @@ test('main.cjs gives model-settings the Codex launch hook and reconciles the def
   assert.match(main, /decorateThread: \(method, params, owner\) => decorateAgentTools\(method, modelSettings\.decorateThread\(method, params, owner\) \?\? params, owner\)/);
   const connect = main.slice(main.indexOf('async function connect()'), main.indexOf('connecting = attempt;'));
   // A Codex custom endpoint without its catalog: its own ids replace model/list's bundled ones before reconciling.
-  assert.match(connect, /const custom = initial\.core\.id === "codex" \? modelSettings\.codexCustomModels\?\.\(\) : null;\n\s+if \(custom\?\.ids\.length\) initial\.models = coreModel\.customCatalogModels\(custom\.ids, initial\.models, \{ template: custom\.template \}\);/);
-  // Otherwise the model of the user's own config.toml (config/read) is merged in before reconciling, never replaced.
-  assert.match(connect, /if \(initial\.core\.id === "codex" && !custom\?\.ids\.length\) \{\n\s+const codexConfig = await owner\.request\("config\/read"/);
-  assert.match(connect, /configured = coreModel\.configuredCatalogModels\(initial\.models, codexConfig, \{ appProvider: CODEX_PROVIDER_ID,/);
-  assert.match(connect, /if \(\(models\.status === "fulfilled" \|\| custom\?\.ids\.length \|\| configured\) && initial\.models\.length\) \{\n\s+const patch = coreModel\.reconcileCoreModel\(config, initial\.core\.id, initial\.models\);/);
-  assert.match(connect, /Object\.assign\(config, patch \?\? \{\}, seeded \? \{ coreModels: seeded \} : \{\}\);/);
+  assert.ok(connect.includes('const custom = coreId === "codex" ? modelSettings.codexCustomModels?.() : null;'));
+  assert.ok(connect.includes('if (custom?.ids.length) initial.models = coreModel.customCatalogModels(custom.ids, initial.models, { template: custom.template });'));
+  assert.match(connect, /coreId === "codex" && !custom\?\.ids\.length\s+\? owner\.request\("config\/read"/);
+  assert.ok(connect.includes('const codexConfig = codexConfigRead.status === "fulfilled" ? codexConfigRead.value : null;'));
+  assert.ok(connect.includes('configured = coreModel.configuredCatalogModels(initial.models, codexConfig, { appProvider: CODEX_PROVIDER_ID,'));
+  assert.ok(connect.includes('return finalizeActiveConnection(owner, initial, { catalogReady: (models.status === "fulfilled" || !!custom?.ids.length || !!configured) && initial.models.length > 0 });'));
+  const finalize = main.slice(main.indexOf('async function finalizeActiveConnection('), main.indexOf('async function connect()'));
+  assert.match(finalize, /if \(catalogReady && bootInitial\.models\.length\) \{\s+const patch = coreModel\.reconcileCoreModel\(config, bootInitial\.core\.id, bootInitial\.models\);/);
+  assert.ok(finalize.includes('Object.assign(config, patch ?? {}, seeded ? { coreModels: seeded } : {});'));
   const settingsCase = main.slice(main.indexOf('case "settings": {'), main.indexOf('case "navigation-state"'));
   assert.match(settingsCase, /\["model", "effort", "fastMode", "speed"\]\.some\(\(key\) => key in p\) && initial\?\.core\?\.id/);
   assert.match(main, /throw Error\(i18n\.t\('Choose an available model\.'\)\)/);

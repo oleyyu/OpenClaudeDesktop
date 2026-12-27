@@ -415,7 +415,7 @@ function tools({ answer = 'accept', preferred = 'background', grants = [{ bundle
   const service = createComputerUse({ native, axHelper: { call: async () => ({}) }, log: { log() {}, warn() {} }, wait: async () => {}, fullControl });
   service.grantsFor('thread-a').grant(grants);
   const takeovers = [];
-  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-display-')), logger: { warn() {}, log() {} }, modules: [cu],
+  const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-display-')), logger: { warn() {}, log() {} }, modules: [cu], requestApproval: async () => true,
     isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   host.provide('computerUse', () => ({ service, resolveApps: async () => [], listApps: async () => ({ apps: [] }), ask: async () => answer,
     askTakeover: async (opts) => { takeovers.push(opts); return answer; } }));
@@ -484,7 +484,7 @@ test('the host: computer use\'s screenshot / scroll are listed to a session pref
   const approved = new Set();
   const warnings = [];
   const host = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-display-')), logger: { warn: (w) => warnings.push(w), log() {} },
-    modules: [cu, preview], isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
+    modules: [cu, preview], requestApproval: async () => true, isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null),
     prefersSharedTool: (tool, server) => tool.group === 'computer-use' && approved.has(server.session) });
   await host.ready();
   assert.deepEqual(warnings, [], 'a shared name is not a duplicate');
@@ -513,12 +513,12 @@ test('the host: computer use\'s screenshot / scroll are listed to a session pref
   assert.equal((await host.call('s1', { name: 'scroll', arguments: { direction: 'down' } })).content[0].text, 'preview scroll', 'no list: state, then the arguments');
   // Preview turned off: computer use's take the names for everyone.
   const off = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-display-')), logger: { warn() {}, log() {} },
-    modules: [cu, preview], isGroupEnabled: (group) => group !== 'preview', resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
+    modules: [cu, preview], requestApproval: async () => true, isGroupEnabled: (group) => group !== 'preview', resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   await off.ready();
   assert.match(off.listTools({ identity: 's2', loaded: new Set() }).find((tool) => tool.name === 'screenshot').description, /whole screen/);
   // Without preview loaded at all, computer use's are simply the tools.
   const alone = createAgentToolsHost({ tmpRoot: fs.mkdtempSync(path.join(os.tmpdir(), 'cu-display-')), logger: { warn() {}, log() {} },
-    modules: [cu], isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
+    modules: [cu], requestApproval: async () => true, isGroupEnabled: () => true, resolveSession: (id) => (id ? { id, cwd: '/work' } : null) });
   await alone.ready();
   assert.match(alone.listTools().find((tool) => tool.name === 'scroll').description, /mouse wheel/);
 });

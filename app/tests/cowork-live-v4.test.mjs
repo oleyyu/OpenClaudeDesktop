@@ -151,9 +151,12 @@ test('SSR: a Chrome tool running without a page yet — "Claude in Chrome" and t
     const words = text(html);
     assert.ok(words.startsWith('Claude in Chrome'), words);
     assert.ok(words.includes('Claude is working in Chrome. You’ll see updates here as Claude makes progress.'), words);
-    assert.ok(html.includes('aria-label="Switch browser"'), 'Sb: the official Switch browser trigger');
+    // web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c: returns null when !isSupported && switchBrowser === undefined
+    // (was: assert.ok(html.includes('aria-label="Switch browser"'))).
+    assert.ok(!html.includes('aria-label="Switch browser"'), 'Sb: hidden when browser listing and switchBrowser are both unsupported');
     assert.ok(html.includes('data-section-header=""'), 'the panel Section header');
-    assert.ok(html.includes(flat ? 'block py-1.5 text-caption text-muted-as-secondary' : 'text-muted-as-secondary text-caption-regular font-sans'), flat ? 'flat empty copy' : 'card empty copy');
+    // web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac: text-secondary (was: text-muted-as-secondary).
+    assert.ok(html.includes(flat ? 'block py-1.5 text-caption text-secondary' : 'text-secondary text-caption-regular font-sans'), flat ? 'flat empty copy' : 'card empty copy');
   }
 });
 

@@ -149,9 +149,9 @@ test('DesktopFrame through the host: one .dframe-root, density comfortable, five
   assert.match(html, /<main class="dframe-content" data-perf-region="main"><div class="dframe-content-inner" style="--df-content-gutter:0px"><div class="dframe-content-banner"><\/div>/);
   assert.doesNotMatch(html, /dframe-content[^>]*data-focus-region/);
   assert.ok(html.indexOf('<div id="route-body">body</div>') > html.indexOf('class="dframe-content-inner"'));
-  // was: assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div></main>'));
-  // shell-11 (6.28899.6 shared-22-DOmtXs8Z.js#ds, ported): main.dframe-content ends with the pointer-events-none size-px sentinel.
-  assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div><div class="pointer-events-none absolute start-0 top-0 size-px" aria-hidden="true"></div></main>'));
+  // was: assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div><div class="pointer-events-none absolute start-0 top-0 size-px" aria-hidden="true"></div></main>'));
+  // web-live-482626c0a9 shared-1-BMaGObLZ.js#k0 (SH-01): main.dframe-content trailing sentinel adds -z-1.
+  assert.ok(html.includes('<div class="dframe-peek-nodrag" aria-hidden="true"></div><div class="pointer-events-none absolute start-0 top-0 -z-1 size-px" aria-hidden="true"></div></main>'));
 });
 
 test('DesktopSidebar (KR): comfortable aside, Search is a nav-body row (no titlebar Search), host slots in the official order', () => {
@@ -337,7 +337,10 @@ test('sidebar-body: the official tray shows the host account (identity · plan),
 test('sidebar-body: the official x_ mode switch (home + Code) selects by the host mode', async () => {
   await fresh();
   const code = frame(hostValue());
-  assert.match(code, /data-compact-mode-switcher="true"[^>]*data-chorus-callout="pills"/);
+  // was: assert.match(code, /data-compact-mode-switcher="true"[^>]*data-chorus-callout="pills"/);
+  // web-live-482626c0a9 shared-62-CUnRpVYC.js#gk (SH-04): ModeSwitcher drops retired data-chorus-callout="pills".
+  assert.match(code, /data-compact-mode-switcher="true" class="df-app-switch flex"/);
+  assert.doesNotMatch(code, /data-chorus-callout="pills"/);
   assert.match(code, /class="[^"]*df-app-switch[^"]*"/);
   const radios = [...code.matchAll(/<span[^>]*role="radio"[^>]*>/g)].map((match) => match[0]);
   assert.equal(radios.length, 2);

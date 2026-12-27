@@ -14,8 +14,9 @@ const official = file => fs.readFileSync(path.join(app, '../reference/snapshots/
 test('library-15: an archived project header menu opens with Unarchive, no separator before it (6.28899.6 shared-18 VG)', () => {
   assert.ok(official('shared-18-D9aEQHpt.js').includes('(!!l||n||a!==null)&&T(W.Separator'));
   const adapters = local('src/source-chat-projects-v4-adapters.jsx');
-  assert.ok(adapters.includes("? <CdsDropdown.Item onClick={() => host.unarchive()}>{t('Unarchive')}</CdsDropdown.Item>"));
-  assert.ok(!adapters.includes("<CdsDropdown.Separator /><CdsDropdown.Item onClick={() => host.unarchive()}"));
+  // web-live-482626c0a9 shared-27-DL5ZeG7Y.js#Cg: Unarchive carries data-testid="unarchive-project-trigger" (was: without data-testid)
+  assert.ok(adapters.includes('? <CdsDropdown.Item data-testid="unarchive-project-trigger" onClick={() => host.unarchive()}>{t(\'Unarchive\')}</CdsDropdown.Item>'));
+  assert.ok(!adapters.includes('<CdsDropdown.Separator /><CdsDropdown.Item data-testid="unarchive-project-trigger" onClick={() => host.unarchive()}'));
 });
 
 test('library-18: the knowledge thumbnail wrapper is p("relative",(A||R)&&"file-thumbnail-at-once") (6.28899.6 shared-31 wg)', () => {

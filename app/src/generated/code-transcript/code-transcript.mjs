@@ -4272,9 +4272,9 @@ function YTe(e) {
 }
 var XTe = "order-first me-0";
 var ZTe =
-  "flex min-h-control items-center self-center text-caption text-muted-as-secondary";
+  "flex min-h-control items-center self-center text-caption text-secondary";
 var QTe =
-  "hidden min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-['\u00B7'] [time~&:not(:last-child)]:flex";
+  "hidden min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-['\u00B7'] [time~&:not(:last-child)]:flex";
 function Sk() {
   let $ = J9(9),
     e = ic(),
@@ -4776,7 +4776,7 @@ function cEe(e) {
               "aria-hidden": !0,
               "data-testid": "epitaxy-row-words-end",
               className:
-                "flex min-h-control items-center self-center pe-0.5 text-caption text-muted-as-secondary before:content-['\u00B7']",
+                "flex min-h-control items-center self-center pe-0.5 text-caption text-secondary before:content-['\u00B7']",
             }),
         )
       : $[2];
@@ -7318,7 +7318,8 @@ function kA(e) {
     : $[13];
 }
 var AA = "text-body text-muted-as-secondary tabular-nums";
-var jA = `${AA} flex min-h-control items-center self-center ps-1.25`;
+var jA =
+  "text-caption text-secondary flex min-h-control items-center self-center ps-sm";
 var MA = M(function (e) {
   let $ = J9(6),
     { timestamp: t, className: n, relativeFormat: r, rowTime: i } = e,
@@ -13486,7 +13487,7 @@ function DI(e) {
           : vr || br || !b
             ? null
             : "unread",
-    Cr = J0($, 187) ? K0($, 187, Vo("panels")) : $[187],
+    Cr = !0,
     wr = Sr === "unread" && yr !== "parked",
     Tr = wr && !Cr,
     Er =

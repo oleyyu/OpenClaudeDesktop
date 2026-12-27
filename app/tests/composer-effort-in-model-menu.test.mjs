@@ -99,12 +99,13 @@ test('SourceModelMenu without effortOpen (click, /model, ⌘⇧I): a plain close
 
 test('main.jsx: the Effort chord hands effortOpen to the model menu only from the row / env bar placement', () => {
   const main = source('main.jsx');
-  for (const pin of [
-    'const effortInModelMenu = !chinNode.querySelector(".sc-effort-trigger");',
-    'const effortOpen = command === "effort" && effortInModelMenu, kind = request.kind;',
-    'openMenu(CHIN_MENU_KINDS[kind], trigger, effortOpen ? { effortOpen: true } : undefined);',
-    'effortOpen={!!menu.data?.effortOpen}',
-  ]) assert.equal(main.split(pin).length - 1, 1, pin);
+  // Local chin() and Antigravity Cloud chin() branches each read effortInModelMenu and open CHIN_MENU_KINDS with effortOpen.
+  for (const [pin, expectedCount] of [
+    ['const effortInModelMenu = !chinNode.querySelector(".sc-effort-trigger");', 2],
+    ['const effortOpen = command === "effort" && effortInModelMenu, kind = request.kind;', 1],
+    ['openMenu(CHIN_MENU_KINDS[kind], trigger, effortOpen ? { effortOpen: true } : undefined);', 2],
+    ['effortOpen={!!menu.data?.effortOpen}', 1],
+  ]) assert.equal(main.split(pin).length - 1, expectedCount, pin);
   // The Code composer has no separate effort chip (effortInModel = mode === "code"), so the chord always takes this path.
   assert.ok(source('source-composer.jsx').includes('const effortInModel = mode === "code";'));
 });

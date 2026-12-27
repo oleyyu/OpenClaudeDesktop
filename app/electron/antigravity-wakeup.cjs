@@ -193,12 +193,72 @@ function runExecFile(file, args, options = {}) {
   });
 }
 
+const PMSET_WAKE_RULE_RE = /^\/usr\/bin\/pmset schedule wake \[0-9\]\[0-9\]\/\[0-9\]\[0-9\]\/\[0-9\]\[0-9\] \[0-9\]\[0-9\]:\[0-9\]\[0-9\]:\[0-9\]\[0-9\] OpenClaudeDesktop$/;
+const PMSET_CANCEL_WAKE_RULE_RE = /^\/usr\/bin\/pmset schedule cancel wake \[0-9\]\[0-9\]\/\[0-9\]\[0-9\]\/\[0-9\]\[0-9\] \[0-9\]\[0-9\]:\[0-9\]\[0-9\]:\[0-9\]\[0-9\] OpenClaudeDesktop$/;
+
+/**
+ * Check `sudo -n -l` output for an actual NOPASSWD rule allowing root to run both
+ * OpenClaudeDesktop pmset wake schedule and cancel commands (never treating `(ALL) ALL`
+ * password-gated admin rules as authorized).
+ */
+function hasNopasswdWakeSchedulePermission(sudoListOutput) {
+  if (typeof sudoListOutput !== 'string' || !sudoListOutput.trim()) return false;
+  const entries = [];
+  let current = null;
+  let inRules = false;
+  for (const rawLine of sudoListOutput.split(/\r?\n/)) {
+    if (!inRules) {
+      if (/^User\s+\S+\s+may run the following commands/i.test(rawLine.trim())) {
+        inRules = true;
+      }
+      continue;
+    }
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^\([^)]*\)\s+/.test(trimmed)) {
+      if (current) entries.push(current);
+      current = trimmed;
+    } else if (current) {
+      current += ` ${trimmed}`;
+    }
+  }
+  if (current) entries.push(current);
+
+  let hasWake = false;
+  let hasCancel = false;
+  for (const entry of entries) {
+    const match = /^\(([^)]*)\)\s+(.+)$/.exec(entry);
+    if (!match) continue;
+    const runAs = match[1].split(':')[0].trim().toLowerCase();
+    if (runAs !== 'root' && runAs !== 'all') continue;
+    const rest = match[2];
+    const parts = rest.split(/\s*,\s*/);
+    let nopasswd = false;
+    for (const rawPart of parts) {
+      let part = rawPart.trim();
+      while (/^[A-Z_]+:\s*/.test(part)) {
+        const tagMatch = /^([A-Z_]+):\s*/.exec(part);
+        const tag = tagMatch[1];
+        if (tag === 'NOPASSWD') nopasswd = true;
+        else if (tag === 'PASSWD') nopasswd = false;
+        part = part.slice(tagMatch[0].length).trim();
+      }
+      if (!nopasswd || !part) continue;
+      const normalized = part.replace(/\\:/g, ':').replace(/\s+/g, ' ');
+      if (normalized === 'ALL' || normalized === '/usr/bin/pmset') return true;
+      if (PMSET_WAKE_RULE_RE.test(normalized)) hasWake = true;
+      if (PMSET_CANCEL_WAKE_RULE_RE.test(normalized)) hasCancel = true;
+      if (hasWake && hasCancel) return true;
+    }
+  }
+  return false;
+}
+
 async function checkWakeScheduleSudoPermission({ run = runExecFile, platform = process.platform } = {}) {
   if (platform !== 'darwin') return false;
   try {
-    await run('/usr/bin/sudo', ['-n', '-l', '/usr/bin/pmset', 'schedule', 'wake', '01/01/30 00:00:00', PMSET_OWNER], { timeout: 4000 });
-    await run('/usr/bin/sudo', ['-n', '-l', '/usr/bin/pmset', 'schedule', 'cancel', 'wake', '01/01/30 00:00:00', PMSET_OWNER], { timeout: 4000 });
-    return true;
+    const { stdout } = await run('/usr/bin/sudo', ['-n', '-l'], { timeout: 4000 });
+    return hasNopasswdWakeSchedulePermission(stdout);
   } catch {
     return false;
   }
@@ -219,6 +279,9 @@ async function ensureWakeScheduleSudoPermission({ run = runExecFile, platform = 
     await run('/usr/bin/osascript', ['-e', `do shell script "${escaped}" with administrator privileges`]);
   } catch {
     throw new Error(t('Administrator permission is required to wake your Mac from sleep for 5-hour token wake-up.'));
+  }
+  if (!(await checkWakeScheduleSudoPermission({ run, platform }))) {
+    throw new Error(t('Unable to configure macOS wake schedule permissions.'));
   }
   return true;
 }
@@ -609,8 +672,8 @@ function createAntigravityWakeUp({
         const previousLabel = status.scheduledWakeLabel;
         if (previousLabel) await scheduler.cancel(previousLabel);
         const ok = await scheduler.schedule(label);
-        status.systemSleepAuthorized = ok || status.systemSleepAuthorized;
         if (ok) {
+          status.systemSleepAuthorized = true;
           status.scheduledWakeAt = wakeAtMs;
           status.scheduledWakeLabel = label;
           log(`[antigravity-wakeup] scheduled macOS wake at ${label}`);
@@ -881,6 +944,7 @@ module.exports = {
   evaluateWakeUpQuota,
   extractConversationId,
   findAgyBinary,
+  hasNopasswdWakeSchedulePermission,
   checkWakeScheduleSudoPermission,
   ensureWakeScheduleSudoPermission,
   createAntigravityWakeUp,

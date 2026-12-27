@@ -339,6 +339,10 @@ const CHUNK_EXTRAS = {
   // provide the no-transport fallback directly and silence "[EPITAXY] useTransport called outside an EpitaxyTransportProvider".
   'c5da7eb42-XijZdwf1.js': { internal: true, exports: { RN: 'EpitaxyTransportContext' },
     features: { RN: ['C(null)'] } },
+  // FX03: export cd535dee8 Q (MarkdownRepoContext) so SourceCodeTranscript can provide { host, repoSlug }
+  // to kn()/In()/Yn() for forge issue/PR chips on Cloud and Local sessions.
+  'cd535dee8-BJQrxxqK.js': { internal: true, exports: { Q: 'MarkdownRepoContext' },
+    features: { Q: ['o(void 0)'] } },
 };
 const ROOTS = { R3: 'CodeTranscriptRenderer', E3: 'CODE_TRANSCRIPT_SPEC', E4e: 'createRendererFragments', e7e: 'RendererItemRow', l3: 'RendererTurnRow',
   LSe: 'useLiveTexts', S2e: 'LiveTextProvider', kN: 'rendererTurnKey', ON: 'entryIndexById',

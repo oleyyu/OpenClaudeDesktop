@@ -1201,7 +1201,7 @@
       "target": "diff-counts.mjs",
       "source": "c60636ac6-xYOM0GQX.js",
       "sourceSha256": "072074ac79548cb66dc39ab31a1e454e3f4e5bf03487894b70ca1e018408a190",
-      "sha256": "9929829abf6c71b54ff52a8e9a3cd9ecf8e0988d28824bb37ac40bd6f731a672",
+      "sha256": "83fe14315ba4128026ba12558101c810fd147251f7d1b629c5a6e51d580f4729",
       "referenceVersion": "3.6556.2",
       "referenceSnapshot": "snapshots/claude-3.6556.2-20261025-192807",
       "bindings": [
@@ -3163,6 +3163,22 @@
       "toSha256": "389fd08f01924676966c75f8b1691fe310e7e081e5a7820c350bbc98b4667ad3",
       "from": "r(\"span\",{\"aria-hidden\":\"true\",className:\"contents\",children:[x,C]})",
       "to": "r(\"span\",{\"aria-hidden\":\"true\",className:\"contents\",children:[(!T||i!==0||a===0)&&x,(!T||a!==0||i===0)&&C]})"
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the added count is text-success (dark: text-git-added)",
+      "fromSha256": "89e7baaf12b72f96d6e198969ee143e4a7ce78f5f6a4eddafc076decbeb48ec6",
+      "toSha256": "31345787d6a6f43428b89d4a33bce0dfc11406981558dc67d785929d2170a647",
+      "from": "\"text-git-added\"",
+      "to": "\"text-success dark:text-git-added\""
+    },
+    {
+      "binding": "c60636ac6-xYOM0GQX.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the removed count is text-danger",
+      "fromSha256": "26ea32116ff10a63031acbc8cb926b2eb51bab8583725dd89102c3e206c1b497",
+      "toSha256": "e2588e7a133dd1bb92e54b90ccd2842701cdc1831e439cf84432d71fbf6ec620",
+      "from": "\"text-git-removed\"",
+      "to": "\"text-danger\""
     },
     {
       "binding": "cced621b6-BqCKLL3Y.js#n",

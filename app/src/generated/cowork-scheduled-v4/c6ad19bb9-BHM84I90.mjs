@@ -44,6 +44,7 @@ function m(m) {
       fullWidth: g,
       context: _,
       controlOnly: v,
+      controlClassName: _ccn,
       "aria-labelledby": y,
       "aria-describedby": b,
       _storybook: x,
@@ -117,7 +118,7 @@ function m(m) {
     W = C ? "block w-full" : void 0,
     G = `flex items-center gap-2 select-none text-secondary ${C ? "w-full" : ""}`,
     K = J0($, 46) ? K0($, 46, e(r, { name: "Sun", size: "md" })) : $[46],
-    q = `${E} ${C ? "flex-1" : ""}`,
+    q = `text-footnote ${C ? "flex-1" : ""}`,
     J = J0($, 47)
       ? K0($, 47, e(o, { defaultMessage: "Keep awake", id: "LyhK7RvVf3" }))
       : $[47],
@@ -132,20 +133,14 @@ function m(m) {
           T.formatMessage({ defaultMessage: "Keep awake", id: "LyhK7RvVf3" }),
         )
       : $[51],
-    Z = J4($, 52, H, V, D, X)
-      ? K4(
-          $,
-          52,
-          H,
-          V,
-          D,
-          X,
-          e(i, { "aria-label": X, checked: V, onCheckedChange: H, size: D }),
-        )
-      : $[56],
-    Q = J3($, 57, Y, Z, G)
-      ? K3($, 57, Y, Z, G, t("span", { className: G, children: [K, Y, Z] }))
-      : $[60];
+    Z = e(i, {
+      "aria-label": X,
+      className: _ccn,
+      checked: V,
+      onCheckedChange: H,
+      size: "sm",
+    }),
+    Q = t("span", { className: G, children: [Y, Z] });
   return J2($, 61, Q, W)
     ? K2(
         $,

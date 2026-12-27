@@ -24,6 +24,9 @@ import {
   attachAgentMessageCollector,
   checkSchemaResult,
   isRetryable,
+  agentIdleTimeoutMs,
+  toolStallTimeoutMs,
+  wakeGraceTimeoutMs,
 } from "./codexAgent.js";
 import { resolveModel } from "./modelMap.js";
 import { loadAgentType } from "./agentTypes.js";
@@ -155,11 +158,30 @@ export class CodexSessionDriver {
     const model = turnOpts.model ?? this.model;
     const turnParams = buildTurnParams({ threadId, prompt, model, effort: turnOpts.effort, schema: turnOpts.schema });
 
-    const idleMs = turnOpts.timeoutMs ?? DEFAULT_TURN_TIMEOUT_MS, stop = new AbortController(), tools = new Set();
-    let timer;
-    const arm = () => { clearTimeout(timer); if (!tools.size && idleMs > 0) timer = setTimeout(() => stop.abort(new Error(`Session turn timed out after ${idleMs}ms without progress`)), idleMs); };
+    const idleMs = turnOpts.timeoutMs ?? agentIdleTimeoutMs();
+    const toolMs = turnOpts.toolTimeoutMs ?? toolStallTimeoutMs();
+    const wakeMs = turnOpts.wakeGraceMs ?? wakeGraceTimeoutMs();
+    const stop = new AbortController(), tools = new Set();
+    let timer, wakeTimer, settled = false;
+    const arm = () => {
+      clearTimeout(timer);
+      if (tools.size > 0) {
+        if (toolMs > 0) timer = setTimeout(() => stop.abort(new Error(`Session tool execution stalled after ${toolMs}ms without progress`)), toolMs);
+      } else if (idleMs > 0) {
+        timer = setTimeout(() => stop.abort(new Error(`Session turn timed out after ${idleMs}ms without progress`)), idleMs);
+      }
+    };
+    const onWake = () => {
+      if (settled || wakeMs <= 0) return;
+      clearTimeout(wakeTimer);
+      wakeTimer = setTimeout(() => {
+        stop.abort(new Error(`Session turn stalled after system wake (no progress within ${wakeMs}ms)`));
+      }, wakeMs);
+    };
     const activity = (n) => {
       const p = n.params ?? {};
+      clearTimeout(wakeTimer);
+      wakeTimer = undefined;
       if (n.method === "item/started" && p.item?.id && !["agentMessage", "reasoning", "userMessage", "plan"].includes(p.item.type)) tools.add(p.item.id);
       if (n.method === "item/completed") tools.delete(p.item?.id);
       if (n.method === "thread/tokenUsage/updated") turnOpts.onActivity?.();
@@ -206,6 +228,7 @@ export class CodexSessionDriver {
     };
 
     arm();
+    client.on?.("wake", onWake);
     const completion = (async () => {
       try {
         const completed = await client.waitForNotification(
@@ -216,6 +239,7 @@ export class CodexSessionDriver {
           0,
           stop.signal,
         );
+        settled = true;
         return finish(completed.params?.turn ?? {}, null);
       } catch (e) {
         // No turn/completed within the turn's own cap, or the transport died.
@@ -224,6 +248,8 @@ export class CodexSessionDriver {
         return finish({ status: "failed", error: { message: String(e?.message ?? e) } }, e);
       } finally {
         clearTimeout(timer);
+        clearTimeout(wakeTimer);
+        client.off?.("wake", onWake);
         collector.detach();
         this._active = false;
         this.currentTurnId = null;

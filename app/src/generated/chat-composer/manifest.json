@@ -690,7 +690,7 @@
         "shared-26-B-POtn5S.js",
         "shared-0-CnnWnVrT.js"
       ],
-      "sha256": "475d72cecec05fadbf2e8e53ce6842eefd3b343b1766e5ee204c5ca6b0c8d4d2",
+      "sha256": "cf310ebe7379237aaf5d61be4b56d70a412246dccb09b26d876f82f00a24d716",
       "exports": [
         "chatComposerCard",
         "chatComposerRootChain",
@@ -706,7 +706,7 @@
         "shared-36-fqRFYwOb.js",
         "shared-9-BgdM6Y1f.js"
       ],
-      "sha256": "87199b1b2af7a03a22cb4f630b7a3074f170b91658a4bb7ba216d7b5be5ce32d",
+      "sha256": "4448fd4a9643ad3612ee4cefbf0093024e52a64b56894fb9137654c29f150d7b",
       "exports": [
         "chatComposerChin",
         "chatComposerChinMessages",
@@ -737,7 +737,7 @@
         "shared-33-DtdykY0y.js",
         "shared-19-UalAfDtn.js"
       ],
-      "sha256": "40c0ea6f3c8fec5c96ce5ef356c15c8330fdd1a6d019bdb463acba9a474325da",
+      "sha256": "4771d4dc5a7f73263b188293c0b819ddd233f2c335cc38a0747be3d3be58b48e",
       "sliced": [
         "kH",
         "ZH",
@@ -759,7 +759,7 @@
         "shared-1-D1bGaTaN.js",
         "shared-36-fqRFYwOb.js"
       ],
-      "sha256": "004d90adaa4b786edf2b9d899a7e6f9c3a9f6c64712160437f33fee15a4e7eef",
+      "sha256": "0a574d5bff4903016c3329df77ceed9be439e546d6aaf0b44389eb0b0ce9e223",
       "exports": [
         "chatSendAction",
         "chatSendMessages"
@@ -2104,6 +2104,184 @@
       "root": "k_",
       "source": "shared-9-BgdM6Y1f.js",
       "sha256": "c7a6dd7ed80916b0de41f93a07fe708be9bddb6ea5cfc1f3f3f37d747989fbcd"
+    }
+  ],
+  "portsLive": [
+    {
+      "binding": "shared-9-BgdM6Y1f.js#gO",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-562-D9UCPkKT.js#aS (CMP-01): composer card holder uses bg-ground when dock-masked (bg-page dropped in CSS)",
+      "fromSha256": "7473313319d99984796e6a279eedb82deb2f0b0864f88c7ed3639cc90c8875f9",
+      "toSha256": "4b54092f25b693b71f27fadcd0c1f0515b34b8ae01b07bb106c760221fa8477a",
+      "to": "relative in-data-cds-dock-masked:bg-ground"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#fO",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-562-D9UCPkKT.js#td (CMP-06a): live composer card body uses --cds-font-size-prose directly without --cmp-font-size heading override",
+      "fromSha256": "6de4502aa63c03ad5ebe36856eba281bb5ace669491078bf6805b0dbe8542f1a",
+      "toSha256": "118001e7320cf304d818601848c7ad63782b4d3e96223f843b7a109fc14227ed",
+      "to": "flex w-full min-w-0 flex-col font-sans in-data-cds-dock-masked:bg-ground"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#gD",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-972-DepH1ZIJ.js#ky (CMP-06b): live marlin editor attributes drop dead claude-code-nudge-body aria-describedby",
+      "fromSha256": "6e026a2b68b07b15ef1c31cd8d4fd6bdebde844a396de1eb111fc6e6fd560cd9",
+      "toSha256": "67300eeaed6fa24fbc72442eea593c3fdbdbb78de2656a2310e1e540be2dfa92",
+      "to": "\"data-composer-editor\":\"marlin\""
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#tz",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-971-D55nihPN.js#Co (CMP-03a): live chat/cowork send button always uses ArrowUp icon",
+      "fromSha256": "ac29516ebea11997df9814fc2a3f647e24baf3933d8e9a4d5674171b82a0c625",
+      "toSha256": "12204d1d8ab89f8aaf9726450a0f0ac21286128df1e053f9d0623c3d6fc081ff",
+      "to": "ArrowUp"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#tz",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-562-D9UCPkKT.js#up (CMP-03b): live new Cowork task send button uses \"Start task\" (0OCIE3)",
+      "fromSha256": "93a26b1eaff99b3a84dd80366660991d15703a96514497afd997c12c43000ed7",
+      "toSha256": "643f02f48b72afd7647c0c947a0278fde1d4863497a99e2eb03acdc6ee567c9a",
+      "to": "Start task"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#KU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#to (CMP-05-QH): More models submenu popup caps width at max-w-[26rem]",
+      "fromSha256": "9ce2fd27fe5c0c0db21c213ab7b67db519290465bde8536a112f55d7b6c5424a",
+      "toSha256": "a66506ca8e95759bee7dd42ff3741d4d1d6cb46d57a4e6901c8f72e53e063fbe",
+      "to": "max-w-[26rem] max-h-[min(50vh,var(--available-height))]"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#AK",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-36-DCpEjDDr.js#wA (CMP-05-AK): chin model trigger class drops !rounded and !important modifiers",
+      "fromSha256": "83aed370f97a994ca3be254fd68aa65ee817833cd2c14c06c90a2bcb374f5c94",
+      "toSha256": "2d2ceba91b61f9c6edfb4c86650791e9161d181348c7f35aca3359804647197c",
+      "to": "min-w-0 shrink"
+    },
+    {
+      "binding": "c6eb5f8cf-DNzkXANb.js#_n",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 c6eb5f8cf-Ca_ouNVf.js#Ki (CMP-05-dn): compact model selector caller drops !rounded-lg triggerClassName",
+      "fromSha256": "c7d27b8d4fb676a50d0b99c617f2b45b6485c3a5216f9d1f44cfcc180fc5f70f",
+      "toSha256": "2b1aa1ea43070a4a364c617d325f96759b87b8b42427d6f69a1f6ab6cb6e05d0",
+      "to": "placement:\"compact\",compact:!0"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#qU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#bi (CMP-05-loading): model selector loading row uses gap-xs without text-muted-as-secondary",
+      "fromSha256": "47684fc0de272ff51273ca48c1ead3699ebc04c313d5ff89da13de8b84440809",
+      "toSha256": "572eb00be6ca79947111a59fd7518eebab74636e81cb70731dd50a52e760c579",
+      "to": "flex min-w-0 items-center gap-xs"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#qU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#bi (CMP-05-empty): model selector empty label uses truncate without text-muted-control",
+      "fromSha256": "0f2aac458a258ec522b1128e5f1d0cd7f6d0ca8c708c5e3f419d8dd8f866bd2b",
+      "toSha256": "5a3a4ee420c254b5be6a68c23e2721af6a7256b85c10684083e9e55a0260d23b",
+      "to": "truncate"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#DU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#bi (CMP-05-pillJoin): pill trigger separates model name and effort with a space instead of middle dot",
+      "fromSha256": "588da410532073f8daec0cc62c6904f9d8a150b41ae3b1565c10069742cb18fc",
+      "toSha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
+      "to": " "
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#DU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-971-D55nihPN.js#aw (CMP-05-tail): pill trigger tail uses text-secondary and hides below 280px container width",
+      "fromSha256": "2cff392106a3e6748fdf69884bbb57bb822f7fc1942f6464c9f55540d251e723",
+      "toSha256": "997fe86a6f00823343fbcf3d19a6e48521cadd153ef163f1ab91c094527728a2",
+      "to": "shrink-0 whitespace-pre text-secondary @max-[280px]:hidden ms-1"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#TU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#wM (CMP-05-jH): model menu muted suffix uses text-secondary (text-muted-as-secondary dropped in live CSS)",
+      "fromSha256": "4f813cf3e4fb410269e6b5a14336e79da5e6010b35a986383161116a9fef888f",
+      "toSha256": "26c46b44f17649132faa5324642250c8559fa8f0dcc6a038c2c26c83e004b7be",
+      "to": "text-secondary"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#RU",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ (CMP-05-WH): model menu row name wrapper uses flex min-w-0 items-center gap-xs",
+      "fromSha256": "4a5c3ea0324479896438424098225734c22a9b6a018099d31a06d9b87b5e58c3",
+      "toSha256": "572eb00be6ca79947111a59fd7518eebab74636e81cb70731dd50a52e760c579",
+      "to": "flex min-w-0 items-center gap-xs"
+    },
+    {
+      "binding": "shared-33-DtdykY0y.js#rS",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#Tw (CMP-05-wE): effort submenu hint uses text-secondary and 160px truncated label",
+      "fromSha256": "1c26731a92c0c06ca028cdc6a5d0fb1bed4839c5409cd0ea7a559b1b2c8e4118",
+      "toSha256": "969e6add5507519dc5d0cd9e505a5e375ec75d6e5fe4f40c099336ba59bcf39d",
+      "to": "flex items-center gap-xs text-footnote text-secondary"
+    },
+    {
+      "binding": "shared-33-DtdykY0y.js#iS",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ (CMP-05-TE-name): effort option name wrapper uses flex min-w-0 items-center gap-xs (b$)",
+      "fromSha256": "7855e1d7fb299dd457ac5400069e1ba58ae0fa7c0419aef00a7941b8e9a57c26",
+      "toSha256": "572eb00be6ca79947111a59fd7518eebab74636e81cb70731dd50a52e760c579",
+      "to": "flex min-w-0 items-center gap-xs"
+    },
+    {
+      "binding": "shared-33-DtdykY0y.js#Jx",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ (CMP-05-hE-copy): thinking toggle copy wrapper adds min-w-0",
+      "fromSha256": "b617cfb99214172f309b9e54afae75bbd976e4f00895c399799fbd165103b003",
+      "toSha256": "9eb3b36085047f0b02add303ca5bd25dbc9a8dd5d75b289d1154bdbe3d51e779",
+      "to": "block min-w-0 whitespace-normal"
+    },
+    {
+      "binding": "shared-33-DtdykY0y.js#Jx",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#b$ (CMP-05-hE-desc): thinking toggle description uses text-secondary",
+      "fromSha256": "037840cff5bb23914ab15e7d5ab65fd19c41e95dc22f50aa962c26b5d59d37fa",
+      "toSha256": "52ed4994af1d9bae5dfcb093fca528997a49f7c39a2bda84a8a5d830270dce87",
+      "to": "mt-1 block text-footnote text-secondary"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#iq",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#kI (CMP-04-manual): live kI unifies Cowork new-task default permission label to Manual",
+      "fromSha256": "38e9c5298db2a9d8b91c26deebcf84dc722086ca10ad19f0374cf090e90abb55",
+      "toSha256": "b0b9fe24ffa9629125bdc59b122f80d605ab604eb1b74485c2f2ecfde26576ae",
+      "to": "Manual"
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#iq",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-38-DiI-8RJs.js#kI (CMP-04-auto): live kI unifies Cowork new-task auto permission label to Auto",
+      "fromSha256": "98b3768594727902633de88ec29f06e3a9801b4dcfcc6e00adee0bd390696d63",
+      "toSha256": "0286249762f7c94349cdc0ba3bb2255baf9a80036e2193ead1d77696f888582f",
+      "to": "Auto"
+    },
+    {
+      "binding": "shared-19-UalAfDtn.js#cw",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-160-Dzkxqkyf.js#Ct (CMP-02-slot): hub permission slot uses *:col-start-1 *:row-start-1 (matching compiled CSS)",
+      "fromSha256": "0ed26d09acd17b42222ca540692532404ef75e5f0bcd3218cdfa4b2738ef0f49",
+      "toSha256": "b59877563bddd3f566c1d583b071c7f52c7221b85e5c0bbda5ee7e22f7716a62",
+      "to": "grid shrink-0 place-items-center *:col-start-1 *:row-start-1"
+    },
+    {
+      "binding": "shared-9-BgdM6Y1f.js#k_",
+      "portVersion": "web-live-482626c0a9",
+      "why": "web-live-482626c0a9 shared-562-D9UCPkKT.js#tS (CMP-06-mic): live dictation split cluster wrapper uses inline-flex gap-1",
+      "fromSha256": "58f3a47365ce761824247ee48685b10ea827c6ba53bdcbc69a8bc06baa128e5a",
+      "toSha256": "2137bab31d61347f385fc6d479c376775e38a224acf290face9c12f791cecab3",
+      "to": "inline-flex gap-1"
     }
   ]
 }

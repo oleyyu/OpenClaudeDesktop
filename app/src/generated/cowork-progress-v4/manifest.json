@@ -913,7 +913,7 @@
       "target": "cc5a62f6f.mjs",
       "source": "cc5a62f6f-CsfnfFRu.js",
       "sourceSha256": "af8bd1045c8b3f160b1dcbfada4f48b9a5458521e303f9ae209aa806abf7d851",
-      "sha256": "a11fc953b9146b86d1d29a746a006d80d3316a417c99079000d536f644ec5cbf",
+      "sha256": "9012bc7ac9be18c6729005c76be3c150e5286d7f0a2462b33d0eeaf4c5445a7e",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1404,7 +1404,7 @@
       "target": "c4038fd41.mjs",
       "source": "c4038fd41-DJ01Davd.js",
       "sourceSha256": "589144d5b083a047b655381e46b88a8ad23c1286ee396571ddabae449ca60ae1",
-      "sha256": "de71f4c3d2b54a59a489a3bfac36c79164ec4017fa8d0b9ca11b6caecc932ffe",
+      "sha256": "3f00b940b8eb47a902427824f92efa7901371a2a207b42e649e84fb9a9cbb7ab",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -4071,7 +4071,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "2e27e4c1289dbfe6ca9541f2690582ecf876f7ecc07697b5ab3367db070d6b6a",
+      "sha256": "120fba1f2d1ef37133495ad3a013d4f4ddcdebf214fb5628824dc2dc1f71adbb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5619,6 +5619,38 @@
       "to": "ground-[var(--df-sidebar-bg,var(--cds-surface-1))]"
     },
     {
+      "binding": "cc5a62f6f-CsfnfFRu.js#O",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w (cowork-session-progress-3): drop legacy can-focus prefix from coworkPanelRow.button",
+      "fromSha256": "6aa433a2f13511a1c9c5619502832ff431c520ceaa1d1b5769274e5ee0ec31da",
+      "toSha256": "a83c6088bab0e948e1ad3b995e88bbc5f92d760493d3ebf467b42049390f0f83",
+      "from": "button:\"can-focus -mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded px-2 py-1.5 text-start hover:bg-fill-ghost-hover\"",
+      "to": "button:\"-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded px-2 py-1.5 text-start hover:bg-fill-ghost-hover\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#O",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w (cowork-session-progress-3): use text-secondary instead of text-muted-as-secondary on coworkPanelRow.kind",
+      "fromSha256": "c6bdbbcebbb6f6823e41864c93dcd0c62017146c4d633a763f76cfb32485003d",
+      "toSha256": "ace11e84d9908419ffc0aae7b7e292752dfd8c4b255705e406c75a12287131fa",
+      "from": "kind:\"shrink-0 text-caption text-muted-as-secondary\"",
+      "to": "kind:\"shrink-0 text-caption text-secondary\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#ce",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#T (cowork-session-progress-1): use exact live inset-hairline utility class for panel section dividers",
+      "fromSha256": "3df7f9dae373cbf97ce8fa925873cbb33ef28de321adc752babe3a7cd0281676",
+      "toSha256": "3ab37f75dd8e04084803a7a863340bee954f5af98d763e541943f9212506d6da",
+      "from": "ce=\"*:relative [&>:not(:first-child)]:before:absolute [&>:not(:first-child)]:before:inset-x-4 [&>:not(:first-child)]:before:top-0 [&>:not(:first-child)]:before:h-px [&>:not(:first-child)]:before:bg-alpha-1\"",
+      "to": "ce=\"[&>*]:relative [&>:not(:first-child)]:before:inset-hairline\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#I",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#T (cowork-session-progress-2): CoworkPanel selects hairline dividers whenever section toggles are not \"always\"",
+      "fromSha256": "d8e362640ebfe1bf7400150d97bf71d774124e5e15506467daa2a8a883ca0a81",
+      "toSha256": "2ef505b2322e25bd51fc846594b5265f4306b022633d290c860e162b6688dcb4",
+      "from": "{flat:f}=s(E)",
+      "to": "f=s(re)!==\"always\""
+    },
+    {
       "binding": "cc5a62f6f-CsfnfFRu.js#R",
       "why": "6.28899.6 cc5a62f6f-BAf5rUAx.js#N (cowork-01): the hover-only caret also shows while the toggle has keyboard focus",
       "fromSha256": "be88a965b7e52e444e9302b1ef2563b0c723b2bf16131f1069d544867622954c",
@@ -5715,12 +5747,140 @@
       "to": "C?{maxHeight:`calc(${C} + 0.25rem)`}:void 0"
     },
     {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): default non-collapsible section heading to h3 inside merged CoworkPanel",
+      "fromSha256": "297aaace3e8430a514d2cae974149e2866a050dd5e627ad42a65dfaf7982bc7b",
+      "toSha256": "04dfe450bb9e116d9e769090af5665ad166bd8feb894bf688352b57ff6540299",
+      "from": "O=o===void 0?\"span\":o",
+      "to": "O=o===void 0?(s(ne)?\"h3\":\"span\"):o"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): use text-body instead of text-sm for non-flat section title",
+      "fromSha256": "c1de39a7b1be19f4a950332596de1ac3cdff782ed6f88837475d28b5d078b00d",
+      "toSha256": "b50e4128304d4fa6987f4f57495e5b8999bb30f7755c5c22fa6fe87d550c05c8",
+      "from": "z=P?\"min-w-0 truncate text-footnote\":\"text-sm\"",
+      "to": "z=P?\"min-w-0 truncate text-footnote\":\"text-body\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): align section caret hover group to group/leaf, color to text-secondary, and easing to ease-out",
+      "fromSha256": "b4161da84ace0ac52be03acee3b0e016e3a5302d5195e5ac4e33f3dee6f5af13",
+      "toSha256": "f88839c56d1f8c5c6d857c9a2531cf9185b677953cd7fb4adaabc8183df77762",
+      "from": "U=oe&&h&&\"opacity-0 group-hover/section-header:opacity-100 group-has-[[data-section-toggle]:focus-visible]/section-header:opacity-100\",W=J2($,5,H,U)?K2($,5,H,U,e(\"inline-flex shrink-0 items-center justify-center text-muted-as-secondary transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none\",H,U)):$[7],",
+      "to": "U=oe&&h&&\"opacity-0 group-hover/leaf:opacity-100 group-has-[[data-section-toggle]:focus-visible]/leaf:opacity-100\",W=J2($,5,H,U)?K2($,5,H,U,e(\"inline-flex shrink-0 items-center justify-center text-secondary transition-opacity duration-200 ease-out motion-reduce:transition-none\",H,U)):$[7],"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#A (cowork-session-progress-4): wrap collapsible toggle button in h3 (when merged) or span, drop hide-focus-ring, and use group/leaf + header scroll app-region class",
+      "fromSha256": "74d91219676aec209b84852d30e291d79ff47fca413ea4d64625fac3ad9aa775",
+      "toSha256": "320858b4bea30c17f09d32b984e1e64aecfc555901af240cc6fb7c6962747c67",
+      "from": "className:e(\"group/section-header w-full flex items-center justify-between cursor-interactive select-none draggable-none\",L&&\"shrink-0\",!(P&&N)&&e(\"has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]\",ce?\"has-[[data-section-toggle]:focus-visible]:rounded-lg\":\"has-[[data-section-toggle]:focus-visible]:rounded-card\"),F,S),children:[n(\"button\",{type:\"button\",id:l,\"aria-expanded\":h,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:e(\"hide-focus-ring flex items-center gap-1 min-w-0 scroll-my-3 text-start\",!(P&&N)?\"outline-none\":\"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent\"),children:[V,N&&J]}),Y,X]",
+      "to": "className:e(\"group/leaf w-full flex items-center justify-between cursor-interactive select-none draggable-none in-data-scrolls-under-page-header:[app-region:initial]\",L&&\"shrink-0\",!(P&&N)&&e(\"has-[[data-section-toggle]:focus-visible]:outline-2 has-[[data-section-toggle]:focus-visible]:-outline-offset-2 forced-colors:outline-[color:Highlight]\",ce?\"has-[[data-section-toggle]:focus-visible]:rounded-lg\":\"has-[[data-section-toggle]:focus-visible]:rounded-card\"),F,S),children:[t(N?\"h3\":\"span\",{className:\"flex min-w-0\",children:n(\"button\",{type:\"button\",id:l,\"aria-expanded\":h,\"data-section-toggle\":\"\",\"data-testid\":\"activity-section-toggle\",className:e(\"flex items-center gap-1 min-w-0 scroll-my-3 text-start\",!(P&&N)?\"outline-none\":\"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fill-accent\"),children:[V,N&&J]})}),Y,X]"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): align min-height transition to duration-base ease-out and pause at motion rest",
+      "fromSha256": "570f58c09e6f6eb2890762cc56a1a4f3c1b86b241e0441b7506b224c6cae6d45",
+      "toSha256": "81416408d8b9f93ea57bd4b38c66d7cc33b75ca36caf5af0b8e0d3336fdf2dcb",
+      "from": "\"transition-[min-height] duration-200 motion-reduce:transition-none\"",
+      "to": "\"transition-[min-height] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none\""
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): align grid-template-rows collapse transition to duration-base ease-out and pause at motion rest",
+      "fromSha256": "d154db01c84b8f26efe9fcc6363c879e3bb5253517dd31c13908c1dee88f386f",
+      "toSha256": "94e7971dc844c12ed03ee047c5e9de706a774461348840f6c85a76b12a2dc46a",
+      "from": "ve=!j&&(P?\"transition-[grid-template-rows,padding] duration-200 motion-reduce:transition-none\":\"transition-[grid-template-rows] duration-200 motion-reduce:transition-none\")",
+      "to": "ve=!j&&(P?\"transition-[grid-template-rows,padding] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none\":\"transition-[grid-template-rows] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none\")"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#E (cowork-session-progress-4): citation of inlined motion-rest class constant E",
+      "fromSha256": "5326342df90bc3380a9b78bf6357f1d8a2bb0af64d5bb8e1a3ed09ff4a0b091c",
+      "toSha256": "5326342df90bc3380a9b78bf6357f1d8a2bb0af64d5bb8e1a3ed09ff4a0b091c",
+      "from": "transition-[min-height] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none",
+      "to": "transition-[min-height] duration-base ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): fade collapsed section body content and apply scroll-fade only while expanded",
+      "fromSha256": "467a270de9389ff7080b54847872d3b1c3d854574d4b05bafeb73c6e8d5aaf29",
+      "toSha256": "f85e75e426a167a9dfd130ca7feae31be5da30bc03fec8158d32acc125746797",
+      "from": "Ae=L&&\"min-h-0 overflow-y-auto scroll-fade-y scroll-fade-size-10\",je=J5($,64,x,I,ke,Z,Ae)?K5($,64,x,I,ke,Z,Ae,e(\"pointer-events-auto\",I,ke,Z,Ae,(!!C||L)&&\"pt-2 -mt-2\",x)):$[69],",
+      "to": "Ae=L&&\"min-h-0 overflow-y-auto\",je=e(\"pointer-events-auto\",!M&&\"opacity-0\",!M&&!j&&\"transition-opacity duration-fast ease-out motion-reduce:transition-none [aside[data-motion-rest]_&]:transition-none\",I,ke,Z,Ae,L&&M&&\"scroll-fade-y scroll-fade-size-10\",(!!C||L)&&\"pt-2 -mt-2\",x),"
+    },
+    {
+      "binding": "cc5a62f6f-CsfnfFRu.js#R",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#j (cowork-session-progress-4): add data-section-body and collapsed data-find-omitted attributes to section body wrapper",
+      "fromSha256": "e03263b41b5d9eea3c34e3e14328b9345541d89474df12b7e50e7febbcef969c",
+      "toSha256": "8f9df57a15028304e1c0e93e3ed1c3b906971e2c6a02549233f8c8a9a1cd2df1",
+      "from": "t(\"div\",{inert:_e,className:Se,style:we,children:Ie})",
+      "to": "t(\"div\",{\"data-section-body\":\"\",inert:_e,\"data-find-omitted\":M?void 0:\"\",className:Se,style:we,children:Ie})"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#C",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#F (cowork-session-progress-5): wrap flat TodoList visible steps in role=\"list\" container",
+      "fromSha256": "19800ad017543e0dd2f2e6151f2c913c6bb843a9604eed52b93c4df9fbf374bd",
+      "toSha256": "c9ed56fe0ec1596227ab425e7350ed62ccd56b449221ebb9079d71f28952bd51",
+      "from": "children:[Y,X,Z,Q]",
+      "to": "children:[Y,X,g?t(\"div\",{role:\"list\",className:\"flex flex-col\",children:Z}):Z,Q]"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#te",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#U (cowork-session-progress-5): mark folded earlier steps container with role=\"list\"",
+      "fromSha256": "e54cb2800a7cde87429eeac0e0f1d2fb2f54ed386acfaf1541dff81fc6a8aab8",
+      "toSha256": "57d46c80c4360103b87711e0e8b2d370157b161c1933ee0c9544977713aee5f0",
+      "from": "t(\"div\",{className:f,children:s})",
+      "to": "t(\"div\",{role:\"list\",className:f,children:s})"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#te",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#M (cowork-session-progress-5): add high-contrast and forced-colors classes to folded walked progress rail",
+      "fromSha256": "f7ccbb2af39c934bffa86a81e8fa9b607e2ba88f8ec0022ab0304873c78e6352",
+      "toSha256": "5133443470f6f43129d260698788f28302948929f2a315948971bf9b9bb6c67e",
+      "from": "className:\"absolute inset-0 bg-alpha-3\"",
+      "to": "className:\"absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]\""
+    },
+    {
       "binding": "c4038fd41-DJ01Davd.js#ne",
       "why": "6.28899.6 c4038fd41-BTlCQBfH.js#ne (cowork-03): the fold button hides the focus outline (forced colours keep an inset one)",
       "fromSha256": "3514ddca8cf24f0e29be0aa4bef4e347b17245966ff2042daffb70cb497e884b",
       "toSha256": "6d7c6444a476d0ea4f69f4722ed81dc90fb5c11a5bdde1c8d11512e55e34e3bc",
       "from": "\"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none\"",
       "to": "\"group/fold relative flex shrink-0 items-stretch gap-2.5 text-start focus:outline-none focus-visible:outline-hidden forced-colors:focus-visible:-outline-offset-2\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#ne",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#K (cowork-session-progress-5): add contrast-more opacity and high-contrast fill on folded progress ticks",
+      "fromSha256": "b1cc9fdf492183c41257e053f0e8a7fa05f8d53767669ef7b46f57705249be40",
+      "toSha256": "e3e7acdf3c63e0c72ff6d05d63324e4f8e3dabed63a502c1ebaf7015e19845cc",
+      "from": "e(\"absolute left-1/2 w-0.5 -translate-x-1/2 bg-alpha-2 transition-transform duration-snap ease-snap motion-reduce:transition-none\",n,i>N.length&&r===N.length-1?F:P[r]),children:o&&t(\"span\",{className:\"absolute inset-0 bg-alpha-3\"})",
+      "to": "e(\"absolute left-1/2 w-0.5 -translate-x-1/2 bg-alpha-2 transition-transform duration-snap ease-snap motion-reduce:transition-none contrast-more:opacity-100\",n,i>N.length&&r===N.length-1?F:P[r]),children:o&&t(\"span\",{className:\"absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]\"})"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#ne",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#M (cowork-session-progress-5): add high-contrast fill on expanded fold line",
+      "fromSha256": "5cda48333d8d209c0991da61020de25f51cafe00cfeca7166ccd9be172d4d073",
+      "toSha256": "0c0a33b70072d65faa3c6b3f3cde3d802b9a94b501412fe8d303efba2e558fca",
+      "from": "g=J1($,10,o)?K1($,10,o,o&&t(\"span\",{className:\"absolute inset-0 bg-alpha-3\"})):$[11]",
+      "to": "g=J1($,10,o)?K1($,10,o,o&&t(\"span\",{className:\"absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]\"})):$[11]"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#ne",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#K (cowork-session-progress-5): use exact live transition-motion utility on fold CaretUp",
+      "fromSha256": "52312221ec81991bf39ee5ed4760546676103d8b7b395039bb93361d5a53daec",
+      "toSha256": "e2bfd45692b92aa1f86de0a5cbb7a3891c4774a392bc9c1e95f4b4904678a111",
+      "from": "e(\"shrink-0 transition-[opacity,rotate] duration-snap ease-snap motion-reduce:transition-none\",x)",
+      "to": "e(\"shrink-0 transition-motion duration-snap ease-snap motion-reduce:transition-none\",x)"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#ne",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#K (cowork-session-progress-5): use text-secondary on earlier-steps fold label",
+      "fromSha256": "51b072016132a4516c331fe8c7d05b7f42123e0bdcc2c2952ab2f816059a76ef",
+      "toSha256": "bfbab5e1c6dc89f01678138be4ad296b4dd2391c7c2096cced3b2b60499a3ec6",
+      "from": "className:\"-mx-1 my-1 flex min-w-0 items-center gap-1 rounded-md px-1 text-caption text-muted-as-secondary transition-colors duration-snap ease-snap group-hover/fold:text-secondary group-focus-visible/fold:text-secondary group-focus-visible/fold:shadow-focus motion-reduce:transition-none\"",
+      "to": "className:\"-mx-1 my-1 flex min-w-0 items-center gap-1 rounded-md px-1 text-caption text-secondary transition-colors duration-snap ease-snap group-focus-visible/fold:shadow-focus motion-reduce:transition-none\""
     },
     {
       "binding": "c4038fd41-DJ01Davd.js#z",
@@ -5731,12 +5891,52 @@
       "to": "from-surface-1 via-surface-1 to-transparent"
     },
     {
+      "binding": "c4038fd41-DJ01Davd.js#z",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#N (cowork-session-progress-5): replace deprecated text-muted-as-secondary on todo comment button",
+      "fromSha256": "9e8e4a7b3ccb58ed69c27c55b5d4718464ca4b1c7880068a70ac1330b490d5d6",
+      "toSha256": "886a63e3ebd57a788ea59744863e7a18abbd1acb340c42b87dd8a9705033b5fb",
+      "from": "className:\"text-muted-as-secondary hover:text-secondary\"",
+      "to": "className:\"text-secondary hover:text-primary\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#re",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#F (cowork-session-progress-5): keep completed todo steps text-secondary (not text-muted), add break-words and data-step-text",
+      "fromSha256": "2d375a58cf92ef2da4f8cbdf3d5a8052fc6038b0415109f0399939afcc1e842b",
+      "toSha256": "411721e8d7d30f476b848899491c4b9f6737470254a0d68dc8a201d2e33d8ed5",
+      "from": "D=a.status===\"completed\"&&!l?\"text-muted\":x?\"text-primary dark:text-secondary\":\"text-secondary\",O=J2($,14,E,D)?K2($,14,E,D,e(\"min-w-0 flex-1 text-body transition-colors duration-base ease-out motion-reduce:transition-none\",E,D)):$[16],k=J3($,17,x,f,a)?K3($,17,x,f,a,x&&f?t(u,{className:\"block\",children:I(a)}):I(a)):$[20],A=J2($,21,O,k)?K2($,21,O,k,t(\"span\",{className:O,children:k})):$[23],",
+      "to": "D=x?\"text-primary dark:text-secondary\":\"text-secondary\",O=J2($,14,E,D)?K2($,14,E,D,e(\"min-w-0 flex-1 text-body break-words transition-colors duration-base ease-out motion-reduce:transition-none\",E,D)):$[16],k=J3($,17,x,f,a)?K3($,17,x,f,a,x&&f?t(u,{className:\"block\",children:I(a)}):I(a)):$[20],A=J2($,21,O,k)?K2($,21,O,k,t(\"span\",{className:O,children:t(\"span\",{\"data-step-text\":\"\",children:k})})):$[23],"
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#re",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#F (cowork-session-progress-5): mark flat TodoList step row with role=\"listitem\"",
+      "fromSha256": "f2ce99b24a43ef51ecf470ff3c78de3eaddf101c2ab1b3c2c256afb14e559f93",
+      "toSha256": "fe4e63f9a32f74e8caaf2a1f8687d654ec0793ed1e670bbbe0549b17dcbec0b9",
+      "from": "n(\"div\",{ref:y,className:C,children:[w,T,A,j,M]})",
+      "to": "n(\"div\",{ref:y,role:\"listitem\",className:C,children:[w,T,A,j,M]})"
+    },
+    {
       "binding": "c4038fd41-DJ01Davd.js#H",
       "why": "6.28899.6 c4038fd41-BTlCQBfH.js#B (cowork-03): the completed-step node is grounded and ringed with the ground colour",
       "fromSha256": "e4a667a3c57a756884d098294c6a110a0aaccb5621f20abc7539b23e17b92308",
       "toSha256": "40df2d8ccbfac0eec0dba7d967312f0d1b668385aab413e6c03cd386b6e8fb47",
       "from": "rounded-full bg-[var(--panel-card-surface,var(--cds-surface-1))] text-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]\"",
       "to": "rounded-full bg-ground text-secondary ring-2 ring-ground\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#H",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#M (cowork-session-progress-5): add high-contrast and forced-colors classes to whole walked progress rail",
+      "fromSha256": "f7ccbb2af39c934bffa86a81e8fa9b607e2ba88f8ec0022ab0304873c78e6352",
+      "toSha256": "5133443470f6f43129d260698788f28302948929f2a315948971bf9b9bb6c67e",
+      "from": "className:\"absolute inset-0 bg-alpha-3\"",
+      "to": "className:\"absolute inset-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#H",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#M (cowork-session-progress-5): add high-contrast and forced-colors classes to toKnob walked progress rail",
+      "fromSha256": "ae2d693d41677cf9a6bdbbce217351e0df812976c460b5f55c22071ce32a63d8",
+      "toSha256": "9beea35846edcca8dc139c6802911cb25e226f9b47c661c069bbfe37a1ea2688",
+      "from": "e(\"absolute inset-x-0 top-0 bg-alpha-3\",s?\"h-2.5\":\"h-4\")",
+      "to": "e(\"absolute inset-x-0 top-0 bg-alpha-3 contrast-more:not-forced-colors:bg-alpha-5 forced-colors:bg-[color:CanvasText]\",s?\"h-2.5\":\"h-4\")"
     },
     {
       "binding": "c4038fd41-DJ01Davd.js#U",
@@ -5753,6 +5953,22 @@
       "toSha256": "7f4230c49967febf1cc8bf0177b88d4ac5c2f5873cdca70f7c8a3ebaceb03c1f",
       "from": "text-muted-as-secondary shadow-[0_0_0_2px_var(--panel-card-surface,var(--cds-surface-1))]\"",
       "to": "text-muted-as-secondary ring-2 ring-ground\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#U",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#F (cowork-session-progress-5): use text-secondary and forced-colors CanvasText on non-clay progress knob",
+      "fromSha256": "17c9820898fe75f54a7a5522aac351df328634436ab66a6201ea88a244a80201",
+      "toSha256": "c38c4fb61737c64644ac64eb4a07b7cfa7f63bee281c070682f8cbeaea15d9fd",
+      "from": "rounded-full bg-current text-muted-as-secondary ring-2 ring-ground\"",
+      "to": "rounded-full bg-current text-secondary forced-colors:bg-[color:CanvasText] ring-2 ring-ground\""
+    },
+    {
+      "binding": "c4038fd41-DJ01Davd.js#W",
+      "why": "web-live-482626c0a9 c4038fd41-DOv--aO0.js#F (cowork-session-progress-5): mark todo status sr-only label with data-find-omitted and select-none",
+      "fromSha256": "fd363afee3f3aedc7b95e371bfb42c2ed9801a916031b8f278f5b252ac2c656b",
+      "toSha256": "45b6556d35019624d9b23298d9395615dcb360a1378ecdd24e3cceb055316f8e",
+      "from": "n(\"span\",{className:\"sr-only\",children:",
+      "to": "n(\"span\",{\"data-find-omitted\":\"\",className:\"sr-only select-none\",children:"
     },
     {
       "binding": "shared-9-BgdM6Y1f.js#mT",
@@ -5795,6 +6011,22 @@
       "to": "image:\"Image\",skill:\"Scroll\"}"
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#zb",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w (cowork-session-progress-6): use text-secondary on flat folder toggle label",
+      "fromSha256": "006b4d1cfc2af0daa7b893d3362eba4c2da5e476c4332331736babf36692e8f7",
+      "toSha256": "df5a97f1c17dc75f3895e86e59addd2b6518efe464e86feca42c1de90edfc2b0",
+      "from": "text-caption text-muted-as-secondary",
+      "to": "text-caption text-secondary"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#zb",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w (cowork-session-progress-6): use text-secondary on flat folder toggle CaretRight",
+      "fromSha256": "bc12e93177cac671a4060c2689ac52187267a2ceba9264edc2c1feb35d39a339",
+      "toSha256": "9918ea6061e3a45be433b6f801e55ed734175194efa90594bfec20119858784d",
+      "from": "items-center justify-center text-muted-as-secondary",
+      "to": "items-center justify-center text-secondary"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#Vb",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Jl (cowork-24): the flat collapsible body bleeds 0.75rem each side",
       "fromSha256": "5173d1f4ce094db44cc4aff90aa729e34ab6d971fda68ffd40e672432e8afadc",
@@ -5817,6 +6049,14 @@
       "toSha256": "c0431ce888083428176bf2e0ba55b58fb17cfd1e250d5a86491e0b0392496364",
       "from": "p(\"div\",{className:\"min-h-0 overflow-hidden\",children:p(\"div\",{className:\"mt-1\",children:x})})",
       "to": "p(\"div\",{className:\"min-h-0 overflow-hidden -me-2 pe-2\",children:p(\"div\",{className:\"mt-1\",children:x})})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Hb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#bl (cowork-session-progress-6): use text-secondary on connected-files icon",
+      "fromSha256": "eec804cdd6e02861a4a31cdda38a628cfef345505cd8c0c74e31ca165edcbf42",
+      "toSha256": "659f6ebcd9051bd6ea29c9b61d643ae571d3d0eb1ccc2bb4ca0905405f7068da",
+      "from": "className:\"text-muted-as-secondary\"",
+      "to": "className:\"text-secondary\""
     },
     {
       "binding": "c21f11e6d-Cyj5xu_D.js#Qb",
@@ -5899,12 +6139,44 @@
       "to": "fe=(()=>{let _d=((m||t.hostPath!==void 0)&&[F,yp(t.hostPath??t.filePath)].filter(Boolean).join(\". \"))||null;return _d!==null&&p(\"span\",{id:B,className:\"sr-only\",hidden:H,children:_d})})(),"
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#bl (cowork-session-progress-6): use text-secondary on output row glyph",
+      "fromSha256": "e133066d14aa9e575975413f4bfc4060b11cd1715cca4cd40c2ed4f8f38c7063",
+      "toSha256": "2de78bd14213a400532e16e6ef520c6019f97406342f44f55646834cbfd68fff",
+      "from": "g=m?\"text-muted\":\"text-muted-as-secondary\"",
+      "to": "g=m?\"text-muted\":\"text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#IS",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#bl (cowork-session-progress-6): use text-secondary on Show in Folder button",
+      "fromSha256": "730542a21814f548e64c9d54b2a7eca92b783fd23aadb1b5a2046347caaa056f",
+      "toSha256": "482c9fc3f95b8f1981174c40d1f55cb5ef51557966f9aef6f16fb194f136e335",
+      "from": "\"!size-5 text-muted-as-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity\"",
+      "to": "\"!size-5 text-secondary flex-shrink-0 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 transition-opacity\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#LS",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Id (cowork-session-progress-6): use text-secondary on activity subtitle",
+      "fromSha256": "4bf7b43411aa470c1c73a1464ea089d1f28955955dbe50493c6495611d5ce9cf",
+      "toSha256": "f2efc6ebcede8352e5a1a2787de281c5857d2278b147922812a0bbf5dba39b2f",
+      "from": "f(\"text-muted-as-secondary text-xs\",a)",
+      "to": "f(\"text-secondary text-xs\",a)"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#VS",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Zd (cowork-24): the activity tooltip count line is muted-as-secondary",
       "fromSha256": "67e3c62d94812f1c51641c0fc19ddc93cf0d58ff408916b2fb48b27f9962d507",
       "toSha256": "e59fb2dcdc118d7c6e96edad6588ad20422b17dfc6c27ad25451142ee1d20412",
       "from": "p(\"span\",{className:\"text-muted-as-tertiary text-xs\",children:s})",
       "to": "p(\"span\",{className:\"text-muted-as-secondary text-xs\",children:s})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#VS",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Id (cowork-session-progress-6): use text-secondary on activity tooltip count line",
+      "fromSha256": "a40987d1ea458e5cc6c91953f8ca4dd6950d146275f3b7c80e42a807feb8850a",
+      "toSha256": "c0eb119209d87ac3d08f611ef2e485a28591bf842929e983b57fe9c41b59df42",
+      "from": "className:\"text-muted-as-secondary text-xs\"",
+      "to": "className:\"text-secondary text-xs\""
     },
     {
       "binding": "c21f11e6d-Cyj5xu_D.js#HS",
@@ -5937,6 +6209,14 @@
       "toSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "from": "\"[--cds-page-bg:var(--panel-card-surface,var(--df-sidebar-bg,var(--cds-surface-1)))]\",",
       "to": ""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#JS",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Id (cowork-session-progress-6): use text-secondary on activity category header",
+      "fromSha256": "e097b5ab6b7a20188ae3505eae3fc1ef9bbaf6daf75426f5dd5c5f189d3a92a7",
+      "toSha256": "ef909bdbfa85f1adb1c3f90893fc5d50adaeeff66b080bedc01da00ea4b92cc4",
+      "from": "text-caption-regular font-sans text-muted-as-secondary",
+      "to": "text-caption-regular font-sans text-secondary"
     },
     {
       "binding": "c21f11e6d-Cyj5xu_D.js#SC",
@@ -5987,6 +6267,14 @@
       "to": "p(\"div\",{className:\"min-h-0 overflow-hidden -me-2 pe-2\",children:p(\"div\",{className:\"ps-5 pt-1\""
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#ET",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Id (cowork-session-progress-6): use text-secondary on Scratchpad toggle row",
+      "fromSha256": "4576868e85bf11b278d6fbeeeb5a3926ad42843e89c554dafde59c5f133a8fde",
+      "toSha256": "86eeb0f23dfdd00adbc5590d05eb4d8b7bbd368b970435415dabd596a78a2c87",
+      "from": "text-caption-regular font-sans text-muted-as-secondary hover:bg-fill-ghost-hover",
+      "to": "text-caption-regular font-sans text-secondary hover:bg-fill-ghost-hover"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#GT",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#Gm (cowork-19): the folder header row hovers with the ghost fill; 6.28899.6 has no density, so no nested compact CdsRoot",
       "fromSha256": "f5d7f5dd2ed9a423a29dda042c6d94cc43b808db32b2d15867b30b4a15c8c3e2",
@@ -6035,6 +6323,70 @@
       "to": "\"aria-label\":b.formatMessage({defaultMessage:\"Go to folder\",id:\"Fk7Y4kOEei\"}),\"aria-describedby\":G6id,onClick:E})):$[60]"
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#bl (cowork-session-progress-6): use text-secondary on flat folder Go to folder button",
+      "fromSha256": "342df05309faf4084474d513d7135b2190493b0164fc18642674b38b75cf9f92",
+      "toSha256": "349930b466cf932dd229d323ebfdc8839d829eb956106c25c31941905322ec5f",
+      "from": "size:\"xxs\",className:\"text-muted-as-secondary\"",
+      "to": "size:\"xxs\",className:\"text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "web-live-482626c0a9 cc5a62f6f-D1WD4Juo.js#w (cowork-session-progress-6): use text-secondary on folder CaretRight icon",
+      "fromSha256": "6b54bfcb660b1c52bb6d950e817eda8516c052a6872ad15d7777130465c26e44",
+      "toSha256": "12790865444e567911b8aeb30708103a601b4b1cedfc5356b72cfd5894999ba9",
+      "from": "items-center justify-center text-muted-as-secondary flex-shrink-0",
+      "to": "items-center justify-center text-secondary flex-shrink-0"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Id (cowork-session-progress-6): use text-secondary on folder label",
+      "fromSha256": "4b6e577ee49e9ebbe71cca2575316347d27369598d024624687ffd3a169406df",
+      "toSha256": "8de5c2982a72f9cd203901a950f342b8cf2cf850ef87fb434e09edbafa7a1cf4",
+      "from": "truncate text-caption-regular font-sans text-muted-as-secondary",
+      "to": "truncate text-caption-regular font-sans text-secondary"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#GT",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#bl (cowork-session-progress-6): use text-secondary on card folder Go to folder button",
+      "fromSha256": "7f208cf0fee8473ea1179cb33d8f8daae78389dc3c7bb6ef4b57abd20b38c9b3",
+      "toSha256": "63a73c7a7a43f7b8f5e196e59de231c8cafbb83af13ab8162fca299f1cdf71c8",
+      "from": "\"!size-5 text-muted-as-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity\"",
+      "to": "\"!size-5 text-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#cE",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Oc (cowork-session-progress-6): use text-secondary on empty Progress description",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#lE",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Oc (cowork-session-progress-6): use text-secondary on collapsed Progress completion count",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#uE",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Oc (cowork-session-progress-6): use text-secondary on empty Outputs description",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#dE",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Oc (cowork-session-progress-6): use text-secondary on remote empty Outputs description",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#fE",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#dh (cowork-05): the single-folder Instructions row hovers with the ghost fill",
       "fromSha256": "6dfec84cc5f4535ba637ebc5d819911acd17066fe8f6aa926d91fd7e38e6b24e",
@@ -6049,6 +6401,30 @@
       "toSha256": "94521ec59da411f6020c57a430d7f6526967d0afadc3b3d96cff3a2cbcc8d286",
       "from": "writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-surface-0 w-full text-start\"",
       "to": "writeLocalFile&&(r?p(qT,{onClick:()=>g(!0)}):h(\"button\",{type:\"button\",onClick:()=>g(!0),className:\"flex items-center gap-2.5 py-1.5 px-1 rounded -mx-1 hover:bg-fill-ghost-hover w-full text-start focus-visible:-outline-offset-2\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#fE",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#ZT (cowork-session-progress-6): use text-secondary on Outputs section Go to folder button",
+      "fromSha256": "36b8ba9c956573f5c6f861416227b7a7df3b3b8c876759dfd4ce1f1dabb2eb95",
+      "toSha256": "09991821f877d9c49557f110edade1997b9fb0930e547d590ca6365abc24b54c",
+      "from": "variant:\"ghost\",size:\"sm\",className:\"text-muted-as-secondary\",\"aria-label\":G.formatMessage({defaultMessage:\"Go to folder\"",
+      "to": "variant:\"ghost\",size:\"sm\",className:\"text-secondary\",\"aria-label\":G.formatMessage({defaultMessage:\"Go to folder\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#fE",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#ZT (cowork-session-progress-6): use text-secondary on single-folder Instructions row icon and CLAUDE.md suffix",
+      "fromSha256": "019a958a7aefb332f28581d26c959b5d2acea8c3c65004ed10ad9a2692a7cc56",
+      "toSha256": "ae8c78dad2f082629d70aeafce679511ab2507faeb974007054535709d75f16e",
+      "from": "bg-alpha-1 rounded-md text-muted-as-secondary\",children:p(Y,{name:\"File\",size:\"sm\"})}),h(\"span\",{className:\"flex-1 text-sm truncate text-secondary\",children:[p(Q,{defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),p(\"span\",{className:\"text-muted-as-secondary\",children:\" \\u00B7 CLAUDE.md\"})]})]}))):$[21]",
+      "to": "bg-alpha-1 rounded-md text-secondary\",children:p(Y,{name:\"File\",size:\"sm\"})}),h(\"span\",{className:\"flex-1 text-sm truncate text-secondary\",children:[p(Q,{defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),p(\"span\",{className:\"text-secondary\",children:\" \\u00B7 CLAUDE.md\"})]})]}))):$[21]"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#fE",
+      "why": "web-live-482626c0a9 c21f11e6d-RzrwxPHq.js#ZT (cowork-session-progress-6): use text-secondary on per-folder Instructions row icon and CLAUDE.md suffix",
+      "fromSha256": "4c7689a9d6b947aebd2d2d174b71736cb885bd7e5c4fed2a0f7d8620b6ccfdc8",
+      "toSha256": "fa36575da538992a9ba4ae3a8927014cd68c430ab21258f74655d737e6451869",
+      "from": "bg-alpha-1 rounded-md text-muted-as-secondary\",children:p(Y,{name:\"File\",size:\"sm\"})}),h(\"span\",{className:\"flex-1 text-sm truncate text-secondary\",children:[p(Q,{defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),p(\"span\",{className:\"text-muted-as-secondary\",children:\" \\u00B7 CLAUDE.md\"})]})]}))},i)})",
+      "to": "bg-alpha-1 rounded-md text-secondary\",children:p(Y,{name:\"File\",size:\"sm\"})}),h(\"span\",{className:\"flex-1 text-sm truncate text-secondary\",children:[p(Q,{defaultMessage:\"Instructions\",id:\"Cntk+3fYyG\"}),p(\"span\",{className:\"text-secondary\",children:\" \\u00B7 CLAUDE.md\"})]})]}))},i)})"
     }
   ],
   "publicAssets": []

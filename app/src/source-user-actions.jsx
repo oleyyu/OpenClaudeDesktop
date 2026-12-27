@@ -169,7 +169,7 @@ export function chatUserActionsElement({ itemId, text, startedAtMs, chat, headin
   const chatVersions = chat?.versions && typeof chat.onVersion === 'function' && showVersionNav({ optionCount: chat.versions.nOptions }) ? chat.versions : null;
   return <Actions key={key} data-testid="user-message-actions" data-user-actions-id={itemId} wrap={true} defer={!interacted && !sendFailed} alwaysVisible={false}
     showActionsLabel={heading ? t('Show message actions for {heading}', { heading }) : undefined}>
-    {startedAtMs != null && <Actions.Timestamp date={startedAtMs} locale={getLocale()} />}
+    {startedAtMs != null && <Actions.Timestamp date={startedAtMs} locale={getLocale()} revealOnHover={true} />}
     {typeof chat?.onRetry === 'function' && <ChatRetryAction data-testid="user-message-retry" blocked={false} onRetry={() => chat.onRetry()} />}
     {typeof chat?.onEdit === 'function' && <Actions.EditAction data-message-edit="" data-testid="user-message-edit" onClick={() => chat.onEdit()} />}
     {/* U-ALL-FIX-1126 (transcript lane): cc1aae219 wn — a prompt with no text (an image-only one) keeps a disabled Copy

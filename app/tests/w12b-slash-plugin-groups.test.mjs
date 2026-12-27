@@ -198,10 +198,11 @@ test('AddPluginsPopup / AddPluginRow: Gi frame, footer after a Separator, plugin
   assert.match(html, /smenu-hint[^>]*>Ship</);
 });
 
-test('main.jsx hands us its rows to AddPluginsPopup; the classes used are official utilities', () => {
+test('main.jsx passes the plugin rows through chatPluginsSlot; the classes used are official utilities', () => {
   const main = source('src/main.jsx');
   assert.ok(main.includes('const addPluginRows = useMemo(() => pluginMenuRows(addPlugins.groups).items, [addPlugins.groups]);'));
-  assert.ok(main.includes('<AddPluginsPopup rows={addPluginRows} onSkill={applySkill}'));
+  assert.match(main, /chatPluginsSlot\(addPluginsEntry\(\{[^}]+\}\),\s*\{\s*rows: addPluginRows, onSkill: applySkill,/);
+  assert.ok(source('src/source-chat-tools-menu.jsx').includes('row.items.map(item => skillRow(item, onSkill))'));
   assert.ok(!main.includes('className="add-plugin-skills-popup"'), 'the old hand-drawn plugin submenus are gone');
   const css = v3('c6a992d55-Che1orl5.css');
   for (const rule of ['.max-h-\\[284px\\]{max-height:284px}', '.text-footnote{', '.text-muted-as-secondary{', '.min-w-0{', '.flex-col{', '.truncate{'])

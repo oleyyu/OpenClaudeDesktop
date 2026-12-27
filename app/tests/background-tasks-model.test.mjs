@@ -6,7 +6,7 @@ import {agentTokenCount} from '../src/agent-model.mjs';
 const terminal={itemId:'cmd',processId:'42',command:'sleep 30',cwd:'/tmp'};
 const state=(item)=>({...emptyState,approvalConnectionId:'c',items:{parent:item?[item]:[]},background:{parent:{connectionId:'c',terminals:[terminal],knownTerminals:{cmd:terminal}}}});
 test('tasks use actual process membership, timestamps and status; missing terminal remains unknown, not completed',()=>{let s=state();let tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'running');assert.equal(tasks[0].startedAt,null);s.background.parent.terminals=[];tasks=backgroundTasks(s,'parent');assert.equal(tasks[0].status,'unknown');assert.equal(taskSections(tasks).finished.length,0);assert.deepEqual(taskSections(tasks).running.map(t=>t.status),['unknown'],'W14-code r5pa-05: cccc2cf0a has no Status unavailable section; an unknown task stays under Running');s=state({id:'cmd',type:'commandExecution',processId:'42',command:'false',status:'completed',exitCode:1,durationMs:3});assert.equal(backgroundTasks(s,'parent')[0].status,'completed');assert.equal(backgroundTasks(s,'parent')[0].durationMs,3);assert.equal(backgroundTasks(state(),'parent',{connected:false})[0].status,'unknown');});
-test('child tasks are isolated, usage stays absent until reported and live turn identity enables stop',()=>{const s={...emptyState,items:{parent:[{id:'spawn',type:'collabAgentToolCall',tool:'spawnAgent',receiverThreadIds:['child'],agentsStates:{child:{status:'running'}}}],other:[{id:'x',type:'commandExecution',processId:'foreign',status:'inProgress'}]},active:{child:'turn-c'},usage:{child:{total:{totalTokens:19}}},taskTurnFacts:{child:{startedAt:20}}};const tasks=backgroundTasks(s,'parent');assert.equal(tasks.length,1);assert.equal(tasks[0].turnId,'turn-c');assert.equal(tasks[0].tokens,19);assert.equal(tasks[0].toolUses,null);assert.equal(tasks[0].startedAt,20000);assert.equal(backgroundTasks(s,'other').length,1);});
+test('child tasks are isolated, usage stays absent until reported and live turn identity enables stop',()=>{const s={...emptyState,items:{parent:[{id:'spawn',type:'collabAgentToolCall',tool:'spawnAgent',receiverThreadIds:['child'],agentsStates:{child:{status:'running'}}}],other:[{id:'x',type:'commandExecution',processId:'foreign',status:'inProgress'}]},active:{child:'turn-c'},usage:{child:{total:{totalTokens:19}}},taskTurnFacts:{child:{startedAt:20}}};const tasks=backgroundTasks(s,'parent');assert.equal(tasks.length,1);assert.equal(tasks[0].turnId,'turn-c');assert.equal(tasks[0].tokens,19);assert.equal(tasks[0].toolUses,null);assert.equal(tasks[0].startedAt,20000);assert.equal(backgroundTasks(s,'other').length,0);});
 test('background snapshots are tied to connection; a listed process with no command row that leaves the list has ended',()=>{let s={...emptyState,approvalConnectionId:'c'};assert.equal(reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'stale',snapshot:{terminals:[terminal]}}),s);s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:1000,snapshot:{terminals:[terminal],children:[]}});
  assert.equal(backgroundTasks(s,'p')[0].startedAt,1000,'counted from when it was first listed');
  s=reduce(s,{type:'backgroundSnapshot',id:'p',connectionId:'c',at:5000,snapshot:{terminals:[terminal],children:[]}});assert.equal(backgroundTasks(s,'p')[0].startedAt,1000,'a later listing keeps its start');
@@ -28,33 +28,44 @@ test('terminal stop requires an observed member on the exact connection; ack doe
 
 test('a restarted connection on the same client invalidates snapshots and stop membership',async()=>{const owner={connection:{approvalConnectionId:'a',approvalConnectionEpoch:1},approvalSnapshot:()=>({closed:false}),start:async()=>{},request:async(method)=>method==='thread/list'?{data:[],nextCursor:null}:{data:[terminal],nextCursor:null}};const operations=background.createBackgroundTasks({getClient:()=>owner,getConfig:()=>({threadIds:['p']})});await operations.read({threadId:'p'});owner.connection={approvalConnectionId:'b',approvalConnectionEpoch:2};owner.request=async()=>({data:[],nextCursor:null});await assert.rejects(async()=>operations.terminate({threadId:'p',processId:'42',expected:{connectionId:'b',connectionEpoch:2}}),/no longer/);owner.request=async()=>{owner.connection={...owner.connection};return {data:[],nextCursor:null};};await assert.rejects(operations.read({threadId:'p'}),/Connection changed/);});
 
-// panes-tile-current Ub:14808–14870: a live start stays running. A list
-// requested before that start cannot negate it; a fresh omission is unknown.
+// A process id identifies a shell. Inventory confirms that it runs in the background.
 const startCommand=(s,processId='42')=>reduce(s,{event:{method:'item/started',params:{threadId:'parent',turnId:'turn',item:{id:'cmd',type:'commandExecution',processId,command:'sleep 30',status:'inProgress'}}}});
 const beginRead=(s,requestId)=>reduce(s,{type:'backgroundReadStarted',id:'parent',connectionId:'c',requestId});
 const finishRead=(s,requestId,terminals=[])=>reduce(s,{type:'backgroundSnapshot',id:'parent',connectionId:'c',requestId,snapshot:{children:[],terminals}});
 const initial=()=>({...emptyState,approvalConnectionId:'c'});
-test('a prior empty inventory cannot hide a later live start, but a fresh omission is unknown',()=>{
- let s=finishRead(beginRead(initial(),'before'),'before');s=startCommand(s);
- assert.equal(backgroundTasks(s,'parent')[0].status,'running');assert.equal(backgroundTasks(s,'parent')[0].startedAt,null);
- s=finishRead(beginRead(s,'after'),'after');assert.equal(backgroundTasks(s,'parent')[0].status,'unknown');assert.equal(taskSections(backgroundTasks(s,'parent')).finished.length,0);
-});
-test('start during inventory read survives stale absence; completion wins over list membership',()=>{
- let s=startCommand(beginRead(initial(),'before'));s=finishRead(s,'before');assert.equal(backgroundTasks(s,'parent')[0].status,'running');
+const listedCommand=()=>finishRead(beginRead(startCommand(initial()),'listed'),'listed',[terminal]);
+test('foreground commands stay out of running and finished tasks even with a process id',()=>{
+ let s=startCommand(initial());
+ assert.deepEqual(backgroundTasks(s,'parent'),[]);
+ s=finishRead(beginRead(s,'after'),'after');
+ assert.deepEqual(taskSections(backgroundTasks(s,'parent')),{running:[],finished:[]});
  s=reduce(s,{event:{method:'item/completed',params:{threadId:'parent',turnId:'turn',item:{id:'cmd',type:'commandExecution',processId:'42',command:'sleep 30',status:'completed',exitCode:0}}}});
- assert.equal(s.backgroundStarts.parent.cmd,undefined);s=finishRead(beginRead(s,'after'),'after',[terminal]);assert.equal(backgroundTasks(s,'parent')[0].status,'completed');
+ assert.deepEqual(backgroundTasks(s,'parent'),[]);
+});
+test('only a confirmed handoff enters tasks, even when a stale inventory arrives during startup',()=>{
+ let s=startCommand(beginRead(initial(),'before'));
+ s=finishRead(s,'before');
+ assert.deepEqual(backgroundTasks(s,'parent'),[]);
+ s=finishRead(beginRead(s,'after'),'after',[terminal]);
+ assert.deepEqual(backgroundTasks(s,'parent').map(t=>t.status),['running']);
+ s=reduce(s,{event:{method:'item/completed',params:{threadId:'parent',turnId:'turn',item:{id:'cmd',type:'commandExecution',processId:'42',command:'sleep 30',status:'completed',exitCode:0}}}});
+ assert.equal(s.backgroundStarts.parent.cmd,undefined);
+ assert.equal(backgroundTasks(s,'parent')[0].status,'completed');
 });
 test('old, duplicate and foreign inventory replies cannot overwrite a newer request',()=>{
  let s=beginRead(beginRead(initial(),'first'),'second');assert.equal(finishRead(s,'first',[terminal]),s);s=finishRead(s,'second');assert.equal(finishRead(s,'second',[terminal]),s);
  assert.equal(reduce(s,{type:'backgroundReadStarted',id:'parent',connectionId:'old',requestId:'foreign'}),s);
  assert.equal(reduce(s,{type:'backgroundSnapshot',id:'parent',connectionId:'old',requestId:'foreign',snapshot:{terminals:[terminal]}}),s);
- s=startCommand(beginRead(s,'pending'));assert.equal(backgroundTasks(s,'parent',{connected:false})[0].status,'unknown');
+ s=startCommand(beginRead(s,'pending'));assert.deepEqual(backgroundTasks(s,'parent',{connected:false}),[]);
  s=reduce(s,{event:{kind:'connection',connected:false}});assert.deepEqual(s.backgroundStarts,{});assert.deepEqual(s.backgroundReads,{});
 });
-test('history and deltas do not constitute live starts; a new process can supersede old absence',()=>{
- let s=finishRead(beginRead(initial(),'empty'),'empty');s={...s,items:{parent:[{id:'cmd',type:'commandExecution',processId:'42',status:'inProgress'}]}};
- assert.equal(backgroundTasks(s,'parent')[0].status,'unknown');s=reduce(s,{event:{method:'item/commandExecution/outputDelta',params:{threadId:'parent',itemId:'cmd',delta:'hello'}}});assert.equal(backgroundTasks(s,'parent')[0].status,'unknown');
- s=finishRead(beginRead(s,'old'),'old');s=startCommand(s,'43');assert.equal(backgroundTasks(s,'parent')[0].status,'running');s=finishRead(beginRead(s,'new'),'new');assert.equal(backgroundTasks(s,'parent')[0].status,'unknown');
+test('neither a previous process using the same item id nor an output delta grants background membership',()=>{
+ let s=startCommand(listedCommand(),'43');
+ assert.deepEqual(backgroundTasks(s,'parent'),[]);
+ s=reduce(s,{event:{method:'item/commandExecution/outputDelta',params:{threadId:'parent',itemId:'cmd',delta:'hello'}}});
+ assert.deepEqual(backgroundTasks(s,'parent'),[]);
+ s=finishRead(beginRead(s,'new'),'new',[{...terminal,processId:'43'}]);
+ assert.equal(backgroundTasks(s,'parent')[0].processId,'43');
 });
 test('early Stop refreshes real process membership before sending a terminate RPC',async()=>{
  const calls=[],owner={connection:{approvalConnectionId:'c',approvalConnectionEpoch:3},approvalSnapshot:()=>({closed:false}),start:async()=>{},request:async(method,params)=>{calls.push({method,params});return method==='thread/list'?{data:[],nextCursor:null}:method==='thread/backgroundTerminals/list'?{data:[terminal],nextCursor:null}:{terminated:true};}};
@@ -68,23 +79,23 @@ test('early Stop rejects a connection change during membership refresh without t
 
 // Transport closure is not a server-reported terminal outcome.
 test('disconnect retains real terminal facts but makes an unfinished background process unknown',()=>{
- let s=startCommand(initial());s={...s,items:{...s.items,parent:[...s.items.parent,{id:'done',type:'commandExecution',processId:'done-pid',status:'completed',command:'true'}]}};
+ let s=listedCommand();s={...s,items:{...s.items,parent:[...s.items.parent,{id:'done',type:'commandExecution',processId:'done-pid',status:'completed',command:'true'}]}};
  s=reduce(s,{event:{kind:'connection',connected:false}});
- assert.deepEqual(backgroundTasks(s,'parent',{connected:false}).map(t=>t.status),['unknown','completed']);
+ assert.deepEqual(backgroundTasks(s,'parent',{connected:false}).map(t=>t.status),['unknown']);
  assert.equal(backgroundTasks(s,'parent',{connected:true})[0].status,'unknown','connecting alone does not imply a stopped or running process');
- s={...s,approvalConnectionId:'new'};s=reduce(s,{type:'backgroundSnapshot',id:'parent',connectionId:'new',snapshot:{terminals:[terminal],children:[]}});
+ s=reduce({...s,approvalConnectionId:'new'},{event:{kind:'connection',connected:true}});s=reduce(s,{type:'backgroundSnapshot',id:'parent',connectionId:'new',snapshot:{terminals:[terminal],children:[]}});
  assert.equal(backgroundTasks(s,'parent')[0].status,'running','new connection inventory supplies membership');
  s=reduce(s,{event:{method:'item/completed',params:{threadId:'parent',turnId:'turn',item:{id:'cmd',type:'commandExecution',processId:'42',status:'failed',command:'sleep 30'}}}});
  assert.equal(backgroundTasks(s,'parent')[0].status,'failed');
 });
 test('authoritative interrupted turn and restarted item override the local disconnect observation',()=>{
- let s=reduce(startCommand(initial()),{event:{kind:'connection',connected:false}});
+ let s=reduce(listedCommand(),{event:{kind:'connection',connected:false}});
  s=reduce(s,{event:{method:'turn/completed',params:{threadId:'parent',turn:{id:'turn',status:'interrupted'}}}});
  assert.equal(backgroundTasks(s,'parent',{connected:false})[0].status,'stopped');
- s=startCommand(s,'43');assert.equal(backgroundTasks(s,'parent')[0].status,'running');
+ s=startCommand(s,'43');assert.deepEqual(backgroundTasks(s,'parent'),[]);
 });
 test('an in-flight old history cannot undo disconnect, but fresh history can restore real process status',()=>{
- let s=startCommand(initial());const baseline=s.items.parent;s=reduce(s,{event:{kind:'connection',connected:false}});
+ let s=listedCommand();const baseline=s.items.parent;s=reduce(s,{event:{kind:'connection',connected:false}});
  const thread={turns:[{id:'turn',status:'inProgress',items:baseline}]};
  s=reduce(s,{type:'hydrate',id:'parent',thread,baselineItems:baseline});assert.equal(backgroundTasks(s,'parent',{connected:false})[0].status,'unknown');
  s=reduce(s,{type:'hydrate',id:'parent',thread,baselineItems:s.items.parent});assert.equal(backgroundTasks(s,'parent')[0].status,'running');
@@ -337,4 +348,59 @@ test('sub-agent tokens follow official Claude Code: latest request input plus cu
  assert.equal(agentTokenCount({total:{totalTokens:420}}),420,'no per-request input: the reported total stays');
  assert.equal(agentTokenCount(undefined,77),77);
  assert.equal(agentTokenCount({total:{totalTokens:5},last:{inputTokens:0}}),5);
+});
+
+test('Codex task titles skip placeholders, retain argv and use parsed actions without argv',()=>{
+ const task=(fields,terminalFields={})=>{
+  const s=state({type:'commandExecution',id:'cmd',processId:'42',status:'inProgress',source:'unifiedExecStartup',...fields});
+  s.background.parent.terminals=[{itemId:'cmd',processId:'42',...terminalFields}];
+  s.background.parent.knownTerminals={};
+  return backgroundTasks(s,'parent')[0];
+ };
+ const command=['/bin/zsh','-lc','cd app && npm run build'];
+ const build=task({description:'Command',command});
+ assert.equal(build.description,'Build project');
+ assert.deepEqual(build.command,command);
+ assert.equal(build.status,'running');
+ assert.equal(task({command:'Command'},{command:'node --test tests/a.mjs'}).description,'Run tests');
+ assert.equal(task({command:'',commandActions:[{type:'search',query:'private'}]}).description,'Search files');
+ assert.equal(task({commandActions:[{type:'read'}]}).description,'Read files');
+ assert.equal(task({commandActions:[{type:'unknown',command:'git diff'}]}).description,'Check git diff');
+ assert.equal(task({description:'Command',codeDesktop:{description:'Check imports'},command}).description,'Check imports');
+ assert.equal(task({source:'unifiedExecInteraction'}).description,'Interact with terminal');
+});
+
+test('sensitive commands get a fixed activity title without exposing arguments',()=>{
+ for(const [command,title] of [
+  ["curl -H 'Authorization: Bearer private' https://example.org",'Make network request'],
+  ['cd app; node --test tests/a.js # password=private','Run tests'],
+  ['cat > config <<EOF\npassword=private\nEOF','Write file'],
+  ['rg --fixed-strings password=private .','Search files'],
+ ]){
+  const s=state({type:'commandExecution',id:'cmd',processId:'42',status:'inProgress',command});
+  const [task]=backgroundTasks(s,'parent');
+  assert.equal(task.description,title);
+  assert.equal(task.command,command);
+ }
+});
+
+test('sparse polls keep a terminal title for the same process only',()=>{
+ const poll=(s,row)=>reduce(s,{type:'backgroundSnapshot',connectionId:'c',id:'parent',snapshot:{children:[],terminals:[row]}});
+ let s=poll(initial(),{...terminal,command:'npm test',codeDesktop:{description:'Check task cards'}});
+ s=poll(s,{itemId:'cmd',processId:'42'});
+ assert.equal(backgroundTasks(s,'parent')[0].description,'Check task cards');
+ assert.equal(backgroundTasks(s,'parent')[0].command,'npm test');
+ s=poll(s,{itemId:'cmd',processId:'43',command:'npm run build'});
+ assert.equal(backgroundTasks(s,'parent')[0].description,'Build project');
+});
+
+test('generated task summaries use the UI locale without rewriting explicit titles',async()=>{
+ const {getLocale,setLocale}=await import('../electron/i18n/index.mjs');
+ const locale=getLocale();
+ try{
+  setLocale('zh-CN');
+  const task={type:'commandExecution',id:'cmd',processId:'42',command:'npm run build',status:'inProgress'};
+  assert.equal(backgroundTasks(state(task),'parent')[0].description,'构建项目');
+  assert.equal(backgroundTasks(state({...task,description:'Build project'}),'parent')[0].description,'Build project');
+ }finally{setLocale(locale);}
 });

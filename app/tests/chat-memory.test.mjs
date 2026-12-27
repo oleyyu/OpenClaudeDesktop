@@ -385,12 +385,12 @@ test('the daily regeneration runs once a day while memory is on', async () => {
 test('main.cjs wiring: the service, its observer, the IPC case, the tool service and the group gate', () => {
   const main = fs.readFileSync(path.join(app, 'electron/main.cjs'), 'utf8');
   const count = needle => main.split(needle).length - 1;
-  assert.equal(count("chatMemory = (await import('./chat-memory.mjs')).createChatMemory({"), 1);
+  assert.equal(count("chatMemory = createChatMemory({"), 1);
   assert.equal(count("agentTools.provide('pastChats', (session) => chatMemory.pastChats(session)); chatMemory.startDaily();"), 1);
   assert.equal(count('if (chatMemory?.observe(e)) return;'), 1);
   assert.ok(main.indexOf('if (nativeThreadTitles.observe(e)) return;') < main.indexOf('if (chatMemory?.observe(e)) return;'));
   assert.equal(count('case "chat-memory": { if (!chatMemory) throw new Error("Memory isn’t ready yet."); return chatMemory.run(p); }'), 1);
   assert.equal(count('group === "past-chats" ? config?.chatMemory?.referenceChats !== false :'), 1);
   // The memory service is created inside app.whenReady, after the Cowork sessions it routes to.
-  assert.ok(main.indexOf('coworkSessions = new CoworkSessions(') < main.indexOf("chatMemory = (await import('./chat-memory.mjs'))"));
+  assert.ok(main.indexOf('coworkSessions = new CoworkSessions(') < main.indexOf("chatMemory = createChatMemory("));
 });

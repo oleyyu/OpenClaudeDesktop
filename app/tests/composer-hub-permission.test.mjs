@@ -25,8 +25,10 @@ test('chin.mjs: ow\'s two modes, kJ / wq / Tq\'s picked trigger and menu literal
   assert.deepEqual(chatHubPermission.trigger, { wrapperClass: 'inline-flex', textClass: 'truncate', tooltipClass: 'max-w-[400px]' });
   assert.deepEqual(chatHubPermission.item, { checkedRole: 'radio', iconSize: 20, tooltipSide: 'inline-end', multiline: true });
   assert.deepEqual(chatHubPermission.icons, { default: 'Hand', auto: 'Fastforward' });
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#kI (portsLive): Cowork permission labels unified to Manual / Auto
+  // (was: manuallyApprove: 'Manually approve', automaticallyApprove: 'Automatically approve').
   assert.deepEqual(Object.fromEntries(Object.entries(chatHubPermissionMessages).map(([k, v]) => [k, v.defaultMessage])), {
-    permissionMode: 'Permission mode', manual: 'Manual', auto: 'Auto', manuallyApprove: 'Manually approve', automaticallyApprove: 'Automatically approve',
+    permissionMode: 'Permission mode', manual: 'Manual', auto: 'Auto', manuallyApprove: 'Manual', automaticallyApprove: 'Auto',
     manualDescription: 'Claude asks before using new tools or opening new sites.',
     autoDescription: 'Claude runs on its own and pauses to ask if anything looks unsafe.' });
 });
@@ -36,7 +38,7 @@ test('host wiring: the hub chin no longer sizes the slot from PERMISSION_OPTIONS
   assert.doesNotMatch(chat, /PERMISSION_OPTIONS/);
   assert.match(chat, /<HubPermissionSizers \/>/);
   assert.match(chat, /<HubPermissionPicker variant=\{chatHubChin\.sessionTrigger\.variant\}/);
-  assert.match(chat, /<HubPermissionPicker variant=\{hub\.cowork\.permission\.variant\}/);
+  assert.match(chat, /<HubPermissionPicker variant="new-task" align="end"/);
   assert.match(local('src/source-composer.jsx'), /onPermissionChange=\{onPermissionChange\}/);
   assert.match(local('src/main.jsx'), /onPermissionChange=\{\(value\) => bypassMode\.select\(value\)\}/);
 });
@@ -90,7 +92,8 @@ test('iq / nq host mapping: hub copy for Chat, cowork copy (Manually / Automatic
   // composer-26: the assistant in these descriptions goes through persona-copy (E83): t() shows the DeepSeek sentence,
   // which named() swaps for the running core's assistant.
   assert.deepEqual(P.hubPermissionConfig('default', 'hub'), { label: 'Manual', description: 'DeepSeek asks before using new tools or opening new sites.', icon: 'Hand' });
-  assert.deepEqual(P.hubPermissionConfig('auto', 'cowork'), { label: 'Automatically approve', triggerLabel: 'Auto',
+  // web-live-482626c0a9 shared-38-DiI-8RJs.js#kI: Cowork labels unified to Manual / Auto (was: 'Automatically approve' / 'Manually approve').
+  assert.deepEqual(P.hubPermissionConfig('auto', 'cowork'), { label: 'Auto', triggerLabel: 'Auto',
     description: 'DeepSeek runs on its own and pauses to ask if anything looks unsafe.', icon: 'Fastforward' });
-  assert.equal(P.hubPermissionConfig('default', 'cowork').label, 'Manually approve');
+  assert.equal(P.hubPermissionConfig('default', 'cowork').label, 'Manual');
 });

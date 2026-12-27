@@ -1,11 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArtifactHeader, ARTIFACT_PANEL_FOCUS_RING } from './generated/chat-artifact-panel-v4/index.mjs';
+import { ResizeHandle } from './generated/sidebar-resize/resize-handle.mjs';
 import { ChatArtifactPanelHostContext, registerArtifactPdfPrinter } from './source-chat-artifact-panel-v4-adapters.jsx';
 import { SourceFileViewer } from './source-file-viewer.jsx';
 import { SourceMarkdown } from './source-session.jsx';
 import { ARTIFACT_TYPES, artifactFileName, artifactReadFailure, artifactRenderer, artifactType } from './chat-artifact-model.mjs';
 import { t } from '../electron/i18n/index.mjs';
 import './source-chat-artifact-panel.css';
+
+// web-live-482626c0a9 shared-80#Fy / shared-140#yp / shared-898#e (oo = 696):
+// Docked panel clamps width to [320px, container - 420px] (default round(50%, 1px), no 720px cap), remembers per-thread
+// resize width in memory, and switches to full-bleed overlay (no backdrop) under 696px content width — independent of
+// Cowork's 768px session-panel-narrow.mjs threshold.
+export const CHAT_ARTIFACT_PANEL_MIN_WIDTH = 320;
+export const CHAT_ARTIFACT_CHAT_MIN_WIDTH = 420;
+export const CHAT_ARTIFACT_PANEL_OVERLAY_MIN_PX = 696;
+const panelWidthByThread = new Map();
 
 // w13-chatfn-artifacts (research/w13-chatfn.md A3–A5, chatfn-25..31). Chat artifacts are written by the local
 // `artifacts` tool (electron/agent-tools/chat-artifacts.mjs) and read through main's `chat-artifacts` IPC.
@@ -57,7 +67,7 @@ export function officialArtifact(summary, shown = null) {
 
 // w13-chatui-artifact-inline: `initialVersion`, the version an artifact block opened (cc1aae219 Y3 onOpenArtifact(id, message, versionUuid)).
 // `listKey` changes whenever any artifacts call of the thread completes (a new artifact joins the switcher's rows).
-export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, listKey = 0, onClose, onNotice, onSelect, initialData = null, initialList = null, overlay = false }) {
+export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVersion = null, refreshKey = 0, listKey = 0, onClose, onNotice, onSelect, initialData = null, initialList = null, overlay = false, resizable = true }) {
   const opened = Number.isInteger(initialVersion) ? initialVersion : null;
   const [version, setVersion] = useState(opened);
   const [data, setData] = useState(initialData), [error, setError] = useState('');
@@ -65,8 +75,12 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
   const [viewing, setViewing] = useState('normal');
   const [hasMenuOpen, setHasMenuOpen] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const [userWidth, setUserWidth] = useState(() => (threadId ? panelWidthByThread.get(threadId) ?? null : null));
+  const panelRef = useRef(null);
+  const dragRef = useRef({ start: 0, current: 0, sign: -1, max: CHAT_ARTIFACT_PANEL_MIN_WIDTH });
   const body = useRef(null);
   useEffect(() => { setVersion(opened); setViewing('normal'); }, [threadId, artifactId, opened]);
+  useEffect(() => { setUserWidth(threadId ? panelWidthByThread.get(threadId) ?? null : null); }, [threadId]);
   useEffect(() => {
     if (!threadId || !artifactId) return undefined;
     let active = true;
@@ -122,22 +136,76 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
     const row = artifact?.versions[index];
     if (row) setVersion(index === artifact.versions.length - 1 ? null : row.version_number);
   }, [artifact]);
-  // U-05: a session body under 768px (session-panel-narrow.mjs) gets the panel as an overlay over the conversation, with
-  // the activity panel's backdrop (c21f11e6d `as`, a click closes) — the same narrow rule as the Cowork activity panel.
-  return <>{overlay && <div className="absolute inset-0 z-10 bg-neutral-50/20" onClick={() => onClose?.()} aria-hidden="true" data-artifact-overlay-backdrop="" />}
-    <div role={shown ? 'region' : undefined} tabIndex={shown ? -1 : undefined} aria-label={shown ? t('Artifact panel{title}', { title: shown.title ? `: ${shown.title}` : '' }) : undefined}
+
+  // C23: sync remembered per-thread panel width CSS variable onto the panel and enclosing tile (so the Chat titlebar's
+  // margin-inline-end tracks live resize drags cleanly without modifying main.jsx).
+  useEffect(() => {
+    const panel = panelRef.current;
+    const tile = panel?.closest?.('.source-chat-tile-content');
+    if (shown && !overlay && Number.isFinite(userWidth)) {
+      const value = `${userWidth}px`;
+      panel?.style.setProperty('--chat-artifact-panel-user-width', value);
+      tile?.style.setProperty('--chat-artifact-panel-user-width', value);
+    } else {
+      panel?.style.removeProperty('--chat-artifact-panel-user-width');
+      tile?.style.removeProperty('--chat-artifact-panel-user-width');
+    }
+    return () => {
+      tile?.style.removeProperty('--chat-artifact-panel-user-width');
+    };
+  }, [shown, overlay, userWidth]);
+
+  const handleResizeStart = useCallback(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const start = Math.round(panel.getBoundingClientRect().width);
+    const parentWidth = panel.parentElement?.getBoundingClientRect().width ?? start + CHAT_ARTIFACT_CHAT_MIN_WIDTH;
+    const max = Math.max(CHAT_ARTIFACT_PANEL_MIN_WIDTH, Math.floor(parentWidth - CHAT_ARTIFACT_CHAT_MIN_WIDTH));
+    const dir = panel.ownerDocument?.defaultView?.getComputedStyle?.(panel)?.direction;
+    dragRef.current = { start, current: start, sign: dir === 'rtl' ? 1 : -1, max };
+  }, []);
+
+  const handleResize = useCallback((delta) => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const { start, sign, max } = dragRef.current;
+    const next = Math.round(Math.min(max, Math.max(CHAT_ARTIFACT_PANEL_MIN_WIDTH, start + sign * delta)));
+    dragRef.current.current = next;
+    const value = `${next}px`;
+    panel.style.setProperty('--chat-artifact-panel-user-width', value);
+    panel.closest?.('.source-chat-tile-content')?.style.setProperty('--chat-artifact-panel-user-width', value);
+  }, []);
+
+  const handleResizeEnd = useCallback((dragged) => {
+    if (!dragged) return;
+    const next = dragRef.current.current;
+    if (Number.isFinite(next) && next >= CHAT_ARTIFACT_PANEL_MIN_WIDTH) {
+      if (threadId) panelWidthByThread.set(threadId, next);
+      setUserWidth(next);
+    }
+  }, [threadId]);
+
+  // C20/C21 (web-live-482626c0a9 shared-898#e): under 696px content width, the panel covers the session body full-bleed
+  // (absolute inset-0) with no translucent backdrop and no 720px width cap.
+  // C22 (web-live-482626c0a9 shared-37#RI/$6): panel ground is bg-surface-1 with a 1px border-divider start separator.
+  return <div ref={panelRef} role={shown ? 'region' : undefined} tabIndex={shown ? -1 : undefined} aria-label={shown ? t('Artifact panel{title}', { title: shown.title ? `: ${shown.title}` : '' }) : undefined}
     data-testid="chat-artifact-panel" data-artifact-type={shown?.type} data-overlay={overlay || undefined}
-    // claude-6.28899.6-1to1 chat-21: 6.28899.6 cbaae0d6d-DDAoi368.js#Nr's region class ("own-scroll-layer-host bg-surface-3 …",
-    // the ring restated through the chat-artifact-panel-v4 port of B_).
-    // chat-24 (r2-fix): with no artifact to show (K undefined: still loading, or none) Nr's root is `go` = "absolute opacity-0
+    // chat-24 (r2-fix): with no artifact to show (K undefined: still loading, or none) Nr/Ci's root is `go` = "absolute opacity-0
     // w-0 h-0 overflow-hidden pointer-events-none" with no role / tabIndex / aria-label (mo / po / ho undefined).
-    className={shown ? `chat-artifact-panel own-scroll-layer-host bg-surface-3 flex h-full flex-col relative outline-none ${ARTIFACT_PANEL_FOCUS_RING}`
+    className={shown ? `chat-artifact-panel own-scroll-layer-host bg-surface-1 flex h-full flex-col relative outline-none ${ARTIFACT_PANEL_FOCUS_RING}`
       : 'absolute opacity-0 w-0 h-0 overflow-hidden pointer-events-none'}
     onClick={() => { if (hasMenuOpen) setHasMenuOpen(false); }}
     onKeyDown={(event) => {
       // fr: Escape closes the panel unless something inside handled it or the switcher is open.
       if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent?.isComposing && !hasMenuOpen) { event.stopPropagation(); event.preventDefault(); onClose?.(); }
     }}>
+    {/* C23 (web-live-482626c0a9 shared-80#Fy / shared-140#yp): draggable inline-start resize handle (remembered per thread) */}
+    {shown && !overlay && resizable && <ResizeHandle side="inline-start" orientation="vertical" aria-label={t('Resize file viewer')}
+      aria-valuemin={CHAT_ARTIFACT_PANEL_MIN_WIDTH} aria-valuemax={dragRef.current.max}
+      aria-valuenow={Number.isFinite(userWidth) ? userWidth : undefined}
+      onResizeStart={handleResizeStart} onResize={handleResize} onResizeEnd={handleResizeEnd} className="z-[4]" />}
+    {/* web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: sr-only data-panel-heading heading before header */}
+    {shown && <h2 className="sr-only outline-none" tabIndex={-1} data-panel-heading="">{t('Artifact panel{title}', { title: '' })}</h2>}
     {shown && artifact && <ChatArtifactPanelHostContext.Provider value={host}>
       <ArtifactHeader conversationUuid={threadId} versionCount={artifact.versions.length} selectedVersion={selectedVersion} artifact={artifact}
         canRenderNormal={caps.canRenderNormal} canOnlyRenderRaw={caps.canOnlyRenderRaw} canOnlyRenderNormal={caps.canOnlyRenderNormal}
@@ -155,19 +223,21 @@ export function SourceChatArtifactPanel({ call, threadId, artifactId, initialVer
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
         <div className="chat-artifact-panel-body flex min-h-0 flex-1 flex-col overflow-auto">
           {error && <p role="alert" className="text-body text-danger-000 px-4 py-3">{error}</p>}
-          {renderer?.codeOnly && <p className="text-footnote text-muted-as-secondary px-4 pt-3" data-testid="chat-artifact-code-only">
+          {/* web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: secondary text uses text-secondary */}
+          {renderer?.codeOnly && <p className="text-footnote text-secondary px-4 pt-3" data-testid="chat-artifact-code-only">
             {t(renderer.codeOnly === 'react' ? 'React artifacts are shown as code here.' : 'Mermaid diagrams are shown as code here.')}</p>}
           {shown ? <SourceFileViewer key={`${shown.id}:${shown.shown}:${reloads}`} showHeader={false} presentation="pane" file={file} displayPath={file.path} fullPath={file.path}
             scopeKey={`chat-artifact:${threadId}:${shown.id}`} viewMode={renderer?.preview && !showRaw ? 'preview' : 'source'} onViewModeChange={(mode) => setViewing(mode === 'source' ? 'raw' : 'normal')}
             previewFrame={renderer?.kind === 'html' ? previewFrame : null}
-            renderMarkdown={(text) => <SourceMarkdown text={text} sessionKey={threadId} />} />
+            renderMarkdown={(text, chunkIndex = 0) => <div id={chunkIndex === 0 ? 'markdown-artifact' : undefined} data-file-text=""><SourceMarkdown text={text} sessionKey={threadId} /></div>} />
             // chat-24: Nr draws no loading pane while K is undefined (its "Loading artifact" label is only the rich sandbox's
             // cover, cbaae0d6d `sandboxCoverContent`, under a shown artifact); the hidden root shows nothing.
             : null}
-          {renderer?.kind === 'html' && !showRaw && <p className="text-footnote text-muted-as-secondary px-4 py-2" data-testid="chat-artifact-safety">
+          {/* web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: safety note uses text-secondary */}
+          {renderer?.kind === 'html' && !showRaw && <p className="text-footnote text-secondary px-4 py-2" data-testid="chat-artifact-safety">
             {t('Artifacts are user-generated and may contain unverified or potentially unsafe content.')}</p>}
         </div>
       </div>
     </div>
-  </div></>;
+  </div>;
 }

@@ -1504,17 +1504,13 @@ function Xa(e) {
     Hu = J3($, 80, O, Ru, Bu)
       ? K3($, 80, O, Ru, Bu, {
           label: O.formatMessage({
-            defaultMessage: "Folder",
-            id: "ukQpDs7M+0",
+            defaultMessage: "Local folder",
+            id: "Sw6FrP",
           }),
-          placeholder: O.formatMessage(
-            Ru && Bu
-              ? {
-                  defaultMessage: "Work in a project or folder",
-                  id: "eTP2WIUJLu",
-                }
-              : { defaultMessage: "Work in a folder", id: "lhSvii8BAv" },
-          ),
+          placeholder: O.formatMessage({
+            defaultMessage: "None",
+            id: "ybp8Eb",
+          }),
         })
       : $[83],
     Uu = d(),
@@ -5435,7 +5431,7 @@ function Xa(e) {
                 r(le, {
                   name: "Folder",
                   size: "sm",
-                  className: "text-muted-as-secondary",
+                  className: "text-secondary",
                 }),
                 r("span", {
                   className: "text-sm text-secondary truncate flex-1",
@@ -5445,7 +5441,7 @@ function Xa(e) {
                       : Tn(e, b_),
                 }),
                 r("span", {
-                  className: "text-xs text-muted-as-secondary flex-shrink-0",
+                  className: "text-caption text-secondary flex-shrink-0",
                   children: r(N, {
                     defaultMessage: "from project",
                     id: "qGTwh00PBY",
@@ -5504,7 +5500,7 @@ function Xa(e) {
                     icon: r(le, {
                       name: "Folder",
                       size: "xs",
-                      className: "shrink-0 text-muted-as-secondary",
+                      className: "shrink-0 text-secondary",
                     }),
                     label:
                       st === "rtl"
@@ -5543,7 +5539,7 @@ function Xa(e) {
               icon: r(le, {
                 name: "File",
                 size: "xs",
-                className: "shrink-0 text-muted-as-secondary",
+                className: "shrink-0 text-secondary",
               }),
               label: r(Jo, { path: Tn(e, b_) }),
               onRemove: () => xl((t) => [...t, e]),
@@ -5921,7 +5917,7 @@ function Xa(e) {
             K,
             K === "once" &&
               r("span", {
-                className: "text-footnote text-muted-as-secondary",
+                className: "text-footnote text-secondary",
                 children: r(D, { id: "1n8b32j" }),
               }),
           )
@@ -6213,7 +6209,7 @@ function Xa(e) {
             Sg &&
               i("div", {
                 className:
-                  "mb-4 flex items-center gap-1.5 text-footnote text-muted-as-secondary",
+                  "mb-4 flex items-center gap-1.5 text-footnote text-secondary",
                 children: [
                   r(g, {
                     inheritColor: !0,
@@ -6707,7 +6703,7 @@ function Xa(e) {
                         id: Xu,
                         role: "status",
                         className: n(
-                          "min-w-0 truncate text-caption text-muted-as-secondary",
+                          "min-w-0 truncate text-caption text-secondary",
                           !lu && "sr-only",
                         ),
                         children:
@@ -6995,7 +6991,7 @@ function Xa(e) {
                 children: [
                   i("div", {
                     className: n(
-                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t-0.5 [[data-routine-inset]+&]:border-t-0.5 [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
+                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t [[data-routine-inset]+&]:border-t [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
                       "flex-wrap",
                     ),
                     children: [
@@ -7006,7 +7002,7 @@ function Xa(e) {
                       A_,
                       r("div", { className: "grow" }),
                       r("span", {
-                        className: "text-footnote text-muted-as-secondary",
+                        className: "text-footnote text-secondary",
                         children: r(D, {
                           id: Ru && Bu ? "p4pry8" : Bu ? "yafgka" : "a2l6tp",
                         }),
@@ -7016,7 +7012,7 @@ function Xa(e) {
                   (C_ || w_ || E_) &&
                     r("div", {
                       className: n(
-                        "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t-0.5 [[data-routine-inset]+&]:border-t-0.5 [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
+                        "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t [[data-routine-inset]+&]:border-t [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
                         "pt-0",
                       ),
                       children: i("div", {
@@ -7728,7 +7724,7 @@ function Xa(e) {
                                 C_ &&
                                   r("div", {
                                     className: n(
-                                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t-0.5 [[data-routine-inset]+&]:border-t-0.5 [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
+                                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t [[data-routine-inset]+&]:border-t [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
                                       "pt-0",
                                     ),
                                     children: r("div", {
@@ -7739,7 +7735,7 @@ function Xa(e) {
                                 E_ &&
                                   r("div", {
                                     className: n(
-                                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t-0.5 [[data-routine-inset]+&]:border-t-0.5 [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
+                                      "flex items-center gap-2 px-lg py-3.5 [&+&]:border-t [[data-routine-inset]+&]:border-t [[data-one-form-rows]_&]:mx-pad-lg [[data-one-form-rows]_&]:px-0",
                                       "pt-0",
                                     ),
                                     children: r("div", {
@@ -8939,8 +8935,7 @@ function Xa(e) {
                   hint: Kg,
                 })
               : r("p", {
-                  className:
-                    "mt-1 text-footnote leading-snug text-muted-as-secondary",
+                  className: "mt-1 text-footnote leading-snug text-secondary",
                   children: Sh,
                 })),
         )
@@ -8955,8 +8950,7 @@ function Xa(e) {
           K === "fireAt" &&
             !wh &&
             r("p", {
-              className:
-                "mt-1 text-footnote leading-snug text-muted-as-secondary",
+              className: "mt-1 text-footnote leading-snug text-secondary",
               children: Jg,
             }),
         )
@@ -8970,8 +8964,7 @@ function Xa(e) {
             K !== "once" &&
             K !== "fireAt" &&
             r("p", {
-              className:
-                "mt-1 text-footnote leading-snug text-muted-as-secondary",
+              className: "mt-1 text-footnote leading-snug text-secondary",
               children: r(N, { ...k.jitterHint }),
             }),
           k.jitterHint,
@@ -9098,7 +9091,7 @@ function Xa(e) {
       : $[1831],
     Gv = !ug || Qu,
     Kv = J0($, 1832)
-      ? K0($, 1832, r(N, { defaultMessage: "Save", id: "jvo0vs3nF0" }))
+      ? K0($, 1832, r(N, { defaultMessage: "Save changes", id: "X0ha1a" }))
       : $[1832],
     qv = J3($, 1833, Y, Wv, Gv)
       ? K3(
@@ -10441,7 +10434,7 @@ function qo(e) {
           8,
           a,
           r("span", {
-            className: "text-footnote leading-snug text-muted-as-secondary",
+            className: "text-footnote leading-snug text-secondary",
             children: a,
           }),
         )

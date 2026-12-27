@@ -19,7 +19,9 @@
 //   connected   the core is connected
 //   compacting  a compact is in flight
 //   fresh       the session has no turn and no report yet (c06cf64bb Sy spawnedFresh)
-//   onCompact   compact the session (main's executeCommand("compact")), undefined when the session cannot compact
+//   breakdownUnavailable  when true (e.g., Antigravity Cloud remote sessions without a /context breakdown endpoint),
+//               suppresses the permanent window-only "Send a message to see the breakdown." prompt while preserving the headline & meter
+//   onCompact   compact the session (main's executeCommand("compact")), undefined when the session cannot compact (always undefined for Cloud sessions)
 //
 // Without a provider there is no bridge, so the card is not rendered (as the original without a composer footer).
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";

@@ -72,10 +72,10 @@ test('viewer frame: fh root, ph header with the official leading / actions group
   const html = renderToStaticMarkup(h(viewer.SourceArtifactViewer, { record, call: pending, onClose() {}, onSession() {}, onPin() {} }));
   assert.ok(html.startsWith(`<section tabindex="-1" aria-label="Artifact preview" class="surface-artifact-viewer ${gen.artifactFrameClass} cds-root" data-density="comfortable">`), html.slice(0, 200));
   assert.equal(gen.artifactFrameClass, 'cds-pane-ground flex h-full min-h-0 flex-col');
-  // w11-sweep-curchat: `s(Fn,!r&&"dframe-header")` (not a popout) adds dframe-header after ur.
-  assert.match(html, new RegExp(`<div data-testid="frame-artifact-viewer-header" class="${gen.artifactHeaderClass.replace(/[[\]().*+?^$|\\]/g, '\\$&')} dframe-header">`));
+  // web-live-482626c0a9 cca654f75-CDEx0FEB.js#mu: header bar adds data-artifact-bar/data-owns-bare-digits and leading group uses min-h-control gap-1 data-artifact-title data-split-title (was: without data-* and gap-2)
+  assert.match(html, new RegExp(`<div data-testid="frame-artifact-viewer-header" data-artifact-bar="" data-owns-bare-digits="" class="${gen.artifactHeaderClass.replace(/[[\]().*+?^$|\\]/g, '\\$&')} dframe-header">`));
   assert.match(gen.artifactHeaderClass, /^flex h-frame-row shrink-0 /);
-  assert.match(html, /<div class="draggable flex min-w-0 shrink-\[999\] items-center gap-2 self-stretch ps-2" data-testid="frame-artifact-header-leading">/);
+  assert.match(html, /<div class="draggable flex min-h-control min-w-0 shrink-\[999\] items-center gap-1 self-stretch ps-2" data-testid="frame-artifact-header-leading" data-artifact-title="" data-split-title="">/);
   // w11-sweep-curchat: oo's actions group keeps its official class; the buttons sit in Ht's root (jn, no attribution seat).
   assert.match(html, /<div class="draggable flex min-w-0 flex-auto items-center"><div class="-mx-2 flex min-w-0 flex-auto items-center justify-end gap-1 overflow-x-clip px-2">/);
   const oo = official('cca654f75-Dbgl694v.js'), ht = official('c2bb74286-CQLOwqIZ.js');

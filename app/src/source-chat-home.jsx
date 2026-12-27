@@ -115,7 +115,9 @@ export function SourceNewPageCardSlot({ children }) {
   // page has no projectUuid / spaceId), shared-23 passes shared-33 wk as the card block (`ke = r ? Vh : dh`), and ED renders
   // no tray under the card (`!X && [Fp, kw { position: "below" }]`): the chin is the composer's own.
   const marlin = COMPOSER_MARLIN_DESIGN;
-  return <div className={cdsClassNames(slot.baseClass, marlin ? slot.marlinWidthClass : slot.widthClass, slot.dockClass, cardSlotHeadroom && slot.headroomClass)} {...{ [slot.attribute]: '' }}>
+  // web-live-482626c0a9 shared-160-Dzkxqkyf.js#xn hands the card its width: `m3() ? "mx-auto w-full max-w-[41rem]" : undefined`
+  // (m3: the window is at least 40rem wide; below that 40rem and 41rem are the same). was: ED's own 40rem.
+  return <div className={cdsClassNames(slot.baseClass, marlin ? 'mx-auto w-full max-w-[41rem]' : slot.widthClass, slot.dockClass, cardSlotHeadroom && slot.headroomClass)} {...{ [slot.attribute]: '' }}>
     <div ref={bandRef} className={cdsClassNames(band.baseClass, band.dockClass, cardSlotHeadroom && band.headroomClass)} />
     <div ref={cardRef} className={cdsClassNames(marlin ? cardBlock.marlinDockClass : cardBlock.dockClass, cardSlotHeadroom && cardBlock.headroomClass)}>
       <div className={composerClass}>{children}</div>

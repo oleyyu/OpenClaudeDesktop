@@ -297,11 +297,12 @@ test('ae / o / s: the next card\'s root takes focus with the ring; a real aria-l
   const { approvalCardRoot } = landing;
   const { focusWithRing, ringClasses, ringClassesPositioned } = ring;
   const { doc, element } = fakeWindow();
-  // cd8405c1a a reads `e.matches(...)` for its two selectors (4.16336.0 data-fallback-name + code-30 6.28899.6 shared-1#mM h1..h6).
+  // cd8405c1a a reads `e.matches(...)` for its selectors (live 482626c0a9 shared-l-p-m-w-4#k0 adds td, th and skips role="group" on dd, dt).
   const withMatches = el => Object.assign(el, { matches(selector) {
-    // code-30: 6.28899.6 shared-1#mM prepends h1..h6 (was: '[aria-labelledby], [aria-label]:not([data-fallback-name])').
-    if (selector === 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])')
-      return /^H[1-6]$/.test(el.tagName) || el.hasAttribute('aria-labelledby') || (el.hasAttribute('aria-label') && !el.hasAttribute('data-fallback-name'));
+    // web-live-482626c0a9 shared-l-p-m-w-4-DMWG850n.js#k0 adds td, th (was: 'h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])').
+    if (selector === 'h1, h2, h3, h4, h5, h6, td, th, [aria-labelledby], [aria-label]:not([data-fallback-name])')
+      return /^(H[1-6]|TD|TH)$/.test(el.tagName) || el.hasAttribute('aria-labelledby') || (el.hasAttribute('aria-label') && !el.hasAttribute('data-fallback-name'));
+    if (selector === 'dd, dt') return /^(DD|DT)$/.test(el.tagName);
     if (selector === '[data-fallback-name]:not([aria-label])') return el.hasAttribute('data-fallback-name') && !el.hasAttribute('aria-label');
     throw Error(`unexpected selector ${selector}`);
   } });
@@ -395,7 +396,8 @@ test('c6dc54e94 z / R (new in 4.16336.0): a card left soon after focus moved int
       doc.body.append(place);
       const left = [];
       const watch = hookFixture(props => landing.ApprovalCardWatch(props), { place, onLeft: node => left.push(node) });
-      assert.equal(win.listeners.filter(l => l.target === 'window' && ['focusin', 'pointerdown', 'keydown', 'click'].includes(l.type) && l.capture).length, 4);
+      // web-live-482626c0a9 c78cff3bd-Bk2AQ3bn.js#ee drops the capture click listener (was: 4 including 'click').
+      assert.equal(win.listeners.filter(l => l.target === 'window' && ['focusin', 'pointerdown', 'keydown'].includes(l.type) && l.capture).length, 3);
       act({ dispatch, button, element });
       now += later;
       if (lost) doc.activeElement = doc.body; else element('textarea').focus();
@@ -412,9 +414,11 @@ test('c6dc54e94 z / R (new in 4.16336.0): a card left soon after focus moved int
   assert.deepEqual(run(({ dispatch, button, element }) => dispatch('focusin', {}, element('div'))), [], 'focus outside the card does not count');
   assert.deepEqual(run(({ dispatch, button }) => { dispatch('pointerdown', {}, button); dispatch('keydown', { key: 'Shift' }, button); }), [], 'a modifier is not a decision');
   assert.deepEqual(run(({ dispatch, button }) => { dispatch('pointerdown', {}, button); dispatch('keydown', { key: '1' }, button); }), [true], 'a key inside re-arms after a pointer');
-  // sI: a mouse-typed click from the keyboard counts only with the GrowthBook gate the host answers.
-  const click = { type: 'click', button: 0, buttons: 1, pointerType: 'mouse' };
-  assert.equal(isKeyboardActivatedClick(click), hostGrowthBookFeature('__gb__1951358650') === true);
+  // web-live-482626c0a9 shared-frame-CnPzUlNh.js#tT graduated __gb__1951358650, adds detail===0 and checks sourceCapabilities===null
+  // (was: { type: 'click', button: 0, buttons: 1, pointerType: 'mouse' } checked against hostGrowthBookFeature('__gb__1951358650') === true).
+  const click = { type: 'click', button: 0, buttons: 1, pointerType: 'mouse', sourceCapabilities: null };
+  assert.equal(isKeyboardActivatedClick(click), true);
+  assert.equal(isKeyboardActivatedClick({ detail: 0 }), true);
   assert.equal(isKeyboardActivatedClick({ ...click, sourceCapabilities: {} }), false);
 });
 

@@ -656,7 +656,7 @@
       "target": "shared-26.mjs",
       "source": "shared-26-B-POtn5S.js",
       "sourceSha256": "c908911d08e9fa275c39f71e0f1f35c1ac65961c285bdd1a233b9745f3b6f5ed",
-      "sha256": "0fcfd4fcf26dfbf66a7e448c4796601317d78779e2e467ba8e7959bee9e56abc",
+      "sha256": "6909b549fb906989091d11e7da609c80db11547d1e63a126695640050d2bfc9a",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1428,7 +1428,7 @@
       "target": "cef5c410f.mjs",
       "source": "cef5c410f-CltsPYHI.js",
       "sourceSha256": "6108f3f21ce43b99a1dbd0dbe67de459bb620535c7b2d6658651b684f27c2de0",
-      "sha256": "6e52cee56c1cf060e5663ad534f295156e8feb42e4f34f68921e94302e569b65",
+      "sha256": "53fe7c052d1acc5b22ead79ecc31f80b7657dfda1055b3fd7547a7e8f2d08336",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5015,7 +5015,7 @@
       "target": "cfbacea79.mjs",
       "source": "cfbacea79-D3vYxuG4.js",
       "sourceSha256": "49677f93d8eadcdbed35bd41b6534a72012ee811028c1f9d2a8aef1d4132033d",
-      "sha256": "8b4895c74c5ed81131de52f69294fb7d5967ddd829f0d9fcded9a4dbe0dc0bb5",
+      "sha256": "3500a4087c2aa6451a4eb606027c16f645090213387a9a27b8e5b36ae1c42907",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5518,7 +5518,7 @@
       "target": "c14f706e5.mjs",
       "source": "c14f706e5-Bqtc_XFV.js",
       "sourceSha256": "bf67a07832bebc290d452b310898f93b4d704d380fdb4d6a1d95ec9bc0f4866d",
-      "sha256": "0d336aeec2f40eb263278a5908c3d2f10f38bebe451544f49c5c1d7bc2c4328b",
+      "sha256": "0939b89b4c1efea9b2e0fd252b03c116123e412b1ee820ac548a31c7578cbcf0",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -6705,7 +6705,7 @@
       "target": "c3b2e82df.mjs",
       "source": "c3b2e82df-BjgqsML2.js",
       "sourceSha256": "a3e1a5cbe0bdc8d62b66409d6b4d334ee8b19cce56977a305595236cdc59e9bb",
-      "sha256": "a80cbc442f428971bcf86c88dc8fb48a0c4de738ccb68c6fac9824624571732c",
+      "sha256": "c21c03bf05581a943a97c40610bd8f87dbd9a2dbbfa71a0cafa704a79711f5c7",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -7604,7 +7604,7 @@
       "target": "c96142a4d.mjs",
       "source": "c96142a4d-DqOQjECe.js",
       "sourceSha256": "7d829f3a5d40f1ce29eb260f67528f67123052bb1a6d4559cee0c60db732f8d3",
-      "sha256": "534cf79493250c68ba0ff42dc980e09c0b00d2c4ab7403fc4056ed742e034024",
+      "sha256": "6cc948a70f1e64583b6fe4d543e7147fb1ceefc595eff4e1ac4c3e974568b98c",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -8369,6 +8369,30 @@
   ],
   "rewrites": [
     {
+      "binding": "shared-26-B-POtn5S.js#cT",
+      "why": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#bF (cowork-session-approval-6): tag the deny action button with isDeny so ApprovalActionButton emits data-approval-deny",
+      "fromSha256": "60df241f8ca864136ab1a71b17641d8a674859acba0d4cf2dfee15d222439926",
+      "toSha256": "617441cfa31d62fc9c90ac2c239c67df984e5fdafd3b2365c3bf02c735d5427e",
+      "from": "u(lT,{action:t,digit:1,",
+      "to": "u(lT,{action:t,isDeny:!0,digit:1,"
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#lT",
+      "why": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#bF (cowork-session-approval-6): accept isDeny prop on ApprovalActionButton",
+      "fromSha256": "b78a26438088716c436fd5d25d69a44a437ec79990cb492eb64652567a93bd74",
+      "toSha256": "f368f29c5280915cce6938e37e84660548a606e2c89f0d34a77411124caf8125",
+      "from": "{action:t,digit:n,showDigitKeycaps:r,",
+      "to": "{action:t,isDeny:_isDeny,digit:n,showDigitKeycaps:r,"
+    },
+    {
+      "binding": "shared-26-B-POtn5S.js#lT",
+      "why": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#bF (cowork-session-approval-6): emit data-approval-deny and data-approval-needs-aim attributes on standard approval action button",
+      "fromSha256": "6b0105b9d3c3604fb2077a79e75dc0d2c8c229124d01f9548d15998c1c24e6e9",
+      "toSha256": "d76b69b7b9877c61ede2b679484900f6d120a042fcec106cdd57e15c685fa450",
+      "from": "\"data-approval-variant\":_,onKeyDown:L?rT:void 0,variant:_,\"data-testid\":R,className:l(\"max-w-full min-w-0\",ye,a&&\"w-full justify-center\")",
+      "to": "\"data-approval-variant\":_,\"data-approval-deny\":_isDeny?\"\":void 0,\"data-approval-needs-aim\":t.needsAim?\"\":void 0,onKeyDown:L?rT:void 0,variant:_,\"data-testid\":R,className:l(\"max-w-full min-w-0\",ye,a&&\"w-full justify-center\")"
+    },
+    {
       "binding": "cef5c410f-CltsPYHI.js#y",
       "why": "6.28899.6 cef5c410f-LfpQaG53.js#b (cowork-r2-03): inline value chip accepts hint wrapper callback",
       "fromSha256": "fed3a674a264a6af9315ffa791ecb69a878140016f0d19fa7b3aa25032cf0249",
@@ -8399,6 +8423,22 @@
       "toSha256": "d3f2b9b1f1ccbbea786dc5d7f2def37aa1790ac8889f0cc8a5a77e02db2b90dc",
       "from": "{title:r,titleIcon:i,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,footer:m,className:h,titleClassName:g,\"data-testid\":_}=e,v=_===void 0?\"hub-approval-card\":_,y=l!=null&&typeof l!=\"boolean\",b=o!=null&&typeof o!=\"boolean\",x=a!=null&&typeof a!=\"boolean\",S=m!=null&&typeof m!=\"boolean\",C;if(J5($,0,d,y,r,g,i)){let e=u(\"text-heading text-primary text-start\",\"ps-1\",g),a=i!=null,o=J2($,6,a,i)?K2($,6,a,i,a?t(\"span\",{className:\"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary\",children:i}):null):$[8];C=y?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(e,\"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\"),children:[o,t(\"span\",{className:\"min-w-0 max-w-full overflow-x-clip text-balance\",children:r}),t(\"span\",{className:\"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start\",children:t(c,{name:\"CaretDown\",size:\"xs\",rotate:d?0:-90,className:\"text-secondary transition-transform duration-fast motion-reduce:transition-none\"})})]})}):a?n(\"p\",{className:u(e,\"flex min-w-0 max-w-full items-baseline\"),children:[o,t(\"span\",{className:\"min-w-0 max-w-full overflow-x-clip text-balance\",children:r})]}):t(\"p\",{className:u(\"min-w-0 max-w-full overflow-x-clip text-balance\",e),children:r}),K5($,0,d,y,r,g,i,C)}else C=$[5];let w=C,T=J2($,9,a,x)?K2($,9,a,x,x?t(\"div\",{className:\"flex min-w-0 max-w-full pt-xs\",children:a}):null):$[11],E=J2($,12,b,o)?K2($,12,b,o,b?t(\"div\",{className:u(\"pt-xs text-body text-secondary\",\"ps-1\"),children:o}):null):$[14],D=J2($,15,m,S)?K2($,15,m,S,S?t(\"div\",{\"data-size\":\"sm\",className:\"pt-md empty:hidden\",children:m}):null):$[17],O=J1($,18,h)?K1($,18,h,u(p,\"px-md py-md font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none\",h)):$[19],k=J5($,20,T,l,d,D,y,f,E,w)?K5($,20,T,l,d,D,y,f,E,w,y?n(s.Root,{className:\"flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[w,T,E,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"flex min-w-0 flex-col\",children:[w,T,E,D]})):$[28];return J3($,29,O,k,v)?K3($,29,O,k,v,t(\"div\",{\"data-testid\":v,\"data-surface\":\"popover\",className:O,children:k})):$[32]",
       "to": "{title:r,detailsLabel:dl6,titleIcon:i,titleIconOnTop:it6,badge:a,summary:o,details:l,detailsOpen:d,onDetailsOpenChange:f,detailsFold:df6,footer:m,within:wi6,className:h,titleClassName:g,\"data-testid\":_}=e,itOn=it6!==void 0&&it6,dfOn=df6===void 0||df6,v=_===void 0?\"hub-approval-card\":_,y=l!=null&&typeof l!=\"boolean\",b=o!=null&&typeof o!=\"boolean\",x=a!=null&&typeof a!=\"boolean\",S=m!=null&&typeof m!=\"boolean\",kp6=\"min-w-0 max-w-full overflow-x-clip text-balance [clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]\",e6=u(\"text-heading text-primary text-start\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\",g),a6=i!=null,o6=a6&&!itOn?t(\"span\",{className:\"me-xs inline-flex h-[1lh] shrink-0 items-center self-start text-secondary\",children:i}):null,M6=a6&&itOn?t(\"div\",{className:u(\"mb-sm flex min-h-control items-center\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:i}):null,d6=y?\"div\":\"p\",A6=y&&dfOn,C=A6&&dl6===void 0?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(e6,\"cds-reset flex min-w-0 max-w-full items-baseline select-none self-start rounded border-0 outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\"),children:[o6,t(\"span\",{className:kp6,children:r}),t(\"span\",{className:\"ms-1 inline-flex h-[1lh] shrink-0 items-center self-start\",children:t(c,{name:\"CaretDown\",size:\"xs\",rotate:d?0:-90,className:\"text-secondary transition-transform duration-fast motion-reduce:transition-none\"})})]})}):a6?n(\"p\",{className:u(e6,\"flex min-w-0 max-w-full items-baseline\"),children:[o6,t(\"span\",{className:kp6,children:r})]}):t(d6,{className:u(kp6,e6),children:r}),w=C,P6=A6&&dl6!==void 0?t(s.Trigger,{render:n(\"button\",{type:\"button\",className:u(\"cds-reset mt-sm flex items-center gap-xs self-start rounded border-0 text-body text-secondary outline-none transition-shadow duration-fast focus-visible:shadow-focus focus-visible:outline-hidden\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:[t(c,{name:\"CaretRight\",size:\"xs\",rotate:d?90:0,className:\"transition-transform duration-fast motion-reduce:transition-none\"}),dl6]})}):null,T=x?t(\"div\",{className:\"flex min-w-0 max-w-full pt-xs\",children:a}):null,E=b?t(\"div\",{className:u(\"pt-xs text-body text-secondary\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\"),children:o}):null,D=S?t(\"div\",{\"data-size\":\"sm\",className:\"pt-md empty:hidden\",children:m}):null,z6=wi6?\"\":void 0,B6=!wi6&&\"px-md py-md\",O=u(p,B6,\"font-sans text-body text-primary transition-shadow duration-base ease-out hover:shadow-panel-md focus-within:shadow-panel-md motion-reduce:transition-none\",h),k=y?n(s.Root,{className:\"flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[M6,w,T,E,P6,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"flex min-w-0 flex-col\",children:[M6,w,T,E,D]}),H6=wi6?wi6(k):k;return t(\"div\",{\"data-testid\":v,\"data-surface\":\"popover\",\"data-scrolls-inside\":z6,className:O,children:H6})"
+    },
+    {
+      "binding": "cef5c410f-CltsPYHI.js#x",
+      "why": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#cp (cowork-session-approval-3): reserve corner clearance on hub-approval-card title when report corner is present",
+      "fromSha256": "f7dcd2a15f72b29459c632f1188ef4631a3541d3c58597f28593075c0bd54331",
+      "toSha256": "59c9b42d95dee97e32b20f15d6ee6b089ad1e433db7c63d2a4b3aa3ca41e06e0",
+      "from": "e6=u(\"text-heading text-primary text-start\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\",g)",
+      "to": "e6=u(\"text-heading text-primary text-start\",\"ps-[var(--hub-card-text-indent,--spacing(1))]\",\"group-has-[[data-report-corner]]/report:me-8 group-has-[[data-report-corner]]/report:min-h-6\",g)"
+    },
+    {
+      "binding": "cef5c410f-CltsPYHI.js#x",
+      "why": "web-live-482626c0a9 shared-55-BXxG1-aZ.js#cp (cowork-session-approval-3): mark hub-approval-card inner stack as group/report relative container",
+      "fromSha256": "e8ab16531f369a2bc03087528fe3d979f9654ddbe9daa0d138b00d6f56ab0e45",
+      "toSha256": "65bceae873d8d15c3a6ec4e62c5fafdd2f547cf6d9e456301a6133a5a400b8b4",
+      "from": "k=y?n(s.Root,{className:\"flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[M6,w,T,E,P6,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"flex min-w-0 flex-col\",children:[M6,w,T,E,D]})",
+      "to": "k=y?n(s.Root,{className:\"group/report relative flex min-w-0 flex-col\",open:d,onOpenChange:f,children:[M6,w,T,E,P6,t(s.Panel,{className:\"w-full\",children:t(\"div\",{className:\"pt-sm\",children:l})}),D]}):n(\"div\",{className:\"group/report relative flex min-w-0 flex-col\",children:[M6,w,T,E,D]})"
     },
     {
       "binding": "ccbc7e432-DK6QVgWB.js#S",
@@ -8481,12 +8521,124 @@
       "to": "className:\"text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]\""
     },
     {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on tool description",
+      "fromSha256": "507048135e3aff83793bc31a874645d041cff189ec0ba4ec38b605bf8d7c03b5",
+      "toSha256": "f43476851891a57252756c1277e119131f2ade7c0f439ad12572eab7a0930aaf",
+      "from": "e(\"text-xs text-muted-as-secondary leading-normal break-words [unicode-bidi:plaintext]",
+      "to": "e(\"text-xs text-secondary leading-normal break-words [unicode-bidi:plaintext]"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on Show more/less toggle",
+      "fromSha256": "756a1ace37298fe6f2ea4ac83d8640ac23b9f37ab25e4899a7b998a6f748de7c",
+      "toSha256": "435db7ad9a25f13dda268bbfc01f0111c26a1ad11d594d057b4a0f5e0867b044",
+      "from": "className:\"w-fit text-xs text-muted-as-secondary hover:text-secondary-control\"",
+      "to": "className:\"w-fit text-xs text-secondary hover:text-secondary-control\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on Takes # inputs fold button",
+      "fromSha256": "9fd0da8fa935a8e72dc93b313ef3d8c9ffe015069d1d6b758ddb97e94ca3ded2",
+      "toSha256": "7541d83eff0f92a2f93ced81ae4fbe46faab50b6f43f624e08e1cd91894067a1",
+      "from": "className:\"flex items-center w-fit max-w-full text-start text-xs text-muted-as-secondary hover:text-secondary-control mt-0.5\"",
+      "to": "className:\"flex items-center w-fit max-w-full text-start text-xs text-secondary hover:text-secondary-control mt-0.5\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): raise dimmed tool details opacity in forced/high contrast mode",
+      "fromSha256": "c07ed142221b0a75fed964bb07e8a6ce0034505da7b442ce51a2d23019e8f8d0",
+      "toSha256": "db7e1a808d3dc46597404b228632371ab4afc1ef0cb7f7b188c321ff87ef04cb",
+      "from": "ps-4 max-h-64\",u&&\"opacity-50\")",
+      "to": "ps-4 max-h-64\",u&&\"opacity-50 contrast-more:opacity-80\")"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on parameter type",
+      "fromSha256": "849adf708c705180575c7fbc77931dc36422d2073cc5b58255676bf7262fdaa4",
+      "toSha256": "63a6e6aa0636355997b954ea00fee1daf39d0bfde089e3bca759613a68e3b006",
+      "from": "className:\"text-xs font-mono text-muted-as-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]\"",
+      "to": "className:\"text-xs font-mono text-secondary italic min-w-0 [overflow-wrap:anywhere] [unicode-bidi:plaintext]\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on parameter required label",
+      "fromSha256": "79b8a0f2470d48e303463f94a3ac85238d0e6c6941a1c775cf67917b0b3f1fe3",
+      "toSha256": "704678f60cadd9d3af1a7e10dce94d02c0e66770b0f248b72412d2ec4555bc9a",
+      "from": "className:\"text-xs text-muted-as-secondary shrink-0\"",
+      "to": "className:\"text-xs text-secondary shrink-0\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#fy (cowork-session-approval-5): use text-secondary on parameter description",
+      "fromSha256": "15b9e995eee4c45fb4e621e5eea10fcf8808f05952d78ba2e6d6fa2eb0070613",
+      "toSha256": "80342ccbd0f5e0cfa5b38f41c0fd34f8f2f6ae1b3e387337f341fc40ac08ed3a",
+      "from": "className:\"text-xs text-muted-as-secondary leading-normal [unicode-bidi:plaintext]\"",
+      "to": "className:\"text-xs text-secondary leading-normal [unicode-bidi:plaintext]\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary and contrast-more opacity on raw schema disclosure",
+      "fromSha256": "9ad30daaf0deb6d30a99533e918169b12c57a2e6d4824634683995750d4fdcc2",
+      "toSha256": "77334d81dfc991e044d92d3b0f7973189c95342df0178404c959fc037322960d",
+      "from": "className:e(\"ps-4 pb-1 text-caption text-muted-as-secondary\",u&&\"opacity-50\")",
+      "to": "className:e(\"ps-4 pb-1 text-caption text-secondary\",u&&\"opacity-50 contrast-more:opacity-80\")"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on truncated description notice",
+      "fromSha256": "60b308ea0b9f3ed47d199610db0ed503fe85ebd966d815b6aa801e552a6296c0",
+      "toSha256": "529c58ce187c97cb6ebfcdf356deb5b7ff0679fd7fbcc5c0d52eaad25776175d",
+      "from": "className:\"text-caption text-muted-as-secondary\",children:t(v,{defaultMessage:\"The rest of this description",
+      "to": "className:\"text-caption text-secondary\",children:t(v,{defaultMessage:\"The rest of this description"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on changed description notice",
+      "fromSha256": "ac5bd758fb7d5a1c46bb65c055bc5161596abe00e355c05c61b6f38532079e94",
+      "toSha256": "5610576d52ac2aba963b09326930aa70bf8e3668329e6e7f05f1b45e87744dc5",
+      "from": "className:\"text-caption text-muted-as-secondary\",children:t(v,{defaultMessage:\"This text changed;",
+      "to": "className:\"text-caption text-secondary\",children:t(v,{defaultMessage:\"This text changed;"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#k",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on truncated schema notice",
+      "fromSha256": "5b3d1a6fef5a51cfff45452030f763d90482755038cf386920c4809072d8286d",
+      "toSha256": "6daa84b03a3584e1a4f484da3f3c9ffd2730576676bd31bbf9ed3a7256ea9839",
+      "from": "className:\"text-caption text-muted-as-secondary\",children:t(v,{defaultMessage:\"The rest of this schema",
+      "to": "className:\"text-caption text-secondary\",children:t(v,{defaultMessage:\"The rest of this schema"
+    },
+    {
       "binding": "cfbacea79-D3vYxuG4.js#z",
       "why": "6.28899.6 cfbacea79-CgLdQy2F.js#Z (cowork-r2-03): adds website count message for expanded site lists",
       "fromSha256": "13a80b2679e58aa305270e6982b439b09238006fd0555ed7187b00ed5582a28f",
       "toSha256": "98f34910d789414bb7750e373c3580fd2d3538c374e251b007a5d8718368a33a",
       "from": "moreNotShown:{defaultMessage:\"{remaining, plural, one {# more not shown} other {# more not shown}}\",id:\"XclDiIZuhL\"},fewer:",
       "to": "moreNotShown:{defaultMessage:\"{remaining, plural, one {# more not shown} other {# more not shown}}\",id:\"XclDiIZuhL\"},count:{defaultMessage:\"{count, plural, one {# website} other {# websites}}\",id:\"k7vlia6NBl\"},fewer:"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#ce",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Ey (cowork-session-approval-5): use text-secondary on Loading details status text",
+      "fromSha256": "351966be05864c809fa7e9a186e057298a90cd1ef7048f6f9df48bffd74e5bba",
+      "toSha256": "e96c74c73c8552fd50c21bdde097a954d7b826bfaec2b79d8761ce9186155f8e",
+      "from": "className:\"text-xs text-muted-as-secondary italic mt-0.5\"",
+      "to": "className:\"text-xs text-secondary italic mt-0.5\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#ce",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on framesUnknown placeholder text",
+      "fromSha256": "17d677c2e051c27c47aa5024f29cf94ca6b444099058b36db204d009f7bf9c24",
+      "toSha256": "fa4665e2cc599f0b47550d2c4435890de351fd254333633a5bb665b537ca22b1",
+      "from": "animate-placeholder-reveal text-caption text-muted-as-secondary italic",
+      "to": "animate-placeholder-reveal text-caption text-secondary italic"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#q",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on withheld device permissions notice",
+      "fromSha256": "d17b5abac35ca2a49dbabad1cd434de3af8ecbc7f16a820bb6b411e7f8e806aa",
+      "toSha256": "92eed28ff732acba5980de7a6cd222e6a195c9a28852ccadb6e532b4982266fe",
+      "from": "className:\"text-caption text-muted-as-secondary\"",
+      "to": "className:\"text-caption text-secondary\""
     },
     {
       "binding": "cfbacea79-D3vYxuG4.js#le",
@@ -8503,6 +8655,22 @@
       "toSha256": "f079e4d3791b412daef286334e1135adb7767da5069eed587375257866712ed6",
       "from": "n(\"div\",{className:\"flex items-center gap-1.5 flex-wrap\",children:[a,o]})",
       "to": "n(\"div\",{className:\"overflow-y-auto focus-visible:-outline-offset-2 flex items-center gap-1.5 flex-wrap max-h-24\",children:[a,o]})"
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#le",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Ey (cowork-session-approval-5): use text-secondary on Asks to use label",
+      "fromSha256": "137e7d87c47129ed233dd7fd711ffa02352bbb5c8d4cce51be7dbc4a5f117248",
+      "toSha256": "6362a3fe05156a451f98d11c68aa236c66bac9b22da594614c65f08f9b6d24ae",
+      "from": "className:\"text-xs text-muted-as-secondary\",children:t(v,{defaultMessage:\"Asks to use:\"",
+      "to": "className:\"text-xs text-secondary\",children:t(v,{defaultMessage:\"Asks to use:\""
+    },
+    {
+      "binding": "cfbacea79-D3vYxuG4.js#le",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Ey (cowork-session-approval-5): use text-secondary on unknown permission pill",
+      "fromSha256": "45e69d54fb42e6aa5e4aca74424141016f23084b1eac16fa526faa2ad3fb3eec",
+      "toSha256": "917480c1fafcfe543afb3bcd4e0d7fb655ec9c53b4828e46ff38663cdad72406",
+      "from": ":\"text-muted-as-secondary font-mono\"",
+      "to": ":\"text-secondary font-mono\""
     },
     {
       "binding": "cfbacea79-D3vYxuG4.js#Y",
@@ -8529,6 +8697,14 @@
       "to": "children:[D&&(uc||wh||oaf)&&n(a,{children:[p.formatMessage(z.count,{count:d.length}),t(\"span\",{\"aria-hidden\":\"true\",children:\" \\u00B7 \"})]}),P,V,H]"
     },
     {
+      "binding": "cfbacea79-D3vYxuG4.js#Y",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#Be (cowork-session-approval-5): use text-secondary on frame sites list",
+      "fromSha256": "228680e5d42f908c899ba4d3b45763d6b24dca14c97e51be24a6cfd5874dcfc0",
+      "toSha256": "202c442c220dea11cc01f6ca6851765175945c328700fa60e7c71809a5b8a7c8",
+      "from": "\"text-caption text-muted-as-secondary [overflow-wrap:anywhere]\"",
+      "to": "\"text-caption text-secondary [overflow-wrap:anywhere]\""
+    },
+    {
       "binding": "c14f706e5-Bqtc_XFV.js#Ft",
       "why": "6.28899.6 c14f706e5-xZFRdYWD.js#Wn (cowork-r2-03): unnamed file inputs warning banner uses urgent variant instead of warning",
       "fromSha256": "4649dc60f95bb5d4e816a7e6c49fb41abce6841c9e77f62c90e18285ecb49ef9",
@@ -8543,6 +8719,14 @@
       "toSha256": "faaa6ae81df3f7fb52f0cf5660b9ad0cb452adcd6af1e66005473c5ec865f009",
       "from": "Ask them to turn it on in Organization settings \\u2192 Cowork.\",id:\"fFWsPykd/G\"",
       "to": "Ask them to turn it on in Organization settings \\u2192 Capabilities \\u2192 Tool approvals.\",id:\"K9j0QoAkRz\""
+    },
+    {
+      "binding": "c14f706e5-Bqtc_XFV.js#Zt",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#qeH (cowork-session-approval-1): use text-secondary instead of text-muted-as-secondary on approval dropdown hint",
+      "fromSha256": "92d198045153e0a12a679dbd87f9199d5692abd6cdadcdcf110fd7fdc9c0ee39",
+      "toSha256": "6ac092f9bc56b9ce4ab744542edcfd6203cd473edf653b27a1720fe1cc8efeab",
+      "from": "className:\"text-footnote text-muted-as-secondary\",children:w",
+      "to": "className:\"text-footnote text-secondary\",children:w"
     },
     {
       "binding": "c3b2e82df-BjgqsML2.js#V",
@@ -8593,6 +8777,22 @@
       "to": "return x?t(\"div\",{\"data-stacked\":!0,className:`col-span-2 flex min-w-0 flex-col ${sr===!0?`gap-y-xs py-sm first:pt-0 last:pb-0 ${r>0?\"border-t-[0.5px]\":\"\"}`:\"gap-1\"}`,children:[C,w]},r)"
     },
     {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#p7 (cowork-session-approval-4): use text-secondary for non-stacked consent details table labels",
+      "fromSha256": "f06971adf0ef2e1ce993d4c4f36cc192ae6a2b89e1384735dceddbd444dcf29c",
+      "toSha256": "e79779e0e49e72ca82e8b59c1209f5866b1e673c2db9c845115ae2b39f3a3bed",
+      "from": "y=sr===!0?\"font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]\":`font-sans ${v} font-normal text-muted`",
+      "to": "y=sr===!0?\"font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]\":`font-sans ${v} font-normal text-secondary`"
+    },
+    {
+      "binding": "c3b2e82df-BjgqsML2.js#V",
+      "why": "web-live-482626c0a9 shared-31-QKey9fim.js#p7 (cowork-session-approval-4): drop border-t-[0.5px] divider from stacked consent table rows",
+      "fromSha256": "3d40b6007cd604a1f76b599f71c2a7fe5ebc4b3ccc041a216cd2404f3d0ac60b",
+      "toSha256": "fed31e50d94f4818ae77a27d5f88bddeb36e429b60807a92d19dfee8a9498e0d",
+      "from": "className:`col-span-2 flex min-w-0 flex-col ${sr===!0?`gap-y-xs py-sm first:pt-0 last:pb-0 ${r>0?\"border-t-[0.5px]\":\"\"}`:\"gap-1\"}`",
+      "to": "className:`col-span-2 flex min-w-0 flex-col ${sr===!0?\"gap-y-xs py-sm first:pt-0 last:pb-0\":\"gap-1\"}`"
+    },
+    {
       "binding": "shared-36-fqRFYwOb.js#bb",
       "why": "6.28899.6 shared-36-BYpoDCvt.js#sw (cowork-r2-03): icon tile wrapper accepts aria-hidden",
       "fromSha256": "5b20bc1f2831d18c0ba95063be25fe3daaa98606ee88670ce38d9cc145a830ca",
@@ -8617,6 +8817,14 @@
       "to": "f(\"span\",{dir:\"auto\",className:\"font-sans shrink-0 leading-tight\",children:l})"
     },
     {
+      "binding": "c96142a4d-DqOQjECe.js#pt",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#qa (cowork-session-approval-2): use text-secondary on tool approval card glyph icon",
+      "fromSha256": "eec804cdd6e02861a4a31cdda38a628cfef345505cd8c0c74e31ca165edcbf42",
+      "toSha256": "659f6ebcd9051bd6ea29c9b61d643ae571d3d0eb1ccc2bb4ca0905405f7068da",
+      "from": "className:\"text-muted-as-secondary\"",
+      "to": "className:\"text-secondary\""
+    },
+    {
       "binding": "c96142a4d-DqOQjECe.js#gt",
       "why": "6.28899.6 c96142a4d-DjB3_Xhf.js#Yn (cowork-10): the expandable title clips to its own line box vertically (focus ring and descenders), unbounded horizontally",
       "fromSha256": "2be9f83cf7d9fa1816ff86024d88a7262143b051a5f77e32fe5113dc4dc7d00d",
@@ -8631,6 +8839,30 @@
       "toSha256": "9f7da228bc0d3792390982b1f1a52ad89200197238c5156794a94840ab8253ca",
       "from": "n(\"p\",{...kn,className:p(dt,w?\"text-center\":\"text-start\",Mn)",
       "to": "n(\"p\",{...kn,className:p(dt,\"[clip-path:inset(min(-0.5em,-6px)_-100vmax_min(-0.35em,-6px))]\",w?\"text-center\":\"text-start\",Mn)"
+    },
+    {
+      "binding": "c96142a4d-DqOQjECe.js#gt",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yr (cowork-session-approval-2): use text-secondary on expanded consentInputsNotice",
+      "fromSha256": "0f66b1c3f8e8369240222f641d14ee8a3bc03a1b6e27d8734cbe100a6e59a374",
+      "toSha256": "a84c669d8d2af8435f3a8d05819317f854aaf7ec5e4eda4223a73e85166a474c",
+      "from": "className:\"ps-1 text-body italic text-muted-as-secondary\",children:y",
+      "to": "className:\"ps-1 text-body italic text-secondary\",children:y"
+    },
+    {
+      "binding": "c96142a4d-DqOQjECe.js#gt",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yr (cowork-session-approval-2): use text-secondary on collapsed consentInputsNotice",
+      "fromSha256": "0581beebf35e4e30e6fca0107fbd3863e4c52047f369312ea71e8015feb71418",
+      "toSha256": "058edfa5c58fc3f390b1ec7d2ca6b02e153858f481ad213fb24cd21e38ecc09a",
+      "from": "className:\"text-body italic text-muted-as-secondary\",children:y",
+      "to": "className:\"text-body italic text-secondary\",children:y"
+    },
+    {
+      "binding": "c96142a4d-DqOQjECe.js#gt",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#qa (cowork-session-approval-2): use text-secondary on details CaretRight icon",
+      "fromSha256": "6b044c7d98ae7bc70614d9507d45fc3618a8d61090dc19448bc4c42c91bac711",
+      "toSha256": "634e25235b42c41511918fa989c15a5b7c5b0e5b7558c0f6b4c9066eacd1fed8",
+      "from": "className:\"text-muted-as-secondary transition-transform motion-reduce:transition-none\"",
+      "to": "className:\"text-secondary transition-transform motion-reduce:transition-none\""
     }
   ],
   "publicAssets": []

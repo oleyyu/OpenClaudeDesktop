@@ -4,13 +4,87 @@
 .surface-greeting { flex: 0 0 auto; }
 /* shared-19 composer card Ti = p("isolate", Ne, …): 4.16336.0 ED `Be = H ?? (Ie ? "mx-auto w-full max-w-[40rem]" :
    "mx-auto w-full max-w-2xl")`, Ie = Wi() (the marlin gate) && no project && no space. U-MARLIN (src/composer-marlin.mjs,
-   on): 40rem, the same width as the below-composer slot (src/source-cowork-home.jsx); the zone carries
+   on): 41rem since web-live-482626c0a9 shared-160-Dzkxqkyf.js#xn (was 40rem), the same width as the card slot; the zone carries
    data-composer-marlin (source-composer.jsx) from that one host answer, so off falls back to max-w-2xl (42rem). */
 .source-chat-tile-content[data-surface]:not([data-surface="code"]) .composer-zone {
   width: 100%; max-width: 42rem; padding: 0; margin-inline: auto; gap: 0; flex: 0 0 auto;
 }
-.source-chat-tile-content[data-surface]:not([data-surface="code"]) .composer-zone[data-composer-marlin] { max-width: 40rem; }
-.source-chat-tile-content[data-surface]:not([data-surface="code"]):not([data-home]) .composer-zone { margin-bottom: 4px; max-width: 768px; }
+.source-chat-tile-content[data-surface]:not([data-surface="code"]) .composer-zone[data-composer-marlin] { max-width: 41rem; }
+/* web-live-482626c0a9 shared-1#DC / shared-41#_ / shared-960#pz: conversation composer column matches chat-column
+   measure (max-w 48rem + 2.5rem = 808px with 20px inline padding -> 768px card when wide, shrinks symmetrically with
+   20px padding beside Cowork/Artifact panels), sits flush at the bottom (margin-bottom 0, C-07/C23/C26). */
+.source-chat-tile-content[data-surface]:not([data-surface="code"]):not([data-home]) .composer-zone {
+  margin-bottom: 0;
+  max-width: calc(48rem + 2.5rem);
+  padding-inline: 20px;
+  box-sizing: border-box;
+}
+/* Cowork C23: transcript reserves 11px right-only scrollbar-gutter:stable; align composer-zone width (665px beside
+   320px panel) and horizontal center identically with [data-testid="chat-column"]. */
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .composer-zone {
+  width: calc(100% - 11px);
+  margin-inline-start: auto;
+  margin-inline-end: max(11px, calc((100% - 11px - (48rem + 2.5rem)) / 2 + 11px));
+}
+/* C-05 / C-06 / C-15: chin inline padding 8px — web-live-482626c0a9 shared-styles ._chin_dtt3v */
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) [data-cds="ChatComposerChin"] {
+  --cmp-chin-start: 8px;
+  --cmp-chin-end: 8px;
+}
+/* web-live-482626c0a9 shared-100#lA/#l3 (modelUnderCard / data-carded): left-aligned disclaimer aligns with card "+" glyph (8px + 8px = 16px). */
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) [data-cds="ChatComposerChin"][data-carded] [data-short-line] {
+  padding-inline-start: 8px;
+}
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) [data-cds="ChatComposerChin"][data-carded] [data-disclaimer] {
+  text-align: start;
+  padding-inline-start: 0;
+}
+/* C-08: ultra-long conversation composer scroll bleed to card edges — web-live-482626c0a9 shared-styles ._scroller_2kd32
+   (strictly :not([data-home]) so Chat home keeps --bleed-b: 0px untouched; card padding is 8px so -8px reaches card left
+   and 14px left padding keeps text at card.x + 14px, while +16px max-height keeps card box height at 400px). */
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) .source-chat-editor[data-cds="ChatComposerEditor"] {
+  margin: -8px 0 -8px -8px;
+  padding: 11.5px 0 11.5px 14px;
+  max-height: min(calc(24rem + 16px), calc(max(3rem, var(--app-visual-viewport-height, 100dvh) * 0.6 - 7.25rem) + 16px)) !important;
+  scroll-padding: 8px 0;
+}
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) [data-cds-composer-attachments-clip] ~ * .source-chat-editor[data-cds="ChatComposerEditor"] {
+  margin-top: 0;
+  padding-top: 3.5px;
+  scroll-padding-top: 0;
+}
+/* C-12: chin model and permission triggers keep control weight (435) over 4.16 [&_[data-cds=Button]]:font-normal */
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]):not([data-home]) [data-cds="ChatComposerChin"] :is([data-cds="ModelSelector"], [data-hub-permission-trigger]) {
+  font-weight: var(--cds-font-weight-control, 435);
+}
+/* C-14: notices/banners above composer keep 8px (--cds-gap-xs) bottom gap — web-live-482626c0a9 shared-41#_ ChatComposerDock */
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) .composer-zone > :is([data-cds="Banner"], .sc-warning-row, [data-spawn-notice], [data-git-required]) {
+  margin-bottom: var(--cds-gap-xs, 8px);
+}
+/* Cowork C36 / C37: docked approval & question card slot above composer — web-live-482626c0a9 cb1e253a0#kx sessionToolApprovalDocked */
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .cowork-docked-approval-slot {
+  width: 100%;
+  max-width: calc(48rem + 2.5rem);
+  margin-inline: auto;
+  padding-inline: 20px;
+  box-sizing: border-box;
+  margin-bottom: var(--cds-gap-xs, 8px);
+  flex: 0 0 auto;
+}
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .cowork-docked-approval-slot:empty {
+  display: none;
+}
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .cowork-docked-approval-slot [data-cds="Card"],
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .cowork-docked-approval-slot .scta-card,
+.source-chat-tile-content[data-surface="cowork"]:not([data-home]) .cowork-docked-approval-slot .sa-card {
+  width: 100%;
+  max-width: none;
+  border-radius: calc(var(--cds-radius, 8px) + 4px);
+}
+/* The notice stack scrolls itself (source-session-notices.css), so as a child of the home's flex column its minimum height
+   is 0 and a short window squeezed it to a sliver; it also kept the transcript's width. On the home it keeps its height
+   and takes the composer's 41rem. */
+.source-chat-tile-content[data-home]:not([data-surface="code"]) .surface-home-column .ssn-list { flex-shrink: 0; max-width: 41rem; padding-inline: 0; }
 .surface-form { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
 .source-chat-editor .sc-input { display: block; width: 100%; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; line-height: inherit; border-radius: 0; }
 .source-chat-editor .sc-input p { margin: 0; }
@@ -22,7 +96,8 @@
 /* chat-home r1-06: shared-23 TT's frame (`flex h-full flex-row|flex-col`) sits where the conversation column was, inside the
    host's row-flex chat body, so it takes the column's place (grow, shrink below content) as .conversation did. */
 .source-chat-body [data-new-page-layout-rendered] { flex: 1 1 0%; min-width: 0; min-height: 0; }
-.source-chat-tile-content[data-surface]:not([data-surface="code"]) .source-transcript-content { --chat-body: 16px; --chat-leading: 1.6; }
+/* web-live-482626c0a9 shared-69#_h & shared-l-p-m-w-14#F8 (Cowork C01/C02): removed old 16px/1.6 serif overrides;
+   both Chat and Cowork conversations inherit system interface font and 15/21 (zh 15/24) prose size from .cds-root. */
 
 .source-sidebar[data-surface]:not([data-surface="code"]) .traffic-space { display: none; }
 .surface-sidebar-search { display: flex; align-items: center; gap: var(--df-row-gap); height: var(--df-row-h); width: calc(100% - 4px); margin: 4px 2px 0; padding: 0 var(--df-row-px); border-radius: var(--df-radius-pill); background: var(--cds-fill-field); box-shadow: inset 0 0 0 .5px var(--cds-border), 0 1px 2px #0000000d; color: var(--cds-text-muted); font-size: var(--df-row-font); text-align: left; }
@@ -49,17 +124,51 @@
 /* U-21: with a run-error banner above the detail, the detail (its own scroller, h-full) takes the height that is left. */
 .surface-routines[data-run-errors] { display: flex; flex-direction: column; }
 
-/* Installed shared-23 NH serif preset: user sans, assistant serif. */
-.source-chat-tile-content:not([data-surface="code"]) .source-assistant-message .source-markdown { font-family: var(--font-serif); }
-/* Installed chat-header DQ/LQ: 48px row, title + adjacent caret, without Code origin/folder chips. */
-.source-chat-tile-content:not([data-surface="code"]) > .workspace-toolbar.st-toolbar { height: 48px; min-height: 48px; padding: 0; }
+/* web-live-482626c0a9 shared-1#mp / shared-898#e / shared-frame#ng (T03/T04/T05/T07/T08, Cowork C30/C31/C32):
+   45px lined toolbar (--toolbar-lined-h: 28 + 8*2 + 1), 1px full-width bottom divider, 8px toolbar padding + 9px
+   button inset = 17px title text start, 85% ground + blur(12px) with conversation scrolling behind the header
+   (first bubble top lands at 45 + 8 + 4 + 24 = 81px). Home keeps its 44px borderless header; Code untouched. */
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) > .workspace-toolbar.st-toolbar {
+  position: relative;
+  z-index: 15;
+  height: var(--toolbar-lined-h, 45px);
+  min-height: var(--toolbar-lined-h, 45px);
+  padding: 0 0 1px 0;
+  background-color: color-mix(in srgb, var(--cds-surface-1) 85%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) > .workspace-toolbar.st-toolbar::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background-color: var(--cds-border-line, color(srgb 0 0 0 / 0.12));
+}
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) .conversation {
+  overflow: visible;
+}
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) .conversation .source-transcript-frame[data-scroll-behind-header] {
+  margin-top: calc(-1 * var(--toolbar-lined-h, 45px));
+}
+.source-chat-tile-content:not([data-surface="code"]):not([data-home]) .conversation .source-transcript-frame[data-scroll-behind-header] > [data-testid="chat-column-body"] > .transcript {
+  padding-top: calc(var(--toolbar-lined-h, 45px) + 0.5rem);
+}
 .source-chat-tile-content:not([data-surface="code"])[data-home] > .workspace-toolbar.st-toolbar { height: 44px; min-height: 44px; padding: 0; }
-.st-toolbar:not([data-surface="code"]) .st-inner { padding-inline: 24px 12px; }
+.st-toolbar:not([data-surface="code"]) .st-inner { padding-inline: 17px 8px; }
 .st-toolbar:not([data-surface="code"]) .st-title { font-size: 16px; font-weight: 500; }
 
 /* Incognito new page vertical centering: compensate for SourceIncognitoShell's 48px top bar so greeting sits at ~37.5% and composer at 50%. */
 .source-chat-tile-content[data-incognito-home] .surface-home-column {
   padding-top: max(1.5rem, calc(var(--prerender-activation-viewport-height, 100vh) * 0.375 - var(--desktop-top-bar-row-height, 48px) - 12px)) !important;
+}
+
+/* Incognito Code shell: clip the multi-pane Code workspace cleanly to SourceIncognitoFrame's 16px rounded corners. */
+[data-incognito-surface="code"] .split-host.dframe-pane-host {
+  border-radius: 16px;
+  overflow: hidden;
 }
 
 /* Official Claude claude-web-live-20261215 index.html `_y2q07`: centered incognito landing note below composer (24px gap-6 + 16px = 40px). */

@@ -63,11 +63,7 @@ function P(n) {
           o,
           e(
             "flex h-full w-full items-center justify-center",
-            u
-              ? b(o === "gray" ? void 0 : o)
-              : l
-                ? "text-muted-as-secondary"
-                : b(void 0),
+            u ? b(o === "gray" ? void 0 : o) : l ? "text-secondary" : b(void 0),
           ),
         )
       : $[3],

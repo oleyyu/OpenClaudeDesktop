@@ -282,7 +282,7 @@ test('composer-12 local: paste and drop run the original mb and aK (generated), 
   assert.equal(count(composer, 'splitClipboardFolders'), 0, 'no host split left in the composer');
   assert.equal(count(composer, 'const acceptsFiles = !!onStageFiles && editable;'), 1);
   const main = local('src/main.jsx');
-  once(main, ['onStageFiles={(files, options) => void stageComposerIntake(files, options)}', 'onAddFolders={addFolderFiles}',
+  once(main, ['onStageFiles={cloudHomeSelected ? undefined : (files, options) => void stageComposerIntake(files, options)}', 'onAddFolders={cloudHomeSelected ? undefined : addFolderFiles}',
     // imageNotice: IMAGE_OFF_ERROR when image input is off for the model in Settings › Models (imageRefusedNotice).
     'const staged = stageFiles(entries, files, { imagesAllowed, imageNotice });',
     'const plan = planFolderPaste(paths, { draft: !currentRef.current, workdir, sessionOpen: !!currentRef.current });'], 'main.jsx');
@@ -414,7 +414,8 @@ test('composer-14 local: drafts never carry a permission; the mode is layered li
   const main = local('src/main.jsx');
   once(main, ['[permission, setPermission] = useState("auto"),', 'setPermission(savedPermission(b.config));',
     'const permissionLayers = usePermissionModeLayers({ globalPref: permission, settled: initSettled, sessionId: current, surface: mode, bypassOptIn,',
-    'layers: permissionLayers, onChange: (value, how) => permissionLayers.pick(value, how)});', 'onChange={value => bypassMode.select(value)}'], 'main.jsx');
+    'layers: permissionLayers, onChange: (value, how) => permissionLayers.pick(value, how)});',
+    'onChange={value => {\n          if (cloudViewActive) {\n            closeMenu();\n            openCloudTerminalAndSend(activeCloudSession.id, "/permissions");\n            return;\n          }\n          bypassMode.select(value);\n        }}'], 'main.jsx');
   assert.equal(count(main, 'preference("permission"'), 0);
   assert.equal(savedPermission({ permission: 'acceptEdits' }), 'acceptEdits');
   assert.equal(savedPermission({}), 'auto');

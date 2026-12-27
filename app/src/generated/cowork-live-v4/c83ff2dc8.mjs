@@ -876,7 +876,7 @@ function Pt(e) {
           5,
           g,
           k(
-            "relative flex items-center justify-center overflow-hidden bg-surface-0 text-muted-as-secondary shadow-card-ring",
+            "relative flex items-center justify-center overflow-hidden bg-surface-0 text-secondary shadow-card-ring",
             g,
           ),
         )

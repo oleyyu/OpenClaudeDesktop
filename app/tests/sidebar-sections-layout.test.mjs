@@ -235,8 +235,9 @@ test('SSR: Pinned → manual sections → Sessions, every heading the original u
   assert.equal((body.match(/data-group-toggle="" aria-expanded="true"/g) || []).length, 3);
   assert.match(body, /class="group\/labelrow df-label-inset flex w-full items-center/);
   assert.match(body, /<span data-group-name="" class="min-w-0"><span dir="auto" class="dframe-fade-label [^"]*"[^>]*>(?:<[^>]+>)*Research</, 'uD fadeLabel (aD)');
-  // shell-30: lA is ported to 6.28899.6 shared-18 Cj, whose DisclosureCaret is marked data-group-caret="stays".
-  assert.match(body, /data-group-caret="stays"/);
+  // was: assert.match(body, /data-group-caret="stays"/);
+  // web-live-482626c0a9 shared-140-DfwBEzO_.js#jO (SH-12): DisclosureCaret uses empty string data-group-caret="".
+  assert.match(body, /data-group-caret=""/);
   assert.doesNotMatch(body, /source-group-heading|source-group-toggle|source-create-group|Ungrouped|>Custom</);
   // bC: the manual section is a group list with its label; its trailing is eO then the "+".
   // R4g-sidebar SB3 (X7-06): the section element is yx's CdsContextMenu.Trigger render, so Base UI adds its touch-callout style.

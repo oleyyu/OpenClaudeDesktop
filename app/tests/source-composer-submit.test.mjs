@@ -377,8 +377,8 @@ test('the connecting hint is not shown until Enter is refused, and main wires it
   const source = await fs.readFile(path.resolve(import.meta.dirname, '../src/source-composer.jsx'), 'utf8');
   assert.match(source, /if \(!canSend\) \{\n\s*if \(connectingHint && hasContent && !hostCommand && !running\) setBlockedSubmit\(true\);/);
   const main = await fs.readFile(path.resolve(import.meta.dirname, '../src/main.jsx'), 'utf8');
-  assert.match(main, /permission=\{boot \|\| initSettled \? effectivePermission : null\}/);
-  assert.match(main, /connectingHint=\{!boot\?\.connected && \(loading \|\| !initSettled\)/);
+  assert.match(main, /permission=\{cloudHomeSelected \? \(cloudHomePermissionPending \? "default" : effectivePermission\) : \(boot \|\| initSettled \? effectivePermission : null\)\}/);
+  assert.match(main, /connectingHint=\{cloudHomeSelected \? undefined\s*: !boot\?\.connected && \(loading \|\| !initSettled\)/);
   const zh = (await import('../electron/i18n/zh-CN/index.mjs')).default;
   assert.equal(typeof zh['Still connecting to DeepSeek. Try again in a moment.'], 'string');
 });

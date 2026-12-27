@@ -182,7 +182,7 @@ var m = s(function (e) {
           u,
           u &&
             i("span", {
-              className: "text-muted-as-secondary font-normal",
+              className: "text-secondary font-normal",
               children: [" \u00B7 ", u],
             }),
         )
@@ -248,7 +248,7 @@ var m = s(function (e) {
               className: n(
                 "truncate",
                 V
-                  ? "py-1.5 text-caption text-muted-as-secondary"
+                  ? "py-1.5 text-caption text-secondary"
                   : "text-secondary text-caption-regular font-sans mt-1.5",
               ),
               children: h,
@@ -279,11 +279,11 @@ var m = s(function (e) {
       )
     : $[59];
 });
-var me = "block w-full overflow-hidden rounded-md border-0.5 bg-surface-3";
-var he = "block w-full overflow-hidden rounded-md border-0.5 my-1.5";
+var me = "block w-full overflow-hidden rounded-md border bg-ground";
+var he = "block w-full overflow-hidden rounded-md border my-1.5";
 var ge = "block w-full min-w-0 text-start";
 var _e =
-  "can-focus -mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover";
+  "-mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover";
 function ve(e) {
   let $ = J9(8),
     { onOpenDetail: t, openDetailLabel: n, chrome: i, children: a } = e;

@@ -85,22 +85,21 @@ test('the generated graph pins the official 3.6556.2 page, its mount order and t
   assert.match(local('src/generated/cowork-settings/c71860c77-CKIsHnA3.mjs'), /className: "flex flex-col gap-7"/);
 });
 
-test('SSR: the page is main.flex.flex-col.gap-7 with the official sections in De order and the official copy', () => {
+test('SSR: the page is main.flex.flex-col.gap-7 with the official Q/live sections and copy (Memory removed in 4.16/live)', () => {
   const html = render({ customInstructions: { enabled: true, global: 'Be brief.', projects: {} } });
   assert.ok(html.startsWith('<main class="flex flex-col gap-7">'));
   const shown = text(html);
-  order(shown, ['Trusted Cowork folders', 'Manage', 'Open links in built-in browser', 'Allowed sites', 'Manage', 'Global instructions', 'Edit',
-    'Memory', 'Use memory in sessions', conciseCopy('No memories yet. Claude will add entries here as you work together.', 'en-US')]);
-  assert.ok(shown.endsWith('No memories yet.'), 'U-SET-LITE: the empty memory line is its short copy');
+  // web-live-482626c0a9 c71860c77-BpRkoa8D.js#me (and 4.16336.0 #Q): Memory / Use memory in sessions removed from Settings › Cowork.
+  // was: order(shown, ['Trusted Cowork folders', 'Manage', 'Open links in built-in browser', 'Allowed sites', 'Manage', 'Global instructions', 'Edit', 'Memory', 'Use memory in sessions', conciseCopy('No memories yet. Claude will add entries here as you work together.', 'en-US')]);
+  order(shown, ['Trusted Cowork folders', 'Manage', 'Open links in built-in browser', 'Allowed sites', 'Manage', 'Global instructions', 'Edit']);
+  // was: assert.ok(shown.endsWith('No memories yet.'), 'U-SET-LITE: the empty memory line is its short copy');
+  assert.ok(!shown.includes('Use memory in sessions') && !shown.includes('No memories yet.'), 'Memory section left Settings › Cowork in 4.16/live');
   // Word for word against the official chunks; U-SET-LITE: each long sentence renders its short line (concise.mjs) and
   // the long one is gone.
   const copy = [
     ['cabd7b1c1-BLDBBA7m.js', 'When you trust a folder on this device, you allow Claude to use it and the folders inside it. Trusting a folder doesn\\u2019t add it to new tasks. When you add one to a task, you may be asked to allow it again.'],
     ['cdc95db1a-DsLkT8qE.js', 'Links open in the built-in browser instead of your default browser.'],
-    ['cdc95db1a-DsLkT8qE.js', 'Sites where Claude can use its Browser tools without a permission prompt.'],
     ['ced6780ff-B4OnNWkF.js', 'Instructions here apply to all Cowork sessions. Use this for preferences, conventions, or context that Claude should always know.'],
-    ['c71860c77-CKIsHnA3.js', 'Claude will read and update these memories during Cowork sessions.'],
-    ['c71860c77-CKIsHnA3.js', 'Claude saves what it learns about you and your work during Cowork sessions. These files are stored on this device.'],
   ];
   for (const [file, message] of copy) {
     assert.ok(official(file).includes(`defaultMessage:"${message}"`), `${file} has ${message}`);
@@ -109,22 +108,25 @@ test('SSR: the page is main.flex.flex-col.gap-7 with the official sections in De
     assert.ok(shown.includes(line), `shown: ${line}`);
     assert.ok(!shown.includes(source), `not shown: ${source}`);
   }
+  // web-live-482626c0a9 cdc95db1a-BvWJwO7K.js#g: Allowed sites description updated to "built-in browser tools".
+  // was: ['cdc95db1a-DsLkT8qE.js', 'Sites where Claude can use its Browser tools without a permission prompt.']
+  const liveAllowed = 'Sites where Claude can use its built-in browser tools without a permission prompt.';
+  assert.ok(shown.includes(conciseCopy(liveAllowed, 'en-US') ?? liveAllowed), 'live Allowed sites copy shown');
   // Rows tied to an account or to Claude in Chrome are not on this page.
   for (const absent of ['Dispatch', 'Require trusted devices', 'Preferred browser', 'Cowork isn’t enabled for your organization', 'session host'])
     assert.ok(!shown.includes(absent), absent);
-  // The Settings row and section are the official shared-1 xC / EC ones.
-  assert.match(html, /data-settings-row="" class="flex items-center justify-between gap-lg py-md/);
-  assert.match(html, /<p class="py-md text-footnote text-secondary">No memories yet/);
+  // The Settings row is the official 4.16 shared-1 jI one (`data-settings-row=""`).
+  assert.match(html, /data-settings-row="" class="flex items-center justify-between gap-lg/);
 });
 
-test('SSR: Use memory in sessions reads config.coworkMemory (unset is on) and the paused copy', () => {
+test('coworkMemory helper and update mutation still work for backend preference (Memory UI removed in 4.16/live)', () => {
   assert.equal(coworkMemoryEnabled({}), true);
   assert.equal(coworkMemoryEnabled({ coworkMemory: false }), false);
-  const paused = text(render({ coworkMemory: false }));
-  assert.ok(paused.includes('Paused. Existing memories are kept but won’t be read or updated in new sessions.'));
-  assert.ok(!paused.includes('Claude will read and update these memories during Cowork sessions.'));
-  assert.ok(!paused.includes(conciseCopy('Claude will read and update these memories during Cowork sessions.', 'en-US')), 'U-SET-LITE: nor its short line');
-  assert.match(render({}), /role="switch"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="switch"/);
+  // web-live-482626c0a9 c71860c77-BpRkoa8D.js#me: Use memory in sessions UI removed from Settings › Cowork.
+  // was: const paused = text(render({ coworkMemory: false })); assert.ok(paused.includes('Paused. Existing memories are kept...'));
+  assert.ok(!text(render({ coworkMemory: false })).includes('Use memory in sessions'));
+  // Open links in built-in browser still renders a CDS switch.
+  assert.match(render({}), /role="switch"/);
   // The switch writes through the "cowork-settings" memory op (the official PATCH { enabled_cowork_memory }).
   const calls = [], shownMemory = [];
   const update = probe(adapters.useUpdateAccountSettings, {}, { call: (action, params) => { calls.push([action, params]); return Promise.resolve({ enabled: params.enabled }); }, setMemory: value => shownMemory.push(value) });
@@ -294,7 +296,7 @@ test('command palette: Cowork is found on Settings → Code (the nav page that d
   const { paletteActions, filterPaletteActions, PALETTE_SETTINGS_SECTIONS } = await import('../src/sidebar-palette-model.mjs');
   const ids = PALETTE_SETTINGS_SECTIONS.map(([id]) => id);
   assert.deepEqual(ids, ['account', 'usage', 'preferences', 'instructions', 'models', 'notifications', 'code', 'general']);
-  assert.deepEqual(PALETTE_SETTINGS_SECTIONS.find(([id]) => id === 'code'), ['code', 'Code', 'Code', ['Cowork']]);
+  assert.deepEqual(PALETTE_SETTINGS_SECTIONS.find(([id]) => id === 'code'), ['code', 'Code', 'Code', ['Cowork', 'Environments', 'Cloud']]);
   const found = options => filterPaletteActions(paletteActions({ onOpenSettings() {}, ...options }), 'cowork').map(action => action.label);
   assert.deepEqual(found({}), ['Settings → Code']);
   assert.deepEqual(found({ coworkEnabled: false }), []);
@@ -305,7 +307,7 @@ test('wiring: the Settings nav lists Cowork after Code (shared-46) and main answ
   assert.ok(official('shared-46-BIbZBGFq.js').includes('e.push({id:"cowork",href:"/settings/cowork",label:t,name:a.formatMessage({defaultMessage:"Cowork",id:"+MH0VdRCHz"}),icon:Fp})'));
   assert.ok(official('shared-46-BIbZBGFq.js').includes('Fp={name:"Tasks"'));
   const settings = local('src/source-settings.jsx');
-  const code = settings.indexOf("{id:'code',label:'Code',icon:'Code',group:'Settings'}");
+  const code = settings.indexOf("{id:'code',label:'Code',icon:'Code',group:'Settings',");
   const cowork = settings.indexOf("{id:'cowork',label:'Cowork',icon:'Tasks',group:'Settings',");
   const instructions = settings.indexOf("{id:'instructions',label:'Instructions'");
   assert.ok(code > 0 && cowork > code && instructions > cowork);
@@ -317,10 +319,10 @@ test('zh-CN: the page reads in Chinese with Claude kept (D23)', () => {
   i18n.setLocale('zh-CN');
   try {
     const shown = text(render({}));
-    // U-SET-LITE: the empty memory line is its short zh-CN copy (concise.mjs), not the dictionary's long sentence.
-    const empty = conciseCopy('No memories yet. Claude will add entries here as you work together.', 'zh-CN');
-    assert.equal(empty, '暂无记忆。');
-    order(shown, ['受信任的协作文件夹', '在内置浏览器中打开链接', '全局指令', '在会话中使用记忆', empty]);
+    // web-live-482626c0a9 c71860c77-BpRkoa8D.js#me: Memory section removed; Cowork settings renders folders, browser, global instructions.
+    // was: order(shown, ['受信任的协作文件夹', '在内置浏览器中打开链接', '全局指令', '在会话中使用记忆', empty]);
+    order(shown, ['受信任的协作文件夹', '在内置浏览器中打开链接', '全局指令']);
+    assert.ok(!shown.includes('在会话中使用记忆'));
     assert.ok(!shown.includes('还没有记忆。你们一起工作时，Claude 会在这里添加条目。'));
   } finally { i18n.setLocale('en-US'); }
 });

@@ -10,6 +10,19 @@
 // line in electron/i18n/zh-CN/app.mjs (tests/release-notes-zh.test.mjs).
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.3.2",
+    date: "2026-12-27",
+    items: [
+      { kind: "feat", text: "Built-in GitHub Releases auto-updater checks for new versions, downloads and verifies DMG updates, and installs them cleanly on quit." },
+      { kind: "feat", text: "Added sudo execution support with policy controls, Bypass review and Explain actions across agent cores." },
+      { kind: "feat", text: "Upgraded on-device dictation with SpeechAnalyzer dual-locale recognition, Chinese/English script-aware arbitration, hold-to-talk and mid-turn replies." },
+      { kind: "feat", text: "Added Incognito mode for Chat and Cowork, Quiet Start Code home, `/clear` Undo, quit-resume and prompt suggestions." },
+      { kind: "improvement", text: "Synced CJK font weights and latest interface tokens, added Codex commands, IDE context and workflow reliability improvements, and raised the workflow size warning threshold to 50M tokens." },
+      { kind: "improvement", text: "Added Computer Use consent controls and settings, approval timeouts, and VS Code integration." },
+      { kind: "fix", text: "Fixed idle and active-work power usage, dual-bundle build guards, and macOS input source switching hangs." },
+    ],
+  },
+  {
     version: "0.3.6",
     date: "2026-12-04",
     items: [
@@ -44,16 +57,6 @@ export const RELEASE_NOTES = Object.freeze([
       { kind: "fix", text: "Running sessions no longer add generic “exec” icons to the Dock." },
       { kind: "improvement", text: "Another pass over the interface: Chinese text in controls is no longer a step too bold, settings pages share one edge and one select width, and onboarding, approval cards, the side chat and the context report read better." },
       { kind: "improvement", text: "More of the interface is in Simplified Chinese, including What’s new, durations and the context report." },
-    ],
-  },
-  {
-    version: "0.3.2",
-    date: "2026-11-19",
-    items: [
-      { kind: "feat", text: "Chat conversations use the new message box from Claude Desktop 4.16336.0: Reply sits in a single-line card, and the attach button, microphone, notice and model now sit in the row under it." },
-      { kind: "feat", text: "The file viewer opens files outside the working folder too, instead of a “This file is outside the working directory” card." },
-      { kind: "improvement", text: "Chat and Cowork pages, the sidebar, settings and the transcript were checked against the official interface again; dozens of spacing, wording and layout differences are fixed." },
-      { kind: "improvement", text: "Fixes for settings layers, model settings, sign-in and several agent cores’ connections and sign-out." },
     ],
   },
   {

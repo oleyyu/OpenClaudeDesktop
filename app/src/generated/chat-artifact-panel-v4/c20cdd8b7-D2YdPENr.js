@@ -21,7 +21,7 @@ function u(e, t) {
 }
 function d(e) {
   let l = a(e);
-  if (l === null || t(l) || n(l)) return null;
+  if (l === null || t(l) || n(l) || /<foreignObject/i.test(e)) return null;
   let u = o(l.getAttribute("viewBox")),
     d = i(l);
   if (d === null) return null;
@@ -31,11 +31,57 @@ function d(e) {
     p = Math.max(1, Math.round(d.width * f)),
     m = Math.max(1, Math.round(d.height * f));
   for (let e of r) l.style.removeProperty(e);
-  return (
-    l.setAttribute("width", String(p)),
-    l.setAttribute("height", String(m)),
-    { source: new XMLSerializer().serializeToString(l), width: p, height: m }
-  );
+  (l.setAttribute("width", String(p)), l.setAttribute("height", String(m)));
+  let __inf = (e) =>
+      Array.from(e).flatMap((e) => {
+        let t =
+          "cssRules" in e &&
+          typeof globalThis.CSSRuleList == "function" &&
+          e.cssRules instanceof globalThis.CSSRuleList
+            ? __inf(e.cssRules)
+            : [];
+        return e instanceof CSSStyleRule &&
+          (
+            e.style.animationIterationCount ||
+            e.style.animation.replace(/\([^()]*\)/g, "")
+          )
+            .split(",")
+            .every((e) => e.includes("infinite"))
+          ? [e.selectorText, ...t]
+          : t;
+      }),
+    __sel = `:not(:is(${[
+      '[style*="infinite"]',
+      ...Array.from(l.ownerDocument?.styleSheets ?? []).flatMap((e) => {
+        try {
+          return __inf(e.cssRules);
+        } catch {
+          return [];
+        }
+      }),
+    ].join()}))`;
+  for (let e of l.querySelectorAll("style"))
+    e.append(
+      `${__sel} { animation-delay: -1000000s !important; transition: none !important }`,
+    );
+  for (let e of l.querySelectorAll(
+    "animate, animateTransform, animateMotion, set",
+  )) {
+    let t = /^[+-]?[\d.]+(?:m?s)?$/.test(e.getAttribute("dur") ?? "");
+    !/^[+-]?[\d.]+(?:m?s)?$/.test(e.getAttribute("begin") ?? "0") ||
+      ["end", "repeatCount", "repeatDur"].some((t) => e.hasAttribute(t)) ||
+      (!t && e.localName !== "set") ||
+      (!t || e.getAttribute("fill") === "freeze"
+        ? (e.setAttribute("dur", "1000s"),
+          e.setAttribute("begin", "-999.999s"),
+          e.setAttribute("fill", "freeze"))
+        : e.remove());
+  }
+  return {
+    source: new XMLSerializer().serializeToString(l),
+    width: p,
+    height: m,
+  };
 }
 async function f(t) {
   let n = d(t);

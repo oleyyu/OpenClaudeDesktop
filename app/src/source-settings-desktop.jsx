@@ -13,6 +13,7 @@ import { StorageUsageDialog as StorageDialog } from './source-storage-dialog.jsx
 import { SourcePreviewAllowedSites } from './source-preview-allowed-sites.jsx';
 import { CdsButton, CdsSwitch } from './cds-core.mjs';
 import { desktopVoicePrefsStore } from './desktop-voice-prefs-model.mjs';
+import { appUpdateStore } from './app-update-store.mjs';
 import { t } from '../electron/i18n/index.mjs';
 
 const DESKTOP_PAGE_ACCOUNT = desktopPageAccount(LOCAL_PROFILE_ACCOUNT);
@@ -206,6 +207,96 @@ function VoiceAndHoldToTalkSettings({ desktopCall }) {
   );
 }
 
+function AppUpdateSettings({ version }) {
+  const updateState = useSyncExternalStore(appUpdateStore.subscribe, appUpdateStore.getState, appUpdateStore.getState);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { void appUpdateStore.refresh(); }, []);
+
+  const currentVersion = updateState.currentVersion || (typeof version === 'string' && version) || '';
+  const shownCurrent = currentVersion ? `v${currentVersion}` : 'v0.3';
+  const nextVersion = updateState.available?.version ? `v${updateState.available.version}` : '';
+
+  const statusDescription = (() => {
+    if (updateState.status === 'checking') return t('Checking for updates…');
+    if (updateState.status === 'up-to-date') return t('Current version: {version} · Up to date', { version: shownCurrent });
+    if (updateState.status === 'available' && nextVersion) return t('Current version: {version} · Update {next} available', { version: shownCurrent, next: nextVersion });
+    if (updateState.status === 'downloading' && nextVersion) {
+      return Number.isFinite(updateState.progress?.percent)
+        ? t('Current version: {version} · Downloading {next} ({percent}%)', { version: shownCurrent, next: nextVersion, percent: String(updateState.progress.percent) })
+        : t('Current version: {version} · Downloading {next}', { version: shownCurrent, next: nextVersion });
+    }
+    if (updateState.status === 'verifying' && nextVersion) return t('Current version: {version} · Preparing {next}…', { version: shownCurrent, next: nextVersion });
+    if (updateState.status === 'ready' && nextVersion) return t('Current version: {version} · {next} ready to install', { version: shownCurrent, next: nextVersion });
+    if (updateState.status === 'error' && updateState.error) return updateState.error;
+    return t('Current version: {version}', { version: shownCurrent });
+  })();
+
+  const toggleNotifications = async (checked) => {
+    setSaving(true);
+    try { await appUpdateStore.setNotifications(checked); }
+    catch (err) { console.warn('auto-update setting failed', err); }
+    finally { setSaving(false); }
+  };
+
+  const isChecking = updateState.status === 'checking';
+  const isDownloading = updateState.status === 'downloading' || updateState.status === 'verifying';
+  const isReady = updateState.status === 'ready';
+  const hasAvailable = updateState.status === 'available' && !!updateState.available;
+
+  return (
+    <section className="mt-6 pt-5 border-t border-border-300" aria-label={t('Updates')} data-settings-updates="">
+      <h3 className="text-base font-semibold text-text-100 mb-1">{t('Updates')}</h3>
+      <p className="text-caption text-text-400 mb-3">
+        {t('Receive notifications when a new OpenClaude Desktop release is published on GitHub, and update automatically.')}
+      </p>
+
+      <SettingRow
+        label={t('Update notifications')}
+        description={t('Automatically check for updates and show notifications when a new version is available. Turn off to hide all update prompts.')}
+        control={
+          <CdsSwitch
+            checked={updateState.notificationsEnabled !== false}
+            disabled={saving}
+            onCheckedChange={(checked) => void toggleNotifications(checked)}
+          />
+        }
+      />
+
+      <SettingRow
+        label={t('Software version')}
+        description={statusDescription}
+        control={
+          <div className="flex items-center gap-2">
+            {isReady ? (
+              <CdsButton size="sm" variant="primary" onClick={() => void appUpdateStore.install()}>
+                {updateState.canAutoReplace ? t('Restart to update') : t('Reveal app')}
+              </CdsButton>
+            ) : isDownloading ? (
+              <CdsButton size="sm" variant="secondary" onClick={() => void appUpdateStore.openDialog()}>
+                {t('View progress')}
+              </CdsButton>
+            ) : hasAvailable ? (
+              <>
+                <CdsButton size="sm" variant="primary" onClick={() => void appUpdateStore.openDialog()}>
+                  {t('View update')}
+                </CdsButton>
+                <CdsButton size="sm" variant="secondary" disabled={isChecking} onClick={() => void appUpdateStore.check({ manual: true, openDialog: false })}>
+                  {t('Check again')}
+                </CdsButton>
+              </>
+            ) : (
+              <CdsButton size="sm" variant="secondary" disabled={isChecking} onClick={() => void appUpdateStore.check({ manual: true, openDialog: true })}>
+                {isChecking ? t('Checking for updates…') : t('Check for updates')}
+              </CdsButton>
+            )}
+          </div>
+        }
+      />
+    </section>
+  );
+}
+
 export function SettingsDesktopPage({ version, runOnStartup, setRunOnStartup, menuBarEnabled, setMenuBarEnabled, desktopCall, settingsRoot }) {
   const errors = useHostErrors();
   const storage = useMemo(() => (typeof desktopCall === 'function' ? { call: desktopCall, settingsRoot, Dialog: StorageDialog } : null), [desktopCall, settingsRoot]);
@@ -215,5 +306,5 @@ export function SettingsDesktopPage({ version, runOnStartup, setRunOnStartup, me
     runOnStartup: typeof runOnStartup === 'boolean' ? runOnStartup : null, setRunOnStartup,
     menuBarEnabled: menuBarEnabled !== false, setMenuBarEnabled, storage, errors, allowedSites,
   }), [version, runOnStartup, setRunOnStartup, menuBarEnabled, setMenuBarEnabled, storage, errors, allowedSites]);
-  return <QueryClientProvider client={desktopQueryClient}><SettingsDesktopHostProvider value={value}><DesktopSettingsPage/><VoiceAndHoldToTalkSettings desktopCall={desktopCall}/></SettingsDesktopHostProvider></QueryClientProvider>;
+  return <QueryClientProvider client={desktopQueryClient}><SettingsDesktopHostProvider value={value}><DesktopSettingsPage/><AppUpdateSettings version={version}/><VoiceAndHoldToTalkSettings desktopCall={desktopCall}/></SettingsDesktopHostProvider></QueryClientProvider>;
 }

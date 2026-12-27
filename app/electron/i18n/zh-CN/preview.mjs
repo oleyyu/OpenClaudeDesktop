@@ -4,7 +4,7 @@ export default {
   "Press Delete or Backspace to close the tab": "按 Delete 或 Backspace 键关闭标签页",
   "Forward": "前进",
   "Page tools": "页面工具",
-  "Type a URL": "输入网址",
+  "Type a URL": "输入 URL",
   "More tabs": "更多标签页",
   "Tab limit reached. Close a tab to open a new one.": "已达到标签页上限。请先关闭一个标签页。",
   "Unknown preview tab.": "找不到此预览标签页。",
@@ -236,7 +236,7 @@ export default {
   "Open links in built-in browser": "在内置浏览器中打开链接",
   // B39: the New session page's browser (cf550b864 c) and Allowed sites (c25b1be4a / c36734a81 / cf580efe9 Xr).
   "Browse the web": "浏览网页",
-  "Type a URL to open a site.": "输入网址以打开网站。",
+  "Type a URL to open a site.": "输入 URL 以打开网站。",
   "Manage allowed sites…": "管理允许的网站…",
   "Allowed sites": "允许的网站",
   "{assistant} can use its Browser tools on these sites without a permission prompt. Remove a site and {assistant} asks again the next time that site needs your approval.": "{assistant} 可以在这些网站上使用浏览器工具，无需请求权限。移除某个网站后，下次该网站需要你批准时 {assistant} 会再次询问。",

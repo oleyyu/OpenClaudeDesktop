@@ -905,7 +905,7 @@
       "target": "shared-frame.mjs",
       "source": "shared-frame-6jtSkIit.js",
       "sourceSha256": "22b990df9384da0621c5197a060f6c2c8fe1ccf5a79ee1f8c6e7a6cb033b259c",
-      "sha256": "941ea70443dcfa64a13df2a20ce2fd9516a941564711d9267d0865f4dce13166",
+      "sha256": "03536134254b09620c110669ee475913184636091d405bbdc659b7bcb5a818be",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -3575,7 +3575,7 @@
       "target": "turn-status.mjs",
       "source": "c734f318c-SHcb2X2p.js",
       "sourceSha256": "93c74e20155ea1863e1d296c62ebedb25d544fe8d6f0e23d32e8e75bb36a3881",
-      "sha256": "e5606e4a26dff78fc91d8de7a96e84563e3de9bd15dfc9c03b801c893180c99b",
+      "sha256": "49fbd81cea6b3091a6ffbddfddf350064309737a3ca8730dbbb5a54d954ae5fc",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -8253,6 +8253,22 @@
       "to": ":e.delayMs>=6e4&&e.delayMs<864e5?t.formatMessage(bm.nextTry,{time:t.formatTime(e.receivedAt+e.delayMs,{hour:\"numeric\",minute:\"2-digit\"})}):e.attempt>e.maxRetries?t.formatMessage(bm.still):t.formatMessage(bm.counted,{attempt:e.attempt,maxRetries:e.maxRetries})}"
     },
     {
+      "binding": "shared-frame-6jtSkIit.js#EI",
+      "why": "19.39161.7 shared-21-C-os45wN.js#qq (tool-row-ink): the elapsed time is text-secondary",
+      "fromSha256": "c65278edbaa7fdaef5d8ccc79013a3184069dc7e78c1cdd20f5abf43b34522f4",
+      "toSha256": "3031d7d6b3637cdc7194bee6312d0509373b57f5f3e86fc4243b28509a921cc0",
+      "from": "a=tr()?CI:\"text-muted\"",
+      "to": "a=CI"
+    },
+    {
+      "binding": "shared-frame-6jtSkIit.js#VI",
+      "why": "19.39161.7 shared-21-C-os45wN.js#xh (tool-row-ink): the trailing segments are text-secondary",
+      "fromSha256": "c557131c1e88c48c1e5669515bb05b81ca67ade05e4db9ba00405af40b957de8",
+      "toSha256": "09f83f1b4f5b5f16afc93df01beaf1db4ea7b47359107b60258adb112b941986",
+      "from": "n=tr()",
+      "to": "n=!0"
+    },
+    {
       "binding": "c734f318c-SHcb2X2p.js#N",
       "why": "6.28899.6 shared-9-BGHwpAny.js#cF (code-06): TurnStatus disclosure caret renders CaretDownSmall (DisclosureCaret hO) with data-open and -rotate-90 page-rtl:rotate-90",
       "fromSha256": "9fa2cbfe52f26ca465e66c4ba28ba0e7b947c0442b33383430b4e33cd1c19bd7",
@@ -8261,12 +8277,36 @@
       "to": "c=t?\"text-secondary\":qe[r],l=J2($,0,s,c)?K2($,0,s,c,g(\"inline-flex h-[1lh] items-center justify-center\",s,c)):$[2],d=J1($,5,t)?K1($,5,t,n(D,{\"data-open\":t?\"\":void 0,name:\"CaretDownSmall\",size:\"md\",className:g(\"transition-transform duration-fast motion-reduce:transition-none\",!t&&\"-rotate-90 page-rtl:rotate-90\"),style:{width:\"0.6em\",height:\"0.6em\",contain:\"layout paint\",pointerEvents:\"none\",translate:\"0 0.5px\"}})):$[6];return J2($,7,l,d)?K2($,7,l,d,n(\"span\",{\"aria-hidden\":\"true\",className:l,children:d})):$[9]"
     },
     {
+      "binding": "c734f318c-SHcb2X2p.js#N",
+      "why": "19.39161.7 shared-21-C-os45wN.js#K43 (tool-row-ink): the disclosure caret is text-secondary at rest",
+      "fromSha256": "5381a822ad666d01b1945e6c7c44f693d48acd4b4723ba513cc7d0ae2f848a60",
+      "toSha256": "3a9385af7e854bf2727c450bc26d58f54ff768ebb0d467d1c26109161b406ead",
+      "from": "a=Ce(),",
+      "to": "a=!0,"
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#tt",
+      "why": "19.39161.7 shared-21-C-os45wN.js#K43 (tool-row-ink): the navigation chevron is text-secondary at rest",
+      "fromSha256": "29802598a59f00ce7034b54fc0e156843bb115211e18ed1299c4ceb557fc63d4",
+      "toSha256": "940a0bba529ba92b153a65f27e3caaaf087b095673dce078050bd79a33829e99",
+      "from": "e=Ce()?Ye:\"text-muted\"",
+      "to": "e=Ye"
+    },
+    {
       "binding": "c734f318c-SHcb2X2p.js#Et",
       "why": "6.28899.6 shared-9-BGHwpAny.js#XF (code-06): TurnStatus.Step meta span carries data-cds-row-subject",
       "fromSha256": "dc23f203b8b0b1e8787d52ed7589b4ce5d33ff4c92d086b9575345c9fca3d8f5",
       "toSha256": "763d3c4dcee50508b5ede92b565a0942d4bc2d2e5f235c21783bb418daf34780",
       "from": "W&&n(\"span\",{id:Pt,ref:R,className:e(\"min-w-0 text-primary\",",
       "to": "W&&n(\"span\",{id:Pt,ref:R,\"data-cds-row-subject\":\"\",className:e(\"min-w-0 text-primary\","
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#Et",
+      "why": "19.39161.7 shared-21-C-os45wN.js#K43 (tool-row-ink): a step's label (\"Read\", \"Edited\") is text-secondary at rest",
+      "fromSha256": "4443f62eb2ed664672ce14d9c4b3ff65d8e69b1de27a7e0902c7dbe2b4119d34",
+      "toSha256": "f618e815af2cd3e032944df39103f5552368d1b487550b8491517a5b2539b622",
+      "from": "st=Ce()",
+      "to": "st=!0"
     },
     {
       "binding": "c734f318c-SHcb2X2p.js#Ft",
@@ -8283,6 +8323,14 @@
       "toSha256": "56d8cdf30d9f909b2459c0cd5f49b7d4acc92782653d7e3eb8ae7a6e764aaab9",
       "from": "J!==null&&n(\"span\",{id:l,ref:Pn,className:g(\"min-w-0\",kn&&\"group-has-[[data-cds-phrases=cut]]/phrases:sr-only\",",
       "to": "J!==null&&n(\"span\",{id:l,ref:Pn,\"data-cds-row-subject\":\"\",className:g(\"min-w-0\",kn&&\"group-has-[[data-cds-phrases=cut]]/phrases:sr-only\","
+    },
+    {
+      "binding": "c734f318c-SHcb2X2p.js#Ft",
+      "why": "19.39161.7 shared-21-C-os45wN.js#K43 (tool-row-ink): a status row's label is text-secondary at rest",
+      "fromSha256": "5591ab72f6221fe5120a44599360df123bba373894062c73f2a122ed5b6580fe",
+      "toSha256": "4c8dc550e5ecc55a6a5093a04ffc11c47cba24ef1674cdcd8c808d8a6afc8eda",
+      "from": "jn=Ce()",
+      "to": "jn=!0"
     },
     {
       "binding": "c96d752d0-CWv_7-n9.js#qet",

@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto';
 import { parsers } from '../../tools/node_modules/prettier/plugins/babel.mjs';
 import { format } from '../../tools/node_modules/prettier/index.mjs';
 import * as official from './official-3.6556.2.mjs';
+import { sidebarPrCardPorts19 } from './code-19-ports.mjs'; // 19.39161.7: the PR card's counts
 const root = path.resolve(import.meta.dirname, '..');
 // Only the base a module's manifest `source` is written relative to (`../../../../snapshots/claude-3.6556.2-…/…`);
 // nothing is read from it. It stays the first round's directory so those paths keep their shape: session-rail-kit and
@@ -309,7 +310,7 @@ async function extractHelpers({ check = false, only = null } = {}) {
     ${sidebarMemo('J9 J0 K0 J1 K1 J2 K2 J3 K3 J4 K4 J5 K5 I1 I2 I4 Z1 Z2')}
     const ms=messages=>messages;
     const a=()=>globalThis.document?.documentElement?.dir==='rtl'?'rtl':'ltr';
-  `, 'export {HE as SidebarPrCardContext,GE as sidebarPrMessages,XE as sidebarPrEntryLabel,sD as SidebarPrEntry,pD as SidebarPrCard,hD as sidebarPrCoveredControl,gD as SidebarPrGlyph,yD as sidebarPrTitle,lD as SidebarDetailTooltip};', v3Source);
+  `, 'export {HE as SidebarPrCardContext,GE as sidebarPrMessages,XE as sidebarPrEntryLabel,sD as SidebarPrEntry,pD as SidebarPrCard,hD as sidebarPrCoveredControl,gD as SidebarPrGlyph,yD as sidebarPrTitle,lD as SidebarDetailTooltip};', v3Source, {}, await sidebarPrCardPorts19('shared-20-mUr7IqZY.js'));
   // 3.6556.2 moved the remote name helper from shared-104 (ez) to shared-78 (C4); the prefix must change (sidebar §0.2).
   await emit('shared-78', 'sidebar-remote-name.mjs', ['C4'], '', 'export {C4 as sidebarRemoteName};', v3Source);
   await emit('shared-78', 'sidebar-environment-copy.mjs', ['vQ'], 'const Ba=messages=>messages;', 'export {vQ as sidebarEnvironmentMessages};', v3Source);

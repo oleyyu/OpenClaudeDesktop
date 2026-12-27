@@ -100,6 +100,10 @@ export function transcriptStatusPresentation({
     return presentation("running", [`${retry.error} · ${label}`, retry.later, retry.detail].filter(Boolean).join(" · "), true,
       Object.freeze({ error: retry.error, label, later: retry.later ?? null, detail: retry.detail ?? null, link: retry.link ?? null }), "retry");
   }
+  // Named active-session lifecycle phases (e.g. Antigravity Cloud boot/connection/auth/setup/tool/review phases).
+  if (typeof spawnLabel === "string" && spawnLabel) {
+    return presentation("running", spawnLabel, true, null, "spawn");
+  }
   return RUNNING;
 }
 

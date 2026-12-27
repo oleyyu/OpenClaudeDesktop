@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { extractComposerEnvV4, locateRoots, pickEnvironmentRow, ports6, ROOT_PINS, CDS_CORE_MANIFEST_SHA256 } from '../scripts/extract-composer-env-v4.mjs';
+import { extractComposerEnvV4, locateRoots, pickEnvironmentRow, ports6, portsLiveEnv, ROOT_PINS, CDS_CORE_MANIFEST_SHA256 } from '../scripts/extract-composer-env-v4.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFile(path.join(app, file), 'utf8');
@@ -29,14 +29,18 @@ test('every pick root is the reviewed official declaration (pinned sha256)', asy
 
 test('the picks: Uye model trigger tail tones, Hye bar class, $3 place tooltip, Jge folder chip messages', async () => {
   const { data: row } = await pickEnvironmentRow();
-  // composer-15: the generator ports 6.28899.6 hqe's Warning icon class onto the 4.16336.0 picks before it writes them.
+  // composer-15 + web-live-482626c0a9 (CMP-08): the generator ports 6.28899.6 hqe's Warning icon class and live tn_/utU
+  // tail tone ('text-secondary') + inline multi-folder format ('{folder} + {count}') onto the 4.16336.0 picks.
   const ported = await ports6(row);
   assert.deepEqual(ported.map(p => [p.item, p.field, p.from, p.to]), [['composer-15', 'modelTrigger.warningIcon.className', 'text-warning stacks:text-fill-warning', 'text-fill-warning']]);
+  const portedLive = await portsLiveEnv(row);
+  assert.deepEqual(portedLive.map(p => [p.from, p.to]), [['text-muted-as-secondary', 'text-secondary'], ['+{count}', '{folder} + {count}']]);
   const { environmentRow } = await import('../src/generated/composer-env-v4/environment-row.mjs');
   assert.deepEqual(JSON.parse(JSON.stringify(environmentRow)), JSON.parse(JSON.stringify(row)));
   assert.equal(row.barMenu, 'bar');
   assert.equal(row.modelTrigger.testId, 'environment-row-model');
-  assert.deepEqual(row.modelTrigger.tail.tone, { toggle: 'text-pro', overridden: 'text-accent', plain: 'text-muted-as-secondary' });
+  // web-live-482626c0a9 shared-902-Dojf1FGq.js#tn_: plain tail tone is 'text-secondary' (was: 'text-muted-as-secondary').
+  assert.deepEqual(row.modelTrigger.tail.tone, { toggle: 'text-pro', overridden: 'text-accent', plain: 'text-secondary' });
   assert.equal(row.modelTrigger.tail.baseClass, 'shrink-0 whitespace-pre');
   assert.deepEqual(row.modelTrigger.ariaLabel.message, { defaultMessage: 'Model: {value}', id: '/BH9qS3xcc' });
   assert.deepEqual(row.permissionTrigger, { testId: 'environment-row-permission', classArgs: 'inBar' });
@@ -45,6 +49,7 @@ test('the picks: Uye model trigger tail tones, Hye bar class, $3 place tooltip, 
   assert.deepEqual(row.placeChip.tooltip.collisionPadding, { top: 48, right: 8, bottom: 8, left: 8 });
   assert.deepEqual(row.folderChip.shownWhen, { activeStored: null, orActiveStoredTarget: { kind: 'cloud', repos: 0 } });
   assert.deepEqual(row.folderChip.messages.extraCount, { defaultMessage: '+{count}', id: 'bJpae0eVNj' });
+  assert.deepEqual(row.folderChip.messages.folderInlineExtra, { defaultMessage: '{folder} + {count}', id: 'r30A+y' });
 });
 
 test('the manifest: cds-core graph, code-composer-v4 linked (not re-sliced), Exe the only sliced root', async () => {
@@ -91,6 +96,6 @@ test('host consumers: VM path label and s3 order come from 4.16336.0 slices, not
 test('folder chip: Jge folder slot is a hand-written host mapping, not driven by the shownWhen record', async () => {
   const bar = await read('src/source-composer-environment-bar.jsx');
   assert.doesNotMatch(bar, /shownWhen\.activeStored === null/, 'no always-true comparison with the generated literal');
-  assert.match(bar, /const folderShown = !environmentName;/);
+  assert.match(bar, /const folderShown = quietStart \? !isCloud : !environmentName;/);
   assert.match(bar, /Host mapping, written by hand after the Jge folder slot/);
 });

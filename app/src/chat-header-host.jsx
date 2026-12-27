@@ -20,6 +20,14 @@ import { DesktopTopBar, IncognitoToggle } from "./generated/chat-header/top-bar.
 import { CdsTooltipProvider } from "./cds-core.mjs";
 import { HOST_ANSWERS as FRAME_ANSWERS } from "./frame-sidebar-host.jsx";
 import { StartMessage, useStartIntl } from "./source-code-start-adapters.jsx";
+import { t } from "../electron/i18n/index.mjs";
+
+const INCOGNITO_TITLE_IDS = new Set(["0Q+C363WP1", "DrsxJsu9e7"]);
+function ChatHeaderFormattedMessage(props) {
+  const host = useContext(ChatHeaderHostContext);
+  if (host?.surface === "code" && INCOGNITO_TITLE_IDS.has(props?.id)) return t("Incognito code");
+  return <StartMessage {...props} />;
+}
 
 export const ChatHeaderHostContext = createContext(null);
 function useHost() {
@@ -55,13 +63,17 @@ function useIncognitoMode() {
   }), [incognito, onToggleIncognito]);
 }
 
+// Lazy forwarders avoid a circular-import TDZ when frame-sidebar-host.jsx loads before chat-header-host.jsx via source-titlebar.jsx.
+const lazyFrameDesktopApp = (...args) => FRAME_ANSWERS.useIsDesktopApp[1](...args);
+const lazyFrameWindowState = new Proxy({}, { get: (_target, prop) => FRAME_ANSWERS.WindowState[1][prop] });
+
 // The capability table. Keys are the boundary names of scripts/extract-chat-header-v4.mjs.
 export const HOST_ANSWERS = {
   useIntl: ["host", () => useStartIntl()],
-  FormattedMessage: ["host", StartMessage],
-  useIsDesktopApp: ["host", FRAME_ANSWERS.useIsDesktopApp[1]],
+  FormattedMessage: ["host", ChatHeaderFormattedMessage],
+  useIsDesktopApp: ["host", lazyFrameDesktopApp],
   useHasDesktopTopBar: ["gate", () => true], // YI: the host draws its desktop top bar row (source-incognito-shell.jsx)
-  WindowState: ["host", FRAME_ANSWERS.WindowState[1]],
+  WindowState: ["host", lazyFrameWindowState],
   useRoutePathnameSelector: ["host", routeSelector],
   useRouterPathnameSelector: ["host", routeSelector],
   useIsAgentRoute: ["gate", () => false], // FS: the shell is Chat only
@@ -81,8 +93,8 @@ export function ChatHeaderHost({ value, children }) {
 
 // shared-23 QA's row: `d(ud, { replacesFrameHeader: D })` (ud = shared-20 Yw). D = l && !f is true on the desktop frame,
 // the 48 px row (k = D ? 48 : 45) the shell keeps (INCOGNITO_TOP_BAR_ROW).
-export function ChatDesktopTopBar({ incognito, onToggleIncognito, pathname }) {
-  const value = useMemo(() => ({ incognito, onToggleIncognito, pathname }), [incognito, onToggleIncognito, pathname]);
+export function ChatDesktopTopBar({ incognito, onToggleIncognito, pathname, surface = "chat" }) {
+  const value = useMemo(() => ({ incognito, onToggleIncognito, pathname, surface }), [incognito, onToggleIncognito, pathname, surface]);
   return <ChatHeaderHost value={value}><DesktopTopBar replacesFrameHeader /></ChatHeaderHost>;
 }
 
@@ -95,9 +107,8 @@ export function ChatIncognitoToggle({ enabled = false, onToggle, pathname = "/ne
   return (
     <ChatHeaderHost value={value}>
       <CdsTooltipProvider>
-        <span className="contents" data-incognito-ghost={enabled ? undefined : ""}>
-          <IncognitoToggle enabled={enabled} onToggle={onToggle} shortcut={INCOGNITO_SHORTCUT.shortcutString} tooltipSide={side} className={className} size={size} />
-        </span>
+        {/* web-live-482626c0a9 shared-62-CUnRpVYC.js#b6: IncognitoToggle directly writes data-incognito-ghost on its CdsButton */}
+        <IncognitoToggle enabled={enabled} onToggle={onToggle} shortcut={INCOGNITO_SHORTCUT.shortcutString} tooltipSide={side} className={className} size={size} />
       </CdsTooltipProvider>
     </ChatHeaderHost>
   );

@@ -1209,7 +1209,7 @@
       "target": "c83ff2dc8.mjs",
       "source": "c83ff2dc8-3fRg4SBd.js",
       "sourceSha256": "25a25c1b829c7d50aef4970f1c65a63a0a88acdb2a4fa9b34b0bebd4f10c5644",
-      "sha256": "71f2a15eddc725d1274eab993cffa9516845885597100e29f59a5870f9d21866",
+      "sha256": "dcf3342bbaa88047726d5cf6a4dc8313dec82c05cb0eb256c089f1831c7890dd",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2027,7 +2027,7 @@
       "target": "cb34f9f5d.mjs",
       "source": "cb34f9f5d-WTLKHZrY.js",
       "sourceSha256": "2a2d5cc195d99f03cf483ab0c381da522b872f931d1366f4c529a73a5569966c",
-      "sha256": "84f875c00d0c5120ed608c799457fbaf2f108ec11bbdf031ea23e7db0b59143c",
+      "sha256": "1b46bbc390e560a6a5ef65879505771d4c87a56cb9ab2cff83d1b2a2c56e1922",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2541,7 +2541,7 @@
       "target": "c21f11e6d.mjs",
       "source": "c21f11e6d-Cyj5xu_D.js",
       "sourceSha256": "447d453f1060221fbc7dba61a01b4b2ecff7fc10d1fbcd7a060e2a7269045145",
-      "sha256": "548cbf54b2ffc3b92b818b6e0c2ae4dcd0b7f4c0d2a22699c48f065bf3154cf4",
+      "sha256": "a6c1a3b035470105d6a0680dc5f4123932120a38f27d45d7507d3a9a6add9e55",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3291,6 +3291,54 @@
   ],
   "rewrites": [
     {
+      "binding": "c83ff2dc8-3fRg4SBd.js#Pt",
+      "why": "web-live-482626c0a9 cc20c35ef-D7tV3CdI.js#ft (cowork-session-live-5): use text-secondary instead of text-muted-as-secondary on site picture thumb container",
+      "fromSha256": "4fd7c2ae9f2e8f1784c108e2ab7a5fc4ee84934d5a71f73f1780f77195a8f896",
+      "toSha256": "b4a9926b380bacbe8170ba027da70fcfd732cce31dd407191b1db77c744a47aa",
+      "from": "text-muted-as-secondary shadow-card-ring",
+      "to": "text-secondary shadow-card-ring"
+    },
+    {
+      "binding": "cb34f9f5d-WTLKHZrY.js#m",
+      "why": "web-live-482626c0a9 cb34f9f5d-MK1zSVuu.js#O (cowork-session-live-4): use text-secondary on live frame card title suffix",
+      "fromSha256": "27ef1ba623e202d6452801bf3682db6052cd205e44e648c17fcce13a92b75fbf",
+      "toSha256": "9a2a62d36e7e0029796dc0562177dde60336b215b3f661d94f76d8946f0d2dd5",
+      "from": "className:\"text-muted-as-secondary font-normal\"",
+      "to": "className:\"text-secondary font-normal\""
+    },
+    {
+      "binding": "cb34f9f5d-WTLKHZrY.js#m",
+      "why": "web-live-482626c0a9 cb34f9f5d-MK1zSVuu.js#O (cowork-session-live-4): use text-secondary on live frame card flat caption",
+      "fromSha256": "9a597f6de29c7dde2880b684979f3e6b10392cac5b2f0dfbe75f9248e1df158a",
+      "toSha256": "19cc901827ba41f53de399b093875e2ed50dbdf4d738142878024c6dc7f1d094",
+      "from": "\"py-1.5 text-caption text-muted-as-secondary\"",
+      "to": "\"py-1.5 text-caption text-secondary\""
+    },
+    {
+      "binding": "cb34f9f5d-WTLKHZrY.js#me",
+      "why": "web-live-482626c0a9 cb34f9f5d-MK1zSVuu.js#k (cowork-session-live-4): align inactive live frame chrome to border bg-ground",
+      "fromSha256": "8a71047c1eff05d597f93b9b525c0ad8df0ec9cbdf209061f1f0e003964b7d6c",
+      "toSha256": "1632a525dd5c468f55db661964fba93ab7c2cfe559b64fd7774f6e2cad5bb70e",
+      "from": "\"block w-full overflow-hidden rounded-md border-0.5 bg-surface-3\"",
+      "to": "\"block w-full overflow-hidden rounded-md border bg-ground\""
+    },
+    {
+      "binding": "cb34f9f5d-WTLKHZrY.js#he",
+      "why": "web-live-482626c0a9 cb34f9f5d-MK1zSVuu.js#A (cowork-session-live-4): align active live frame chrome border-0.5 to border",
+      "fromSha256": "2d85b4151a90a55905746f0065c860b686cf641a6c36c67656ce3bcccaa46442",
+      "toSha256": "4fef13ba3e64952795b7323654aa5d5ae9b43a1330387f9269822c6a2289ef73",
+      "from": "\"block w-full overflow-hidden rounded-md border-0.5 my-1.5\"",
+      "to": "\"block w-full overflow-hidden rounded-md border my-1.5\""
+    },
+    {
+      "binding": "cb34f9f5d-WTLKHZrY.js#_e",
+      "why": "web-live-482626c0a9 cb34f9f5d-MK1zSVuu.js#j (cowork-session-live-4): drop legacy can-focus prefix from live frame trigger chrome",
+      "fromSha256": "a3d3ba8cfa2b104f7afc0b1c5bb7b5abb09085f218a6d2bcb6cdfa28c2219cd5",
+      "toSha256": "d804dde7553d1c456398c9bbead18ec7f6b06e729c4be5b7055c746544b032b0",
+      "from": "\"can-focus -mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover\"",
+      "to": "\"-mx-2 block w-[calc(100%+1rem)] min-w-0 rounded px-2 text-start hover:bg-fill-ghost-hover\""
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#bl (cowork-19): an unselected browser row hovers with the ghost fill",
       "fromSha256": "03f369ec014d06ac83a522495bb79ef02b288b2b6a1785c5bf9262d2ac4ef89a",
@@ -3307,12 +3355,148 @@
       "to": "className:\"w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start hover:bg-fill-ghost-hover transition-colors\""
     },
     {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): hide dead Shuffle browser switcher popover when neither browser listing nor switchBrowser is supported",
+      "fromSha256": "070f5470e1df1cf3f33813e4173d3607fcaa555a549b688e5959fab6d5645253",
+      "toSha256": "a14c778f296cba1c87760940f930ab6ceee4002c6ede2f51517f85f1cdf45824",
+      "from": "{browsers:l,isLoading:u,isSupported:d,refresh:m,select:g}=b_(),",
+      "to": "{browsers:l,isLoading:u,isSupported:d,refresh:m,select:g}=b_();if(!d&&s===void 0)return null;let "
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on browser switcher trigger button",
+      "fromSha256": "84766c41937d8ff3da0cefa78d59d815b8fe8234beb77569c9b0a0989409b4c3",
+      "toSha256": "9975b296a0c40b4d234b7bca4a0d954b289f1c9c6b50da703e83815be4943c35",
+      "from": "icon:\"Shuffle\",variant:\"ghost\",size:\"xs\",className:\"text-muted-as-secondary\"",
+      "to": "icon:\"Shuffle\",variant:\"ghost\",size:\"xs\",className:\"text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on Connected browsers menu header",
+      "fromSha256": "e435efca935c34aef609557c659422ef49fbc6af2f6e25c6bed546cc8f8aa71a",
+      "toSha256": "a2f18b702660db5aa58fc0ff227d029b16d0f54f90439cd49cbbb38a788a094f",
+      "from": "className:\"text-xs text-muted-as-secondary uppercase tracking-wide\"",
+      "to": "className:\"text-xs text-secondary uppercase tracking-wide\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on refresh browsers button",
+      "fromSha256": "4c2f09f5a37d271b5562710336bd18fa55c4a2c50a33ec392f75b3bf58a26df9",
+      "toSha256": "d9708f9a09e11560512b2bcd6c07954c6a9d5fec0fd2c74308e723c52e6370d1",
+      "from": "variant:\"ghost\",size:\"xs\",className:\"text-muted-as-secondary\",onClick:D",
+      "to": "variant:\"ghost\",size:\"xs\",className:\"text-secondary\",onClick:D"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on No browsers connected empty text",
+      "fromSha256": "d423f84f65aa0d4e10672216138925754742d164e1d2e17427a238ec98b4a0d4",
+      "toSha256": "efd79da47a8bd170b0e72188f29520acba8791c7cbcccace8d69ba8d3088bfb4",
+      "from": "className:\"px-2 py-2 text-xs text-muted-as-secondary\",children:r.formatMessage({defaultMessage:\"No browsers",
+      "to": "className:\"px-2 py-2 text-xs text-secondary\",children:r.formatMessage({defaultMessage:\"No browsers"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on browser device subtitle",
+      "fromSha256": "de16fa60f62a25ef5fdaf8ff857ca8cb69056615ef0eaccdc7a945f4a3c1a61f",
+      "toSha256": "b4ac80683646d2bc55626a9ae5705cc2768da435f20830a8a698489aebee6c01",
+      "from": "className:\"text-xs text-muted-as-secondary truncate\"",
+      "to": "className:\"text-xs text-secondary truncate\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on browser device id badge",
+      "fromSha256": "09039f43e7cac0e1f409d561e9c485c051ee5fd3e32a8562d335243be31564ab",
+      "toSha256": "955e99b68344dd22ea7e5406f05de815f989985452a6afe03ce657b4b87b57a4",
+      "from": "className:\"text-xs text-muted-as-secondary font-mono flex-shrink-0\"",
+      "to": "className:\"text-xs text-secondary font-mono flex-shrink-0\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Sb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#_c (cowork-session-live-1): use text-secondary on unsupported browser listing message",
+      "fromSha256": "74265b484d951db04c201a616225cfa8ce68329c49b24e06bd5b0cbf000c5413",
+      "toSha256": "175277c0d06d3c85a43813011245d711307fa5adfa649485047f3b9b31d043ad",
+      "from": "className:\"px-2 py-2 text-xs text-muted-as-secondary\",children:r.formatMessage({defaultMessage:\"Browser listing",
+      "to": "className:\"px-2 py-2 text-xs text-secondary\",children:r.formatMessage({defaultMessage:\"Browser listing"
+    },
+    {
       "binding": "c21f11e6d-Cyj5xu_D.js#jb",
       "why": "6.28899.6 ce5658dc8-Bq4Y0bZt.js#zl (cowork-07): the flat Claude in Chrome row may shrink (min-w-0), so long domains truncate instead of widening the panel",
       "fromSha256": "432e0c796ab32330fa0ad35c023f4f1affb0d3086e782305e22ae2fe5f6275ef",
       "toSha256": "e9502f151417c7c10250b9b7bd09282edf84a257e55b690024241a2674a35f81",
       "from": "h(\"span\",{className:\"flex items-center gap-2.5 py-1.5\",children:[p(\"span\",{className:qg.glyph",
       "to": "h(\"span\",{className:\"flex min-w-0 items-center gap-2.5 py-1.5\",children:[p(\"span\",{className:qg.glyph"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac (cowork-session-live-2): use un-gated \"Go to tab\" label (1wnRVH) for browser jump button",
+      "fromSha256": "76df8982ebb388aaa6de534c2bd40690d6dfafbeee8c11ef35c47330876e1333",
+      "toSha256": "40a6c8731c4d67b9a12fba75408e379c86e831a50e2c7aede1109427fd6b09ee",
+      "from": "Rr({id:\"37xy93\",intl:m})",
+      "to": "m.formatMessage({defaultMessage:\"Go to tab\",id:\"1wnRVH\"})"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac (cowork-session-live-2): use text-secondary on flat Claude in Chrome empty caption",
+      "fromSha256": "20a8ca6212da548af9a55b163b63d4c80c0f8ca68c0cfad1761f06c132eb2257",
+      "toSha256": "f968150ab8a9a5c0cc0da1a3d549dc1a6b1bb020328f9eb167230e6feb6e13da",
+      "from": "\"block py-1.5 text-caption text-muted-as-secondary\"",
+      "to": "\"block py-1.5 text-caption text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac (cowork-session-live-2): use text-secondary on browser latest action text",
+      "fromSha256": "1041398654972a9646e7c822a6f9da4a52bc533565dca995ef164ff9ec46a512",
+      "toSha256": "297219b688671147e833a28acde4e47d40ce57588bad095b778154c8cb967675",
+      "from": "\"text-muted-as-secondary text-caption-regular font-sans truncate\"",
+      "to": "\"text-secondary text-caption-regular font-sans truncate\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac (cowork-session-live-2): use text-secondary on browser empty status text",
+      "fromSha256": "04934f072e99fbed22437d671b9973781b025ad8c13eecf9682a5121cb5c81b0",
+      "toSha256": "fbf2902ff5c9ee2d512f832f1dac719eea71354b1fcfd1a4425028d5f6effc1e",
+      "from": "\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#jb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Ac (cowork-session-live-2): use text-secondary on Go to tab button",
+      "fromSha256": "29d3df9ef69fdf01cf1ac07d56d0bb73b2f06606d9d972e2ab1ad1ba00957b61",
+      "toSha256": "8868c6d7c323b4f40001bbf37aa1b76576d7b85d67d150511d081703fcaea9ce",
+      "from": "icon:\"ArrowUpRight\",variant:\"ghost\",size:\"xs\",className:\"text-muted-as-secondary\"",
+      "to": "icon:\"ArrowUpRight\",variant:\"ghost\",size:\"xs\",className:\"text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Pb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Mc (cowork-session-live-3): use text-secondary on Computer use empty caption",
+      "fromSha256": "0b0b391b47a66779a2a39242d33b7a83a91b10cb06a722a47666081e8842876a",
+      "toSha256": "8a8b1a561faa8334d7f6196bf938b197f604379887281767e4ef794996f94f0f",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Fb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Mc (cowork-session-live-3): use text-secondary on flat Computer use empty caption",
+      "fromSha256": "98f878bf36543c76d916b8d1875a9ecc86f1e89144865d79f487967fa949ad8d",
+      "toSha256": "bc657fd8960b92a35948f79d2885444bc93337e70e5393b8f9b332a9ac5f9e2d",
+      "from": "className:\"block py-1.5 text-caption text-muted-as-secondary\"",
+      "to": "className:\"block py-1.5 text-caption text-secondary\""
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#Lb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Pc (cowork-session-live-3): drop Open computer use activity detail trigger and mark computer-use frame private",
+      "fromSha256": "86caf01e488e4fcda85c132638533cafdbeb7774a8be520ed037a4c239a1562e",
+      "toSha256": "a8bcd60d5180ea6b45d5691ba54f9b36d5b4e59f26593ed818c8f46462e429e6",
+      "from": "onOpenDetail:c,openDetailLabel:E,collapsible:d,panelShown:u,livePreviewSessionId:r,wantsCapture:!0",
+      "to": "collapsible:d,panelShown:u,livePreviewSessionId:r,wantsCapture:!0,isFramePrivate:!0"
+    },
+    {
+      "binding": "c21f11e6d-Cyj5xu_D.js#qb",
+      "why": "web-live-482626c0a9 c78a6fb39-C2kdf7MW.js#Mc (cowork-session-live-3): use text-secondary on in-app browser subtitle",
+      "fromSha256": "25b975989a44498aeaec5e3f5eabd14c87528179933bb1e1c7cbfc825da776d6",
+      "toSha256": "ab320f3836ec5b69ea071d5d2f33d1047036f7544be5c2fc8dd5a7635908f79b",
+      "from": "className:\"text-muted-as-secondary text-caption-regular font-sans truncate\"",
+      "to": "className:\"text-secondary text-caption-regular font-sans truncate\""
     }
   ],
   "publicAssets": []

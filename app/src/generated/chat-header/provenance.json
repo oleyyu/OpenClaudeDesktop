@@ -2,6 +2,17 @@
   "referenceVersion": "4.16336.0",
   "referenceSnapshot": "snapshots/claude-4.16336.0-20261104",
   "migrationComplete": false,
+  "portedFrom": {
+    "live": {
+      "version": "web-live-482626c0a9",
+      "module": "scripts/shell-live-ports.mjs",
+      "bindings": [
+        "shared-20-DUEo90UF.js#Xw",
+        "shared-20-DUEo90UF.js#Ix",
+        "shared-20-DUEo90UF.js#Zw"
+      ]
+    }
+  },
   "scope": "Chat desktop top bar while incognito (Yw / Xw), its incognito toggle (Zw / Ix); the incognito frame and shell grid stay host code",
   "pins": "scripts/chat-header-v4.pins.json",
   "roots": {

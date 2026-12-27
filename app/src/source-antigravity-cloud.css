@@ -34,31 +34,41 @@
 
 .acv-terminal-picker-hint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 12px;
+  gap: var(--cds-gap-sm, 6px);
+  padding: var(--cds-pad-xs, 4px) var(--cds-pad-md, 12px);
   font-size: var(--cds-font-size-footnote, 12px);
   line-height: var(--cds-leading-footnote, 16px);
   color: var(--cds-text-secondary);
   background: var(--cds-surface-2);
-  border-top: 1px solid var(--cds-border);
-  border-bottom: 1px solid var(--cds-border);
+  border-top: 0.5px solid var(--cds-border);
+  border-bottom: 0.5px solid var(--cds-border);
   flex-shrink: 0;
 }
 
 .acv-terminal-picker-hint-text {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 12rem;
+}
+
+.acv-terminal-picker-hint-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--cds-gap-xs, 4px);
+  margin-inline-start: auto;
 }
 
 .acv-terminal-error {
-  padding: 8px 12px 0;
+  padding: var(--cds-pad-sm, 8px) var(--cds-pad-md, 12px) 0;
   flex-shrink: 0;
 }
 
 /* Active Cloud Composer chin row facts (responsive against ChatComposerChin's @container) */
 .sc-chin :has(> .acv-row-facts) {
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -82,21 +92,27 @@
   white-space: nowrap;
 }
 
-@container (max-width: 544px) {
+@container (max-width: 640px) {
   .acv-row-facts-branch {
     display: none;
   }
 }
 
-@container (max-width: 448px) {
+@container (max-width: 520px) {
   .acv-row-facts-repo {
     display: none;
   }
 }
 
-@container (max-width: 416px) {
+@container (max-width: 420px) {
   .acv-row-facts-env-text {
-    max-width: 6.5rem;
+    max-width: 5.5rem;
+  }
+}
+
+@container (max-width: 360px) {
+  .acv-row-facts-env-text {
+    display: none;
   }
 }
 
@@ -117,70 +133,6 @@
   width: 100%;
 }
 
-/* Match Local split-reply spacing directly below a user bubble (30px instead of 38px) and boot working-line margin (15px). */
-.acv-transcript-wrap [data-transcript-row].mt-xs {
-  margin-top: 0 !important;
-}
-.acv-transcript-wrap .source-transcript-content > .source-transcript-status:first-child {
-  margin-top: var(--chat-turn-gap, 15px);
-}
-.acv-transcript-wrap .source-transcript-content:has(> .acv-empty-state) {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.acv-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  padding: 24px;
-  max-width: 560px;
-  margin: auto;
-}
-
-.acv-empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--cds-alpha-1);
-  color: var(--cds-text-secondary);
-}
-
-.acv-empty-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--cds-text-primary);
-}
-
-.acv-empty-subtitle {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--cds-text-secondary);
-  text-wrap: balance;
-}
-
-.acv-error-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 10px;
-  padding: 36px 24px;
-  max-width: 480px;
-  margin: 24px auto;
-  border-radius: var(--cds-radius-composer, 0.875rem);
-  background: var(--cds-surface-2);
-  box-shadow: 0 0 0 1px var(--cds-border-strong, var(--cds-border));
-}
-
 .acv-chat-dock {
   width: 100%;
   flex-shrink: 0;
@@ -192,6 +144,35 @@
 
 .acv-composer-slot {
   width: 100%;
+}
+
+.acv-dock-bands {
+  --chat-column-gutter-start: var(--chat-gutter-start, var(--chat-gutter, 32px));
+  --chat-column-gutter-end: var(--chat-gutter-end, var(--chat-gutter, 32px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cds-gap-sm, 6px);
+  width: 100%;
+  max-width: calc(var(--local-transcript-width, 768px) + var(--chat-column-gutter-start) + var(--chat-column-gutter-end));
+  padding-inline: var(--chat-column-gutter-start) var(--chat-column-gutter-end);
+  margin: 0 auto var(--cds-gap-sm, 8px);
+}
+
+.acv-dock-bands:empty {
+  display: none;
+}
+
+[data-chat-gutter-start="shave"] .acv-dock-bands {
+  --chat-column-gutter-start: var(--chat-gutter-start, calc(var(--chat-gutter) - (var(--tiles-gap) - var(--tiles-padding))));
+}
+
+[data-chat-gutter-end="shave"] .acv-dock-bands {
+  --chat-column-gutter-end: var(--chat-gutter-end, calc(var(--chat-gutter) - (var(--tiles-gap) - var(--tiles-padding))));
+}
+
+[data-chat-gutter-end="bleed"] .acv-dock-bands {
+  --chat-column-gutter-end: var(--chat-gutter-end, calc(var(--chat-gutter) + var(--tiles-padding)));
 }
 
 .acv-prompt-dock {
@@ -217,6 +198,7 @@
 }
 
 @container (max-width: 560px) {
+  .acv-dock-bands,
   .acv-prompt-dock {
     --chat-gutter: 16px;
   }
@@ -224,6 +206,8 @@
 
 .acv-body {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
@@ -234,8 +218,11 @@
 }
 
 .acv-xterm-mount {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
-  height: 100%;
+  overflow: hidden;
 }
 
 .acv-xterm-mount .xterm {
@@ -244,9 +231,18 @@
   cursor: text;
 }
 
+.acv-xterm-mount .xterm.xterm-cursor-pointer,
+.acv-xterm-mount .xterm .xterm-cursor-pointer {
+  cursor: text;
+}
+
 .acv-xterm-mount .xterm-viewport {
   background-color: transparent !important;
   scrollbar-width: thin;
+}
+
+.acv-xterm-mount textarea {
+  caret-color: transparent;
 }
 
 .acv-xterm-mount .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {

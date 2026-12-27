@@ -10,7 +10,18 @@
       "shared-19-UalAfDtn.js#QF",
       "shared-140-DfG6VwpK.js#za",
       "shared-21-CuohtEoj.js#fO"
-    ]
+    ],
+    "live": {
+      "version": "web-live-482626c0a9",
+      "module": "scripts/shell-live-ports.mjs",
+      "bindings": [
+        "shared-22-BACJUrcb.js#vB",
+        "shared-19-UalAfDtn.js#QF",
+        "shared-21-CuohtEoj.js#x_",
+        "shared-21-CuohtEoj.js#v_",
+        "shared-140-DfG6VwpK.js#za"
+      ]
+    }
   },
   "pins": "scripts/frame-sidebar-v4.pins.json",
   "roots": {

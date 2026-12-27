@@ -564,7 +564,7 @@
       "target": "message-row.mjs",
       "source": "cc1aae219-BbSf__8R.js",
       "sourceSha256": "d3fa3ea4f4d7c91c4f9bf37c572230a56cf672f7deadf2078e9adbb9959299e5",
-      "sha256": "486a98dc40b7d752b07d9fe899ec003314721c64540d4118e1150b7ea2fb41d9",
+      "sha256": "a0cf123e147160509d47753a963f10deab8746f0493b5aba193630eac3be4475",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -872,7 +872,7 @@
       "target": "shared-8.mjs",
       "source": "shared-8-BqfCbkJd.js",
       "sourceSha256": "d9aa7c7f690b43147e921fbef5473f2311a1474e316c44e6db5ef07e9fede5bc",
-      "sha256": "5f745f0358f3df5ff8d81f2ad7c30b1ffe3857e46cba76ef8dee3f3479a14da8",
+      "sha256": "e863bb2ab5417f4c8fb601927d508b0f1b707cd7456759ea42170a48c71094eb",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -937,7 +937,7 @@
       "target": "disclaimer.mjs",
       "source": "ca2ef848d-DA54buzo.js",
       "sourceSha256": "3d169ec3667c864eba04f72356f90aa55b2057354dd3fbb8e26d953d47840220",
-      "sha256": "449f75919d6c8accfbcc08942152a254e07266145117b46295ff8a303fec34c2",
+      "sha256": "73c12b4d96db6ddbe4fccc7baf516a040eaf884caaaf63ebf9231f4a1ce0f6b4",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -1886,7 +1886,7 @@
       "target": "feedback-form.mjs",
       "source": "shared-6-2QYRw_Wv.js",
       "sourceSha256": "a5e6885abc21539c4729012fc1fab423776f45331ace70f5da6679cca6af6a20",
-      "sha256": "db9ae35e71792ed45b8fac54a7c064f4bd975ffabe92d47c5fc85f787942f254",
+      "sha256": "187e2a9ff312a722c9d1c57491c0412dee057184f1b868e6bbb00a16f468894e",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2658,7 +2658,7 @@
       "target": "assistant-message.mjs",
       "source": "c7dd2633f-CvrjtTGG.js",
       "sourceSha256": "cdd87e256d1edc0cc74c933df93d17a36dd87054a75c7493d8495d58c2ea176e",
-      "sha256": "6be2be83a14ac79cde83149a8da3edd6c3c69f2687b9ab9a5898b6d4791b6b55",
+      "sha256": "c0b9a308e22f057d36a7e0f25a72cd7146dcacba8501459d86210a2e2b720737",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -2778,7 +2778,7 @@
       "target": "jump-to-latest.mjs",
       "source": "cf854d0e8-YPmDYG3q.js",
       "sourceSha256": "3067f911c37d94ddfd328728e6d4d4a21e2e0fa6a9d9af06c75fadb55362c336",
-      "sha256": "379450c72adfdef4cff01492b75d2850207573ab4a47a33f678e165fc2a1c5f7",
+      "sha256": "4a94bb54ec59088b57bfa9c711489f60d2a9cebebf067de81b3aaccc7f5ab7f0",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -3109,6 +3109,14 @@
       "to": ""
     },
     {
+      "binding": "cc1aae219-BbSf__8R.js#Vj",
+      "why": "web-live-482626c0a9 shared-80-Bq3s5JuP.js#yg (tr-02): codeIsOff warning copy updated to Create and edit files in Settings > Capabilities",
+      "fromSha256": "e7fdcf3eb4701e7c908e6f374a47d1fba591c422f2177d440979f2dd547b83db",
+      "toSha256": "e402a95834850e32fa6a7161731cc7bcbd717e4fa82ae5a176c61ca0ac91ea99",
+      "from": "defaultMessage:\"To run code, enable code execution and file creation in Settings \\u2192 Capabilities.\",id:\"/uL1gF+0iz\"",
+      "to": "defaultMessage:\"To run code, turn on \\u201CCreate and edit files\\u201D in Settings > Capabilities.\",id:\"xbxUcX\""
+    },
+    {
       "binding": "cc1aae219-BbSf__8R.js#xM",
       "why": "6.28899.6 cb604277f-C8sWQ3nq.js#js (chat-04): previous step is MessageActions.Action with data-version-step",
       "fromSha256": "a1bc02930b2213a7e87c7a740ea9b517c2a7e8a590d635e26dce3659aa28d1f3",
@@ -3125,6 +3133,22 @@
       "to": "m(Sd.Action,{\"data-testid\":g,\"data-version-step\":\"next\",icon:\"CaretRight\",label:v,disabled:o,onClick:u})"
     },
     {
+      "binding": "cc1aae219-BbSf__8R.js#xM",
+      "why": "web-live-482626c0a9 cd2bb2076-nR2Leyjh.js#K (tr-01): version counter uses text-secondary",
+      "fromSha256": "3abe3a101b19cf9306a8a952a70bd8606db06d6a2ebd8243ea9b1c7638806ffb",
+      "toSha256": "a7d5a16d5927745e854f3b189dbfa9056b0609618159a774322553b341248ff5",
+      "from": "className:\"self-center shrink-0 select-none text-caption-regular font-sans text-muted-as-secondary\"",
+      "to": "className:\"self-center shrink-0 select-none text-caption-regular font-sans text-secondary\""
+    },
+    {
+      "binding": "shared-8-BqfCbkJd.js#BQ",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#Ma (tr-03): inline disclaimer slots use text-secondary and drop cowork trailing button margin",
+      "fromSha256": "d8df25b7447e79fa46767c1124db879bb478049d1545badf833c18342afb33f7",
+      "toSha256": "9283f990f74f65b4ac49e523d74f8752bf0ae88993c16b2ea945c2d5931ca31b",
+      "from": "BQ={cowork:\"text-muted-as-secondary text-end [&_a]:text-inherit [&_:is(button,a):last-child:not(:first-child)]:ms-4\",besideControls:\"text-muted-as-secondary [&_a]:text-inherit text-start @[24rem]:ps-md\",centred:\"text-muted-as-secondary [&_a]:text-inherit text-center\"}",
+      "to": "BQ={cowork:\"text-secondary text-end [&_a]:text-inherit\",besideControls:\"text-secondary [&_a]:text-inherit text-start @[24rem]:ps-md\",centred:\"text-secondary [&_a]:text-inherit text-center\"}"
+    },
+    {
       "binding": "ca2ef848d-DA54buzo.js#dB",
       "why": "6.28899.6 c04a1223c-DVf1fCeh.js#XG (chat-07): reduced motion: no spark slide",
       "fromSha256": "f72bb6039e6a7f164119753271f3c237ee8f1238ff8e3ef971afbb5f1cbf901d",
@@ -3133,28 +3157,84 @@
       "to": "\"flex items-center transition-transform duration-300 ease-out motion-reduce:transition-none\""
     },
     {
+      "binding": "ca2ef848d-DA54buzo.js#s$",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#FN (tr-04): activity dots skip fade-out delay when unseen",
+      "fromSha256": "9d036339079cf172c302518601b20a5c0c1d6256e7c3f15440704e18d9585e82",
+      "toSha256": "9247d42be8d8aa53ccf78cd75fda3fd0a6b1e61e8938fae6c417e66f34726115",
+      "from": "{activity:t,handsOver:n}=e,r=n!==void 0&&n,i=se()",
+      "to": "{activity:t,handsOver:n,unseen:_u}=e,r=n!==void 0&&n,i=se()||(_u!==void 0&&_u)"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#s$",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#FN (tr-04): activity dots use transition-motion",
+      "fromSha256": "3c50a84423ddf028c97b7afef10036af91b67e6e3e2c6eaf7aef943751f21076",
+      "toSha256": "719310908dd4d7bea398b718acdbd2849cc8bd9e284112cc0792448585914e3f",
+      "from": "\"absolute inset-0 flex items-center justify-center transition-[scale,opacity] duration-300 ease-out\"",
+      "to": "\"absolute inset-0 flex items-center justify-center transition-motion duration-300 ease-out\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#Zce",
+      "why": "web-live-482626c0a9 shared-41-BZlYP5ZC.js#mi (tr-04): footer spark drops data-placement and uses -translate-x-1.5 when leading a turn",
+      "fromSha256": "f4db2393d3ee9bb455246e4b887645d4e8d993a44b5cd57699249ac314fb2624",
+      "toSha256": "80a3e3fa581d6f8cbedd167f94a3bce63d602725c1a961ccf609af9eee0cdf88",
+      "from": "E=C?\"working-row\":void 0,D=C?\"-translate-x-[6px] translate-y-[calc(var(--cds-h-control)/2-var(--cds-icon)-16px)] [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-[6px]\":\"-translate-x-px [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-px\"",
+      "to": "E=void 0,D=C?\"-translate-x-1.5 [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-1.5\":\"-translate-x-px [&:where(:root[dir=rtl]_:dir(rtl))]:translate-x-px\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#Zce",
+      "why": "web-live-482626c0a9 shared-41-BZlYP5ZC.js#mi (tr-04): footer dots receive unseen when hidden or collapsed",
+      "fromSha256": "0e98f681f42d9b0456c9983a824e4535347c872a0bcb10d897cb7a2c3f43a526",
+      "toSha256": "a1e223583935ccd67c482bbe113e73e9a467fa5333b71bfb60f51372b7e7d107",
+      "from": "u(s$,{activity:s,handsOver:C&&!n})",
+      "to": "u(s$,{activity:s,handsOver:C&&!n,unseen:n||S})"
+    },
+    {
       "binding": "ca2ef848d-DA54buzo.js#H9",
-      "why": "6.28899.6 c04a1223c-DVf1fCeh.js#L$ (chat-01): chin disclaimer link (inline)",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): inline local agent route beside chin controls uses besideControls (Ma.b) unless inTaskChin or !C",
+      "fromSha256": "e4529785454b61ccf5ab75c4f377bbb5c5863b9dfce0c52c57e918a87bdc2076",
+      "toSha256": "99949115b6f1ae9bfe3f66567f9ba23928d94af4df905978a76fa7250eeb4a35",
+      "from": "I=d?S===\"all\"?Ep.centred:y?Ep.cowork:C&&!w?Ep.besideControls:Ep.centred:",
+      "to": "I=d?S===\"all\"?Ep.centred:y&&(e.inTaskChin||!C)?Ep.cowork:C&&!w?Ep.besideControls:Ep.centred:"
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#H9",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): non-inline disclaimer uses text-secondary",
+      "fromSha256": "669bf5345d9e788d713b46c57b727962eef48ce5f72e68ac5a38a0ab35546aa0",
+      "toSha256": "dbb8b2f71095386e8c069614c3e03d5f95729533155d242c87a9695acb6d0aa8",
+      "from": "\"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-muted-as-secondary\"",
+      "to": "\"pointer-events-auto relative z-0 -mt-10 bg-page pb-2 pt-12 text-center text-xs text-secondary\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#H9",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): inline disclaimer link uses support.claude.com and text-secondary",
       "fromSha256": "f2e70e10639425d3ca9b89f583f32bd85e69cfbb31b207ad36454bbd420bc24f",
-      "toSha256": "b7f105a79c10f4c444d9fa13d2c2df88ebbe7dc3f5b24919473e9816e4e6541a",
+      "toSha256": "2cd8464992a9ea2da3a9decc07c28f705e8473a654bf4888550ad98b1f8668df",
       "from": "href:\"https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-muted-as-tertiary hover:underline underline-offset-2\"",
-      "to": "href:\"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-muted hover:underline underline-offset-2\""
+      "to": "href:\"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-secondary hover:underline underline-offset-2\""
     },
     {
       "binding": "ca2ef848d-DA54buzo.js#H9",
-      "why": "6.28899.6 c04a1223c-DVf1fCeh.js#L$ (chat-01): centred disclaimer link",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): centred disclaimer link uses support.claude.com and text-secondary",
       "fromSha256": "cbb3a02f47fe3d183038c8d8c5f06c2fc5b734e2053a65dd9fad035f7c989909",
-      "toSha256": "4ee69a7c913346346902e5b18df260efce57a24082aacf673465c0a32cdeb0e7",
+      "toSha256": "ef1ed251b23530e381388a171b29217fe2f29f82573c99c47cd5d7215683a9ea",
       "from": "href:\"https://support.anthropic.com/en/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-muted-as-tertiary hover:text-secondary transition\"",
-      "to": "href:\"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-muted hover:text-secondary transition\""
+      "to": "href:\"https://support.claude.com/articles/8525154-claude-is-providing-incorrect-or-misleading-responses-what-s-going-on\",target:\"_blank\",rel:\"noopener noreferrer\",className:\"not-hover:not-focus-visible:text-secondary hover:text-secondary transition\""
     },
     {
       "binding": "ca2ef848d-DA54buzo.js#H9",
-      "why": "6.28899.6 c04a1223c-DVf1fCeh.js#L$ (chat-01): trailing sentence hides on a short chin line",
-      "fromSha256": "fcafc416762b7cf35ef5eed1d5b9037b9e09fb42f4d003fa30a037f13391f5b7",
-      "toSha256": "049257dcfa7bf30146b870c8e614e3c1507e0f6809df4b6ee791231561f81470",
-      "from": "@max-[60rem]:group-data-[chip]/chin-trail:!hidden",
-      "to": "@max-[60rem]:group-data-[short-line]/chin-trail:!hidden"
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): inline trailing sentence drops disclaimer-tight and hides on short chin line",
+      "fromSha256": "f1d3e6cc7e3b3bc10985eed7e8594bacf2acb15da0afaeea852a55391844f2d3",
+      "toSha256": "f6ae07222007afedb56bf27748d170fa8849a9fedb8e28243a42b0173ffd71dc",
+      "from": "l(\"hidden @[38rem]:inline\",\"group-data-[disclaimer-tight]/chin-trail:!hidden @max-[60rem]:group-data-[chip]/chin-trail:!hidden\")",
+      "to": "\"hidden @[38rem]:inline @max-[60rem]:group-data-[short-line]/chin-trail:!hidden\""
+    },
+    {
+      "binding": "ca2ef848d-DA54buzo.js#H9",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#K6 (tr-03): inline Give us feedback hides below 36rem when beside controls",
+      "fromSha256": "e5ec6d64280a60ffbab0997a44ca8899a42c72c7985da625ee915cbf6c1e4fdc",
+      "toSha256": "3b717ee4338230aba959dc69d5c3a5b1071def3278628fd46d868e8ebc03c793",
+      "from": "v&&b&&f(h,{children:[\" \",u(H,{className:\"text-inherit\",onClick:M,children:u(Q,{defaultMessage:\"Give us feedback\",id:\"aQPexOUJ+Y\"})})]})",
+      "to": "v&&b&&f(h,{children:[\" \",u(H,{className:l(\"text-inherit\",C&&\"@max-[36rem]:hidden\"),onClick:M,children:u(Q,{defaultMessage:\"Give us feedback\",id:\"aQPexOUJ+Y\"})})]})"
     },
     {
       "binding": "shared-6-2QYRw_Wv.js#k_",
@@ -3181,6 +3261,14 @@
       "to": "onChange:e=>{k.current=e.target.value,gu(e.currentTarget)}})):$[89]"
     },
     {
+      "binding": "shared-6-2QYRw_Wv.js#k_",
+      "why": "web-live-482626c0a9 cb9083ef2-rNqMZXPr.js#Q (tr-07): feedback dialog privacy notice uses text-caption italic text-secondary",
+      "fromSha256": "077aab7a5440a1171bb7d0107bbfaba085895a44041db03afd2313b429bfeb8b",
+      "toSha256": "c858a215c26a5496790061bfd85a59ed7952f7e7714b1fe79e0d8f319975cc2e",
+      "from": "className:\"text-muted-as-secondary italic leading-tight\"",
+      "to": "className:\"text-caption italic text-secondary\""
+    },
+    {
       "binding": "shared-4-C_EiQb9h.js#ev",
       "why": "6.28899.6 cc1aae219-DxWzxIKS.js#tS (chat-06): reserve one extra memo slot for waiting className dependency",
       "fromSha256": "5eede26578a8c12ac042669c54a6e85ae4b911ff6795956a35f425568ab7c40d",
@@ -3205,12 +3293,12 @@
       "to": "n(\"div\",{...a,\"data-equation-scope\":\"\",className:d,children:p})"
     },
     {
-      "binding": "cf854d0e8-YPmDYG3q.js#c",
-      "why": "6.28899.6 cf854d0e8-BSmBV0mY.js#l (chat-08): hidden state transitions visibility after the fade",
-      "fromSha256": "9af06b91b88ebff7f1d3c2c33d1ab790d0db780d75176fa33c3bf5cb417fb062",
-      "toSha256": "4ef9f64578bda0ed43299df050808b23b9a42c197256f887407f944bc983167c",
-      "from": "k=g?\"transition-[opacity,border-color] duration-200\":\"transition-opacity duration-200\"",
-      "to": "k=l?g?\"transition-[opacity,border-color] duration-200\":\"transition-opacity duration-200\":g?\"transition-[visibility,opacity,border-color] duration-[0s,200ms,200ms] delay-[200ms,0s,0s]\":\"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]\""
+      "binding": "c7dd2633f-CvrjtTGG.js#y",
+      "why": "web-live-482626c0a9 shared-100-DoU6pOSf.js#C6 (tr-06): AssistantMessageText no longer overrides code block bg/border (owned by ChatCodeBlock bg-surface-3/50 border)",
+      "fromSha256": "8cacb9cdf30ea37bdac2a7ab10df0c7676f93ea62bbf6bdb8a973770e2c7bb69",
+      "toSha256": "90f8e238f7555da8649d127f4ea367ee9e1c7cfa26799380d4a8ed1e0abfde52",
+      "from": "\"font-claude-response relative leading-[1.65rem] [&_pre>div]:bg-bg-000/50 [&_pre>div]:border-0.5 [&_pre>div]:border-border-400 [&_.ignore-pre-bg>div]:bg-transparent\"",
+      "to": "\"font-claude-response relative leading-[1.65rem]\""
     },
     {
       "binding": "cf854d0e8-YPmDYG3q.js#c",
@@ -3238,11 +3326,35 @@
     },
     {
       "binding": "cf854d0e8-YPmDYG3q.js#c",
-      "why": "6.28899.6 cf854d0e8-BSmBV0mY.js#l (chat-08): pressing the button does not take the focus from an editable element",
+      "why": "web-live-482626c0a9 shared-786-uHwVhTUk.js#k (tr-05): hidden jump button simplifies visibility/opacity transition",
+      "fromSha256": "9af06b91b88ebff7f1d3c2c33d1ab790d0db780d75176fa33c3bf5cb417fb062",
+      "toSha256": "b06e1eaa28667a2abb9ac389b3be9d4b72ad501b9f9dda665f82f329e7be4b02",
+      "from": "k=g?\"transition-[opacity,border-color] duration-200\":\"transition-opacity duration-200\"",
+      "to": "k=l?g?\"transition-[opacity,border-color] duration-200\":\"transition-opacity duration-200\":\"transition-[visibility,opacity] duration-[0s,200ms] delay-[200ms,0s]\""
+    },
+    {
+      "binding": "cf854d0e8-YPmDYG3q.js#c",
+      "why": "web-live-482626c0a9 shared-786-uHwVhTUk.js#k (tr-05): jump button uses 1px border, bg-surface-3/80, and data-yields rules",
+      "fromSha256": "d5229baf771f5b995bbf7943d395383e984a1e949aa5636a571581d57868c123",
+      "toSha256": "fdf3da21e3c12c601709530fc1bb2dcc9f652929bfe0edfb47ea72c169152337",
+      "from": "\"border-0.5 overflow-hidden !rounded-full p-1\",\"shadow-md hover:shadow-lg\",\"bg-bg-000/80\",\"backdrop-blur\",\"before:absolute before:inset-0 before:transition-colors before:duration-200 hover:before:bg-fill-ghost-hover\",k,A,",
+      "to": "\"border overflow-hidden !rounded-full p-1\",\"shadow-md hover:shadow-lg\",\"bg-surface-3/80\",\"backdrop-blur\",\"before:absolute before:inset-0 before:transition-colors before:duration-200 hover:before:bg-fill-ghost-hover\",k,\"data-yields:not-hover:opacity-0 data-yields:not-hover:backdrop-blur-none\",A,"
+    },
+    {
+      "binding": "cf854d0e8-YPmDYG3q.js#c",
+      "why": "web-live-482626c0a9 shared-786-uHwVhTUk.js#k (tr-05): streaming rim uses clay-emphasized/30 only when not hovered or focus-visible",
+      "fromSha256": "d219b7d546d6669059efef013fcc6671dc98b4df083ac4f9878b69cf93a5f515",
+      "toSha256": "92bea635f5fa75ac16b46f65d914cce997d4259ca0952d7b10675984fb982fb0",
+      "from": "A=m&&\"border-accent-brand/30\"",
+      "to": "A=m&&\"not-hover:not-focus-visible:border-clay-emphasized/30\""
+    },
+    {
+      "binding": "cf854d0e8-YPmDYG3q.js#c",
+      "why": "web-live-482626c0a9 shared-786-uHwVhTUk.js#k (tr-05): jump button exposes data-jump-to-latest, data-tinted-rim, and keeps editable focus on pointer down",
       "fromSha256": "6e0448b056d7c410ebfc6d40994ec36b186e6e4db571df9a00e2d4aa5e0e16af",
-      "toSha256": "5d6dd7db1a1516a5e3f48f1e78263bfb98b369cd39740cd67df2c94ea6e3b599",
+      "toSha256": "8b4c9119da683aa7cadafd9cd75eac18d56896cd5bf1a6eac5d2afbbaf45c1b9",
       "from": "n(\"button\",{\"data-testid\":\"jump-to-latest\",onClick:u,",
-      "to": "n(\"button\",{\"data-testid\":\"jump-to-latest\",onClick:u,onMouseDown:keepEditableFocusOnMouseDown,"
+      "to": "n(\"button\",{\"data-testid\":\"jump-to-latest\",\"data-jump-to-latest\":!0,\"data-tinted-rim\":(T&&m)||void 0,onClick:u,onMouseDown:keepEditableFocusOnMouseDown,"
     }
   ],
   "publicAssets": []

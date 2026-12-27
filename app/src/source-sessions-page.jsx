@@ -52,6 +52,9 @@ export function SourceSessionsPage({sessions=[],state={},metadata={},repoIdentit
   const sideChatRowsShown=useSideChatRowsShown();
   const records=useMemo(()=>sessionPageRecords(sessions,{state,metadata,repoIdentities,engine,sideChatRowsShown}),[sessions,state,metadata,repoIdentities,engine,sideChatRowsShown]);
   const byId=useMemo(()=>new Map(records.map(row=>[row.ref.id,row.hostSession])),[records]);
+  const hasCloudSessions=useMemo(()=>sessions.some(session=>session?.isCloud||String(session?.id||'').startsWith('cloud:')),[sessions]);
+  const effectiveLoading=loading&&!hasCloudSessions;
+  const effectiveLoadFailed=loadFailed&&!hasCloudSessions;
   const entryKey=historyKey==null?null:`${scopeKey}\u0000${historyKey}`;
   mirrorSessionsPageHistoryKey(entryKey);
   const router=useMemo(()=>({
@@ -59,10 +62,18 @@ export function SourceSessionsPage({sessions=[],state={},metadata={},repoIdentit
     replace:href=>{const next=sessionsPageSurfaceFromHref(href);setSurface(next);onSurfaceChange?.(next);},
     back(){},forward(){},refresh(){},prefetch(){},
   }),[onNew,onSurfaceChange]);
-  const list=useMemo(()=>({sessions:records,isInitialLoading:loading,isCodeLoading:loading,isCodeLoadError:loadFailed}),[records,loading,loadFailed]);
+  const list=useMemo(()=>({sessions:records,isInitialLoading:effectiveLoading,isCodeLoading:effectiveLoading,isCodeLoadError:effectiveLoadFailed}),[records,effectiveLoading,effectiveLoadFailed]);
   const host=useMemo(()=>({list,router,search:sessionsPageSearch(surface),pathname:sessionsPagePathname,historyKey:entryKey,
     getRowHref:ref=>sessionPageHref(ref.id),linkComponent:SessionsPageLink}),[list,router,surface,entryKey]);
-  const openRowMenu=useCallback((id,anchor,entry)=>{const session=byId.get(id);if(session)onSessionMenu?.(session,anchor,entry);},[byId,onSessionMenu]);
+  const openRowMenu=useCallback((id,anchor,entry)=>{
+    const session=byId.get(id);
+    if(!session)return;
+    const isCloud=!!(session.isCloud||String(session.id||'').startsWith('cloud:'));
+    const target=isCloud&&!session.cloudId
+      ?{...session,isCloud:true,cloudId:String(session.id).slice(6)}
+      :session;
+    onSessionMenu?.(target,anchor,entry);
+  },[byId,onSessionMenu]);
   // hp → Xu: the row's actions rail with its "More options for {chatName}" menu trigger (the host session menu).
   const renderCodeRowActions=useCallback(data=>{
     if(!onSessionMenu||!byId.has(data.id))return null;

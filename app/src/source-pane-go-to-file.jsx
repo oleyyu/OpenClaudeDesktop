@@ -16,6 +16,7 @@ import { diffFileEntries } from "./diff-file-list-model.mjs";
 import { requestDiffReveal } from "./diff-reveal.mjs";
 import { GO_TO_FILE_FLIP_PX, GO_TO_FILE_LIMIT, GO_TO_FILE_SHORTCUT, goToFileItems, isGoToFileShortcut } from "./diff-go-to-file-model.mjs";
 import { t, tn } from "../electron/i18n/index.mjs";
+import { DiffPairCounts } from "./source-git-counts.jsx";
 
 // The Changes header's "Go to file" — 3.6556.2 cccc2cf0a CC (W12b cf-04), on shared-frame Ci (view-tabs CdsCombobox):
 //   P.Root {items, filteredItems (the first SC = 100 matches), open, onOpenChange, value: null, onValueChange, inputValue,
@@ -83,12 +84,10 @@ export function goToFileMatches(rows, query) {
   return { filtered, positions, byPreviousPath };
 }
 
-// Hp (c44d00c7f hs): the footnote +N / −N; a parser fallback (unknown counts) has none.
+// Hp (c44d00c7f hs; 19.39161.7 ce12b3e72 over c9741ff64 d2): the footnote +N / −N; a parser fallback (unknown counts) has none.
 function Counts({ additions, deletions }) {
   if (!Number.isFinite(additions) || !Number.isFinite(deletions)) return null;
-  return <span className="flex shrink-0 items-center gap-0.5 text-footnote tabular-nums">
-    <span className="text-git-added">{`+${additions}`}</span><span className="text-git-removed">{`−${deletions}`}</span>
-  </span>;
+  return <DiffPairCounts added={additions} removed={deletions} className="text-footnote" />;
 }
 
 /**

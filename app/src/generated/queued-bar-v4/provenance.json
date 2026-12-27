@@ -16,15 +16,15 @@
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "chat-projects-v4": "64d1bb9bf003ed9d4b8120ee8fc784d4415f2edf2723f8fb55d60e18f4160c1a",
+    "chat-projects-v4": "32cebf58b2e229280084a468ad0a7bf8fac864d987e0c56e63b0feb85dfb40d7",
     "code-composer-v4": "790474088f1c0e0c55acdc7df6b71b6b7c1e4066587186358cab89f118cc7eb8",
-    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
-    "frame-sidebar-nav": "f4ded6d7f5e73407d1bdd5a97ead2bf43ba45428afaae77d458c4f353881cb87",
+    "cowork-scheduled-v4": "fd4eb1e7aeb78f8c96f95a67ed7b1e3f50abadaba5ca44a6641615dd781eb832",
+    "frame-sidebar-nav": "95fbf6258f6897fe5bf1bb4f83f05a870d4e8ced162715ccf83691b4054b797a",
     "proposal-group-v4": "3815109d59614fda7f877201aa36f2c30cd39d1142951caf2bcbec13d41fb4c2",
     "r3b-transcript-v4": "e0a810607c37ae9830fa148d75d0ba11bf3ee906132273498215cfff8293c3b1",
-    "titlebar": "2dd44c38110a44ae9496e228233cf2f56f910e3813cd40a552416873a7c058ef",
+    "titlebar": "6413c321b32e4bb7476a2ea9e0f9240e58dea67ba89b32b896f6f10392528db3",
     "turn-plan-v4": "cff6aa36920792474e741b7b97f69530eb0927d6023048df635d41e010b04fc0",
-    "session-rail-changes-v4": "fc60edc8e3365bdf22473648db50392da1f19ae072bd277e5552129bb1ef79a4",
+    "session-rail-changes-v4": "ef7cca26607b23609f85fdb63193fba493c8c54c3dfabb660d227da954dddfde",
     "working-line-v4": "80424a64c5ca6dd1717e81ee65bcdafd9c2011fe43943fc305f201bf147413f9"
   },
   "roots": [

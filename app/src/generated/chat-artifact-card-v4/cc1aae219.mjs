@@ -186,10 +186,6 @@ function c1(e) {
               $,
               25,
               (e) => {
-                if (F) {
-                  S("user");
-                  return;
-                }
                 a?.(e, o.uuid, g.version_uuid, { toolUseId: s });
               },
               g.version_uuid,
@@ -226,10 +222,10 @@ function c1(e) {
     H = !te && c !== "multi_edit_not_last",
     U = rd() === "sheet";
   if (h || ((r?.is_error || (L && !g.content)) && !g.id)) return null;
-  let W = H && (l ? "pt-2" : U ? "pt-4" : "pt-3"),
-    ne = H && (d ? "pb-2" : U ? "pb-4" : "pb-3"),
+  let W = H && (l ? "pt-2" : "pt-4"),
+    ne = H && (d ? "pb-2" : "pb-4"),
     re = c === "multi_edit_not_last" && (te ? "hidden" : "invisible h-0"),
-    G = U && "ps-[var(--msg-block-inset,0.5rem)]",
+    G = "ps-[var(--msg-block-inset,0.5rem)]",
     ie = J4($, 40, W, ne, re, G)
       ? K4($, 40, W, ne, re, G, p(W, ne, re, G))
       : $[44],

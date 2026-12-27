@@ -42,6 +42,8 @@ import { t } from "../electron/i18n/index.mjs";
 // VA's top bar row while incognito on a Mac (O = 48) and vA() with fizzy-lake panels off (gc() false → 48).
 export const INCOGNITO_TOP_BAR_ROW = "48px";
 export const INCOGNITO_MAIN_PADDING = "calc(48px - var(--desktop-top-bar-row-height, 0px)) 8px 8px";
+// Code workspace sits inside SourceIncognitoFrame's exact inner rect (top 50px = 48px bar + 2px lip, 8px sides/bottom).
+export const INCOGNITO_CODE_MAIN_PADDING = "2px 8px 8px";
 // Official Claude 6.28899.6 index-BGZ9T-YP.js#ban / 19.9903.1 index-z5XHsaqJ.js#AGC:
 // inset-[8px] + top calc(calc(3rem + 2px) + var(--app-top-offset, 0px)) + 6.25rem solid-primary/text-primary outer frame.
 export const INCOGNITO_FRAME_CLASS =
@@ -49,6 +51,9 @@ export const INCOGNITO_FRAME_CLASS =
 // VA's content div while incognito (g = vK false, u = fizzy-lake panels false → yA(true)).
 export const INCOGNITO_CONTENT_CLASS =
   "flex min-h-0 min-w-0 w-full overflow-x-clip relative overflow-y-auto [scrollbar-gutter:stable] print:!overflow-visible";
+// Code manages scrolling inside each tile/pane (Transcript, Diff, Files, Terminal, Preview, Rail), so clip vertically with no outer gutter.
+export const INCOGNITO_CODE_CONTENT_CLASS =
+  "flex min-h-0 min-w-0 w-full overflow-x-clip relative overflow-y-clip print:!overflow-visible";
 // LA's main-content (`o("w-full relative min-w-0 h-full print:!h-auto", h)`, h false: Mo() is true).
 export const INCOGNITO_MAIN_CLASS = "w-full relative min-w-0 h-full print:!h-auto";
 
@@ -72,7 +77,7 @@ export function SourceIncognitoFrame() {
 // centered incognito privacy notice + "Learn more" link directly below the composer on the incognito New page.
 export function SourceIncognitoLandingNotice({ surface = "chat", onOpenLink = null } = {}) {
   const hubLook = useHubLook();
-  const useSessionCopy = hubLook || surface === "cowork";
+  const useSessionCopy = hubLook || surface === "cowork" || surface === "code";
   const notice = useSessionCopy
     ? t("Incognito sessions stay out of your history, memory, and search, and aren’t used to train Claude.")
     : t("Incognito chats stay out of your history, memory, and search, and aren’t used to train Claude.");
@@ -100,13 +105,15 @@ export function SourceIncognitoLandingNotice({ surface = "chat", onOpenLink = nu
 // the same when incognito turns on or off: only classes and styles change, the top bar and the frame fill fixed slots.
 // `pathname` is the host route the top bar's selectors read ("/new" on the incognito New chat/cowork page, "/chat/<id>" in
 // an incognito session); `onExit` leaves incognito (Zw's setIncognitoModeEnabled(false)).
-export function SourceIncognitoShell({ active, onExit, pathname, children }) {
+export function SourceIncognitoShell({ active, onExit, pathname, surface = "chat", children }) {
+  const isCode = surface === "code";
   return (
     <div className={active ? "grid w-full overflow-hidden" : "contents"}
+      data-incognito-surface={active && isCode ? "code" : undefined}
       style={active ? { height: "100%", gridTemplateRows: `${INCOGNITO_TOP_BAR_ROW} 1fr`, "--desktop-top-bar-row-height": INCOGNITO_TOP_BAR_ROW } : undefined}>
-      {active ? <ChatDesktopTopBar incognito onToggleIncognito={onExit} pathname={pathname} /> : null}
-      <div className={active ? INCOGNITO_CONTENT_CLASS : "contents"}>
-        <div className={active ? INCOGNITO_MAIN_CLASS : "contents"} style={active ? { padding: INCOGNITO_MAIN_PADDING } : undefined}>
+      {active ? <ChatDesktopTopBar incognito onToggleIncognito={onExit} pathname={pathname} surface={surface} /> : null}
+      <div className={active ? (isCode ? INCOGNITO_CODE_CONTENT_CLASS : INCOGNITO_CONTENT_CLASS) : "contents"}>
+        <div className={active ? INCOGNITO_MAIN_CLASS : "contents"} style={active ? { padding: isCode ? INCOGNITO_CODE_MAIN_PADDING : INCOGNITO_MAIN_PADDING } : undefined}>
           {children}
         </div>
         {active ? <SourceIncognitoFrame /> : null}

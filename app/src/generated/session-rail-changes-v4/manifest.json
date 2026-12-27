@@ -4108,7 +4108,7 @@
       "target": "c60636ac6.mjs",
       "source": "c60636ac6-Qhz8qfr3.js",
       "sourceSha256": "2e0ba964559adf5d04ba28cd97acd8bdc11d7d14a4a91a2ea45e79b2fff024f1",
-      "sha256": "8b4a6cbac759602ac7ef1968e9ab60d3f8f2705c690db2ae211534a795347de4",
+      "sha256": "56eb54c71830a1a7eeb44d189be49e024d91057aab53d7247c57f0e00b4297db",
       "referenceVersion": "4.16336.0",
       "bindings": [
         {
@@ -5831,6 +5831,22 @@
       "toSha256": "cf528193c01164f7d83f1df918d4d5bfad2ab06e1ad7eb5cb3ad11749a6f0f06",
       "from": "color:\"var(--cds-text-git-opened)\"",
       "to": "color:\"var(--cds-text-git-added)\""
+    },
+    {
+      "binding": "c60636ac6-Qhz8qfr3.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the added count is text-success (dark: text-git-added)",
+      "fromSha256": "89e7baaf12b72f96d6e198969ee143e4a7ce78f5f6a4eddafc076decbeb48ec6",
+      "toSha256": "31345787d6a6f43428b89d4a33bce0dfc11406981558dc67d785929d2170a647",
+      "from": "\"text-git-added\"",
+      "to": "\"text-success dark:text-git-added\""
+    },
+    {
+      "binding": "c60636ac6-Qhz8qfr3.js#Qe",
+      "why": "19.39161.7 c60636ac6-B107qWvu.js#n5 (diff-counts): the removed count is text-danger",
+      "fromSha256": "26ea32116ff10a63031acbc8cb926b2eb51bab8583725dd89102c3e206c1b497",
+      "toSha256": "e2588e7a133dd1bb92e54b90ccd2842701cdc1831e439cf84432d71fbf6ec620",
+      "from": "\"text-git-removed\"",
+      "to": "\"text-danger\""
     },
     {
       "binding": "c96d752d0-D9VB6ArX.js#gje",

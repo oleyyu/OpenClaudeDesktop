@@ -431,7 +431,7 @@ function V(n) {
     y =
       sr === !0
         ? "font-sans text-footnote font-normal text-secondary forced-colors:text-[color:GrayText]"
-        : `font-sans ${v} font-normal text-muted`,
+        : `font-sans ${v} font-normal text-secondary`,
     b = `min-w-0 break-words font-sans ${sr === !0 ? "text-body" : v} text-primary`,
     x,
     S,
@@ -534,7 +534,7 @@ function V(n) {
               "div",
               {
                 "data-stacked": !0,
-                className: `col-span-2 flex min-w-0 flex-col ${sr === !0 ? `gap-y-xs py-sm first:pt-0 last:pb-0 ${r > 0 ? "border-t-[0.5px]" : ""}` : "gap-1"}`,
+                className: `col-span-2 flex min-w-0 flex-col ${sr === !0 ? "gap-y-xs py-sm first:pt-0 last:pb-0" : "gap-1"}`,
                 children: [C, w],
               },
               r,

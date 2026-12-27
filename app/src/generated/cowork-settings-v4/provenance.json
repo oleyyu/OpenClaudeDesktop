@@ -20,8 +20,8 @@
     "manifestSha256": "07bebd7b6e8a871a2404f11e616d3fcd51ab01ccc18bdbb5cd3fa755d1bd66e9"
   },
   "linkedAreas": {
-    "frame-sidebar-nav": "f4ded6d7f5e73407d1bdd5a97ead2bf43ba45428afaae77d458c4f353881cb87",
-    "cowork-scheduled-v4": "67f25fb5a20471e7c8f1abc0727d2333e0f88051c5c8b2ccbed4d1e11406129a",
+    "frame-sidebar-nav": "95fbf6258f6897fe5bf1bb4f83f05a870d4e8ced162715ccf83691b4054b797a",
+    "cowork-scheduled-v4": "fd4eb1e7aeb78f8c96f95a67ed7b1e3f50abadaba5ca44a6641615dd781eb832",
     "routines-shared-v4": "e16230251d7adc2a637b56f2c0ee8d0a00205cf1aa3adcb8b3cf5ae06301739f"
   },
   "roots": [

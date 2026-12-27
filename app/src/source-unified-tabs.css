@@ -1,40 +1,70 @@
-/* Unified multi-type tab bar (source-unified-tabs.jsx) */
+/* Unified multi-type tab bar (source-unified-tabs.jsx)
+   Dimensions matched to web-live-482626c0a9:
+   - bar: shared-141#r3 (`h-(--toolbar-lined-h) gap-1 pb-px pe-2 ps-2` = 45px)
+   - subheader: c6a992d55 `[data-cds-short-rows] .cds-toolbar` (28 + 8 + 1 = 37px)
+   - tab: c8789d8dc#qe / #Je + cfe7c4b3b-Cx7lb-0z.js (height 32px, gap-0.75, ps-2.25, endRoom 29px, close 22x22 at end-1.25) */
 .sut-bar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 44px;
-  padding-inline: 10px;
-  border-bottom: 1px solid var(--cds-border-subtle, rgba(128, 128, 128, 0.14));
-  background: var(--cds-surface-0, var(--cds-page-bg));
+  gap: 4px;
+  height: var(--toolbar-lined-h, calc(var(--cds-h-control, 28px) + 2 * var(--cds-toolbar-pad-block, 8px) + var(--cds-toolbar-strip, 1px)));
+  padding: 0 8px;
+  border-bottom: 1px solid var(--cds-border-line, var(--cds-border, rgba(11, 11, 11, 0.08)));
+  background: var(--cds-surface-1, #ffffff);
   min-width: 0;
   flex-shrink: 0;
   user-select: none;
 }
 
+.sut-subheader {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: calc(var(--cds-h-control, 28px) + var(--cds-toolbar-pad-block, 8px) + var(--cds-toolbar-strip, 1px));
+  padding: calc(var(--cds-toolbar-pad-block, 8px) / 2) 8px;
+  border-bottom: 1px solid var(--cds-border-line, var(--cds-border, rgba(11, 11, 11, 0.08)));
+  background: var(--cds-surface-1, #ffffff);
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+[data-mode="dark"] .sut-bar,
+[data-mode="dark"] .sut-subheader {
+  background: var(--cds-surface-1, #1f1e1c);
+  border-bottom-color: var(--cds-border-line, var(--cds-border, rgba(255, 255, 255, 0.1)));
+}
+
 .sut-strip {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex: 1 1 0;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
-  padding-block: 4px;
+  /* Reserve ink-overflow clearance inside the scrollport so the active tab's
+     --pane-tab-shadow (0 0 1px + 0 1px 3px) is never clipped on top/bottom/ends. */
+  padding: 5px 4px;
+  margin: -5px -4px;
 }
 .sut-strip::-webkit-scrollbar {
   display: none;
 }
 
 .sut-tab {
+  box-sizing: border-box;
   position: relative;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   max-width: 210px;
   min-width: 0;
-  height: 32px;
-  border-radius: 10px;
+  height: calc(var(--cds-h-control, 28px) + var(--vtb-plate-height-add, calc(0.25rem * var(--cds-rem-scale, 1))));
+  border-radius: var(--cds-radius, 8px);
   border: 1px solid transparent;
   color: var(--cds-text-secondary);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
@@ -47,9 +77,14 @@
 
 .sut-tab[data-selected] {
   background: var(--cds-surface-1, var(--cds-page-bg));
-  border-color: var(--cds-border-subtle, rgba(128, 128, 128, 0.22));
+  border-color: var(--pane-tab-outline, transparent);
   color: var(--cds-text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--pane-tab-shadow, 0 0 1px hsl(from var(--cds-gray-900, #141413) h s l / 28%), 0 1px 3px hsl(from var(--cds-gray-900, #141413) h s l / 12%));
+}
+
+[data-mode="dark"] .sut-tab[data-selected] {
+  border-color: var(--pane-tab-outline, var(--cds-border-line, var(--cds-border, rgba(255, 255, 255, 0.14))));
+  box-shadow: none;
 }
 
 .sut-tab[data-dragging] {
@@ -57,19 +92,20 @@
 }
 
 .sut-tab-trigger {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
   height: 100%;
-  padding-inline: 10px;
+  padding-inline: 9px;
   border: 0;
   background: transparent;
   color: inherit;
   font-family: var(--cds-font-sans);
-  font-size: var(--cds-font-size-body, 13.5px);
-  line-height: 1;
+  font-size: var(--cds-font-size-body, 14px);
+  line-height: var(--cds-leading-body, 20px);
   cursor: pointer;
   outline: none;
   border-radius: inherit;
@@ -77,13 +113,15 @@
 
 .sut-tab:hover .sut-tab-trigger,
 .sut-tab[data-selected] .sut-tab-trigger {
-  padding-inline-end: 26px;
+  padding-inline-end: 29px;
 }
 
 .sut-tab-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: var(--cds-icon, 20px);
+  height: var(--cds-icon, 20px);
   flex-shrink: 0;
   color: var(--cds-text-secondary);
 }
@@ -97,10 +135,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  padding-block: 1px;
 }
 
 .sut-tab[data-preview] .sut-tab-label {
   font-style: italic;
+  padding-inline-end: 0.12em;
 }
 
 .sut-tab[data-deleted] .sut-tab-label {
@@ -109,17 +149,18 @@
 }
 
 .sut-tab-close {
+  box-sizing: border-box;
   position: absolute;
-  inset-inline-end: 4px;
+  inset-inline-end: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border: 0;
-  border-radius: 6px;
+  border-radius: calc(var(--cds-radius, 8px) - 2px);
   background: transparent;
-  color: var(--cds-text-muted);
+  color: var(--cds-text-primary);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -127,26 +168,36 @@
 }
 
 .sut-tab:hover .sut-tab-close,
-.sut-tab:focus-within .sut-tab-close {
+.sut-tab:focus-within .sut-tab-close,
+.sut-tab[data-selected] .sut-tab-close {
   opacity: 1;
   pointer-events: auto;
 }
 
 .sut-tab-close:hover {
-  background: var(--cds-fill-ghost-hover, rgba(128, 128, 128, 0.14));
+  background: var(--cds-fill-ghost-selected, rgba(128, 128, 128, 0.14));
   color: var(--cds-text-primary);
 }
 
 .sut-add-btn {
   flex-shrink: 0;
-  margin-inline-start: 2px;
+  margin-inline-start: 1px;
   color: var(--cds-text-secondary);
+}
+
+/* Match latest Claude Desktop Files panel pure white surface (code-pack-52871). */
+.source-file-panel[data-pane-kind="file"] {
+  background: var(--cds-surface-1, #ffffff);
+}
+
+[data-mode="dark"] .source-file-panel[data-pane-kind="file"] {
+  background: var(--cds-surface-1, #1f1e1c);
 }
 
 .sut-controls {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
   margin-inline-start: auto;
 }

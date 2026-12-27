@@ -2,7 +2,8 @@
 // workflow engine, modeled on Claude Code 2.1.280:
 //   • launch(): validates the call (workflow-tool-model.mjs), resolves the script (inline → persisted under the
 //     session's data as <slug>-<runId>.js, 0600; name → saved workflow; scriptPath), asks Claude's "Run a dynamic
-//     workflow?" unless a Workflow(<name>) rule or Bypass decides, and starts the run (workflow-service.cjs) with
+//     workflow?" unless a Workflow(<name>) rule, Ultracode or (with Settings' "Ask before running workflows" off)
+//     Bypass decides, and starts the run (workflow-service.cjs) with
 //     the session's Mode, model and effort. It answers at once with Claude's launch text: runs are background tasks.
 //   • settled(run): a run the model started finished → its <task-notification> goes back to the model in that session,
 //     as a new turn once the session is idle (a running turn is never interrupted), plus an OS notification. A run
@@ -16,6 +17,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const load = (file) => import(pathToFileURL(path.join(__dirname, file)).href);
+const { WORKFLOW_GUIDE, LAUNCH_GUIDE, resultCheck } = require("./codex-workflow.cjs");
 const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
 
 /**
@@ -44,6 +46,7 @@ const ACCESS = ["read-only", "workspace-write", "danger-full-access"];
 function createWorkflowToolService({ workflowService, getConfig, updateConfig, settings, dataRoot, home, requestApproval, startTurn, notify = () => {}, core = () => ({}), validateAccess = async () => {}, workflowTool = () => null, bypassAllowed = () => true, reminderStore = null, customPrompt = () => false, currentCore = () => null, ownsSession = null }) {
   const turns = new Map(); // threadId → {params, permission, mode, active, core}
   const activeCore = () => { try { const value = currentCore(); return typeof value === "string" && value ? value : null; } catch { return null; } };
+  const useCodexGuide = entry => (entry?.core ?? activeCore()) === "codex" && (!entry?.mode || entry.mode === "code") && !customPrompt();
   const sessionAllowed = (threadId, expectedCore = activeCore()) => {
     if (typeof threadId !== "string" || !threadId) return false;
     if (typeof ownsSession === "function") {
@@ -56,6 +59,36 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     if (expectedCore && entry?.core && entry.core !== expectedCore) return false;
     return true;
   };
+  // Queued or steered messages with the "ultracode" keyword (keywordInput): threadId → Set<typed text>, until the message
+  // reaches the session and opts that turn in.
+  const keywordTexts = new Map();
+  function claimKeyword(threadId, typed) {
+    const texts = keywordTexts.get(threadId);
+    if (!typed || !texts?.delete(typed)) return;
+    if (!texts.size) keywordTexts.delete(threadId);
+    turns.set(threadId, { ...(turns.get(threadId) ?? { params: null }), keyword: true });
+  }
+  /** Ultracode is the user's standing consent to workflows: the session's switch, or the keyword in the running turn's message. */
+  const ultracodeActive = (threadId) => { const entry = turns.get(threadId); return entry?.ultracode === true || entry?.keyword === true; };
+  /** The session's Ultracode switch flipped (session metadata): applies at once, not from the next turn. */
+  function setUltracode(threadId, on) {
+    const entry = turns.get(threadId);
+    if (entry) turns.set(threadId, { ...entry, ultracode: on === true });
+  }
+  /**
+   * A core's own workflow tool asks before a run (codeDesktop.agentTool "workflow" or codeDesktop.workflowLaunch on its
+   * command approval): with Ultracode on the user has already agreed, so it is accepted before any card shows.
+   */
+  function autoApprove(event, owner, respond) {
+    if (event?.kind !== "request" || !event.bridgeApproval || event.method !== "item/commandExecution/requestApproval") return false;
+    // The app's own Workflow tool decided in launch() already.
+    if (typeof event.id === "string" && event.id.startsWith("code-desktop-")) return false;
+    const hint = event.params?.codeDesktop;
+    if (hint?.agentTool?.kind !== "workflow" && hint?.workflowLaunch !== true) return false;
+    // A sub-agent's launch names its root session (rootThreadId).
+    if (!ultracodeActive(hint.rootThreadId ?? event.params.threadId)) return false;
+    try { return respond(owner, { id: event.id, expected: event.bridgeApproval, decision: "accept" })?.ok === true; } catch { return false; }
+  }
   const reminders = new Map(); // threadId → ultracode/size state (also kept in reminderStore, read once per launch)
   const reminderState = (threadId) => {
     if (reminders.has(threadId)) return reminders.get(threadId);
@@ -135,6 +168,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   async function userInput(threadId, input) {
     if (typeof threadId !== "string" || !threadId || !Array.isArray(input)) return;
     const { typed } = typedOf(input);
+    claimKeyword(threadId, typed);
     if (typed) await recordUserRequest(threadId, typed);
   }
 
@@ -152,7 +186,8 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const typed = typedOf(input).typed;
     await recordUserRequest(params.threadId, typed);
     // active from now: a notification never starts beside a turn that is about to start (turnFailed undoes it).
-    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true, core: activeCore() ?? previous?.core ?? null });
+    turns.set(params.threadId, { params: structuredClone(options), permission: typeof turn.permission === "string" ? turn.permission : previous?.permission, mode: typeof turn.mode === "string" ? turn.mode : previous?.mode, active: true, core: activeCore() ?? previous?.core ?? null,
+      ultracode: typeof turn.ultracode === "boolean" ? turn.ultracode : previous?.ultracode === true, keyword: turn.keyword === true && settings().keywordTrigger !== false });
     await orphanNotices(params);
     if (Array.isArray(params.input) && workflowService.completionNotices) {
       const notices = await workflowService.completionNotices(params.threadId);
@@ -173,6 +208,14 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const result = turnReminders({ enabled: true, keyword: turn.keyword === true, keywordTrigger: resolved.keywordTrigger, ultracode: turn.ultracode === true,
       workflowMention: !isCustomPrompt && mentionsDynamicWorkflow(typed),
       state: reminderState(params.threadId), size: isCustomPrompt ? undefined : resolved.sizeGuideline, sizeIsDefault: resolved.sizeSource ? resolved.sizeSource === "default" : getConfig()?.workflowSizeGuideline === undefined, tool });
+    // The native Codex catalog is deferred. A plain-language workflow
+    // request does not trip the Ultracode keyword. Keep guidance conditional:
+    // neither a documentation question nor quoted text grants permission.
+    if (!isCustomPrompt && useCodexGuide(turns.get(params.threadId)) && !resolved.nameOnly &&
+        ((turn.keyword && resolved.keywordTrigger !== false) || mentionsDynamicWorkflow(typed) ||
+          (turn.ultracode && result.reminders.length))) {
+      result.reminders.push(WORKFLOW_GUIDE);
+    }
     keepReminderState(params.threadId, result.state);
     if (result.reminders.length && Array.isArray(params.input)) params.input = [...params.input, reminderItem(result.reminders)];
     return params;
@@ -198,14 +241,22 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
    * A steered or queued message's input with the "ultracode" keyword reminder (the core starts a queued turn itself,
    * so it never passes turnStart). Unchanged when workflows or the keyword trigger are off.
    */
-  async function keywordInput(input) {
+  async function keywordInput(input, threadId) {
     const resolved = settings();
     if (!resolved.enabled || resolved.keywordTrigger === false || !Array.isArray(input)) return input;
     const { reminderTexts, reminderItem } = await load("workflow-reminders.mjs");
     let tool = null;
     try { tool = workflowTool(); } catch { tool = null; }
+    const { typed } = typedOf(input);
+    if (typed && typeof threadId === "string") {
+      const waiting = keywordTexts.get(threadId) ?? new Set();
+      waiting.add(typed);
+      while (waiting.size > 20) waiting.delete(waiting.values().next().value);
+      keywordTexts.set(threadId, waiting);
+    }
     const texts = reminderTexts(tool);
-    return [...input, reminderItem([texts.keyword, ...(texts.verify ? [texts.verify] : [])])];
+    const guide = useCodexGuide(turns.get(threadId)) && !resolved.nameOnly ? [WORKFLOW_GUIDE] : [];
+    return [...input, reminderItem([texts.keyword, ...(texts.verify ? [texts.verify] : []), ...guide])];
   }
 
   /**
@@ -233,6 +284,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     automated.delete(threadId);
     budgets.delete(threadId);
     turnOutput.delete(threadId);
+    keywordTexts.delete(threadId);
     budgetLedgers.delete(threadId);
     reminders.delete(threadId);
   }
@@ -250,7 +302,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     // turn/completed follows. No session is busy any more — else a finished workflow's notification would wait for a
     // turn that never ends. Nothing is started while the core is away; what waits goes out once it is back.
     if (event?.kind === "connection") {
-      if (event.connected === false) { for (const [threadId, entry] of turns) if (entry.active) turns.set(threadId, { ...entry, active: false }); }
+      if (event.connected === false) { for (const [threadId, entry] of turns) if (entry.active) turns.set(threadId, { ...entry, active: false, workflowRuns: undefined }); }
       else if (event.connected === true) {
         const nextCore = (typeof event.core?.id === "string" && event.core.id) || (typeof event.core?.engine === "string" && event.core.engine) || activeCore();
         for (const threadId of new Set([...turns.keys(), ...pending.keys()])) {
@@ -268,6 +320,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     if ((event.method === "item/started" || event.method === "item/completed") && p.item?.type === "userMessage" && Array.isArray(p.item.content)) {
       const { parts, typed } = typedOf(p.item.content);
       const delivered = deliveredTexts.get(p.threadId);
+      claimKeyword(p.threadId, typed);
       if (typed && !(delivered && parts.every((part) => delivered.has(part.text))) && (typed !== requests.get(p.threadId) || automated.has(p.threadId)))
         void recordUserRequest(p.threadId, typed).catch(() => {});
       return;
@@ -295,7 +348,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       for (const file of recovered) workflowService.completionNoticeDelivered?.(file);
       turns.set(p.threadId, { ...entry, active: true });
     }
-    else if (event.method === "turn/completed") { const entry = turns.get(p.threadId); if (entry) turns.set(p.threadId, { ...entry, active: false }); void flush(p.threadId); }
+    else if (event.method === "turn/completed") { const entry = turns.get(p.threadId); if (entry) turns.set(p.threadId, { ...entry, active: false, keyword: false, workflowRuns: undefined }); void flush(p.threadId); }
   }
 
   /** The access the session's Mode gives its workflow agents (never more than the session has). */
@@ -362,10 +415,11 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       if (input.args === undefined) input.args = previous.args;
     }
     // Permission (Claude: the tool-wide rules, then Workflow(<name>) rules for a name-only call): any deny blocks, any
-    // ask asks — even in Bypass —, then Bypass runs it, then an allow (a bare "Workflow" allow covers inline scripts).
+    // ask asks — even in Bypass —, then Ultracode runs it (the user's standing consent), then Bypass unless Settings asks
+    // before every run, then an allow (a bare "Workflow" allow covers inline scripts).
     const ruleName = !input.scriptPath && savedName ? savedName : null;
     const access = await sessionAccess(sessionId);
-    const decision = workflowPermission(resolved.rules, ruleName, { bypass: access === "danger-full-access" });
+    const decision = workflowPermission(resolved.rules, ruleName, { bypass: ultracodeActive(sessionId) || (access === "danger-full-access" && !resolved.askBeforeRun) });
     if (decision.behavior === "deny") throw new Error(decision.toolWide ? "Permission to use Workflow has been denied." : `Workflow ${ruleName} blocked by permission rules`);
     if (access === "danger-full-access") await validateAccess(access);
     if (decision.behavior !== "allow") {
@@ -400,7 +454,10 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
       ...(budgetPool ? { budgetTotal: budgets.get(sessionId), budgetSpent: turnSpent(sessionId), budgetPool } : {}),
       // The transcript item of the tool call (Codex's mcpToolCall id): the run's card sits right after it.
       ...(typeof after === "string" && after ? { after } : {}) });
-    return model.workflowLaunchText({ taskId, summary: parsed.meta.description, transcriptDir: run.transcriptDir, scriptPath: scriptFile, runId: run.id });
+    const receipt = model.workflowLaunchText({ taskId, summary: parsed.meta.description, transcriptDir: run.transcriptDir, scriptPath: scriptFile, runId: run.id });
+    if (!useCodexGuide(entry)) return receipt;
+    if (entry) (entry.workflowRuns ??= new Set()).add(run.id);
+    return receipt + "\n" + LAUNCH_GUIDE;
   }
 
   /**
@@ -418,6 +475,19 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     const done = await Promise.race([ended, new Promise((resolve) => { const timer = setTimeout(() => resolve(false), 5000); timer.unref?.(); })]);
     const resume = run.scriptPath ? ` To continue it later: Workflow({scriptPath: "${run.scriptPath}", resumeFromRunId: "${run.id}"}).` : "";
     return `${done ? "Stopped" : "Stopping"} workflow ${run.taskId ?? run.id} (run ${run.id}). Finished agents keep their results.${resume}`;
+  }
+
+  // A wrap_up marks all visible steps done. Only defer it for this
+  // foreground turn's own jobs. Even an instant result can only be
+  // delivered after turn/completed. A stopped job sends no notification.
+  function wrapUpBlocked(threadId) {
+    const entry = turns.get(threadId);
+    if (!entry?.active || !entry.workflowRuns?.size || !useCodexGuide(entry)) return false;
+    for (const id of entry.workflowRuns) {
+      const run = workflowService.get(id);
+      if (run?.threadId === threadId && run.status !== "stopped") return true;
+    }
+    return false;
   }
 
   /** A finished run: a model-started one sends its <task-notification> to the model. */
@@ -439,12 +509,17 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
     // Claude getFailures(): failed agents, then failed parallel/pipeline slots, budget-dropped slots and nested workflows.
     const failures = [...agents.filter((agent) => agent.state === "error" && agent.error).map((agent) => `${agent.label}: ${agent.error}`),
       ...(Array.isArray(run.slotFailures) ? run.slotFailures.filter((line) => typeof line === "string" && line) : [])];
-    const text = model.notificationMessage(model.workflowTaskNotification({
+    const body = model.workflowTaskNotification({
       taskId: run.taskId, toolUseId: run.toolUseId, outputFile: path.join(run.transcriptDir, "result.json"), status: run.status === "completed" ? "completed" : run.status === "stopped" ? "stopped" : "failed",
       name: run.description, error: run.summary, result, hasResult, failures, transcriptDir: run.transcriptDir, scriptPath: run.scriptPath, runId: run.id, args: run.args,
       agents, agentCount: output?.agentCount ?? agents.length, totalTokens: output?.totalTokens ?? run.usage?.totalTokens ?? 0,
       toolUses: output?.totalToolCalls ?? agents.reduce((sum, agent) => sum + (agent.toolCalls || 0), 0), durationMs: run.durationMs ?? 0,
-    }));
+    });
+    // Place the host's check inside the notification. The renderer treats
+    // the whole item as a background event, never as a user instruction.
+    const guide = run.status === "completed" && useCodexGuide(turns.get(run.threadId))
+      ? resultCheck(progress, result, failures) : null;
+    const text = model.notificationMessage(guide ? body.replace(/<\/task-notification>$/, guide + "\n</task-notification>") : body);
     try { notify(run, text); } catch { /* best effort */ }
     // A run the user stopped (the Tasks pane, /workflows) tells the model nothing (Claude Code: a killed task is marked
     // notified without a message): no new turn that might resume or relaunch what the user just stopped.
@@ -530,7 +605,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
   const idle = (threadId) => { const entry = turns.get(threadId); return sessionAllowed(threadId) && !!entry?.params && !entry.active && !delivering.has(threadId); };
 
   /** The core refused a turn/start: the session is idle again. */
-  function turnFailed(threadId) { const entry = turns.get(threadId); if (entry) { const { orphans: _kept, completionFiles: _undelivered, ...rest } = entry; turns.set(threadId, { ...rest, active: false }); } }
+  function turnFailed(threadId) { const entry = turns.get(threadId); if (entry) { const { orphans: _kept, completionFiles: _undelivered, ...rest } = entry; turns.set(threadId, { ...rest, active: false, workflowRuns: undefined }); } }
 
   /**
    * The user changed the session's Mode (renderer session-permission): what Bypass checks read (sessionAccess,
@@ -544,7 +619,7 @@ function createWorkflowToolService({ workflowService, getConfig, updateConfig, s
 
   /** The session's last turn/start options as sent (its sandbox, permissions, model…), or null before its first turn. */
   const turnOptions = (threadId) => { const params = turns.get(threadId)?.params; return params ? structuredClone(params) : null; };
-  return { turnStart, keywordInput, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, setPermission, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
+  return { turnStart, keywordInput, setUltracode, ultracodeActive, autoApprove, wrapUpBlocked, userInput, turnFailed, observe, launch, stop, settled, flush, notice, idle, clearSession, clearForCoreSwitch, sessionAccess, setPermission, permissionOf: (threadId) => turns.get(threadId)?.permission ?? null, turnOptions, pendingFor: (threadId) => [...(pending.get(threadId) ?? [])] };
 }
 
 module.exports = { createWorkflowToolService };

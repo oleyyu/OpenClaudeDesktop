@@ -123,18 +123,21 @@ test('panel: ArtifactDetail region, Sr in the Mac-app row (hn), version menu, Co
   const shared0 = official('shared-0-CnnWnVrT.js');
   assert.ok(shared0.includes('gI="shadow-[0px_1px_0px_0px_theme(colors.border-300)]"') && shared0.includes('mI={height:52}') && shared0.includes('DI={...EI,platform:"mac"}'));
   const md = render({ initialData: shown(), initialList: [summary(), summary({ id: 'page', title: 'Landing page', type: 'text/html', versions: [{ n: 1, createdAtMs: 3 }], updatedAtMs: 3 })] });
-  assert.match(md, /^<div role="region" tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text\/markdown" class="chat-artifact-panel own-scroll-layer-host bg-surface-3 flex h-full flex-col relative outline-none relative after:pointer-events-none after:absolute after:inset-0 after:rounded-\[inherit\] after:invisible /); // claude-6.28899.6-1to1 chat-21: cbaae0d6d-DDAoi368.js#Nr
+  // web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: bg-ground (was: bg-surface-3)
+  assert.match(md, /^<div role="region" tabindex="-1" aria-label="Artifact panel: Quarterly report" data-testid="chat-artifact-panel" data-artifact-type="text\/markdown" class="chat-artifact-panel own-scroll-layer-host bg-ground flex h-full flex-col relative outline-none relative after:pointer-events-none after:absolute after:inset-0 after:rounded-\[inherit\] after:invisible /);
+  // web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Ci: sr-only data-panel-heading heading before header (was: assert.doesNotMatch(md, /<h2 /))
+  assert.match(md, /<h2 class="sr-only outline-none" tabindex="-1" data-panel-heading="">Artifact panel<\/h2>/);
   // hn(true) in the desktop app on a Mac (useIsDesktopApp DI): no py-2, the border shadow and `draggable`, 52px tall.
   assert.match(md, /<div data-pane-corner-row="" class="pe-2 ps-3 flex items-center justify-between gap-2 select-none shadow-\[0px_1px_0px_0px_theme\(colors\.border-300\)\] draggable" style="height:52px">/);
   assert.match(md, /aria-label="Switch between artifacts"/, 'two artifacts: the switcher');
   assert.match(md, /<div class="flex items-center flex-1 gap-2">/);
   assert.doesNotMatch(md, /aria-label="Artifact view"/, 'Markdown renders normal only (_i)');
-  assert.match(md, /aria-label="Switch artifact version, currently version 2"/);
+  // web-live-482626c0a9 cbaae0d6d-C567Gs40.js#Xr + shared-170#pev: composed aria-label (was: Switch artifact version, currently version 2)
+  assert.match(md, /aria-label="Switch artifact version, v2, Latest"/);
   assert.match(md, /data-testid="artifact-version-trigger"/);
   assert.match(md, /aria-label="Copy options"/);
   assert.match(md, /aria-label="Close artifact"/);
   assert.doesNotMatch(md, /!rounded-lg/, 'the split button is the official one (no host !rounded-lg)');
-  assert.doesNotMatch(md, /<h2 /, 'the classic row draws no title (Sr passes it to the pane only as its label)');
   assert.doesNotMatch(md, /Publish|Share|Clear storage|Manage connectors/);
   assert.match(md, /<div class="relative flex min-h-0 w-full flex-1 flex-col rounded-b" data-focus-region="artifact" data-focus-region-label="Quarterly report"><div class="relative flex min-h-0 w-full flex-1 flex-col">/);
 });

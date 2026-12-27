@@ -2216,7 +2216,7 @@ var y3 = O((e) => {
                     : u(fe, {
                         name: "Clock",
                         size: "sm",
-                        className: "text-muted",
+                        className: "text-secondary",
                         "data-testid": "routine-row-clock",
                       }),
                   children: h("span", {

@@ -664,7 +664,7 @@
       "target": "hover-card.mjs",
       "source": "shared-20-mUr7IqZY.js",
       "sourceSha256": "2b4f336df2cf91517d50d2b22c3b4b6808bdb7b7512d800dcd1eceb8d9d08e7e",
-      "sha256": "2c6e771950200f23d1d165503ac8ae02b6e83acb11dd56f8136481544b1b40e9",
+      "sha256": "6b433594bf9dbce1af75666ef80f1f03a1c25e13cbae5e58b79b08d504866f55",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -1386,7 +1386,7 @@
       "target": "awaiting-body.mjs",
       "source": "ca0409d7c-D6PQXChO.js",
       "sourceSha256": "497f9317de623b50396ee83f3e2c7315178a51fe159f06b0c910683d3035f1d6",
-      "sha256": "c262a1553ae0679df451310ae79c3efb250aafa34f933486f035652b1772b419",
+      "sha256": "a7682ec5af8b60ee22610d9b8e7b17951322215d72497ea07b82a07411ed332a",
       "referenceVersion": "3.6556.2",
       "bindings": [
         {
@@ -2133,6 +2133,22 @@
   ],
   "rewrites": [
     {
+      "binding": "shared-20-mUr7IqZY.js#QO",
+      "why": "web-live-482626c0a9 shared-22-BhXy0FbR.js#Sm (SH-09): SidebarSessionHoverCard uses w-[440px]/w-[340px] and --preview-card-max-w clamped to --available-width",
+      "fromSha256": "1803e14221d1b104874728bfb8e6e2c684d433c37e777576320045c491ca1d7f",
+      "toSha256": "7bb8364d153a1e3d7725768f19fc6c850156e70ade9f3647c0ae812561da0596",
+      "from": "Fe=l?\"epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0\":\"epitaxy-root break-words [--preview-card-min-w:340px] [--preview-card-max-w:340px]\"",
+      "to": "Fe=l?\"epitaxy-root w-[440px] break-words [--preview-card-max-w:min(440px,var(--available-width))] !px-0 !py-0\":\"epitaxy-root w-[340px] break-words [--preview-card-max-w:min(340px,var(--available-width))]\""
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#U",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#Y (SH-09): AwaitingHoverCardBody fallback note uses text-secondary",
+      "fromSha256": "d368c41f02468e908edf5dba013babccde569b8842d6c3297d0e288bf68ef9dc",
+      "toSha256": "a566350e71dbc8dde2059da8f6c53e6dcba9b72a489322762cc25ce66b318247",
+      "from": "className:\"text-body text-muted-as-secondary\"",
+      "to": "className:\"text-body text-secondary\""
+    },
+    {
       "binding": "ca0409d7c-D6PQXChO.js#_e",
       "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#He (shell-21): pass tasksStopped to Ue (ve) and sessionId to We (ye), and treat messageWaitsForPerson as awaiting fallback",
       "fromSha256": "c878e0cb332fdcb35a453d74f48cf98e29d315cfed0313a75c3fbaad07d41738",
@@ -2189,12 +2205,36 @@
       "to": "r(Z,{onSubmit:b,draftKey:[_sid,t.tool?.id,...c].join(`\n`),describedById:x})"
     },
     {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#pn (SH-09): AwaitingHoverCardBody question option adds [unicode-bidi:plaintext]",
+      "fromSha256": "9821a9681b5e0b5d3051563960933a80d12678bf963f5c42ff4c262ef927e39a",
+      "toSha256": "4525850d6934c6d2e3a97fb4ba090c246dc987cca3b572c9226c19a8324417b0",
+      "from": "className:\"py-0.75 wrap-anywhere\"",
+      "to": "className:\"py-0.75 wrap-anywhere [unicode-bidi:plaintext]\""
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#ye",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#pn (SH-09): AwaitingHoverCardBody question footnote uses text-secondary",
+      "fromSha256": "f2bb1b94004c2fc48ff02f8a049938d5faa0be2863d31ccac390e2d7578007a7",
+      "toSha256": "bbb6a9fed9aa75670cea27cea4015a16c267956da2685fdcf21c82fccf1160f6",
+      "from": "className:\"text-footnote text-muted-as-secondary\"",
+      "to": "className:\"text-footnote text-secondary\""
+    },
+    {
       "binding": "ca0409d7c-D6PQXChO.js#q",
       "why": "6.28899.6 ca0409d7c-lVj0MrHT.js#Ge (shell-21): plan ready card defaults empty headline to \"Ready to start?\"",
       "fromSha256": "a312055949227f94c3cf2b6198c3edda2e8d174dbceea8d1bc613979733001be",
       "toSha256": "59ee28e370d5ddbdfced8432a0fb1a9090691a2da174d714edcc43625c6fc010",
       "from": "s=J1($,3,t.headline)?I1($,3,k(C(T(t.headline))),t.headline):$[4]",
       "to": "s=J1($,3,t.headline)?I1($,3,t.headline?k(C(T(t.headline))):r(O,{defaultMessage:\"Ready to start?\",id:\"GiPi33+IQr\"}),t.headline):$[4]"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#q",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#hn (SH-09): AwaitingHoverCardBody plan approval hint uses text-secondary",
+      "fromSha256": "f2bb1b94004c2fc48ff02f8a049938d5faa0be2863d31ccac390e2d7578007a7",
+      "toSha256": "bbb6a9fed9aa75670cea27cea4015a16c267956da2685fdcf21c82fccf1160f6",
+      "from": "className:\"text-footnote text-muted-as-secondary\"",
+      "to": "className:\"text-footnote text-secondary\""
     },
     {
       "binding": "ca0409d7c-D6PQXChO.js#Z",
@@ -2211,6 +2251,22 @@
       "toSha256": "c652f21091e053379ef0b242f02e69315eb80938d0142b2da3343d24a7e44b97",
       "from": "autosize:!0,bare:!0,placeholder:v,\"aria-label\":y,className:\"block text-body\"",
       "to": "autosize:!0,bare:!0,placeholder:v,\"aria-label\":y,className:\"block\""
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#Q",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#Q (SH-09): AwaitingHoverCardBody eyebrow uses text-secondary",
+      "fromSha256": "12eda9b29ad922dc329319eed90ed15259573cd38e1e1d31918e6673aa3f99ce",
+      "toSha256": "410d75b1d98e35bcfe4f848b6df9a26c70c796009a6e45e7f3a636dff285183b",
+      "from": "r(\"span\",{className:\"text-muted-as-secondary\",children:t})",
+      "to": "r(\"span\",{className:\"text-secondary\",children:t})"
+    },
+    {
+      "binding": "ca0409d7c-D6PQXChO.js#Q",
+      "why": "web-live-482626c0a9 ca0409d7c-B2Hjfs_l.js#Q (SH-09): AwaitingHoverCardBody eyebrow separator dot uses text-secondary",
+      "fromSha256": "ddaf6622ddae3a624add88bb5bdd1882806d4fad4db17d16618a09f150776317",
+      "toSha256": "ef6aca18062c499d9aa5c477c902c294f92154bde5762d128c9beb54d52e7992",
+      "from": "r(\"span\",{\"aria-hidden\":!0,className:\"text-muted-as-secondary\",children:\" \\u00B7 \"})",
+      "to": "r(\"span\",{\"aria-hidden\":!0,className:\"text-secondary\",children:\" \\u00B7 \"})"
     }
   ],
   "publicAssets": []

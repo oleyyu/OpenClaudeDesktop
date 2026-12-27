@@ -1,0 +1,295 @@
+/* Live claude.ai build 482626c0a9: looks of cds components that changed after the pinned cds-core 4.16336.0.
+   Chat and Cowork only (user decision 2026-12-24: the Code interface keeps its own look): everything below sits under the
+   window whose main tile shows one of the two (src/main.jsx `source-chat-tile-content` data-surface={mode}), at zero
+   specificity, so portalled menus and dialogs follow the surface under them.
+   cds-core stays on 4.16336.0 (one CDS context, D1), whose fizzy-lake look is written as `stacks:` utilities on the
+   component; live has the new look in its default component CSS (c6a992d55-4tbbpOsf.css). Each rule restates the live
+   one on the 4.16 markup and is keyed on the classes that markup carries. Unlayered on purpose: the `stacks:`
+   utilities it answers live in @layer utilities. Themed subtrees ([data-cds-theme]) never carry this look. */
+:where(html:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]))) {
+  /* Badge — live shared-frame-CnPzUlNh.js#bg + .cds-badge[data-cds-badge-shape=pill]: a tinted pill with a transparent
+     1px border (4.16 fizzy-lake: outlined, transparent fill). Bold badges keep their solid fill and only take the border. */
+  & [data-cds=Badge][class*="stacks:border-[1.5px]"]:not([data-cds-theme] *) {
+    border: 1px solid transparent;
+    padding-inline: calc(var(--cds-pad-sm) - 1px);
+  }
+  & [data-cds=Badge][class*="stacks:border-[1.5px]"][data-step="2"]:not([data-cds-theme] *) { padding-inline: var(--cds-pad-sm); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-neutral:not([data-cds-theme] *) { background-color: var(--cds-bg-neutral); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-blue:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-blue); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-green:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-green); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-yellow:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-yellow); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-red:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-red); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-violet:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-violet); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-orange:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-orange); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-aqua:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-aqua); }
+  & [data-cds=Badge].stacks\:bg-transparent.bg-tint-magenta:not([data-cds-theme] *) { background-color: var(--cds-bg-tint-magenta); }
+
+  /* Banner — live .cds-banner: warning and danger are tinted over the page ground and lose their ring; neutral keeps the
+     ground with an inset hairline. Over content ([data-cds-covers-content]) both versions use the popover surface. */
+  & [data-cds=Banner].stacks\:bg-page:not([data-cds-covers-content] *):not([data-cds-theme] *) { box-shadow: inset 0 0 0 1px var(--cds-border); }
+  @media screen {
+    &[data-mode=dark] [data-cds=Banner].stacks\:bg-page:not([data-cds-covers-content] *):not([data-cds-theme] *),
+    & [data-mode=dark] [data-cds=Banner].stacks\:bg-page:not([data-cds-covers-content] *):not([data-cds-theme] *) { box-shadow: inset 0 0 0 1px var(--cds-border-line, var(--cds-border)); }
+  }
+  & [data-cds=Banner].stacks\:bg-page.bg-warning:not([data-cds-covers-content] *):not([data-cds-theme] *) {
+    background-image: linear-gradient(in srgb, var(--cds-bg-warning) 0 0);
+    box-shadow: none;
+  }
+  & [data-cds=Banner].stacks\:bg-page.bg-danger:not([data-cds-covers-content] *):not([data-cds-theme] *) {
+    background-image: linear-gradient(in srgb, var(--cds-banner-tint-danger) 0 0);
+    box-shadow: none;
+  }
+  @media screen {
+    &[data-mode=dark] [data-cds=Banner].stacks\:bg-page:is(.bg-warning,.bg-danger):not([data-cds-covers-content] *):not([data-cds-theme] *),
+    & [data-mode=dark] [data-cds=Banner].stacks\:bg-page:is(.bg-warning,.bg-danger):not([data-cds-covers-content] *):not([data-cds-theme] *) { box-shadow: none; }
+  }
+  /* live .epitaxy-root [data-cds=Banner] */
+  & .epitaxy-root [data-cds=Banner] { -webkit-user-select: text; user-select: text; }
+
+  /* TextLink — live .cds-text-link-underline draws a 1px line (--_text-link-width,1px). */
+  & :is(.cds-text-link-underline,.prose-link) { text-decoration-thickness: 1px; }
+
+  /* Placeholders — live has no `placeholder:text-muted`: every field reads --cds-text-placeholder, a step lighter than
+     the muted text (c6a992d55 .placeholder\:text-placeholder, .data-\[placeholder\]\:text-placeholder). 4.16 markup
+     still carries the muted class. */
+  & .placeholder\:text-muted::placeholder { color: var(--cds-text-placeholder); }
+  /* live shared-styles ._hint: the composer's placeholder reads it too. */
+  & [data-composer-placeholder].text-muted { color: var(--cds-text-placeholder); }
+  & .data-\[placeholder\]\:text-muted[data-placeholder] { color: var(--cds-text-placeholder); }
+  /* live shared-frame iP `popup`: inside popovers and menus the placeholder reads the secondary text */
+  & :is([data-cds=Popover],[role=menu],[role=listbox]) { --cds-text-placeholder: var(--cds-text-secondary); }
+
+  /* Live control/header font weights & flat-edge token — web-live-482626c0a9 c6a992d55-4tbbpOsf.css .cds-root
+     (T09, C-12, Cowork C29/C41, Cards C5/C6). Scoped to Chat/Cowork only; Code keeps style.css untouched. */
+  & .cds-root:not([data-dyslexic-font],[data-atkinson-font],[data-cds-theme] *),
+  &.cds-root:not([data-dyslexic-font],[data-atkinson-font]) {
+    --cds-font-weight-control: 435;
+    --cds-font-weight-header: 520;
+    --cds-flat-edge: 0px;
+    --cds-toolbar-pad-block: calc(.5rem * var(--cds-rem-scale, 1));
+    --cds-toolbar-strip: 1px;
+    --cds-bg-tint-red-opaque: color-mix(in srgb, #dc3c3d 12%, var(--cds-surface-1));
+    --cds-bg-tint-orange-opaque: color-mix(in srgb, #d25f25 14%, var(--cds-surface-1));
+    --cds-bg-tint-yellow-opaque: color-mix(in srgb, #fbb315 12%, var(--cds-surface-1));
+    --cds-bg-tint-green-opaque: color-mix(in srgb, #10a122 14%, var(--cds-surface-1));
+    --cds-bg-tint-aqua-opaque: color-mix(in srgb, #019c7f 14%, var(--cds-surface-1));
+    --cds-bg-tint-blue-opaque: color-mix(in srgb, #257de0 12%, var(--cds-surface-1));
+    --cds-bg-tint-violet-opaque: color-mix(in srgb, #785ee8 12%, var(--cds-surface-1));
+    --cds-bg-tint-magenta-opaque: color-mix(in srgb, #ce447d 12%, var(--cds-surface-1));
+  }
+  &[data-mode=dark] .cds-root:not([data-cds-theme] *),
+  &[data-mode=dark].cds-root {
+    --cds-bg-tint-orange-opaque: color-mix(in srgb, #d25f25 12%, var(--cds-surface-1));
+    --cds-bg-tint-yellow-opaque: color-mix(in srgb, #fbb315 8%, var(--cds-surface-1));
+    --cds-bg-tint-green-opaque: color-mix(in srgb, #10a122 12%, var(--cds-surface-1));
+    --cds-bg-tint-aqua-opaque: color-mix(in srgb, #019c7f 12%, var(--cds-surface-1));
+  }
+  & [data-cds-contrast=more] { --cds-flat-edge: 1px; }
+
+  /* C-09: Leading icons in menus pull -2px to align with label rhythm — live shared-frame#sn */
+  & [role="menu"] :is([role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]) > span:first-child:is(.size-icon,.w-icon):not([style*="--cds-fill-accent"]) {
+    margin-inline-start: calc((1rem * var(--cds-rem-scale, 1) - var(--cds-icon, 1.25rem)) / 2);
+  }
+  /* C-13: Menu selected Check icon weight drops 4.16 bold:true (566.5/566.7 -> 433.3) — live shared-frame#th(20, 1.25) */
+  & [role="menu"] :is([aria-checked="true"],[data-checked]) [data-cds="Icon"][style*="566"] {
+    font-weight: 433.3 !important;
+  }
+  /* T09 / C41: Chat/Cowork title button keeps live control weight 435 over 4.16 font-normal utility */
+  & [data-testid="session-title-split"] h2 [data-cds="Button"] {
+    font-weight: var(--cds-font-weight-control, 435);
+  }
+  /* TurnStatus morph label wrapper: undo 4.16 fizzy-lake stacks:box-content + 8.5px ps/ms-outset that stole
+     label width and falsely tripped data-cds-row-cut fade mask on short labels ("Thought process", "Searched the web"). */
+  & [data-cds="TurnStatus"] .group\/morph {
+    box-sizing: border-box;
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+  }
+
+  /* Cards C1-C11, C24, C35: Verbatim .cds-card system — live c6a992d55-4tbbpOsf.css @476053-@672535 */
+  & .cds-card{isolation:isolate;border-radius:calc(var(--cds-radius) + calc(.25rem * var(--cds-rem-scale,1)));flex-direction:column;display:flex;position:relative}
+  & .cds-card:after{content:"";border-radius:inherit;-electron-corner-smoothing:inherit;pointer-events:none;--tw-shadow:inset 0 0 0 var(--cds-ring-inner) var(--cds-ring-color), 0 0 0 var(--cds-ring-outer) var(--cds-ring-color);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);position:absolute;inset:0}
+  @media print{& .cds-card:after{background-color:#0000!important}}
+  @media (forced-colors:active){& .cds-card:after{border:1px solid canvastext}}
+  @media not all and (prefers-contrast:more){& .cds-card:where([data-cds-card-look=filled],[data-cds-card-look=flat]):not(:where([data-cds-contrast=more],[data-cds-contrast=more] *)):after{box-shadow:inset 0 0 0 var(--cds-flat-edge,0) var(--cds-ring-color)}}
+  @media not print{& .cds-card:where([data-cds-card-look=filled],[data-cds-card-look=flat]):has([data-cds=CardLink]):after{box-shadow:inset 0 0 0 var(--cds-flat-edge,0) var(--cds-ring-color)}}
+  & .cds-card:where([data-cds-card-look=filled]){--cds-ground-fill:var(--cds-surface-1) 100%;--cds-ground-fill-keeps-line:initial}
+  @media not print{& .cds-card:where([data-cds-card-look=filled]):has([data-cds=CardLink]){--cds-ground-fill:transparent 0%;--cds-ground-fill-keeps-line:var(--cds-ground-keeps-line)}& .cds-card:where([data-cds-card-look=filled]):has([data-cds=CardLink])>.cds-card-fill{background-color:#0000}& .cds-card:where([data-cds-card-look=filled]):has([data-cds=CardLink]):after{background-color:var(--cds-fill-card)}}
+  @media not all and (prefers-contrast:more){& .cds-card:not(:where([data-cds-contrast=more],[data-cds-contrast=more] *)):where([data-cds-card-look=filled]){--cds-ground-fill:var(--cds-fill-card--mix,var(--cds-bg-neutral--mix));--cds-ground-fill-keeps-line:var(--cds-ground-keeps-line)}& .cds-card:not(:where([data-cds-contrast=more],[data-cds-contrast=more] *)):where([data-cds-card-look=filled])>.cds-card-fill{background-color:var(--cds-fill-card)}}
+  @media (hover:hover){& .cds-card:where([data-cds-card-look=filled],[data-cds-card-look=outlined]):has([data-cds=CardLink]):hover:after{background-color:var(--cds-fill-card-hover)}}
+  & .cds-card:has([data-cds=CardLink]:active):after{background-color:var(--cds-bg-neutral-hover)}
+  & .cds-card:has([data-cds=CardLink]:focus-visible):after{box-shadow:var(--cds-focus-shadow)}
+  & .cds-card-fill{border-radius:inherit;-electron-corner-smoothing:inherit;z-index:-1;pointer-events:none;margin:0;position:absolute;inset:0}
+  & .cds-card:where([data-cds-card-look=flat]):hover>.cds-card-fill:is(.bg-tint-yellow-opaque,.bg-tint-blue-opaque,.bg-tint-red-opaque,.bg-tint-green-opaque,.bg-tint-orange-opaque,.bg-tint-violet-opaque,.bg-tint-aqua-opaque,.bg-tint-magenta-opaque,.bg-neutral-hover){filter:none}
+  & .cds-card-body{padding:var(--cds-pad-lg);align-self:stretch;gap:inherit;align-items:inherit;justify-content:inherit;border-radius:inherit;-electron-corner-smoothing:inherit;flex-direction:column;flex:1;min-height:0;display:flex}
+  & .cds-card-link{--tw-outline-style:none;outline-style:none}
+  & .cds-card-link:disabled,& .cds-card-link[aria-disabled=true],& .cds-card-link[data-disabled]{cursor:default}
+  & .cds-card-link:after{border-radius:calc(var(--cds-radius) + calc(.25rem * var(--cds-rem-scale,1)));content:"";contain:paint;position:absolute;inset:0}
+  & .cds-card-hover-actions{pointer-events:none;opacity:0;flex-shrink:0;width:0;position:relative;overflow:hidden}
+  @media (hover:hover){& :where(.group\/card):hover .cds-card-hover-actions{pointer-events:auto;opacity:1;width:auto;overflow:visible}}
+  & :where(.group\/card):has(:focus-visible,[data-popup-open],[aria-busy=true]) .cds-card-hover-actions,& .cds-card-hover-actions:focus-within{pointer-events:auto;opacity:1;width:auto;overflow:visible}
+  @media (pointer:coarse),(hover:none){& .cds-card-hover-actions{pointer-events:auto;opacity:1;width:auto;overflow:visible}}
+
+  /* Toolbar & Row-line & Banner — live c6a992d55-4tbbpOsf.css */
+  & .cds-toolbar-row{align-items:center;gap:var(--spacing,.25rem);padding:var(--cds-toolbar-pad-block);flex-shrink:0;display:flex}
+  & .cds-toolbar-row:where(.cds-toolbar-line){padding-bottom:calc(var(--cds-toolbar-pad-block) + var(--cds-toolbar-strip))}
+  & .cds-toolbar-line{--cds-toolbar-line-outset-start:0px;--cds-toolbar-line-outset-end:0px;position:relative}
+  & .cds-toolbar-line:after{pointer-events:none;border-bottom-style:var(--tw-border-style);border-bottom-width:1px;border-block-color:var(--cds-border-line,var(--cds-border));border-inline-color:var(--cds-border-line-muted,var(--cds-border));content:"";bottom:0;position:absolute;inset-inline-start:calc(-1 * var(--cds-toolbar-line-outset-start,0px));inset-inline-end:calc(-1 * var(--cds-toolbar-line-outset-end,0px))}
+  & .cds-row-line{--cds-outset-x:var(--cds-pad-xs);padding-block:calc((var(--cds-h-control) - 1lh) / 2);margin-inline-start:calc(var(--cds-assistant-message-text-inset,0px) - var(--cds-outset-x));margin-inline-end:calc(var(--cds-assistant-message-text-stop,0px) - var(--cds-outset-x))}
+  & [data-cds=AssistantMessage] .cds-row-line:not([data-cds=AssistantMessage] [data-cds]:not([data-cds=AssistantMessage],[data-unframed]) *>:where(.cds-row-line)){font-size:var(--cds-font-size-prose)!important;line-height:var(--cds-leading-prose)!important}
+  & .cds-banner:where(:not([data-cds-covers-content] .cds-banner)):where(:not([data-cds-banner-tint])){background-color:var(--cds-page-bg,var(--cds-surface-0));box-shadow:inset 0 0 0 1px var(--cds-border)}
+
+  /* md-11: Prose hr — live c6a992d55-4tbbpOsf.css `@scope(.prose) hr` */
+  & :where(.prose) hr:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    border: 0;
+    border-block-start: 1px solid var(--cds-border-line-muted, var(--cds-border, color-mix(in oklab, currentColor 15%, transparent)));
+  }
+  /* md-12: Prose link underline thickness — live c6a992d55-4tbbpOsf.css `@scope(.prose) a` */
+  & :where(.prose) a:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    text-decoration-thickness: var(--_text-link-width, 1px);
+  }
+  & :where(.prose) a:is(:hover,:focus-visible):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    --_text-link-width: var(--cds-link-line-hover, 1px);
+  }
+  /* md-13: Prose blockquote left bar color — live c6a992d55-4tbbpOsf.css `@scope(.prose) blockquote` */
+  & :where(.prose) blockquote:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    border-inline-start: 4px solid var(--cds-border-line-muted, var(--cds-border, color-mix(in oklab, currentColor 10%, transparent)));
+  }
+  /* md-14: Prose del/s, checked task-list strikethrough, nested sub-list non-struck, 1lh & checkbox centering */
+  & :where(.prose) li:where(.task-list-item,.prose-task-item):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    --_prose-sub-list: block;
+  }
+  & :where(.prose) del:where(:not([class])):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+  & :where(.prose) s:where(:not([class])):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+  & :where(.prose) li:where(:is(.task-list-item,.prose-task-item):has(>input[type=checkbox]:first-child:checked)):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+  & :where(.prose) li:where(:is(.task-list-item,.prose-task-item):has(>p:first-child>input[type=checkbox]:first-child:checked)):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    color: var(--cds-prose-struck-color, var(--cds-text-secondary, color-mix(in oklab, currentColor 70%, transparent)));
+    text-decoration-line: line-through;
+    -webkit-text-decoration-color: var(--cds-prose-struck-color, var(--cds-solid-muted, color-mix(in oklab, currentColor 60%, transparent)));
+    text-decoration-color: var(--cds-prose-struck-color, var(--cds-solid-muted, color-mix(in oklab, currentColor 60%, transparent)));
+    --cds-text-link-color: currentColor;
+    --cds-prose-code-color: currentColor;
+    --_prose-sub-list: inline-block;
+  }
+  & :where(.prose) li.task-list-item:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    min-block-size: 1lh;
+    padding-inline-start: 0;
+    list-style-type: none;
+  }
+  & :where(.prose) li > input[type=checkbox]:first-child:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+  & :where(.prose) li:where(.task-list-item:dir(ltr)) > p:first-child:where(:dir(ltr)) > input[type=checkbox]:first-child:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+  & :where(.prose) li:where(.task-list-item:dir(rtl)) > p:first-child:where(:dir(rtl)) > input[type=checkbox]:first-child:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    display: block;
+    float: inline-start;
+    line-height: inherit;
+    accent-color: var(--cds-fill-accent, currentColor);
+    pointer-events: none;
+    margin-block: 0;
+    margin-inline: -1.375em .5em;
+    translate: 0 calc(.5lh - 50%);
+  }
+  @media screen {
+    & :where(.prose) li:where(.task-list-item,.prose-task-item) > ul:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)),
+    & :where(.prose) li:where(.task-list-item,.prose-task-item) > ol:not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+      display: var(--_prose-sub-list);
+      box-sizing: border-box;
+      vertical-align: top;
+      inline-size: 100%;
+    }
+  }
+  /* md-15: Prose li::marker inherits currentColor — live c6a992d55-4tbbpOsf.css */
+  & :where(.prose) li::marker {
+    color: var(--cds-prose-marker-color, currentColor);
+  }
+  /* md-18 (& user-message Swatch md-16): HumanTextBlock live parity without modifying frozen 4.16 cds-core */
+  & [data-chat-user-markdown] :not(pre) > code {
+    font-family: var(--cds-font-mono, ui-monospace, monospace);
+    color: var(--cds-prose-code-color, color-mix(in oklab, currentColor, var(--cds-text-primary, currentColor)));
+    background: var(--cds-fill-ghost-hover, color-mix(in oklab, currentColor 5%, transparent));
+    border: var(--_inline-code-kept-line, 0px) solid var(--cds-border, color-mix(in oklab, currentColor 15%, transparent));
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-size: .9em;
+    line-height: 1;
+  }
+  & [data-chat-user-markdown] blockquote {
+    border-inline-start-color: var(--cds-border-strong, var(--cds-border));
+  }
+  & [data-chat-user-markdown] div.group\/copy.bg-bg-000\/50 {
+    background-color: color-mix(in oklab, var(--cds-surface-3) 50%, transparent);
+    border-width: 1px;
+    border-color: var(--cds-border);
+  }
+  & [data-chat-user-markdown] span.border-\[0\.5px\].border-border-200 {
+    border-width: 1px;
+    border-color: var(--cds-alpha-2);
+  }
+  /* md-19⑤⑥: bridged inline-code underline in links + undo headless-table first-col strong weight downgrade */
+  & :where(.prose) code[data-link-continues~=before]:dir(ltr):read-only:not(pre code,:dir(rtl)>[data-link-continues=before],[class~=inline-flex],[class~=inline-block],[class~=flex],[class~=block],[class~=truncate]):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *))::before {
+    content: "\0000a0" / "";
+    font-family: var(--cds-font-mono-ui, monospace);
+    letter-spacing: 0;
+    word-spacing: calc(4px - 1ch);
+    white-space: nowrap;
+    pointer-events: none;
+    margin-inline-start: -4px;
+  }
+  & :where(.prose) code[data-link-continues~=after]:dir(ltr):read-only:not(pre code,:dir(rtl)>[data-link-continues=after],[class~=inline-flex],[class~=inline-block],[class~=flex],[class~=block],[class~=truncate]):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *))::after {
+    content: "\00200c \0000a0" / "";
+    font-family: var(--cds-font-mono-ui, monospace);
+    letter-spacing: 0;
+    word-spacing: calc(4px - 1ch);
+    white-space: nowrap;
+    pointer-events: none;
+    margin-inline-end: -4px;
+  }
+  & :where(.prose) table:where(:not(:has(>thead :is(th,td):not(:empty))):has(>tbody>tr:first-child>td:first-child>strong)):not(:where(.not-prose,[data-not-prose],.not-prose *,[data-not-prose] *)) {
+    --_prose-row-label-weight: initial;
+    --_prose-row-label-axis: initial;
+  }
+}
+
+/* T09 / C-12 / Cowork C29 & C41 / Cards C6: Restore live 482626c0a9 control (435) and header (520) font weights
+   over style.css:408-420 macOS initial reset, strictly when Chat/Cowork is shown and no Code tile is mounted. */
+html.cds-root:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])):not(:has(.source-chat-tile-content[data-surface="code"])):not([data-dyslexic-font],[data-atkinson-font]),
+html:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])):not(:has(.source-chat-tile-content[data-surface="code"])) .cds-root:not([data-dyslexic-font],[data-atkinson-font],[data-cds-theme] *) {
+  --cds-font-weight-control: 435;
+  --cds-font-weight-header: 520;
+}
+
+/* T16 & Cowork C28 & Composer C-07: Desktop Chat/Cowork run flush against window edges (web-live-482626c0a9
+   shared-styles-8cmPhhHq.css .dframe-root[data-variant=web] { --df-sidebar-left: 0px } and .dframe-content-inner
+   with no right/bottom gutter; x288-1324, h846). Never applied when any Code tile is mounted so Code keeps its
+   exact 4.16 tile gutters untouched. */
+html:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])):not(:has(.source-chat-tile-content[data-surface="code"])) .dframe-root {
+  --df-sidebar-left: 0px;
+}
+html:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])):not(:has(.source-chat-tile-content[data-surface="code"])) .dframe-content-inner {
+  --df-content-gutter: 0px;
+  --df-content-gutter-start: 0px;
+}
+html:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])):not(:has(.source-chat-tile-content[data-surface="code"])) .source-pane-layout[data-has-pane="false"] > .tiles-container {
+  padding: 0 !important;
+}
+.source-chat-tile:has(.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"])) > .tiles-shell {
+  padding: 0 !important;
+}
+
+/* The interface font. Live writes data-font on every cds-root (shared-54-DiSzekAp.js: `{className: "cds-root …", "data-font": …}`),
+   and `.cds-root[data-font=system]` is what turns the family and the weights over to the system font. The host's own
+   containers in Chat and Cowork (composer, transcript column, Projects, Artifacts, Scheduled) are bare cds-roots, so each
+   one put Anthropic Sans back under a window set to the system font. A bare one takes its parent's font. */
+.source-chat-tile-content:is([data-surface="chat"],[data-surface="cowork"]) .cds-root:not([data-font]) {
+  --cds-font-sans: inherit;
+  --cds-font-sans-display: inherit;
+  --cds-font-weight-body: inherit;
+  --cds-font-weight-control: inherit;
+  --cds-font-weight-header: inherit;
+  --cds-font-weight-badge: inherit;
+  --cds-font-wght-body: inherit;
+  --cds-font-wght-control: inherit;
+  --cds-font-wght-header: inherit;
+  --cds-font-wght-badge: inherit;
+}

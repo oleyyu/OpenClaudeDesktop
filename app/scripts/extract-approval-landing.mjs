@@ -89,6 +89,7 @@ import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle
 import * as official from './official-3.6556.2.mjs';
 import * as official4 from './official-4.16336.0.mjs';
 import { ports6 } from './official-6-ports.mjs';
+import { portsLive, mergeRewrites } from './official-live-ports.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const { referenceVersion, referenceSnapshot } = official;
@@ -519,44 +520,110 @@ async function extractTarget(contract, { check }) {
   // - shared-1-uKWXuHc9.js#yM (4.16 c37aeaf53#o): accept optional `{ preventScroll = !1 } = {}` on focusWithRing.
   // - c8d7a2567-B7Y7deuv.js#Zp (4.16 c6dc54e94#ae): skip children carrying `data-not-a-card-landing` when finding card root.
   // (c8d7a2567#om keeps the same after-ring on positioned cards and shadow-focus on static cards as 4.16 focus-ring.mjs.)
-  const rewrites = await ports6([
-    {
-      item: 'code-30',
-      official: 'shared-1-uKWXuHc9.js#mM',
-      binding: 'cd8405c1a-DmdA7k6H.js#n',
-      from: 'var n = `[aria-labelledby], [aria-label]:not([${t}])`;',
-      to: 'var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;',
-      evidence: ['h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])'],
-      why: 'skip heading elements h1-h6 in nameByMarkedParts selector',
-    },
-    {
-      item: 'code-30',
-      official: 'shared-1-uKWXuHc9.js#yM',
-      binding: 'c37aeaf53-Cm_eXF4J.js#o',
-      from: 'function o(t, r = "") {',
-      to: 'function o(t, r = "", { preventScroll: u = !1 } = {}) {',
-      evidence: ['{preventScroll:n=!1}={}'],
-      why: 'accept optional preventScroll option on focusWithRing',
-    },
-    {
-      item: 'code-30',
-      official: 'shared-1-uKWXuHc9.js#yM',
-      binding: 'c37aeaf53-Cm_eXF4J.js#o',
-      from: 't.focus({ focusVisible: !0 })',
-      to: 't.focus({ focusVisible: !0, preventScroll: u })',
-      evidence: ['focusVisible:!0,preventScroll:n'],
-      why: 'forward preventScroll to element.focus in focusWithRing',
-    },
-    {
-      item: 'code-30',
-      official: 'c8d7a2567-B7Y7deuv.js#Zp',
-      binding: 'c6dc54e94-Ci7MQEoh.js#ae',
-      from: '    r =\n      [...e.querySelectorAll("[data-approval-card-root]")].find(n) ??\n      e.firstElementChild;\n  for (; r !== null && !n(r); ) r = r.firstElementChild;\n  return o(r);',
-      to: '    r = [...e.querySelectorAll("[data-approval-card-root]")].find(n),\n    i = (e) =>\n      [...e.children].find((e) => !e.hasAttribute("data-not-a-card-landing")) ??\n      null,\n    a = r ?? i(e);\n  for (; a !== null && !n(a); ) a = i(a);\n  return o(a);',
-      evidence: ['i=e=>[...e.children].find(e=>!e.hasAttribute("data-not-a-card-landing"))??null'],
-      why: 'skip children carrying data-not-a-card-landing in approvalCardRoot',
-    },
-  ]);
+  const rewrites = mergeRewrites(
+    await ports6([
+      {
+        item: 'code-30',
+        official: 'shared-1-uKWXuHc9.js#mM',
+        binding: 'cd8405c1a-DmdA7k6H.js#n',
+        from: 'var n = `[aria-labelledby], [aria-label]:not([${t}])`;',
+        to: 'var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;',
+        evidence: ['h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([data-fallback-name])'],
+        why: 'skip heading elements h1-h6 in nameByMarkedParts selector',
+      },
+      {
+        item: 'code-30',
+        official: 'shared-1-uKWXuHc9.js#yM',
+        binding: 'c37aeaf53-Cm_eXF4J.js#o',
+        from: 'function o(t, r = "") {',
+        to: 'function o(t, r = "", { preventScroll: u = !1 } = {}) {',
+        evidence: ['{preventScroll:n=!1}={}'],
+        why: 'accept optional preventScroll option on focusWithRing',
+      },
+      {
+        item: 'code-30',
+        official: 'shared-1-uKWXuHc9.js#yM',
+        binding: 'c37aeaf53-Cm_eXF4J.js#o',
+        from: 't.focus({ focusVisible: !0 })',
+        to: 't.focus({ focusVisible: !0, preventScroll: u })',
+        evidence: ['focusVisible:!0,preventScroll:n'],
+        why: 'forward preventScroll to element.focus in focusWithRing',
+      },
+      {
+        item: 'code-30',
+        official: 'c8d7a2567-B7Y7deuv.js#Zp',
+        binding: 'c6dc54e94-Ci7MQEoh.js#ae',
+        from: '    r =\n      [...e.querySelectorAll("[data-approval-card-root]")].find(n) ??\n      e.firstElementChild;\n  for (; r !== null && !n(r); ) r = r.firstElementChild;\n  return o(r);',
+        to: '    r = [...e.querySelectorAll("[data-approval-card-root]")].find(n),\n    i = (e) =>\n      [...e.children].find((e) => !e.hasAttribute("data-not-a-card-landing")) ??\n      null,\n    a = r ?? i(e);\n  for (; a !== null && !n(a); ) a = i(a);\n  return o(a);',
+        evidence: ['i=e=>[...e.children].find(e=>!e.hasAttribute("data-not-a-card-landing"))??null'],
+        why: 'skip children carrying data-not-a-card-landing in approvalCardRoot',
+      },
+    ]),
+    await portsLive([
+      {
+        item: 'cowork-session-landing-1',
+        official: 'shared-l-p-m-w-4-DMWG850n.js#k0',
+        binding: 'cd8405c1a-DmdA7k6H.js#n',
+        from: 'var n = `h1, h2, h3, h4, h5, h6, [aria-labelledby], [aria-label]:not([${t}])`;',
+        to: 'var n = `h1, h2, h3, h4, h5, h6, td, th, [aria-labelledby], [aria-label]:not([${t}])`;',
+        evidence: ['h1, h2, h3, h4, h5, h6, td, th, [aria-labelledby], [aria-label]:not([data-fallback-name])'],
+        why: 'skip table cells td and th in nameByMarkedParts selector',
+      },
+      {
+        item: 'cowork-session-landing-2',
+        official: 'shared-l-p-m-w-4-DMWG850n.js#k0',
+        binding: 'cd8405c1a-DmdA7k6H.js#a',
+        from: 'let c = !e.hasAttribute("role");',
+        to: 'let c = !e.hasAttribute("role") && !e.matches("dd, dt");',
+        evidence: ['!t.hasAttribute("role")&&!t.matches("dd, dt")'],
+        why: 'do not assign role="group" to dd or dt elements in nameByMarkedParts',
+      },
+      {
+        item: 'cowork-session-landing-3',
+        official: 'c78cff3bd-Bk2AQ3bn.js#ne',
+        binding: 'c6dc54e94-Ci7MQEoh.js#B',
+        from: '          let t = e.parentElement;\n          (j.delete(l(e)),\n            queueMicrotask(() => {\n              let e = y.current,\n                n = t?.ownerDocument;\n              if (t === null || n === void 0 || e === null || !w(n)) return;\n              if (e.landing !== null && !e.hasDraft() && _(l(t))) {',
+        to: '          let t = e.parentElement,\n            _ae = e.ownerDocument.activeElement,\n            _inForm = _ae?.matches?.("form *");\n          (j.delete(l(e)),\n            queueMicrotask(() => {\n              let e = y.current,\n                n = t?.ownerDocument;\n              if (t === null || n === void 0 || e === null || !w(n)) return;\n              if (!_inForm && e.landing !== null && !e.hasDraft() && _(l(t))) {',
+        evidence: ['e?.matches("form *")'],
+        why: 'skip approval card landing when activeElement was inside a form',
+      },
+      {
+        item: 'cowork-session-landing-4',
+        official: 'c78cff3bd-Bk2AQ3bn.js#Q',
+        binding: 'c6dc54e94-Ci7MQEoh.js#N',
+        from: '  let t = () => void j.delete(e);\n  (e.addEventListener(\n    "keydown",\n    (n) => {\n      let r = j.get(e);\n      if (r === void 0 || u.has(n.key)) return;\n      if (r.at !== null && e.document.activeElement !== r.at) {\n        t();\n        return;\n      }\n      let i = n.metaKey || n.ctrlKey;\n      n.key === "Enter"\n        ? (i\n            ? n.shiftKey && r.drawn()?.chordActsAnywhere !== !0\n            : r.onCard && (!r.picked || !F(n))) &&\n          (n.preventDefault(), n.stopImmediatePropagation())\n        : r.onCard\n          ? n.key.length === 1 &&\n            !/[\\d ]/.test(n.key) &&\n            !i &&\n            r.drawn()?.toComposer?.(r.from)\n          : n.repeat || t();\n    },\n    !0,\n  ),\n    e.addEventListener(\n      "pointerdown",\n      (n) => {\n        let r = j.get(e)?.at;\n        (!r || r.contains(o(n.target))) && t();\n      },\n      !0,\n    ),\n    e.addEventListener(\n      "focusout",\n      (n) => {\n        let r = j.get(e)?.at;\n        n.target === r && e.document.activeElement !== r && t();\n      },\n      !0,\n    ));',
+        to: '  let t = () => void j.delete(e),\n    _leaving = null;\n  (e.addEventListener(\n    "keydown",\n    (n) => {\n      _leaving = null;\n      let r = j.get(e);\n      if (r === void 0 || u.has(n.key)) return;\n      if (r.at !== null && e.document.activeElement !== r.at) {\n        t();\n        return;\n      }\n      let i = n.metaKey || n.ctrlKey,\n        _ch = n.key.length === 1 && !/[\\d ]/.test(n.key) && !i;\n      r.onButtonOf\n        ? (_ch ||\n            (i &&\n              !n.altKey &&\n              (n.key.toLowerCase() === "v" ||\n                (n.code === "KeyV" && !/^[a-z]$/i.test(n.key))))) &&\n          r.drawn()?.toComposer?.(r.from)\n        : n.key === "Enter"\n          ? i\n            ? n.shiftKey &&\n              r.drawn()?.chordActsAnywhere !== !0 &&\n              (n.preventDefault(), n.stopImmediatePropagation())\n            : r.onCard &&\n              (!r.picked || !F(n)\n                ? (n.preventDefault(), n.stopImmediatePropagation())\n                : (_leaving = r.at))\n          : r.onCard\n            ? _ch\n              ? r.drawn()?.toComposer?.(r.from)\n              : n.key.startsWith("Arrow") && (_leaving = r.at)\n            : n.repeat || t();\n    },\n    !0,\n  ),\n    e.addEventListener(\n      "pointerdown",\n      (n) => {\n        let r = j.get(e)?.at;\n        (!r || r.contains(o(n.target))) && t();\n      },\n      !0,\n    ),\n    e.addEventListener(\n      "focusout",\n      (n) => {\n        let r = j.get(e),\n          a = r?.at;\n        if (n.target !== a || e.document.activeElement === a) return;\n        let _rel = o(n.relatedTarget),\n          _wasLeaving = _leaving === a;\n        _leaving = null;\n        let _root = r?.onButtonOf ?? (r?.onCard && _wasLeaving ? a : null);\n        r &&\n        _root?.contains?.(_rel) &&\n        _rel?.matches?.(\'button, [role="button"]\')\n          ? j.set(e, { ...r, at: _rel, onCard: !1, onButtonOf: _root })\n          : t();\n      },\n      !0,\n    ));',
+        evidence: [
+          'o.onButtonOf?(c||s&&!a.altKey&&({key:s,code:c}=a,s.toLowerCase()==="v"||c==="KeyV"&&!/^[a-z]$/i.test(s)))&&o.drawn()?.toComposer?.(o.from)',
+          'r&&a?.contains(n)&&n?.matches(\'button, [role="button"]\')?J.set(e,{...r,at:n,onCard:!1,onButtonOf:a}):t()',
+        ],
+        why: 'preserve onButtonOf tracking on focusout into card buttons and forward Cmd+V to composer',
+      },
+      {
+        item: 'cowork-session-landing-5',
+        official: 'c78cff3bd-Bk2AQ3bn.js#ee',
+        binding: 'c6dc54e94-Ci7MQEoh.js#R',
+        from: '          n.addEventListener("focusin", l, !0),\n          n.addEventListener("pointerdown", f, !0),\n          n.addEventListener("keydown", p, !0),\n          n.addEventListener("click", m, !0),\n          () => {\n            (n.removeEventListener("focusin", l, !0),\n              n.removeEventListener("pointerdown", f, !0),\n              n.removeEventListener("keydown", p, !0),\n              n.removeEventListener("click", m, !0),',
+        to: '          n.addEventListener("focusin", l, !0),\n          n.addEventListener("pointerdown", f, !0),\n          n.addEventListener("keydown", p, !0),\n          () => {\n            (n.removeEventListener("focusin", l, !0),\n              n.removeEventListener("pointerdown", f, !0),\n              n.removeEventListener("keydown", p, !0),',
+        evidence: [
+          'n.addEventListener("focusin",s,!0),n.addEventListener("pointerdown",c,!0),n.addEventListener("keydown",l,!0)',
+          'n.removeEventListener("focusin",s,!0),n.removeEventListener("pointerdown",c,!0),n.removeEventListener("keydown",l,!0)',
+        ],
+        why: 'drop capture click listener from ApprovalCardWatch (focusin, pointerdown, keydown only)',
+      },
+      {
+        item: 'cowork-session-landing-6',
+        official: 'shared-frame-CnPzUlNh.js#tT',
+        binding: 'shared-1-D1bGaTaN.js#sI',
+        from: 'function sI(e) {\n  return (\n    e.type === "click" &&\n    e.button === 0 &&\n    e.buttons === 1 &&\n    "pointerType" in e &&\n    e.pointerType === "mouse" &&\n    !("sourceCapabilities" in e && e.sourceCapabilities) &&\n    jt(oI) === !0\n  );\n}',
+        to: 'function sI(e) {\n  return (\n    e.detail === 0 ||\n    (e.type === "click" &&\n      e.button === 0 &&\n      e.buttons === 1 &&\n      "pointerType" in e &&\n      e.pointerType === "mouse" &&\n      "sourceCapabilities" in e &&\n      e.sourceCapabilities === null)\n  );\n}',
+        evidence: [
+          'e.detail===0||e.type==="click"&&e.button===0&&e.buttons===1&&"pointerType"in e&&e.pointerType==="mouse"&&"sourceCapabilities"in e&&e.sourceCapabilities===null',
+        ],
+        why: 'graduate keyboard-activated click check (remove __gb__1951358650 gate, add detail===0 and explicit sourceCapabilities===null)',
+      },
+    ]),
+  );
   const appliedRewrites = [];
   const rewriteDecl = async (file, name, text) => {
     const key = `${file}#${name}`;

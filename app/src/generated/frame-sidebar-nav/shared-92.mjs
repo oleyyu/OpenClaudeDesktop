@@ -4556,7 +4556,11 @@ function OI(e) {
 }
 var kI = ["local", "remote", "bridge", "ssh", "slack"];
 function AI(e = ce()) {
-  return kI.filter((t) => t !== "slack" && (t !== "remote" || e));
+  return kI.filter(
+    (t) =>
+      t !== "slack" &&
+      (t !== "remote" || e || !!globalThis.__openclaudeCloudFilterEnabled),
+  );
 }
 function jI() {
   return AI().includes("slack");

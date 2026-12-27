@@ -26,6 +26,9 @@ import babel from '../../tools/node_modules/playwright/lib/transform/babelBundle
 import * as official from './official-3.6556.2.mjs';
 // shell lane 6.28899.6 1:1: official 6.28899.6 changes ported onto these 3.6556.2 roots (scripts/shell-6-ports.mjs).
 import { sidebarResizePorts } from './shell-6-ports.mjs';
+import { mergeRewrites } from './official-live-ports.mjs';
+import { sidebarResizeLivePorts } from './shell-live-ports.mjs';
+const allSidebarResizePorts = mergeRewrites(sidebarResizePorts, sidebarResizeLivePorts);
 import { viewTabsManifestFor } from './view-tabs-compat.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -316,7 +319,7 @@ export async function sliceOriginalModules({ modules: specs, adapters: adapterTa
     // occur exactly once in the prettier-formatted declaration; recorded in the manifest (`rewrites`).
     const rewritten = (name, p) => {
       let text = declarationText(src, p);
-      for (const r of sidebarResizePorts[`${spec.source}#${name}`] ?? []) {
+      for (const r of allSidebarResizePorts[`${spec.source}#${name}`] ?? []) {
         const count = text.split(r.from).length - 1;
         if (count !== 1) throw Error(`${spec.target}: rewrite of ${name} occurs ${count} times, expected 1`);
         text = text.split(r.from).join(r.to);
@@ -343,7 +346,7 @@ export async function sliceOriginalModules({ modules: specs, adapters: adapterTa
     });
     emitted.push({ spec });
   }
-  for (const key of Object.keys(sidebarResizePorts)) if (specs.some(m => m.source === key.split('#')[0]) && !appliedRewrites.some(r => r.binding === key)) throw Error(`sidebar-resize: rewrite of ${key} was not applied`);
+  for (const key of Object.keys(allSidebarResizePorts)) if (specs.some(m => m.source === key.split('#')[0]) && !appliedRewrites.some(r => r.binding === key)) throw Error(`sidebar-resize: rewrite of ${key} was not applied`);
   return { files, modules: manifestModules, rewrites: appliedRewrites };
 }
 

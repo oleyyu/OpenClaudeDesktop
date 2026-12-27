@@ -86,8 +86,9 @@ test('SSR: the knowledge region — header, Add files trigger, empty card, tiles
   assert.match(empty, /data-testid="project-doc-uploader-dropdown-trigger"/);
   assert.match(empty, /aria-label="Add files"/);
   assert.match(empty, /<div class="max-w-\[14\.5rem\]">Add PDFs, documents, or other text to reference in this project\.<\/div>/);
-  // 4.16336.0 c52b32660: the empty card's type is text-caption-regular (3.6556.2 font-small).
-  assert.match(empty, /<div class="text-center h-\[10rem\] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-muted-as-secondary text-caption-regular">/);
+  // web-live-482626c0a9 c52b32660-DHfyHCHU.js#Yt: empty card uses text-secondary and adds sm Add files button (was: text-muted-as-secondary without button)
+  assert.match(empty, /<div class="text-center h-\[10rem\] bg-surface-0 rounded-2xl flex flex-col gap-3 items-center justify-center text-secondary text-caption-regular">/);
+  assert.match(empty, /data-cds="Button"[^>]*data-size="sm"[^>]*aria-haspopup="menu"[^>]*>[\s\S]*?Add files<\/span><\/button>/);
   assert.ok(!empty.includes('role="progressbar"'));
   const loading = region({});
   assert.ok(loading.includes('<div class="h-[10rem] w-full bg-surface-0 rounded-2xl"></div>'));
@@ -97,7 +98,8 @@ test('SSR: the knowledge region — header, Add files trigger, empty card, tiles
   assert.equal(count(listed, 'data-testid="file-thumbnail"'), 2);
   assert.ok(!listed.includes('data-knowledge-file='));
   assert.match(listed, /<div data-find-omitted="" class="relative"><div class="group\/thumbnail" data-size="xs" data-testid="file-thumbnail">/); // library-18: 6.28899.6 shared-31#wg
-  assert.match(listed, /class="uppercase truncate font-sans text-text-300 text-\[11px\] leading-\[13px\]">(md|text)</);
+  // library-42 (6.28899.6 / web-live-482626c0a9): card tag uses KnowledgeFileTagBadge (CdsBadge neutral xs) with uppercased tagName (was: class="uppercase truncate font-sans text-text-300 text-[11px] leading-[13px]">(md|text)<)
+  assert.match(listed, /<span class="flex min-w-0 rounded-full bg-surface-1"><span data-cds="Badge" data-size="xs"[^>]*><span[^>]*>(MD|TEXT)<\/span><\/span><\/span>/);
   // 4.16336.0 shared-36 U_: the name heading carries data-heading-step="3" (the 3.6556.2 shared-7 mD heading had none).
   assert.equal(count(shared36v4, 'f(z,{"data-heading-step":"3",id:I,className:d("file-thumbnail-fade-in text-[12px] break-words",_?"text-text-500":"text-text-100",s?"line-clamp-3":"line-clamp-4")'), 1);
   // library-18: 6.28899.6 shared-31#wg titles the tile in text-footnote (the generator ports it onto U_).

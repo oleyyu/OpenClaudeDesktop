@@ -1924,7 +1924,10 @@ function zD() {
   let $ = J9(4),
     e = Oa(),
     t = Je(),
-    n = Ie(),
+    n = ((a, b) => a || b || !!globalThis.__openclaudeCloudFilterEnabled)(
+      Ie(),
+      rs((x) => x.hostCloudFilterEnabled === !0),
+    ),
     r;
   if (J3($, 0, e, t, n)) {
     let i = { local: t, ssh: t, remote: !0, bridge: e, slack: !0 };
@@ -1993,7 +1996,10 @@ function qD() {
     { enabled: n } = Wa(),
     [r, i] = LD(),
     [a, o] = Om(),
-    s = Ie(),
+    s = ((a, b) => a || b || !!globalThis.__openclaudeCloudFilterEnabled)(
+      Ie(),
+      rs((x) => x.hostCloudFilterEnabled === !0),
+    ),
     c = zD(),
     l = J2($, 0, t, c) ? K2($, 0, t, c, t ? c.filter(JD) : KD) : $[2],
     u = J4($, 3, e, l, s, a)
@@ -5228,8 +5234,8 @@ function UP(e) {
     Ae = J1($, 49, _) ? K1($, 49, _, jf("inline-end", _)) : $[50],
     je = l ? E : void 0,
     Me = l
-      ? "epitaxy-root break-words [--preview-card-min-w:440px] [--preview-card-max-w:440px] !px-0 !py-0"
-      : "epitaxy-root break-words [--preview-card-min-w:340px] [--preview-card-max-w:340px]",
+      ? "epitaxy-root w-[440px] break-words [--preview-card-max-w:min(440px,var(--available-width))] !px-0 !py-0"
+      : "epitaxy-root w-[340px] break-words [--preview-card-max-w:min(340px,var(--available-width))]",
     Ne = J5($, 51, l, a, q, s, r, E, U)
       ? K5(
           $,
