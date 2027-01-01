@@ -83,7 +83,10 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
   const locked=useRef(false),alive=useRef(true),cancelRef=useRef(null),signoutRef=useRef(null),wasConfirm=useRef(false),opener=useRef(null);
   const scope=useRef(null);scope.current={connected,auth,snapshot};
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  useEffect(()=>setConfirm(false),[snapshot?.account]);
+  // Who is signed in, by content: every account/read is a new object, and one that says the same must not close an open
+  // confirmation under the pointer.
+  const accountKey=JSON.stringify(snapshot?.account??null);
+  useEffect(()=>setConfirm(false),[accountKey]);
   useEffect(()=>{if(!connected){setConfirm(false);setError('');}},[connected]);
   // confirm: true asks before signing out of everything (the account row), a provider id before signing out of that one
   // sign-in or saved key (its own row); focus returns to the button that asked, when it is still there.
@@ -128,10 +131,13 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
   // can't be signed out of here: no Sign out then, and the account row says it isn't signed in.
   const signIns=plan.kind==='bridge'?bridgeSignIns(snapshot):null;
   const nothingToSignOut=!!account&&signIns?.canSignOut===false;
+  // A running response doesn't lock sign-out (the sidebar's account menu never did, and the response may use another
+  // provider, or hang): the confirmation says what it can do to that response instead.
+  const runningNote=busy?<p>{t('A response is running. If it uses this account, it may stop with an error.')}</p>:null;
   const accountRow=(description,searchText,showAlert=true,leading=null)=>({id:'account',label:t('Account'),description,searchText,...(leading?{leading}:{}),control:<div className="ss-account-controls">
     {refreshButton}
-    {account&&onAccountAction&&!keptKey&&!nothingToSignOut&&<Button ref={signoutRef} size="sm" disabled={disabled||busy||!!confirm} onClick={event=>ask(true,event)}>{t('Sign out')}</Button>}
-  </div>,below:<>{notice}{keptKey&&<p role="status" className="ss-account-notice">{t('Signing out here can’t remove this key. Remove it where it is set to sign out of {core}.',{core:name})}</p>}{account&&confirm===true&&!keptKey&&!nothingToSignOut&&<div className="ss-account-confirm"><p>{signOutConfirmText(engine)}</p><div className="ss-account-controls"><Button ref={cancelRef} size="sm" disabled={!!working||signingOut} onClick={()=>setConfirm(false)}>{t('Cancel')}</Button><Button size="sm" variant="primary" busy={signingOut} disabled={!!(working&&!signingOut)||busy||!connected} onClick={async()=>{if(await run(()=>onAccountAction({operation:'logout',confirmed:true}),'logout'))setConfirm(false);}}>{t('Confirm sign out')}</Button></div></div>}{showAlert&&alert}</>});
+    {account&&onAccountAction&&!keptKey&&!nothingToSignOut&&<Button ref={signoutRef} size="sm" disabled={disabled||!!confirm} onClick={event=>ask(true,event)}>{t('Sign out')}</Button>}
+  </div>,below:<>{notice}{keptKey&&<p role="status" className="ss-account-notice">{t('Signing out here can’t remove this key. Remove it where it is set to sign out of {core}.',{core:name})}</p>}{account&&confirm===true&&!keptKey&&!nothingToSignOut&&<div className="ss-account-confirm"><p>{signOutConfirmText(engine)}</p>{runningNote}<div className="ss-account-controls"><Button ref={cancelRef} size="sm" disabled={!!working||signingOut} onClick={()=>setConfirm(false)}>{t('Cancel')}</Button><Button size="sm" variant="primary" busy={signingOut} disabled={!!(working&&!signingOut)||!connected} onClick={async()=>{if(await run(()=>onAccountAction({operation:'logout',confirmed:true}),'logout'))setConfirm(false);}}>{t('Confirm sign out')}</Button></div></div>}{showAlert&&alert}</>});
   // An API key (descriptor login.apiKey): Get a key beside the label; below it one line with the key type (when there
   // are several), the write-only field and Save key. marked: the row leads with the chosen key type's logo.
   const keyId=(entry,index)=>entry.template??String(index);
@@ -252,9 +258,9 @@ export function useAccountSettings({snapshot,auth,connected,busy,engine,onLogin,
     const signedInEntry=provider=>{const entry=removableSignIn(signIns,provider);return entry&&entry.auth!=='api'?entry:null;};
     const rowSignOut=(entry,label,removeKey=false)=>{
       const busyHere=working===`logout:${entry.id}`;
-      return <Button size="sm" busy={busyHere} disabled={!connected||!onAccountAction||busy||!!confirm||!!((working||active)&&!busyHere)} onClick={event=>ask(entry.id,event)}>{removeKey?t('Remove key'):t('Sign out')}</Button>;
+      return <Button size="sm" busy={busyHere} disabled={!connected||!onAccountAction||!!confirm||!!((working||active)&&!busyHere)} onClick={event=>ask(entry.id,event)}>{removeKey?t('Remove key'):t('Sign out')}</Button>;
     };
-    const rowConfirm=(entry,text,removeKey=false)=>confirm===entry.id?<div className="ss-account-confirm"><p>{text}</p><div className="ss-account-controls"><Button ref={cancelRef} size="sm" disabled={!!working} onClick={()=>setConfirm(false)}>{t('Cancel')}</Button><Button size="sm" variant="primary" busy={working===`logout:${entry.id}`} disabled={!!(working&&working!==`logout:${entry.id}`)||busy||!connected} onClick={async()=>{if(await run(()=>onAccountAction({operation:'logout',confirmed:true,provider:entry.id}),`logout:${entry.id}`))setConfirm(false);}}>{removeKey?t('Remove key'):t('Confirm sign out')}</Button></div></div>:null;
+    const rowConfirm=(entry,text,removeKey=false)=>confirm===entry.id?<div className="ss-account-confirm"><p>{text}</p>{runningNote}<div className="ss-account-controls"><Button ref={cancelRef} size="sm" disabled={!!working} onClick={()=>setConfirm(false)}>{t('Cancel')}</Button><Button size="sm" variant="primary" busy={working===`logout:${entry.id}`} disabled={!!(working&&working!==`logout:${entry.id}`)||!connected} onClick={async()=>{if(await run(()=>onAccountAction({operation:'logout',confirmed:true,provider:entry.id}),`logout:${entry.id}`))setConfirm(false);}}>{removeKey?t('Remove key'):t('Confirm sign out')}</Button></div></div>:null;
     const signOutText=(entry,label)=>entry.id===CLAUDE_PROVIDER?t('Stop using Claude Code’s sign-in in {core}? Claude Code itself stays signed in on this Mac.',{core:name}):t('Sign out of {name}? You can sign in again here any time.',{name:label});
     const signedDescription=entry=>entry.needsAuth?t('Needs a new sign-in.'):typeof entry.email==='string'&&entry.email?t('Signed in as {email}',{email:entry.email}):t('Signed in');
     for(const option of options.browser){

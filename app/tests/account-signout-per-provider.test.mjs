@@ -22,10 +22,10 @@ before(async () => {
 after(() => server?.close());
 
 const noBackend = () => { throw Error("SSR may not call the backend"); };
-function render(snapshot) {
+function render(snapshot, { busy = false } = {}) {
   let rows;
   function Probe() {
-    rows = M.useAccountSettings({ snapshot, engine: "opencode", connected: true, busy: false, onLogin: noBackend, onAccountAction: noBackend, onRefreshAccount: noBackend, onOpenExternal: noBackend });
+    rows = M.useAccountSettings({ snapshot, engine: "opencode", connected: true, busy, onLogin: noBackend, onAccountAction: noBackend, onRefreshAccount: noBackend, onOpenExternal: noBackend });
     return React.createElement(Kit.SettingsGroup, { title: "Account", rows });
   }
   return { html: renderToStaticMarkup(React.createElement(Probe)), rows };
@@ -53,6 +53,16 @@ test("signed in to ChatGPT, Claude and a DeepSeek key: each row says so and sign
   assert.match(rowHtml(html, "savedkey-deepseek"), /DeepSeek API key.*Saved in OpenCode/s);
   assert.match(rowHtml(html, "savedkey-deepseek"), /data-brand="deepseek"/);
   assert.deepEqual(buttons(html, "savedkey-deepseek"), ["Remove key"]);
+});
+
+test("a running response doesn't lock sign-out: every Sign out and Remove key stays enabled", () => {
+  const snapshot = opencode([{ id: "openai", name: "OpenAI", auth: "oauth", removable: true }, { id: "deepseek", name: "DeepSeek", auth: "api", removable: true }]);
+  const { html } = render(snapshot, { busy: true });
+  for (const [id, label] of [["account", "Sign out"], ["signin-openai", "Sign out"], ["savedkey-deepseek", "Remove key"]]) {
+    const button = [...rowHtml(html, id).matchAll(/<button[^>]*>.*?<\/button>/gs)].map((match) => match[0]).find((text) => text.includes(label));
+    assert.ok(button, `${id} offers ${label}`);
+    assert.doesNotMatch(button, /\sdisabled(=|\s|>)|aria-disabled="true"|data-disabled/, `${id}: ${label} is enabled`);
+  }
 });
 
 test("a key under a browser sign-in's provider id (an OpenAI API key) is a saved key, not ChatGPT signed in; a TUI sign-in no row offers gets one", () => {

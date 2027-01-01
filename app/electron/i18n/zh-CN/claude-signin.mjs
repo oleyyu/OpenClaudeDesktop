@@ -34,6 +34,7 @@ export default Object.freeze({
   "Saved in {core}": "已保存在 {core} 中",
   "{name} API key": "{name} API 密钥",
   "Sign out of {name}? You can sign in again here any time.": "要退出 {name} 吗？之后随时可以在这里重新登录。",
+  "A response is running. If it uses this account, it may stop with an error.": "有回复正在运行。如果它用的是这个账号，可能会因出错而停止。",
   "Stop using Claude Code’s sign-in in {core}? Claude Code itself stays signed in on this Mac.": "要让 {core} 不再使用 Claude Code 的登录吗？Claude Code 本身在这台 Mac 上仍保持登录。",
   "Remove this key from {core}? Chats that use it stop working until you add a key again.": "要从 {core} 中移除这个密钥吗？用它的对话在重新添加密钥之前将无法使用。",
   // The key type "Third-party relay": a Settings › Models custom provider added from Settings › Account.
